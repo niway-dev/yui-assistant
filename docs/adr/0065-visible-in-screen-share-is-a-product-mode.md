@@ -1,13 +1,15 @@
 # ADR 0065 — "Visible in screen share" is a product mode, with an always-on indicator
 
 - **Status:** accepted (2026-10-20, owner request; revised the same day with the owner's answers
-  on toggle location, start warning, placement and materials). Implemented on
+  on toggle location, start warning, placement and materials; revised again after the owner's
+  live test, with the main window's OS material while hidden). Implemented on
   `feat/desktop-visible-mode-redesign`; live screen-share behaviour not verified on this branch.
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
   [ADR 0047](0047-overlay-windows-drop-the-os-glass-material.md) — the overlay shell's single
-  0.96 "terminal" tint becomes two materials keyed to this mode; still no OS material.
+  0.96 "terminal" tint becomes two materials keyed to this mode (still no OS material on the
+  overlays), and the main window takes the OS material back while hidden.
 - **Applies to:** `apps/desktop/src/main/overlay/capture-visibility.ts`,
   `src/main/ipc/overlay.ipc.ts`, `src/shared/types/capture-visibility.ts`, the renderer's
   `features/share-visibility/`, and every surface that renders it (main window, rail, panel, rail
@@ -54,9 +56,19 @@ top-right in the main window's top bar; a solid window with a violet edge when v
    `#141519 → #0B0C0F` gradient with a `rgba(122,0,255,.45)` violet border. Applied to the rail,
    the panel and the rail's menus. While visible, the expanded rail and the panel also carry the
    design's strip ("Visible in screen share" / "Shown in your share · rail and panel" or "Others
-   can see this panel in your share", with a 2px violet top line), without its "Hide" button. The
-   main window is a framed, opaque window, so only the visible half applies to it: a 1px violet
-   ring and a 2px top line over the page.
+   can see this panel in your share", with a 2px violet top line), without its "Hide" button.
+   **The main window** (every page, the sidebar, welcome and setup) wears the real OS material
+   while hidden: `vibrancy: "under-window"` with `visualEffectState: "active"` on macOS,
+   `backgroundMaterial: "acrylic"` on Windows 11, over a `#00000000` background, and its page
+   grounds become translucent tints (page `rgba(18,19,24,.88)`, sidebar `rgba(15,16,20,.90)`,
+   welcome/setup ground `rgba(13,11,16,.88)`). Visible, main removes the material at runtime
+   (`setVibrancy(null)` / `setBackgroundMaterial("none")`), restores the solid `#121318`
+   background, and the page draws a 1px violet ring and a 2px top line. The tint alphas are the
+   lowest that keep tertiary text (white at 50%) at WCAG AA 4.5:1 with a white desktop straight
+   behind (4.57:1 on the page). Main applies the material from the same status as the
+   indicators (`usesGhostGlass` over `resolveCaptureVisibilityStatus`, via `registerOverlayIpc`'s
+   `onStatusChanged`); the renderer switches its tints by the same rule (`data-material` on the
+   main shell). Linux cannot hide, so it is always visible and solid.
 4. **The indicator says what main applied, never what was asked.** Main derives a
    `CaptureVisibilityStatus { visible, canHide }` from every protected window's live
    `contentProtectionEnabled` and from `canHide = build gate && platform supports protection`
@@ -89,9 +101,15 @@ top-right in the main window's top bar; a solid window with a violet edge when v
 - **The design's full 42px top bar across the main column.** Not built: it is part of the Home v2
   restructure (`feat/home-v2-design`). The chip floats in the existing title-bar strip instead,
   and History's detail pane gained top padding to clear it.
-- **Ghost glass with a real blur** (the design's `backdrop-filter: blur(26px)`). Not possible with
-  CSS in a transparent Electron window, which cannot blur what is behind it, and the OS material
-  was dropped on purpose (ADR-0047). The glass is translucency only.
+- **Ghost glass with a real blur on the overlays** (the design's `backdrop-filter: blur(26px)`).
+  Not possible with CSS in a transparent Electron window, which cannot blur what is behind it,
+  and the OS material stays off the overlays for ADR-0047's reasons (the rail's square docked
+  edge). The overlay glass is translucency only.
+- **Plain CSS transparency on a transparent main window.** Rejected: with no blur it is
+  unreadable over a white document, `transparent` can only be set at construction, and a
+  transparent framed window loses native resizing and shadow. The OS material needs none of that,
+  and ADR-0047's corner problem does not apply to the main window, which keeps normal rounded
+  corners.
 - **Report the requested value, or the session window's state only.** Rejected: either can claim
   hidden while some window, or the whole platform, is not protected.
 - **Fold the platform check into `shouldEnableContentProtection`.** Rejected: that gate answers a
@@ -109,6 +127,12 @@ top-right in the main window's top bar; a solid window with a violet edge when v
   which only the removed red block used.
 - Hidden, the overlays are more see-through than ADR-0047's 0.96 shell (0.80, no blur): the
   backdrop shows more, and legibility over a busy backdrop is the risk ADR-0047 recorded.
+- Hidden, the main window shows the desktop through the OS blur; switching modes switches the
+  material on the live window. Not verified live: the visual result, and that
+  `setContentProtection` still excludes the window from captures while the material is on
+  (ADR-0047 noted odd behaviour between the two; Electron's docs and types do not say either
+  way). Windows 10 and Windows 11 before 22H2 have no `setBackgroundMaterial`, so there the
+  hidden tints sit over a transparent background with no blur.
 - On Linux the app always says visible, offers no toggle and never asks at Start.
 - The theme gains `--share-*` tokens (indicator colours and both materials); the palette note that
   mapped "visible in captures" to the warning amber now maps it to the brand violet, which keeps
@@ -125,6 +149,12 @@ top-right in the main window's top bar; a solid window with a violet edge when v
   confirmation changed.
 
 ## Reopening condition
+
+- The main window's glass proves hard to read in real use (busy or bright backdrops, the light
+  system appearance): raise the `data-material="glass"` tints in `app.module.css`, or drop the
+  material back to solid for hidden.
+- A capture shows the main window while the material is on and protection is supposed to hide
+  it: drop the material (ADR-0047's fourth row) until that is understood.
 
 - The owner decides the mode should survive a restart (or be set per profile): that reopens
   ADR-0008's never-persisted guarantee and this ADR's decision 7 together.

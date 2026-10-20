@@ -163,15 +163,15 @@ Settings." Home's Start asks before a call starts while it is on (see
 surface, in both states, and always reads main's status, never the value just
 requested:
 
-| Surface                           | Hidden (default)                                         | Visible                                                                                       |
-| --------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Main window (welcome, setup, app) | Top-right chip: quiet, ghost, "Hidden from screen share" | Violet chip, eye, "Visible in screen share"; a 1px violet ring and 2px top line on the window |
-| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass           | Violet "Visible" chip; the "Visible in screen share" strip; solid material, violet border     |
-| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass         | Violet tile with an eye over "Visible"; solid material, violet border                         |
-| Panel                             | "Hidden" chip in the header; ghost glass                 | Violet "Visible" chip; the strip; solid material, violet border                               |
-| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass      | Footer line "Visible in screen share" in violet text; solid material, violet border           |
-| Home footer                       | Fact "Hidden from screen share"                          | Fact "Visible in screen share" in violet                                                      |
-| Settings › General                | Checkbox off                                             | Checkbox on, "On" badge beside the label                                                      |
+| Surface                           | Hidden (default)                                                                                                             | Visible                                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Main window (welcome, setup, app) | Top-right chip: quiet, ghost, "Hidden from screen share"; the OS material (vibrancy / acrylic) behind translucent page tints | Violet chip, eye, "Visible in screen share"; solid `#121318`; a 1px violet ring and 2px top line on the window |
+| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass                                                                               | Violet "Visible" chip; the "Visible in screen share" strip; solid material, violet border                      |
+| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass                                                                             | Violet tile with an eye over "Visible"; solid material, violet border                                          |
+| Panel                             | "Hidden" chip in the header; ghost glass                                                                                     | Violet "Visible" chip; the strip; solid material, violet border                                                |
+| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                                                          | Footer line "Visible in screen share" in violet text; solid material, violet border                            |
+| Home footer                       | Fact "Hidden from screen share"                                                                                              | Fact "Visible in screen share" in violet                                                                       |
+| Settings › General                | Checkbox off                                                                                                                 | Checkbox on, "On" badge beside the label                                                                       |
 
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):

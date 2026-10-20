@@ -131,6 +131,24 @@ describe("App share chip", () => {
     expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
   });
 
+  /** ADR-0065: the main window's tints follow the same rule main applies the OS material by. */
+  it("switches the page to the translucent glass tints while hidden, and back to solid while visible", async () => {
+    renderWithProviders(<App surface="main" />, undefined, false);
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
+
+    await act(() => window.api.overlay.setCaptureVisible(true));
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "solid");
+
+    await act(() => window.api.overlay.setCaptureVisible(false));
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");
+  });
+
+  it("stays solid where the system cannot hide the app", () => {
+    installFakeApi({ canHideFromCapture: false });
+    renderWithProviders(<App surface="main" />, undefined, { visible: true, canHide: false });
+    expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "solid");
+  });
+
   it("never says the old alarm copy", () => {
     renderWithProviders(<App surface="main" />, undefined, true);
 

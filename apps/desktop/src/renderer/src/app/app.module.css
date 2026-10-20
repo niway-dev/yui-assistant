@@ -22,6 +22,21 @@
  * already solid; the main window is a framed, opaque window (ADR-0047), so
  * the design's hidden "ghost glass" does not apply to it.
  */
+/*
+ * Hidden from screen share, the main window wears the OS material (ADR-0065:
+ * `vibrancy: "under-window"` on macOS, acrylic on Windows 11), so the page's
+ * own grounds turn into translucent tints over it — the sidebar a step darker
+ * than the content. The alphas are the lowest that keep tertiary text (white
+ * at 50%) at WCAG AA 4.5:1 with a white desktop straight behind: 0.88 for the
+ * page (4.57:1), 0.90 for the sidebar. Cards stay white alphas above it.
+ * Visible, `data-material="solid"` keeps the theme's opaque values.
+ */
+.shell[data-material="glass"] {
+  --app-page: rgba(18, 19, 24, 0.88);
+  --app-sidebar: rgba(15, 16, 20, 0.9);
+  --background: rgba(13, 11, 16, 0.88);
+}
+
 .shell[data-share="visible"]::after {
   content: "";
   position: absolute;

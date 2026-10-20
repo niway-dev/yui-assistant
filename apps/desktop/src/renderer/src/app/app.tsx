@@ -8,7 +8,7 @@ import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
 import { RailPopover } from "@renderer/features/rail-popover/rail-popover";
 import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { WidgetSurface } from "@renderer/features/widget-surface/widget-surface";
-import type { AppSurface } from "@shared/types";
+import { usesGhostGlass, type AppSurface } from "@shared/types";
 import { useCaptureVisibility } from "./capture-visibility-context";
 import { useClickThrough } from "./click-through-context";
 import { TranslatedErrorBoundary } from "./error-boundary";
@@ -23,7 +23,7 @@ import styles from "./app.module.css";
  */
 export function App({ surface }: { surface: AppSurface }) {
   const t = useTranslations();
-  const { captureVisible } = useCaptureVisibility();
+  const { captureVisible, canHide } = useCaptureVisibility();
   const { clickThroughEnabled } = useClickThrough();
 
   // Click-through is a property of a *window*; the two session windows are
@@ -98,8 +98,18 @@ export function App({ surface }: { surface: AppSurface }) {
   // the window, not an OS-level indicator: it appears in exactly the captures
   // the mode exposes the window to, so a recording shows unambiguously that
   // the window was visible.
+  //
+  // `data-material`: while hidden, main has put the OS material behind this
+  // window (ADR-0065), and the page's backgrounds become translucent tints so
+  // it shows through. The same `usesGhostGlass` rule main applies it by.
+  const material = usesGhostGlass({ visible: captureVisible, canHide }) ? "glass" : "solid";
   return (
-    <div className={styles.shell} data-share={captureVisible ? "visible" : "hidden"}>
+    <div
+      className={styles.shell}
+      data-share={captureVisible ? "visible" : "hidden"}
+      data-material={material}
+      data-testid="main-shell"
+    >
       <TranslatedErrorBoundary>
         <MainSurface />
       </TranslatedErrorBoundary>

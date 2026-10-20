@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mainWindowMaterial, overlayWindowMaterial } from "./glass-material";
+import {
+  mainWindowMaterial,
+  mainWindowMaterialCalls,
+  overlayWindowMaterial,
+} from "./glass-material";
 
 describe("overlayWindowMaterial", () => {
   it("is a transparent window with no OS material on every platform: the shell is CSS (ADR-0047)", () => {
@@ -25,23 +29,80 @@ describe("overlayWindowMaterial", () => {
   });
 });
 
-describe("mainWindowMaterial", () => {
-  it("is a solid background with no OS material on every platform (ADR-0047)", () => {
-    for (const platform of ["darwin", "win32", "linux"] as const) {
-      const options = mainWindowMaterial(platform);
-      expect(options).toEqual({ backgroundColor: "#121318" });
-    }
+const HIDDEN = { visible: false, canHide: true } as const;
+const VISIBLE = { visible: true, canHide: true } as const;
+const CANNOT_HIDE = { visible: true, canHide: false } as const;
+
+describe("mainWindowMaterial (at construction: every launch starts hidden, ADR-0065)", () => {
+  it("opens in the macOS material over a transparent background when the app can hide", () => {
+    expect(mainWindowMaterial("darwin", { canHide: true })).toEqual({
+      backgroundColor: "#00000000",
+      vibrancy: "under-window",
+      visualEffectState: "active",
+    });
+  });
+
+  it("opens in acrylic on Windows when the app can hide", () => {
+    expect(mainWindowMaterial("win32", { canHide: true })).toEqual({
+      backgroundColor: "#00000000",
+      backgroundMaterial: "acrylic",
+    });
+  });
+
+  it("opens solid where the app cannot hide: Linux, or the dev control build", () => {
+    expect(mainWindowMaterial("linux", { canHide: false })).toEqual({ backgroundColor: "#121318" });
+    expect(mainWindowMaterial("darwin", { canHide: false })).toEqual({
+      backgroundColor: "#121318",
+    });
+    expect(mainWindowMaterial("win32", { canHide: false })).toEqual({ backgroundColor: "#121318" });
   });
 
   /**
    * The main window keeps its frame, and a framed window already has the right
    * answer for both. `transparent: true` on a framed, resizable window is how
-   * you get one that cannot be seen at all.
+   * you get one that cannot be seen at all — and the OS material does not need it.
    */
   it("never touches transparency or the window shadow", () => {
     for (const platform of ["darwin", "win32", "linux"] as const) {
-      expect(mainWindowMaterial(platform)).not.toHaveProperty("transparent");
-      expect(mainWindowMaterial(platform)).not.toHaveProperty("hasShadow");
+      for (const canHide of [true, false]) {
+        expect(mainWindowMaterial(platform, { canHide })).not.toHaveProperty("transparent");
+        expect(mainWindowMaterial(platform, { canHide })).not.toHaveProperty("hasShadow");
+      }
     }
+  });
+});
+
+describe("mainWindowMaterialCalls (at runtime, from the derived status)", () => {
+  it("macOS: hidden puts vibrancy back over a transparent background; visible removes it and goes solid", () => {
+    expect(mainWindowMaterialCalls("darwin", HIDDEN)).toEqual([
+      { call: "setBackgroundColor", args: ["#00000000"] },
+      { call: "setVibrancy", args: ["under-window"] },
+    ]);
+    expect(mainWindowMaterialCalls("darwin", VISIBLE)).toEqual([
+      { call: "setBackgroundColor", args: ["#121318"] },
+      { call: "setVibrancy", args: [null] },
+    ]);
+  });
+
+  it("Windows: hidden is acrylic; visible is no material and solid", () => {
+    expect(mainWindowMaterialCalls("win32", HIDDEN)).toEqual([
+      { call: "setBackgroundColor", args: ["#00000000"] },
+      { call: "setBackgroundMaterial", args: ["acrylic"] },
+    ]);
+    expect(mainWindowMaterialCalls("win32", VISIBLE)).toEqual([
+      { call: "setBackgroundColor", args: ["#121318"] },
+      { call: "setBackgroundMaterial", args: ["none"] },
+    ]);
+  });
+
+  it("is solid whenever the app cannot hide, whatever the platform", () => {
+    expect(mainWindowMaterialCalls("darwin", CANNOT_HIDE)).toEqual([
+      { call: "setBackgroundColor", args: ["#121318"] },
+      { call: "setVibrancy", args: [null] },
+    ]);
+  });
+
+  it("does nothing on Linux, which has no material to switch", () => {
+    expect(mainWindowMaterialCalls("linux", CANNOT_HIDE)).toEqual([]);
   });
 });

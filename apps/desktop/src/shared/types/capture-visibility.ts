@@ -23,3 +23,14 @@ export interface CaptureVisibilityStatus {
    */
   canHide: boolean;
 }
+
+/**
+ * Whether the windows wear the hidden "ghost glass" material for this status
+ * (ADR-0065): only when the app can hide **and** is hidden. Visible — by
+ * choice, or because this build or platform cannot hide — is always solid.
+ * The one rule main uses to apply the main window's OS material and the
+ * renderer uses to switch its translucent tints, so the two cannot disagree.
+ */
+export function usesGhostGlass(status: CaptureVisibilityStatus): boolean {
+  return status.canHide && !status.visible;
+}

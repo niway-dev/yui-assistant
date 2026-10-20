@@ -78,6 +78,15 @@ the rail, the panel and the menus with two materials keyed to "Visible in screen
   see-through than the 0.96 shell this ADR chose, and still no blur and no OS material.
 - **Visible:** solid — a `#141519 → #0B0C0F` gradient with a `rgba(122,0,255,.45)` violet border.
 
-Unchanged: no OS material on any window, the square docked edge, the shadows, and the main
-window's solid background. The legibility risk this ADR recorded applies to the hidden material
-and is ADR-0065's reopening condition.
+Unchanged for the overlays: no OS material, the square docked edge and the shadows. The
+legibility risk this ADR recorded applies to the hidden material and is ADR-0065's reopening
+condition.
+
+**The main window** (added the same day, after the owner's live test): while hidden from screen
+share it wears the OS material again — `vibrancy: "under-window"` with
+`visualEffectState: "active"` on macOS, acrylic on Windows 11 — with translucent page tints over
+it; while visible it is solid `#121318`, as this ADR chose. That reverses this ADR's fourth
+decision row for the main window only and only in the hidden state. The reason it met: the owner
+wants a real blur back on the main window. This ADR's shape argument (macOS rounds all four corners
+or none) does not apply to the main window, which keeps normal rounded corners; its cost and
+capture-protection concerns are ADR-0065's reopening conditions.
