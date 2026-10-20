@@ -359,27 +359,29 @@ describe("Panel — placement and exposure", () => {
     expect(indicator).toHaveAttribute("data-share", "hidden");
     expect(indicator).toHaveTextContent(messages.en.shareVisibility.hiddenShort);
     expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "hidden");
+    expect(screen.queryByTestId("share-visible-strip")).not.toBeInTheDocument();
   });
 
-  it("says it is visible, with a violet edge, while visible in screen share", async () => {
+  it("says visible, with the strip and the solid material, while visible in screen share", async () => {
     installPanelApi({ captureVisible: true });
     await renderPanel({ captureVisible: true });
 
     const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
     expect(indicator).toHaveAttribute("data-share", "visible");
     expect(indicator).toHaveTextContent(messages.en.shareVisibility.visibleShort);
+    expect(screen.getByTestId("share-visible-strip")).toHaveTextContent(
+      messages.en.shareVisibility.stripPanel,
+    );
     expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "visible");
   });
 
-  it("hides the app again from the header indicator itself", async () => {
-    const user = userEvent.setup();
-    const state = installPanelApi({ captureVisible: true });
+  it("offers no way to change the mode: only Settings does", async () => {
+    installPanelApi({ captureVisible: true });
     await renderPanel({ captureVisible: true });
 
-    await user.click(screen.getByTestId("share-visibility"));
-
-    expect(state.captureVisible).toBe(false);
-    expect(screen.getByTestId("panel")).toHaveAttribute("data-protection", "hidden");
+    const indicator = within(screen.getByTestId("panel")).getByTestId("share-visibility");
+    expect(indicator.tagName).not.toBe("BUTTON");
+    expect(within(indicator).queryByRole("button")).not.toBeInTheDocument();
   });
 });
 

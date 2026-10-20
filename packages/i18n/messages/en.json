@@ -57,7 +57,7 @@
     "storageHint": "Saved locally — nothing leaves this device.",
     "shareVisibilityTitle": "Visible in screen share",
     "shareVisibilityOn": "On",
-    "shareVisibilityHint": "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. Turns off again each time you open Yui.",
+    "shareVisibilityHint": "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui.",
     "shareVisibilityCannotHide": "This system can’t keep Yui out of screen shares, so Yui is always visible in shares and recordings here.",
     "clickThroughTitle": "Click-through",
     "clickThroughHint": "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts.",
@@ -215,10 +215,9 @@
     "hiddenDetail": "Only you can see Yui. Screen shares and recordings leave it out.",
     "visibleDetail": "People you share your screen with, and any recording, can see Yui.",
     "cannotHideDetail": "This system can’t keep Yui out of screen shares, so shares and recordings show it.",
-    "makeVisible": "Show in share",
-    "makeHidden": "Hide from share",
-    "makeVisibleHint": "Show Yui in your screen share",
-    "makeHiddenHint": "Hide Yui from your screen share"
+    "changeInSettings": "Change it in Settings.",
+    "stripRail": "Shown in your share · rail and panel",
+    "stripPanel": "Others can see this panel in your share"
   },
   "shortcuts": {
     "title": "Shortcuts",
@@ -833,7 +832,12 @@
     "bringNotes": "Notes",
     "noNotes": "No notes attached.",
     "howHistoryTitle": "History",
-    "howHistoryBody": "Every call is kept with its transcript and answers, grouped by the profile it used."
+    "howHistoryBody": "Every call is kept with its transcript and answers, grouped by the profile it used.",
+    "visibleStartTitle": "This call will be visible in screen share",
+    "visibleStartBody": "Visible in screen share is on, so people you share your screen with, and any recording, will see Yui’s rail and panel during the call.",
+    "visibleStartConfirm": "Start visible",
+    "visibleStartHide": "Hide and start",
+    "visibleStartCancel": "Cancel"
   },
   "widget": {
     "pause": "Pause",

@@ -27,16 +27,21 @@
 }
 
 /*
- * While the app is visible in a screen share the edge turns violet, on the
- * rail and here alike (ADR-0063): the panel is in the share, and its border is
- * the one thing that says so without taking room from the content. The
- * header's share indicator says it in words, in both states.
+ * The two materials (ADR-0063, the Live Session v2 design): ghost glass while
+ * hidden from screen share, solid with a violet border while visible — the
+ * panel is in the share, and its border is the one thing that says so without
+ * taking room from the content. The header's chip says it in words in both
+ * states, and the "Visible in screen share" strip across the top while
+ * visible. CSS only: no OS material, no blur (ADR-0047).
  */
+.panel[data-protection="hidden"] {
+  border-color: var(--share-ghost-border);
+  background: var(--share-ghost-fill);
+}
+
 .panel[data-protection="visible"] {
-  border: 1.5px solid var(--share-visible-edge);
-  box-shadow:
-    var(--ov-highlight),
-    inset 0 2px 0 var(--share-visible-fill);
+  border-color: var(--share-solid-border);
+  background: var(--share-solid-fill);
 }
 
 .returnButton {

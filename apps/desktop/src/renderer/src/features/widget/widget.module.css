@@ -3,8 +3,9 @@
  * its content (main sizes the window to the measurement, 60px or 280px wide —
  * `SESSION_WINDOW_SIZES`). It is rounded only on the side facing the
  * interior and has no border on the edge it sits against; `data-side` says
- * which. While the app is visible in a screen share the edge turns violet
- * (`data-protection="visible"`, ADR-0063), on this window and the panel alike.
+ * which. Its material follows screen-share visibility (`data-protection`,
+ * ADR-0063): ghost glass while hidden, solid with a violet edge while visible,
+ * on this window, the panel and the menus alike.
  *
  * Both states are the "terminal" shell (ADR-0047): an almost opaque dark
  * gradient, the 1px border and a top highlight, all CSS — the window has no
@@ -83,14 +84,21 @@
   border-left: 0;
 }
 
-/* A full ring, edge side included, so the violet follows the window's real
-   shape instead of thinning out on the clipped corners, and a 2px top line —
-   the share design's "visible" edge. */
+/*
+ * The two materials (ADR-0063, the Live Session v2 design): hidden from screen
+ * share the rail is translucent "ghost glass"; visible it is solid, with a
+ * violet border as the highlight. A full ring, edge side included, so the
+ * violet follows the window's real shape instead of thinning out on the
+ * clipped corners. CSS only: no OS material, no blur (ADR-0047).
+ */
+.rail[data-protection="hidden"] {
+  border-color: var(--share-ghost-border);
+  background: var(--share-ghost-fill);
+}
+
 .rail[data-protection="visible"] {
-  border: 1.5px solid var(--share-visible-edge);
-  box-shadow:
-    var(--ov-highlight),
-    inset 0 2px 0 var(--share-visible-fill);
+  border-color: var(--share-solid-border);
+  background: var(--share-solid-fill);
 }
 
 .noDrag {

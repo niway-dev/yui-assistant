@@ -84,16 +84,17 @@ export function App({ surface }: { surface: AppSurface }) {
         <TranslatedErrorBoundary>
           <PanelSurface />
         </TranslatedErrorBoundary>
-        {/* No share bar here: the panel carries the share indicator in its
-            own header and its edge (`Panel`), and two would say it twice. */}
+        {/* No corner chip here: the panel carries the share indicator in its
+            own header, strip and material (`Panel`), and two would say it twice. */}
         {clickThroughBanner}
       </div>
     );
   }
 
   // The main window: whatever it is showing (welcome, setup or the app), the
-  // share bar is pinned to its bottom edge and the whole window takes a
-  // violet edge while it is visible (ADR-0063). Deliberately painted inside
+  // share chip sits top-right in the title-bar strip (the Home v2 design) and
+  // the whole window takes a violet edge while it is visible (ADR-0063).
+  // Status only: the mode changes in Settings. Deliberately painted inside
   // the window, not an OS-level indicator: it appears in exactly the captures
   // the mode exposes the window to, so a recording shows unambiguously that
   // the window was visible.
@@ -103,7 +104,7 @@ export function App({ surface }: { surface: AppSurface }) {
         <MainSurface />
       </TranslatedErrorBoundary>
       {clickThroughBanner}
-      <ShareVisibilityIndicator variant="bar" />
+      <ShareVisibilityIndicator variant="corner" />
     </div>
   );
 }

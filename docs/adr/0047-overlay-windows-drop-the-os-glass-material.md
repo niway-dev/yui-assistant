@@ -1,6 +1,9 @@
 # ADR 0047 — Overlay and main windows drop the OS glass material
 
 - **Status:** accepted; implemented in the PR that adds this file (`feat/rail-inner-corners`).
+  Amended by ADR-0063.
+- **Amended by:** [ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) (the overlay
+  shell's tint follows screen-share visibility)
 - **Date:** 2026-10-16
 - **Supersedes:** the "frosted overlay" choice recorded only in code comments
   (`apps/desktop/src/main/overlay/glass-material.ts`, `glassMaterial`). No earlier ADR covered it.
@@ -65,3 +68,16 @@ The owner's call: "lo importante no es que sea un vidrio, es que sea un asistent
 
 Reopen if Electron exposes a per-corner mask for the macOS material, or if the owner wants a real
 blur back and accepts rounded docked corners.
+
+## Amendment (2026-10-20)
+
+[ADR-0063](0063-visible-in-screen-share-is-a-product-mode.md) replaces the single shell tint on
+the rail, the panel and the menus with two materials keyed to "Visible in screen share":
+
+- **Hidden:** "ghost glass" — `rgba(13,15,19,.80)` with a `rgba(255,255,255,.12)` border. More
+  see-through than the 0.96 shell this ADR chose, and still no blur and no OS material.
+- **Visible:** solid — a `#141519 → #0B0C0F` gradient with a `rgba(122,0,255,.45)` violet border.
+
+Unchanged: no OS material on any window, the square docked edge, the shadows, and the main
+window's solid background. The legibility risk this ADR recorded applies to the hidden material
+and is ADR-0063's reopening condition.

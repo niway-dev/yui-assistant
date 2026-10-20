@@ -1,21 +1,22 @@
 import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import {
   ShareVisibilityIndicator,
+  ShareVisibleStrip,
   type ShareVisibilityVariant,
 } from "./share-visibility-indicator";
 
 const share = messages.en.shareVisibility;
-const VARIANTS: ShareVisibilityVariant[] = ["bar", "pill", "slim", "line"];
+const VARIANTS: ShareVisibilityVariant[] = ["corner", "pill", "slim", "line"];
 
 /**
  * ADR-0063: every surface renders this, and it must never leave the state
  * ambiguous — both states always render something, and "hidden" is only
- * claimed when main says the app can hide and does.
+ * claimed when main says the app can hide and does. Status only: the mode
+ * changes in Settings alone.
  */
 describe("ShareVisibilityIndicator", () => {
   it.each(VARIANTS)("%s: renders the hidden state, not nothing", (variant) => {
@@ -36,61 +37,55 @@ describe("ShareVisibilityIndicator", () => {
     expect(indicator.textContent).toMatch(new RegExp(share.visibleShort));
   });
 
-  it("bar: says what each state means in words", () => {
+  it.each(VARIANTS)("%s: is never a control", (variant) => {
     installFakeApi();
-    renderWithProviders(<ShareVisibilityIndicator variant="bar" />);
-    expect(screen.getByText(share.hidden)).toBeInTheDocument();
-    expect(screen.getByText(share.hiddenDetail)).toBeInTheDocument();
-  });
-
-  it("pill: is a toggle that goes through main and shows main's answer", async () => {
-    const user = userEvent.setup();
-    const state = installFakeApi();
-    renderWithProviders(<ShareVisibilityIndicator variant="pill" />);
-
-    const toggle = screen.getByRole("button", { name: new RegExp(share.hidden) });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    await user.click(toggle);
-    expect(state.captureVisible).toBe(true);
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("aria-pressed", "true");
-
-    await user.click(screen.getByTestId("share-visibility"));
-    expect(state.captureVisible).toBe(false);
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "hidden");
-  });
-
-  it("line: is a status line, never a control (a click would close the menu it sits in)", () => {
-    installFakeApi();
-    renderWithProviders(<ShareVisibilityIndicator variant="line" />);
+    renderWithProviders(<ShareVisibilityIndicator variant={variant} />);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByTestId("share-visibility")).toHaveTextContent(share.hidden);
+    expect(screen.getByTestId("share-visibility")).toHaveAttribute("role", "status");
   });
 
-  it("says visible and offers no toggle where this system cannot hide the app", () => {
+  it("corner: says the full state and points to Settings in its tooltip", () => {
+    installFakeApi();
+    renderWithProviders(<ShareVisibilityIndicator variant="corner" />);
+    const indicator = screen.getByTestId("share-visibility");
+    expect(indicator).toHaveTextContent(share.hidden);
+    expect(indicator.getAttribute("title")).toContain(share.hiddenDetail);
+    expect(indicator.getAttribute("title")).toContain(share.changeInSettings);
+  });
+
+  it("says visible, with the reason, where this system cannot hide the app", () => {
     installFakeApi({ canHideFromCapture: false });
-    renderWithProviders(<ShareVisibilityIndicator variant="bar" />, undefined, {
+    renderWithProviders(<ShareVisibilityIndicator variant="corner" />, undefined, {
       visible: true,
       canHide: false,
     });
 
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
-    expect(screen.getByText(share.cannotHideDetail)).toBeInTheDocument();
-    expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
+    const indicator = screen.getByTestId("share-visibility");
+    expect(indicator).toHaveAttribute("data-share", "visible");
+    expect(indicator.getAttribute("title")).toContain(share.cannotHideDetail);
+  });
+});
+
+describe("ShareVisibleStrip", () => {
+  it("renders nothing while hidden", () => {
+    installFakeApi();
+    renderWithProviders(<ShareVisibleStrip surface="rail" />);
+    expect(screen.queryByTestId("share-visible-strip")).not.toBeInTheDocument();
   });
 
-  it("a toggle on a system that cannot hide still reads visible, because main says so", async () => {
-    const user = userEvent.setup();
-    installFakeApi({ canHideFromCapture: false, captureVisible: true });
-    renderWithProviders(<ShareVisibilityIndicator variant="pill" />, undefined, {
-      visible: true,
-      canHide: false,
-    });
-
-    // No button at all: the chip is a plain status.
+  it("says what is exposed while visible, per surface, with no Hide button", () => {
+    installFakeApi({ captureVisible: true });
+    renderWithProviders(
+      <>
+        <ShareVisibleStrip surface="rail" />
+        <ShareVisibleStrip surface="panel" />
+      </>,
+      undefined,
+      true,
+    );
+    const [rail, panel] = screen.getAllByTestId("share-visible-strip");
+    expect(rail).toHaveTextContent(share.stripRail);
+    expect(panel).toHaveTextContent(share.stripPanel);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    await user.click(screen.getByTestId("share-visibility"));
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
   });
 });

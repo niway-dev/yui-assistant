@@ -27,13 +27,13 @@ control.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
-| Row                       | Hint                                                                                                                                                                                                                   | Control                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."     | "Run setup again" → the wizard in replay mode                                                                  |
-| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                             | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
-| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                          | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
-| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                         | Checkbox (live window state, not persisted)                                                                    |
-| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. Turns off again each time you open Yui." | Checkbox (ADR-0063; applies to every window at once; never persisted). An "On" badge beside the label while on |
+| Row                       | Hint                                                                                                                                                                                                                                                        | Control                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                          | "Run setup again" → the wizard in replay mode                                                                  |
+| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                  | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
+| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                               | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
+| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
+| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0063; applies to every window at once; never persisted). An "On" badge beside the label while on |
 
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
@@ -153,20 +153,25 @@ be used by another app." when registration failed. Rebinding goes through
 The mode that lifts content protection from every Yui window at once
 (ADR-0063, amending ADR-0008). It is off on every launch and never stored.
 
+**Changed here only.** The General row's checkbox is the one control (ADR-0063);
+every indicator elsewhere is status only, and its tooltip says "Change it in
+Settings." Home's Start asks before a call starts while it is on (see
+[Home](/desktop/flow/home/#starting-a-session)).
+
 **Where it is shown.** The share indicator
 (`features/share-visibility/share-visibility-indicator.tsx`) is present on every
 surface, in both states, and always reads main's status, never the value just
 requested:
 
-| Surface                           | Hidden (default)                                                                                                               | Visible                                                                                                                                                        | Control                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Main window (welcome, setup, app) | Bottom bar: quiet chip, ghost, "Hidden from screen share" · "Only you can see Yui. Screen shares and recordings leave it out." | Violet chip, eye, "Visible in screen share" · "People you share your screen with, and any recording, can see Yui."; violet-tinted bar and a violet window edge | "Show in share" / "Hide from share" in the bar |
-| Rail, expanded                    | "Hidden" chip in the controls row                                                                                              | Violet "Visible" chip; violet rail edge                                                                                                                        | The chip                                       |
-| Rail, slim                        | Ghost tile over "Hidden" at the top                                                                                            | Violet tile with an eye over "Visible"; violet rail edge                                                                                                       | The tile                                       |
-| Panel                             | "Hidden" chip in the header                                                                                                    | Violet "Visible" chip; violet panel edge                                                                                                                       | The chip                                       |
-| Rail menu popover                 | Footer line "Hidden from screen share"                                                                                         | Footer line "Visible in screen share" in violet text; violet border                                                                                            | None: a click would close the menu             |
-| Home footer                       | Fact "Hidden from screen share"                                                                                                | Fact "Visible in screen share" in violet                                                                                                                       | None (the bar below it toggles)                |
-| Settings › General                | Checkbox off                                                                                                                   | Checkbox on, "On" badge beside the label                                                                                                                       | The checkbox                                   |
+| Surface                           | Hidden (default)                                         | Visible                                                                                       |
+| --------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Main window (welcome, setup, app) | Top-right chip: quiet, ghost, "Hidden from screen share" | Violet chip, eye, "Visible in screen share"; a 1px violet ring and 2px top line on the window |
+| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass           | Violet "Visible" chip; the "Visible in screen share" strip; solid material, violet border     |
+| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass         | Violet tile with an eye over "Visible"; solid material, violet border                         |
+| Panel                             | "Hidden" chip in the header; ghost glass                 | Violet "Visible" chip; the strip; solid material, violet border                               |
+| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass      | Footer line "Visible in screen share" in violet text; solid material, violet border           |
+| Home footer                       | Fact "Hidden from screen share"                          | Fact "Visible in screen share" in violet                                                      |
+| Settings › General                | Checkbox off                                             | Checkbox on, "On" badge beside the label                                                      |
 
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
@@ -174,7 +179,7 @@ requested:
 support (`setContentProtection` exists on macOS and Windows only) together;
 `visible` is true when `canHide` is false or any of the four windows is not
 protected. Where the app cannot hide (Linux, or the dev control build) every
-surface says visible, no toggle is offered, and the Settings checkbox is checked
+surface says visible, Start does not ask, and the Settings checkbox is checked
 and disabled with the hint "This system can’t keep Yui out of screen shares, so
 Yui is always visible in shares and recordings here."
 

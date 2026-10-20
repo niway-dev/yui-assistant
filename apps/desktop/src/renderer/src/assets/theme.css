@@ -240,10 +240,19 @@
   --share-visible-fill: #7a00ff;
   --share-visible-text: #ffffff;
   --share-visible-quiet: rgba(122, 0, 255, 0.14);
-  --share-visible-edge: rgba(122, 0, 255, 0.6);
-  /* The window edge while visible: a 1.5px violet ring and a 2px top line. */
+  --share-visible-edge: rgba(122, 0, 255, 0.45);
+  /* The window edge while visible: a 1px violet ring and a 2px top line. */
   --share-visible-ring:
-    inset 0 0 0 1.5px var(--share-visible-edge), inset 0 2px 0 var(--share-visible-fill);
+    inset 0 0 0 1px var(--share-visible-edge), inset 0 2px 0 var(--share-visible-fill);
+
+  /* The two window materials (the Live Session v2 design, owner's rule):
+     hidden is translucent "ghost glass", visible is solid with violet as the
+     highlight. CSS only — no OS material (ADR-0047) — so the glass shows the
+     desktop through it but does not blur it. */
+  --share-ghost-fill: rgba(13, 15, 19, 0.8);
+  --share-ghost-border: rgba(255, 255, 255, 0.12);
+  --share-solid-fill: linear-gradient(180deg, #141519 0%, #0b0c0f 100%);
+  --share-solid-border: rgba(122, 0, 255, 0.45);
 
   /* Yui, the mascot (ui/yui-face.tsx): a light body with a dark face and
      pink spark marks. Retint per surface by overriding these, not by

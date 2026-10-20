@@ -1,17 +1,17 @@
 /*
- * The share indicator (ADR-0063), drawn after the Home v2 design's share chip:
- * hidden is a quiet white-alpha chip in secondary text with a ghost; visible
- * is the brand-violet fill with white text and an eye. Colours come from the
- * `--share-*` tokens in `assets/theme.css`, so every surface says the same
- * thing in the same colours.
+ * The share indicator (ADR-0063), drawn after the Home v2 design's share chip
+ * and the Live Session v2 rail: hidden is a quiet white-alpha chip in
+ * secondary text with a ghost; visible is the brand-violet fill with white
+ * text and an eye. Colours come from the `--share-*` tokens in
+ * `assets/theme.css`, so every surface says the same thing in the same
+ * colours. Status only: nothing here is a control.
  */
 
 .chip,
 .slim {
   -webkit-app-region: no-drag;
-  border: 0;
-  font: inherit;
   white-space: nowrap;
+  cursor: default;
   transition:
     background var(--dur-hover) var(--ease),
     color var(--dur-hover) var(--ease);
@@ -55,23 +55,16 @@
   letter-spacing: 0.02em;
 }
 
-.toggle {
-  cursor: pointer;
-}
-
-.toggle[data-share="hidden"]:hover {
-  background: rgba(234, 251, 255, 0.14);
-  color: var(--ov-t1);
-}
-
-.toggle[data-share="visible"]:hover {
-  filter: brightness(1.12);
-}
-
-.toggle:focus-visible,
-.action:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+/*
+ * The main window's chip, top-right in the title-bar strip (the Home v2
+ * design's top bar), vertically centred on the traffic lights. Above the
+ * page, outside its drag region.
+ */
+.chip.corner {
+  position: absolute;
+  top: 11px;
+  right: 14px;
+  z-index: 1001;
 }
 
 /* The popover's footer line: no fill, just the state in its colour. */
@@ -90,67 +83,66 @@
   color: var(--ov-accent);
 }
 
-/*
- * The main window's status bar. It sits at the bottom of the window — the
- * edge nobody else owns (the top strip belongs to the traffic lights and the
- * drag region) — and is always there, in both states.
- */
-.bar {
+/* ---- the "Visible in screen share" strip (Live Session v2) */
+
+.strip {
   display: flex;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
-  gap: 0.625rem;
-  min-height: 2rem;
-  padding: 0.3125rem 0.875rem;
-  border-top: 1px solid var(--ov-line);
-  background: var(--app-sidebar);
-  font-size: 0.75rem;
-  -webkit-app-region: no-drag;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ov-line);
+  box-shadow: inset 0 2px 0 var(--share-visible-fill);
 }
 
-.bar[data-share="visible"] {
-  border-top-color: var(--share-visible-edge);
-  background:
-    linear-gradient(0deg, var(--share-visible-quiet), var(--share-visible-quiet)),
-    var(--app-sidebar);
+/* The panel's strip bleeds to the edges of the padded shell it sits in. */
+.strip[data-surface="panel"] {
+  margin: -0.625rem -0.875rem 0;
+  padding: 8px 14px;
 }
 
-.detail {
-  flex: 1 1 auto;
+.stripTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+}
+
+.strip[data-surface="panel"] .stripTile {
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--ov-accent);
+}
+
+.stripText {
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  color: var(--ov-t3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.bar[data-share="visible"] .detail {
-  color: var(--ov-t2);
+.strip[data-surface="panel"] .stripText {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
 }
 
-.action {
-  flex: 0 0 auto;
-  height: 22px;
-  padding: 0 10px;
-  border: 1px solid var(--ov-input-border);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ov-t2);
-  font: inherit;
+.stripTitle {
+  color: var(--ov-t1);
+  font-size: 0.78125rem;
+  font-weight: 600;
+}
+
+.stripDetail {
+  margin-top: 1px;
+  color: var(--ov-accent);
   font-size: 0.71875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background var(--dur-hover) var(--ease),
-    color var(--dur-hover) var(--ease);
 }
 
-.action:hover {
-  background: var(--ov-hover);
-  color: var(--ov-t1);
-}
-
-.action[data-share="visible"] {
-  border-color: var(--share-visible-edge);
-  color: var(--ov-t1);
+.strip[data-surface="panel"] .stripDetail {
+  margin-top: 0;
+  color: var(--ov-t2);
 }

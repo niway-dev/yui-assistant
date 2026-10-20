@@ -27,7 +27,10 @@ import { useCapture } from "@renderer/features/capture/use-capture";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { useSession } from "@renderer/features/session/session-context";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
-import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
+import {
+  ShareVisibilityIndicator,
+  ShareVisibleStrip,
+} from "@renderer/features/share-visibility/share-visibility-indicator";
 import { YuiFace } from "@renderer/ui/yui-face";
 import {
   HEALTH_ACTION_KEY,
@@ -767,6 +770,8 @@ export function Widget(props: WidgetProps) {
   const SlimToggleIcon = props.side === "right" ? ChevronsRight : ChevronsLeft;
   return (
     <div {...rootProps}>
+      {/* The Live Session v2 "visible" strip: only while visible (ADR-0063). */}
+      <ShareVisibleStrip surface="rail" />
       <div className={styles.header}>
         <DragHandle />
         <SessionStatus

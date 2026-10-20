@@ -32,9 +32,16 @@
   color: var(--ov-t1);
 }
 
-/* Visible in a screen share (ADR-0063): the same violet edge as the rail. */
+/* The two materials (ADR-0063): ghost glass while hidden from screen share,
+   solid with the rail's violet border while visible. */
+.popover[data-share="hidden"] {
+  border-color: var(--share-ghost-border);
+  background: var(--share-ghost-fill);
+}
+
 .popover[data-share="visible"] {
-  border-color: var(--share-visible-edge);
+  border-color: var(--share-solid-border);
+  background: var(--share-solid-fill);
 }
 
 .shareFooter {

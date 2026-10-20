@@ -274,24 +274,22 @@ describe("WidgetSurface", () => {
     expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "right");
   });
 
-  it("hides the app from screen share from the rail's own indicator, keeping the session", async () => {
+  it("follows a visibility change made in Settings, live, keeping the session", async () => {
     const user = userEvent.setup();
     vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
-    const state = installFakeApi({
-      currentSession: { sessionId: "s1", profileSlug: "acme" },
-      captureVisible: true,
-    });
-    renderWithProviders(<WidgetSurface />, undefined, true);
+    const state = installFakeApi({ currentSession: { sessionId: "s1", profileSlug: "acme" } });
+    renderWithProviders(<WidgetSurface />, undefined, false);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     await user.click(widgetButton(t.expand));
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
-
-    await user.click(screen.getByTestId("share-visibility"));
-
-    expect(state.captureVisible).toBe(false);
     expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "hidden");
+
+    // Settings, in the main window, goes through the same bridge, and main broadcasts.
+    await act(() => window.api.overlay.setCaptureVisible(true));
+
+    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
+    expect(screen.getByTestId("share-visible-strip")).toBeInTheDocument();
     expect(state.sessionCloseCalls).toBe(0);
   });
 

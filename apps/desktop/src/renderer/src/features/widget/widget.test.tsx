@@ -471,17 +471,22 @@ describe("Widget — what the window is exposing", () => {
     expect(screen.queryByTestId("widget-protection-off")).not.toBeInTheDocument();
   });
 
-  it("toggles visibility from the indicator itself, without ending the session", async () => {
-    const user = userEvent.setup();
-    const state = installSessionApi();
-    const props = widgetProps();
-    await renderWidget(props);
+  it("shows the Live Session v2 visible strip only while visible, with no Hide button", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+    expect(screen.queryByTestId("share-visible-strip")).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId("share-visibility"));
+    cleanup();
+    await renderWidget(widgetProps(), true);
+    const strip = screen.getByTestId("share-visible-strip");
+    expect(strip).toHaveTextContent(share.stripRail);
+    expect(within(strip).queryByRole("button")).not.toBeInTheDocument();
+  });
 
-    expect(state.captureVisible).toBe(true);
-    expect(screen.getByTestId("widget")).toHaveAttribute("data-protection", "visible");
-    expect(props.onStop).not.toHaveBeenCalled();
+  it("keeps the indicator status-only: the mode changes in Settings", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+    expect(screen.getByTestId("share-visibility").tagName).not.toBe("BUTTON");
   });
 
   it("marks click-through when that is on", async () => {

@@ -39,9 +39,10 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    elapsed timer (`mm:ss`; hours roll into minutes; frozen while paused,
    `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
    it never hides it.
-2. **Controls row:** the share indicator — a toggle chip, "Hidden" (ghost, quiet)
-   or "Visible" (eye, violet fill); its tooltip says "Hidden from screen share" /
-   "Visible in screen share", what that means, and what a click does — then
+2. **Controls row:** the share indicator — a status chip, not a control,
+   "Hidden" (ghost, quiet) or "Visible" (eye, violet fill); its tooltip says
+   "Hidden from screen share" / "Visible in screen share", what that means, and
+   "Change it in Settings." — then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
    "Clicks pass through Yui to the app behind it"), and **Pause/Resume** (icon
    button; while paused the Resume button takes the brand fill).
@@ -74,7 +75,7 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 ### Slim rail, top to bottom
 
 Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
-a click toggles it) → horizontal grip →
+status only) → horizontal grip →
 the status as one glyph (radio icon, pause, or a warning triangle for degraded,
 down, recovering, failed, stopped; the label is in its tooltip) → the timer →
 two 3-bar mini meters (ME, CALL) → divider → Checklist (icon and count, or "—")
@@ -212,16 +213,27 @@ reduced-motion).
 
 Whether a screen share can see Yui is shown on every surface, in both states
 (ADR-0063, `features/share-visibility/share-visibility-indicator.tsx`): the
-main window's bottom bar, the rail's chip (expanded) or tile (slim), the panel
-header's chip, and the menu popover's footer line. While visible, every window
-also takes a violet edge (a 1.5 px ring and a 2 px top line). The state comes
-from main and says what the windows actually do; it is never persisted and is
-hidden on every launch. Click-through has its own amber banner ("◇
+main window's top-right chip, the rail's chip (expanded) or tile (slim), the
+panel header's chip, and the menu popover's footer line. None is a control: the
+mode changes in Settings only. The state comes from main and says what the
+windows actually do; it is never persisted and is hidden on every launch.
+
+The rail, the panel and the menus switch material with it (the Live Session v2
+design):
+
+| State   | Material                                                                   | Extra                                                                                                                                                            |
+| ------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Hidden  | Ghost glass: `rgba(13,15,19,.80)`, border `rgba(255,255,255,.12)`; no blur | —                                                                                                                                                                |
+| Visible | Solid: gradient `#141519 → #0B0C0F`, violet border `rgba(122,0,255,.45)`   | The expanded rail opens with a strip: violet eye tile, "Visible in screen share", "Shown in your share · rail and panel", a 2 px violet top line; no Hide button | Click-through has its own amber banner ("◇ |
+
 Click-through is on — clicks pass through to the app behind it") on the main
 window and the panel, and a chip on the rail.
 
-The "Session ended" card shows no share chip; the rail's violet edge still
-shows while visible.
+The "Session ended" card shows no share chip; the rail's material and violet
+border still show while visible.
+
+Planned, not built, from the same design: the rail's disclosure header with the
+audio sources, the health chip, and its Ask and End layout.
 
 ## Window placement
 

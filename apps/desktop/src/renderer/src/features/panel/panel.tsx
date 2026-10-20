@@ -16,7 +16,10 @@ import { AskPanel, type PendingAsk } from "@renderer/features/ask/ask-panel";
 import { AddReminder, ChecklistTab } from "@renderer/features/checklist/checklist-tab";
 import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
-import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
+import {
+  ShareVisibilityIndicator,
+  ShareVisibleStrip,
+} from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
 import { PANEL_TABS, type PanelTab, type SessionEvent } from "@shared/types";
@@ -234,6 +237,7 @@ export function Panel(props: PanelProps) {
       // states, and the edge turns violet while visible.
       data-protection={captureVisible ? "visible" : "hidden"}
     >
+      <ShareVisibleStrip surface="panel" />
       <header className={styles.header}>
         {/* The panel's own share of the one draggable region — a leaf element,
             like the widget's, so no control ever becomes a window handle. */}

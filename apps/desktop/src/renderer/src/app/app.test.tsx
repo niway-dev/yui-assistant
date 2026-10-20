@@ -81,13 +81,13 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
 
 /**
  * docs/adr/0063-visible-in-screen-share-is-a-product-mode.md: the main
- * window's share bar is always there and always says one of the two states.
+ * window's top-right share chip is always there and always says one of the two states.
  * `main.tsx` fetches the real status before the first paint specifically so
  * there is no frame where it says "hidden" while the window is visible — a
  * recording could start in that exact frame. `renderWithProviders`'s
  * `captureVisible` argument stands in for that fetch here.
  */
-describe("App share bar", () => {
+describe("App share chip", () => {
   beforeEach(() => {
     installFakeApi();
   });
@@ -95,18 +95,18 @@ describe("App share bar", () => {
   it("says hidden from screen share by default — present, not merely an absent warning", () => {
     const { container } = renderWithProviders(<App surface="main" />, undefined, false);
 
-    const bar = screen.getByTestId("share-visibility");
-    expect(bar).toHaveAttribute("data-share", "hidden");
-    expect(bar).toHaveTextContent(share.hidden);
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip).toHaveAttribute("data-share", "hidden");
+    expect(chip).toHaveTextContent(share.hidden);
     expect(container.firstElementChild).toHaveAttribute("data-share", "hidden");
   });
 
   it("says visible from the very first render when the initial status says so", () => {
     const { container } = renderWithProviders(<App surface="main" />, undefined, true);
 
-    const bar = screen.getByTestId("share-visibility");
-    expect(bar).toHaveAttribute("data-share", "visible");
-    expect(bar).toHaveTextContent(share.visible);
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip).toHaveAttribute("data-share", "visible");
+    expect(chip).toHaveTextContent(share.visible);
     // The window's violet edge hangs off the shell.
     expect(container.firstElementChild).toHaveAttribute("data-share", "visible");
   });
@@ -123,15 +123,12 @@ describe("App share bar", () => {
     expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
   });
 
-  it("toggles from the bar's own control", async () => {
-    const user = userEvent.setup();
-    const state = installFakeApi();
+  it("is a status chip, not a control: the mode changes in Settings", () => {
     renderWithProviders(<App surface="main" />, undefined, false);
 
-    await user.click(screen.getByTestId("share-visibility-toggle"));
-
-    expect(state.captureVisible).toBe(true);
-    expect(screen.getByTestId("share-visibility")).toHaveAttribute("data-share", "visible");
+    const chip = screen.getByTestId("share-visibility");
+    expect(chip.tagName).not.toBe("BUTTON");
+    expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
   });
 
   it("never says the old alarm copy", () => {
@@ -143,7 +140,7 @@ describe("App share bar", () => {
 
 /**
  * docs/execution-plan.md Phase 3: the click-through banner is a separate,
- * visually distinct indicator from the share bar above — same
+ * visually distinct indicator from the share chip above — same
  * "fetched before first paint, broadcast live" shape, deliberately different
  * copy/colour (see app.module.css) so a screenshot can never confuse the two.
  * Mirrors the capture-visibility describe block's exact three-case shape.
@@ -178,7 +175,7 @@ describe("App click-through banner", () => {
     expect(screen.getByText(/click-through/i)).toBeInTheDocument();
   });
 
-  it("never renders the same text as the share bar, even when both are active", () => {
+  it("never renders the same text as the share chip, even when both are active", () => {
     renderWithProviders(<App surface="main" />, undefined, true, true);
 
     const banners = screen.getAllByRole("status");

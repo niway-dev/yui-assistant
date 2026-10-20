@@ -24,6 +24,7 @@ import {
   transcriptionOptionFor,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { VisibleStartDialog } from "@renderer/features/share-visibility/visible-start-dialog";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
@@ -102,7 +103,9 @@ export function HomePage({
   } = useProfiles();
   const { sessions } = useSessionHistory();
   const { start, error } = useSession();
-  const { captureVisible } = useCaptureVisibility();
+  const { captureVisible, canHide, setCaptureVisible } = useCaptureVisibility();
+  // Open while Home asks whether to start a call that is visible in screen share (ADR-0063).
+  const [confirmingVisibleStart, setConfirmingVisibleStart] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
 
@@ -288,17 +291,44 @@ export function HomePage({
     t,
   ]);
 
+  // Every Start — the button, Quick call, ⌘⏎ — comes through here. While
+  // "Visible in screen share" is on, the call would show in the user's share
+  // from its first second, so Home asks first (ADR-0063); hidden, it starts at
+  // once. A system that cannot hide at all is not asked: there is no mode to
+  // turn off, and every surface already says visible.
+  const requestStart = useCallback((): void => {
+    if (!canStart || confirmingVisibleStart) return;
+    if (captureVisible && canHide) {
+      setConfirmingVisibleStart(true);
+      return;
+    }
+    void handleStart();
+  }, [canStart, confirmingVisibleStart, captureVisible, canHide, handleStart]);
+
+  const startVisible = useCallback((): void => {
+    setConfirmingVisibleStart(false);
+    void handleStart();
+  }, [handleStart]);
+
+  const hideAndStart = useCallback(async (): Promise<void> => {
+    setConfirmingVisibleStart(false);
+    await setCaptureVisible(false);
+    await handleStart();
+  }, [handleStart, setCaptureVisible]);
+
+  const cancelVisibleStart = useCallback((): void => setConfirmingVisibleStart(false), []);
+
   // ⌘⏎ (Ctrl+Enter elsewhere) starts the call from anywhere on Home — the
   // chord printed on the button. Window-local, not a global shortcut.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
-      void handleStart();
+      requestStart();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleStart]);
+  }, [requestStart]);
 
   const howOpen = showHow ?? noProfiles;
 
@@ -460,7 +490,7 @@ export function HomePage({
           disabled={!canStart}
           aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
           aria-keyshortcuts="Meta+Enter"
-          onClick={() => void handleStart()}
+          onClick={requestStart}
         >
           <YuiFace className={styles.startFace} size={18} state="idle" />
           {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
@@ -469,6 +499,13 @@ export function HomePage({
           </kbd>
         </Button>
       </footer>
+      {confirmingVisibleStart && (
+        <VisibleStartDialog
+          onStartVisible={startVisible}
+          onHideAndStart={() => void hideAndStart()}
+          onCancel={cancelVisibleStart}
+        />
+      )}
     </div>
   );
 }

@@ -57,7 +57,7 @@
     "storageHint": "Se guarda localmente: nada sale de este dispositivo.",
     "shareVisibilityTitle": "Visible al compartir pantalla",
     "shareVisibilityOn": "Activado",
-    "shareVisibilityHint": "Desactivado, Yui no aparece al compartir pantalla ni en grabaciones, y solo tú lo ves. Activado, todos en tu pantalla compartida ven cada ventana de Yui, útil para mostrarle a alguien cómo funciona. Se desactiva otra vez cada vez que abres Yui.",
+    "shareVisibilityHint": "Desactivado, Yui no aparece al compartir pantalla ni en grabaciones, y solo tú lo ves. Activado, todos en tu pantalla compartida ven cada ventana de Yui, útil para mostrarle a alguien cómo funciona. Solo se cambia aquí. Se desactiva otra vez cada vez que abres Yui.",
     "shareVisibilityCannotHide": "Este sistema no puede ocultar a Yui al compartir pantalla, así que aquí Yui siempre aparece en pantallas compartidas y grabaciones.",
     "clickThroughTitle": "Clic a través",
     "clickThroughHint": "Los clics del mouse pasan a través de la ventana hacia lo que está detrás. Mientras está activo, la casilla misma deja de responder a los clics; el ajuste no se guarda, así que se restablece al reiniciar la app.",
@@ -215,10 +215,9 @@
     "hiddenDetail": "Solo tú ves a Yui. Las pantallas compartidas y las grabaciones no lo muestran.",
     "visibleDetail": "Quienes ven tu pantalla compartida, y cualquier grabación, pueden ver a Yui.",
     "cannotHideDetail": "Este sistema no puede ocultar a Yui al compartir pantalla, así que aparece en pantallas compartidas y grabaciones.",
-    "makeVisible": "Mostrar al compartir",
-    "makeHidden": "Ocultar al compartir",
-    "makeVisibleHint": "Mostrar a Yui en tu pantalla compartida",
-    "makeHiddenHint": "Ocultar a Yui de tu pantalla compartida"
+    "changeInSettings": "Cámbialo en Ajustes.",
+    "stripRail": "Se ve en tu pantalla compartida · rail y panel",
+    "stripPanel": "Otros pueden ver este panel en tu pantalla compartida"
   },
   "shortcuts": {
     "title": "Atajos",
@@ -833,7 +832,12 @@
     "bringNotes": "Notas",
     "noNotes": "Sin notas adjuntas.",
     "howHistoryTitle": "Historial",
-    "howHistoryBody": "Cada llamada se guarda con su transcripción y respuestas, agrupada por el perfil que usó."
+    "howHistoryBody": "Cada llamada se guarda con su transcripción y respuestas, agrupada por el perfil que usó.",
+    "visibleStartTitle": "Esta llamada será visible al compartir pantalla",
+    "visibleStartBody": "Visible al compartir pantalla está activado, así que quienes vean tu pantalla compartida, y cualquier grabación, verán el rail y el panel de Yui durante la llamada.",
+    "visibleStartConfirm": "Empezar visible",
+    "visibleStartHide": "Ocultar y empezar",
+    "visibleStartCancel": "Cancelar"
   },
   "widget": {
     "pause": "Pausar",

@@ -114,7 +114,7 @@ you ask."
   "Answers in cloud · \{provider\}" or "Answers on this Mac · \{model\}", and
   the share state: "Hidden from screen share" with a ghost icon, or "Visible in
   screen share" with an eye, in violet, while that mode is on (ADR-0063). The
-  main window's share bar sits below the page — see
+  same state sits in the main window's top-right chip on every page — see
   [Settings](/desktop/flow/settings/#visible-in-screen-share).
 - "Profile: answers on this Mac" when the selected profile is confidential or
   names a local model in `model:` while the default answers in the cloud
@@ -139,6 +139,16 @@ you ask."
   shortcut.
 
 ## Starting a session
+
+**While "Visible in screen share" is on, Start asks first** (ADR-0063,
+`features/share-visibility/visible-start-dialog.tsx`). The button, Quick call
+and ⌘⏎ all go through `requestStart`: while visible it opens a dialog — "This
+call will be visible in screen share" / "Visible in screen share is on, so
+people you share your screen with, and any recording, will see Yui’s rail and
+panel during the call." — with "Cancel" (focused; Esc too, nothing starts),
+"Hide and start" (turns the mode off through `overlay:set-capture-visible`, then
+starts) and "Start visible". While hidden there is no extra step. Where the app
+cannot hide at all (Linux, the dev control build) it does not ask.
 
 `handleStart` in `HomePage`, then `useSession().start` (`features/session/
 session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
