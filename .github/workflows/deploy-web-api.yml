@@ -16,10 +16,13 @@ name: Deploy web-api
 #   API Worker (all uploaded as Worker secrets with `wrangler deploy --secrets-file`)
 #     secrets  DATABASE_URL, BETTER_AUTH_SECRET            required
 #              GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET      optional (Google sign-in)
+#              GH_OAUTH_CLIENT_ID, GH_OAUTH_CLIENT_SECRET  optional (GitHub sign-in), uploaded as
+#                                                          GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET:
+#                                                          Actions refuses secret names starting GITHUB_
 #              APPLE_CLIENT_ID, APPLE_CLIENT_SECRET        optional (Apple sign-in)
 #              RESEND_API_KEY                              optional (sign-in email)
 #     vars     CORS_ORIGIN, BETTER_AUTH_URL                required, https://askyui.app
-#              AUTH_EMAIL_FROM                             optional
+#              AUTH_EMAIL_FROM, APPLE_APP_BUNDLE_IDENTIFIER optional
 #   Web Worker
 #     vars     VITE_SERVER_URL                             required (build and runtime)
 #   Deploy credentials
@@ -114,16 +117,19 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GITHUB_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
           APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
           APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           CORS_ORIGIN: ${{ vars.CORS_ORIGIN }}
           BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
           AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM }}
+          APPLE_APP_BUNDLE_IDENTIFIER: ${{ vars.APPLE_APP_BUNDLE_IDENTIFIER }}
         run: >-
           node .github/scripts/write-secrets-file.mjs "$RUNNER_TEMP/api-secrets.json"
           --required DATABASE_URL,BETTER_AUTH_SECRET,CORS_ORIGIN,BETTER_AUTH_URL
-          --optional GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,APPLE_CLIENT_ID,APPLE_CLIENT_SECRET,RESEND_API_KEY,AUTH_EMAIL_FROM
+          --optional GOOGLE_CLIENT_ID,GOOGLE_CLIENT_SECRET,GITHUB_CLIENT_ID,GITHUB_CLIENT_SECRET,APPLE_CLIENT_ID,APPLE_CLIENT_SECRET,APPLE_APP_BUNDLE_IDENTIFIER,RESEND_API_KEY,AUTH_EMAIL_FROM
 
       - name: Deploy the API Worker
         working-directory: apps/server-hono
