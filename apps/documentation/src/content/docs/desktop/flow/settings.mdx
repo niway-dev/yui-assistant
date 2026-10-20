@@ -53,7 +53,7 @@ downloading. There is no switch to turn updates off.
 (`docs/adr/0051-desktop-account-via-browser-sign-in.md`): the email, name and plan come from
 askyui.app, and there is no "Simulated" badge and no "Demo outcomes" row any more. Sign-in itself is on
 the [welcome and sign-in screen](/desktop/flow/onboarding/#welcome-and-sign-in), including the
-paste-code path that development builds always need (macOS routes `yui://` only to packaged apps).
+paste-code path that development builds rely on (the app registers `yui://` only when packaged).
 
 - **Signed out:** there is no signed-out state here. Every mode needs an account (ADR-0054), so a
   signed-out account shows the [welcome and sign-in

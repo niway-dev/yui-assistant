@@ -76,9 +76,9 @@ What the person sees on the desktop: [Onboarding](/desktop/flow/onboarding).
   some app through macOS's own registration, including another packaged Yui build on the same Mac
   (`lsregister -dump` shows which one claims `yui:`), so do not rely on it.
 - **The same code can arrive twice.** The done page shows "Open Yui" 4 s after its redirect even
-  when the app already opened. The second exchange fails because the code was used; while signed
-  in, the app ignores that failure instead of signing out. Before the fix, it showed "This sign-in
-  wasn't started from this app" over a session that had just been saved.
+  when the app already opened. The second exchange fails because the code was used. A code that
+  arrives while the app is signed in never changes the account state when it fails; it is only
+  logged (`account.sign-in.failed`).
 - **The pasted value is the plugin's cookie envelope,** `base64url(JSON{identifier,state})`, not
   the bare code. A bare code fails with "Code verifier not found" (#200).
 - **`yui-desktop`, `yui` and `/auth/callback` are copied in three places:** `infra-auth`, the web's

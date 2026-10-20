@@ -314,16 +314,39 @@ describe("signing in with the deep link", () => {
         .mockResolvedValueOnce(exchangeOk())
         .mockResolvedValueOnce({ ok: false, kind: "not-started-here" }),
     });
-    const { adapter, sessions, net } = build({ signIn });
+    const { adapter, sessions, net, snapshots } = build({ signIn });
     await adapter.startSignIn();
     await adapter.handleCallback(CODE);
     const signedIn = adapter.get();
+    expect(signedIn.state.status).toBe("signed-in");
+    const broadcasts = snapshots.length;
 
     const snapshot = await adapter.handleCallback(CODE);
 
     expect(snapshot).toEqual(signedIn);
+    expect(snapshots).toHaveLength(broadcasts);
     expect(sessions.saves.at(-1)).toMatchObject({ token: TOKEN, user: ANA });
     expect(net.calls.some((c) => c.key === "POST /api/auth/sign-out")).toBe(false);
+  });
+
+  it("shows no failure when the person signs out while a repeated code is being exchanged", async () => {
+    let release: (value: ExchangeResult) => void = () => {};
+    const signIn = fakeSignIn({
+      exchange: vi.fn(
+        () =>
+          new Promise<ExchangeResult>((resolve) => {
+            release = resolve;
+          }),
+      ),
+    });
+    const { adapter } = build({ saved: SAVED, signIn });
+
+    const replay = adapter.handleCallback(CODE);
+    await adapter.signOut();
+    release({ ok: false, kind: "not-started-here" });
+    await replay;
+
+    expect(adapter.get().state).toEqual({ status: "signed-out", lastFailure: null });
   });
 
   it("stays signed in when a code that is not a code is pasted while signed in", async () => {

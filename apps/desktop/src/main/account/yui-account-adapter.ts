@@ -172,25 +172,24 @@ export class YuiAccountAdapter implements AccountService {
 
   /** Exchanges a code (from the deep link or pasted) for this Mac's own session. */
   private async complete(value: string, source: "link" | "paste"): Promise<AccountSnapshot> {
+    // Read when the code arrives, not after the exchange: a code that fails never ends a session
+    // this Mac already had (the same code arriving twice, from the done page's "Open Yui" after the
+    // app already opened), nor reports a failure over a sign-out made while it was exchanging.
+    const signedInOnArrival = this.state.status === "signed-in";
+    const reject = (kind: AccountSignInFailure): AccountSnapshot => {
+      log("info", "account.sign-in.failed", { source, kind });
+      if (!signedInOnArrival) this.fail(kind);
+      return this.get();
+    };
     const signIn = this.options.signIn;
-    if (signIn === null) {
-      this.fail("not-configured");
-      return this.get();
-    }
+    if (signIn === null) return reject("not-configured");
     if (this.exchanging) return this.get();
-    if (value.length === 0 || value.length > MAX_CODE_LENGTH) {
-      this.fail("invalid-code");
-      return this.get();
-    }
+    if (value.length === 0 || value.length > MAX_CODE_LENGTH) return reject("invalid-code");
     this.exchanging = true;
     const previousToken = this.token;
     try {
       const result = await signIn.exchange(value);
-      if (!result.ok) {
-        this.fail(result.kind);
-        log("info", "account.sign-in.failed", { source, kind: result.kind });
-        return this.get();
-      }
+      if (!result.ok) return reject(result.kind);
       this.token = result.token;
       this.options.sessions.save({ token: result.token, user: result.user, plan: null });
       this.lastRefreshAt = Number.NEGATIVE_INFINITY;
@@ -289,13 +288,7 @@ export class YuiAccountAdapter implements AccountService {
     }
   }
 
-  /**
-   * A failed sign-in attempt never ends a session this Mac already has: the same code arriving a
-   * second time (the browser page's "Open Yui" after the app already opened) fails by design, and
-   * only a 401 or an empty session from the server signs anyone out.
-   */
   private fail(failure: AccountSignInFailure): void {
-    if (this.state.status === "signed-in") return;
     this.set({ status: "signed-out", lastFailure: failure });
   }
 
