@@ -304,14 +304,16 @@ const jsonLines = <T>(text: string) =>
     .filter(Boolean)
     .map((l) => JSON.parse(l) as T);
 
-function listFiles(repo: string, pr: number): PrFile[] {
+// `gh --jq` prints string results raw, like `jq -r`: `@json` of an object prints the object's
+// JSON, and `@json` of a string prints the quoted string. One JSON value per line either way.
+export function listFiles(repo: string, pr: number): PrFile[] {
   const jq = ".[] | {filename, additions, deletions, patch} | @json";
-  return jsonLines<string>(
+  return jsonLines<PrFile>(
     gh(["api", "--paginate", `repos/${repo}/pulls/${pr}/files`, "--jq", jq]),
-  ).map((s) => JSON.parse(s) as PrFile);
+  );
 }
 
-function lastReviewedSha(repo: string, pr: number) {
+export function lastReviewedSha(repo: string, pr: number) {
   const jq = '.[] | select(.user.login == "github-actions[bot]") | .body | @json';
   const bodies = jsonLines<string>(
     gh(["api", "--paginate", `repos/${repo}/pulls/${pr}/reviews`, "--jq", jq]),
@@ -324,7 +326,7 @@ function lastReviewedSha(repo: string, pr: number) {
   );
 }
 
-function compareFiles(repo: string, base: string, head: string) {
+export function compareFiles(repo: string, base: string, head: string) {
   const jq = "{status, files: [.files[] | {filename, additions, deletions, patch}]}";
   return JSON.parse(gh(["api", `repos/${repo}/compare/${base}...${head}`, "--jq", jq])) as {
     status: string;
@@ -332,7 +334,7 @@ function compareFiles(repo: string, base: string, head: string) {
   };
 }
 
-function openThreads(repo: string, pr: number) {
+export function openThreads(repo: string, pr: number) {
   const [owner, name] = repo.split("/");
   const query = `query($owner: String!, $name: String!, $pr: Int!) {
     repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
