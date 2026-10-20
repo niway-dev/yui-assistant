@@ -4,7 +4,8 @@ name: Desktop CI
 # and the Playwright smoke against the built app. Lint, format and type-check
 # for the whole repo are `bun run verify`, in PR Validation and pre-push.
 #
-# LADDER RUNG 3 — `push: main` and `desktop-v*` tags, not every PR push
+# RETIRED to workflow_dispatch by ADR 0061 (see `on:`). Previously LADDER RUNG 3 —
+# `push: main` and `desktop-v*` tags, not every PR push
 # (2026-09-24, cost decision; numbers in docs/backlog/ci-minutes-audit.md, the
 # decision in docs/adr/0020, the rules in general-knowledge
 # monorepos/ci-runner-cost.md). Before this change a desktop PR push cost
@@ -39,18 +40,11 @@ name: Desktop CI
 # Windows/Linux product legs return as a matrix when that platform work starts.
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "desktop-v*.*.*"
-    paths:
-      - "apps/desktop/**"
-      - "packages/i18n/**"
-      - "packages/overlay-core/**"
-      - "packages/tokens/**"
-      - "bun.lock"
-      - ".github/workflows/ci-desktop.yml"
+  # Manual only since ADR 0061. Its `push: main` and tag runs duplicated the release
+  # candidate (`verify` + build + this same smoke, release-candidate.yml) and the
+  # release gate (release-desktop.yml), and billed a Linux build on every desktop merge.
+  # Dispatch it for a risky change you want checked on a clean runner before merging.
+  # The header above about rung 3 and `paths` is the history of that trigger.
   workflow_dispatch:
 
 concurrency:

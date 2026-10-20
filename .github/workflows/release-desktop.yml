@@ -22,12 +22,28 @@ name: Release Desktop
 # Until those secrets exist this workflow will fail, which is the intended
 # behaviour: releasing an unsigned desktop app is worse than not releasing one.
 # ---------------------------------------------------------------------------
+#
+# Order (ADR 0061): verify (Linux) -> build -> core E2E against that build (macOS,
+# the platform that ships) -> sign & notarize -> publish. The E2E is a step on the
+# macOS runner the release already pays for, not a new job, so it adds about a minute.
+#
+# ALWAYS ABLE TO SIGN: if the core E2E is red for a reason that is not the app (a
+# runner image change, a flake) and a release cannot wait, re-run this workflow by
+# hand on the tag with `skip_e2e` ticked:
+#   gh workflow run release-desktop.yml --ref desktop-vX.Y.Z -f skip_e2e=true
+# `verify` still runs and still gates signing; only the E2E step is skipped, and the
+# run says so in an annotation. Use it as an exception, never as the default.
 
 on:
   push:
     tags:
       - "desktop-v*.*.*"
   workflow_dispatch:
+    inputs:
+      skip_e2e:
+        description: "Skip the core E2E step (exception only; verify still gates signing)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -143,7 +159,27 @@ jobs:
           fi
           echo "APPLE_API_KEY=$KEY_PATH" >> "$GITHUB_ENV"
 
-      - name: Build, sign & notarize
+      # Core E2E (ADR 0061): e2e/app.spec.ts against this exact build, on macOS. It
+      # proves the packaged entry opens its window, the renderer cannot reach Node and a
+      # typed IPC call works — the failure that would otherwise ship signed.
+      - name: Build
+        working-directory: apps/desktop
+        env:
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+        run: bun run build
+
+      - name: Core E2E (Playwright, built app)
+        if: ${{ !inputs.skip_e2e }}
+        working-directory: apps/desktop
+        run: |
+          bun run setup:electron
+          bunx playwright test e2e/app.spec.ts
+
+      - name: Note the skipped E2E
+        if: ${{ inputs.skip_e2e }}
+        run: echo "::warning title=Core E2E skipped::This release was signed without the core E2E (manual skip_e2e). verify still passed."
+
+      - name: Sign & notarize
         working-directory: apps/desktop
         env:
           # electron-builder reads these straight from the environment. CSC_LINK
@@ -155,7 +191,6 @@ jobs:
           # Not a secret: inlined into the main bundle by electron-vite (apps/desktop/.env.example).
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
         run: |
-          bun run build
           # arm64 only: the bundled engines are arm64 builds (ADR-0024), so an
           # x64 DMG would install an app whose local models cannot start.
           bunx electron-builder --mac --arm64 --publish never

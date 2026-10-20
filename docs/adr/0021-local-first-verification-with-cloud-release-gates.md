@@ -4,6 +4,7 @@
   kaipu-record-monorepo to invisible-assistant", then "que verify haga lo mismo que kaipu, ese es
   el patrón"). PRs #70-#73 are merged to `main`; see "Implementation" for the per-PR mapping.
 - **Date:** 2026-09-24
+- **Amended by:** [ADR-0061](0061-candidate-only-verification-with-core-e2e.md) — Draft → Ready replaces the `verify` label; the release gate gains a core E2E step (2026-10-20)
 - **Extends:** [ADR 0020](./0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md), which tiered the
   checks. This one moves the _enforcement point_.
 - **Prior art:** kaipu-record-monorepo ADR 0004, "Local-first verification with cloud release
@@ -186,3 +187,12 @@ unlabeled`; `edited` covers a base change when a lower PR in a stack merges. Its
   `verify` job still runs only on release-please PRs.
 - `.github/workflows/pr-integration.yml` keeps a path-filtered `pull_request`
   trigger (base `main`; `apps/server-hono` and the Hono-pattern packages).
+
+## Amendment (2026-10-20): Draft → Ready, and a core E2E before signing
+
+[ADR-0061](0061-candidate-only-verification-with-core-e2e.md) changes two facts recorded here.
+The candidate tier's trigger is the PR's draft state, not the `verify` label: release-please
+opens its PR as a draft, and Ready for review starts the verification. And `release-desktop.yml`
+runs `e2e/app.spec.ts` against the built app on the macOS runner before signing, with a
+`skip_e2e` dispatch input as the escape hatch. The release boundary as the enforced gate, and
+`verify` in the pre-push hook, are unchanged.

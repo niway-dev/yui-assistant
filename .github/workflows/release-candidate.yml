@@ -1,68 +1,74 @@
 name: Release candidate
 
-# The candidate tier (ADR 0021): runs `verify` and the desktop suite on the release
-# PR that release-please maintains — that is, on `main` as it will be tagged, BEFORE
-# the tag exists. A failure here costs a fix and a push. The same failure in
-# release-desktop.yml costs a tag, an empty GitHub Release and a patch release,
-# because release-please creates both before the release workflow runs.
+# Tier: candidate (ADR 0061, amending ADR 0021). Verifies ONLY the release PR that
+# release-please maintains, on `main` as it will be tagged, BEFORE the tag exists. A
+# failure here costs a fix and a push; the same failure in release-desktop.yml costs a
+# tag. The rules are general-knowledge monorepos/release-gated-verification.md, section
+# "A required check with candidate-only verification".
 #
-# This is the ONLY `pull_request`-triggered workflow that runs by default in this
-# repository. On every other PR the `verify` job is skipped by the `if:` below,
-# which allocates no runner and so costs nothing. `pr-integration.yml` also keeps a
-# `pull_request` trigger but its job is gated off by a repository variable.
+# This repository is private and exists mainly to sign and ship the desktop app, so
+# runner minutes go to the candidate and the release, nowhere else. Every other PR gets
+# the required check reported in seconds and runs nothing.
 #
-# The `verify` LABEL is the trigger, and the gate. release-please rewrites its PR on
-# every merge to `main`, so running on each of those updates would verify a state
-# that was superseded before it ever shipped. With the label, nothing runs while
-# merges accumulate; labelling the PR says "I am releasing this", and from that
-# moment every update to it is verified until it merges. Without the label the job
-# FAILS in seconds with an instruction — it does not skip — so making the gate job a
-# required check on `main` turns the label into a precondition of merging a release,
-# the same shape as a review approval.
+# READINESS — draft means "still accumulating", Ready for review means "verify this".
+# release-please opens its PR as a draft (`draft-pull-request` in
+# release-please-config.json) and rewrites it on every releasable merge; a draft
+# allocates no runner. Pressing Ready for review starts the verification, and every
+# later revision is re-verified, with the superseded run cancelled. This replaced a
+# `verify` label: label triggers also fire on release-please's own `autorelease: *`
+# labels and start verifications nobody asked for.
 #
-# Forgetting the label is not dangerous: release-desktop.yml's own `verify` job sits
-# behind `needs:`, so an unverified candidate that somehow merges still fails at the
-# tag, before anything is signed.
+# The required check is `Release candidate verified` (ruleset "main release"). It
+# reports from a decision, never from the event shape:
+#   ordinary non-draft PR            -> passes at once ("not a release candidate")
+#   release PR, verify finished      -> passes or fails with verify
+#   draft, or verify cancelled       -> reports NOTHING (GitHub keeps the worst
+#                                       conclusion across runs on a commit, so a red
+#                                       from a run that decided nothing would outlive
+#                                       the green that follows it)
 #
-# See general-knowledge/monorepos/pr-checks.md, "Making a sometimes-skipped job a
-# required check".
+# No separate classify job: the only input is the head branch name, which the `if:`
+# reads directly, and one fewer job is one fewer billed minute on every ordinary PR.
+#
+# REOPEN when a release PR fails on a regression that takes more than one bisect to
+# place, or when a second person merges regularly.
 on:
-  # No `branches:` filter, on purpose. The `gate` job below is a required check, and
-  # a required check that never reports blocks the merge forever. In a stack of PRs
-  # (gh-stack, or GitHub's stacked PRs), every PR but the bottom one targets another
-  # PR's branch, not `main`; with a `main` filter this workflow never ran on them and
-  # they sat at "Not ready" with the check "Expected — Waiting for status". `verify`
-  # still runs only on release-please PRs (its `if:`), so this costs one gate minute.
+  # No `branches:` filter, on purpose: in a stack every PR but the bottom one targets
+  # another PR's branch, yet each is judged against `main`'s required check. With a
+  # `main` filter the upper layers never report and sit on "Expected" forever.
   pull_request:
-    # `labeled`/`unlabeled` are not in the default event set and are what let a label
-    # start a run. `synchronize` is kept so a labelled PR re-verifies as it changes.
-    # `edited` covers a base change: when a lower PR in a stack merges, GitHub
-    # retargets the next one, and that fires `edited`, not `synchronize`.
-    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+    # ready_for_review   — THE trigger.
+    # synchronize        — a new revision while ready; re-verify.
+    # converted_to_draft — back to accumulating; cancels in-flight verification below.
+    # opened/reopened    — a PR opened as ready needs its required check from the start.
+    # `labeled`/`unlabeled` and `edited` are deliberately ABSENT: release-please edits
+    # its PR body in the same second it force-pushes, and an `edited` twin run verifies
+    # nothing. A stacked PR retargeted onto `main` needs one push (or close and reopen)
+    # to start its run.
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  # The manual path: validate a risky change in a clean environment before merging it
+  # (ADR 0021's risky-change list).
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+# No workflow-level `concurrency`: an irrelevant event would cancel an in-flight
+# verification before its own job conditions skip it. Cancellation lives on `verify`.
 
 jobs:
   verify:
     name: Verify release candidate
     runs-on: ubuntu-latest
     # release-please names its branch `release-please--branches--main--components--desktop`.
-    # workflow_dispatch is the manual path, for validating a risky change in a clean
-    # environment before merging it (ADR 0021's risky-change list).
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--') }}
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' || (
+          github.event.pull_request.draft == false &&
+          startsWith(github.head_ref, 'release-please--')
+        )
+      }}
+    concurrency:
+      group: verify-candidate-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     steps:
-      # Runs before checkout so the unlabelled path costs seconds, not a build. A
-      # failure here is the gate, not an error: it means "this release has not been
-      # marked ready".
-      - name: Require the verify label
-        if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'verify') }}
-        run: |
-          echo "::error title=Release not marked ready::Add the 'verify' label to this PR to run the release verification. Until it passes, this candidate is not verified and must not be merged."
-          exit 1
-
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -81,9 +87,9 @@ jobs:
 
       # Keyed on the lockfile + turbo config, never on `github.sha`: entries are
       # immutable, so a per-SHA key mints one per push per caching job and eats the
-      # repository's 10 GB budget. Note that release-please's version bump changes
-      # apps/desktop/package.json, so desktop's own tasks re-run on a release
-      # candidate by design — the unchanged packages still hit.
+      # repository's 10 GB budget. release-please's version bump changes
+      # apps/desktop/package.json, so desktop's own tasks re-run on a candidate by
+      # design — the unchanged packages still hit.
       - name: Cache turbo outputs
         uses: actions/cache@v4
         with:
@@ -98,26 +104,50 @@ jobs:
       - name: Verify
         run: bun run verify
 
-      # The desktop bundle is otherwise built only inside release-desktop.yml, on the
-      # macOS runner, after the tag exists. Building it here surfaces a bundling
-      # failure before the tag, at no extra job.
-      - name: Build the desktop bundle
-        run: bun run --cwd apps/desktop build
+      # Core E2E only (ADR 0061): e2e/app.spec.ts against the built app — the window
+      # opens, the renderer cannot reach Node, one typed IPC call works. It has no
+      # platform gate, so Linux tests it for real. The platform-gated specs need real
+      # OS grants and stay manual. Chromium's shared libraries and a virtual display
+      # are not on the runner by default.
+      - name: Install Playwright system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          bunx playwright install-deps chromium
 
-  # The required check. It ALWAYS runs, which is the whole point: a required check
-  # that never reports leaves the PR perpetually pending and blocks merge forever.
-  # `verify` above is skipped on ordinary PRs and fails on unlabelled release PRs, so
-  # it cannot be the required one. This job reads its result and reports for it.
-  # `if: always()` is load-bearing — without it this job is skipped whenever its
-  # dependency is, which is the exact failure it exists to prevent.
-  #
-  # Five seconds of work, billed as one minute. That is the price of the merge button
-  # greying out until a release has actually been verified.
+      # `test:e2e` runs `setup:electron`, then `build` (type-check + electron-vite,
+      # which also surfaces a bundling failure before the tag), then the smoke.
+      - name: Build & core E2E (Playwright, built app)
+        working-directory: apps/desktop
+        run: xvfb-run --auto-servernum bun run test:e2e
+
+  # Returning a ready PR to draft means "not this one after all": join verify's group
+  # to cancel it. Reports nothing the gate reads.
+  cancel-superseded:
+    name: Cancel verification when returned to draft
+    if: ${{ github.event.action == 'converted_to_draft' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: verify-candidate-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Returned to draft; any in-flight verification for this PR is cancelled."
+
+  # The REQUIRED check. Seconds of work, billed as one minute.
   gate:
     name: Release candidate verified
     runs-on: ubuntu-latest
     needs: [verify]
-    if: always() && github.event_name == 'pull_request'
+    if: >-
+      ${{
+        always() &&
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false && (
+          !startsWith(github.head_ref, 'release-please--') ||
+          needs.verify.result == 'success' ||
+          needs.verify.result == 'failure'
+        )
+      }}
     steps:
       - name: Decide
         env:
@@ -133,5 +163,5 @@ jobs:
             echo "Release candidate verified."
             exit 0
           fi
-          echo "::error title=Release candidate not verified::Add the 'verify' label to run the release verification. This PR cannot be merged until it passes (verify job: $VERIFY)."
+          echo "::error title=Release candidate not verified::verify job: $VERIFY. Fix it and push; the PR re-verifies on every revision while it is ready for review."
           exit 1

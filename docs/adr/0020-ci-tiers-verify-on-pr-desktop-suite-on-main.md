@@ -4,7 +4,7 @@
   implemented in PR #68 (merged 2026-09-24, `522b17d`). The first runs were measured at 2 units
   per PR push and 4 per desktop merge (`docs/backlog/ci-minutes-audit.md`).
 - **Date:** 2026-09-24
-- **Amended by:** ADR-0021 (decision 1, the per-PR gate, is superseded)
+- **Amended by:** ADR-0021 (decision 1, the per-PR gate, is superseded); [ADR-0061](0061-candidate-only-verification-with-core-e2e.md) (the desktop suite on `main` is manual only)
 
 ## Context
 
@@ -118,3 +118,10 @@ so decision 1 as written no longer holds. The `main`/tag tier stands:
 `.github/workflows/ci-desktop.yml` runs on push to `main` and `desktop-v*` tags, on
 `ubuntu-latest`, and its job now has a `bun run test` step in `apps/desktop` before
 the Playwright smoke.
+
+## Amendment (2026-10-20): the desktop suite on `main` is manual only
+
+[ADR-0061](0061-candidate-only-verification-with-core-e2e.md) retires `ci-desktop.yml`'s
+`push: main` and tag triggers to `workflow_dispatch`. The same `verify`, build and E2E smoke now
+run on the ready release candidate (`release-candidate.yml`), and the core E2E runs again on
+macOS before signing.
