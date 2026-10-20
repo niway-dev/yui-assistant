@@ -44,8 +44,8 @@ every folder the config lists.
 Which folder and tags each variable has, and where its production value lives:
 [Environment variables](/environment-variables). Production still reads GitHub, not Infisical.
 
-**Not verified live:** `env:pull` was checked only against a fake Infisical CLI. The repository has
-no `.infisical.json` yet, so no real pull has run.
+**Verified 2026-10-20:** a real `env:pull` against Infisical `dev` wrote all three files (mode 600,
+nothing tracked by git). **Not verified live:** sign-in on `localhost:3001` with the pulled files.
 
 ## How it works
 

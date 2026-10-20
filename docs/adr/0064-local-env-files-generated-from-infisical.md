@@ -2,8 +2,8 @@
 
 - **Status:** accepted (2026-10-20, owner request: "vamos a generar un .env desde Infisical, como
   hacemos en Kaipu … un script y un archivo de config que diga dónde van los .env"). Implemented
-  on `feat/env-pull-infisical`; checked against a fake Infisical CLI only, because no Infisical
-  project is linked yet.
+  on `feat/env-pull-infisical`; a real pull against the linked project wrote all three `dev` files
+  on 2026-10-20. The apps have not been started on them yet.
 - **Date:** 2026-10-20
 
 ## Context
