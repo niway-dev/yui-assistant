@@ -17,6 +17,12 @@ export default defineConfig({
           items: [{ slug: "index" }],
         },
         {
+          // One page per feature, the current state end to end. On trial since
+          // 2026-10-19 (features/index.mdx); the list is generated, never hand-kept.
+          label: "Features",
+          autogenerate: { directory: "features" },
+        },
+        {
           // The overlay product. Everything below this entry is the Hono
           // pattern this repository was scaffolded from. It is unrelated to the
           // overlay and outside its verify gate; it is no longer kept inert —

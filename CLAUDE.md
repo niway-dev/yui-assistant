@@ -75,6 +75,7 @@ changes something a person can observe updates the docs **in the same PR**:
 | A screen, a control, UI copy, a state, or a flow step                    | The matching page in `apps/documentation/src/content/docs/desktop/flow/`                              |
 | A setting, a default (model, provider, threshold, timing), or a shortcut | `desktop/flow/settings.mdx` and the reference page that owns it (`desktop/*.mdx`)                     |
 | The transcription or reasoning pipeline                                  | `desktop/transcription-*.mdx`, `desktop/settings-and-memory.mdx`                                      |
+| A feature's paths, configuration, flow or a gotcha                       | Its page in `apps/documentation/src/content/docs/features/` and its `lastVerified` (trial)            |
 | Implements, retires or contradicts an ADR                                | That ADR's **Status** line, plus a dated `## Amendment (YYYY-MM-DD)` when a fact changed              |
 | Adds an ADR or changes an ADR's state                                    | Its row in `docs/adr/README.md`                                                                       |
 | Ships, abandons or supersedes part of a spec                             | A status banner at the top of the spec in `docs/specs/`; delete a plan in `docs/plans/` once it ships |
@@ -91,6 +92,10 @@ Rules that keep this honest:
 - One place per doc type: specs in `docs/specs/`, ADRs in `docs/adr/`, plans in `docs/plans/`. The old
   `docs/superpowers/` folder was retired into `docs/specs/` and `docs/plans/`; do not recreate it.
 - Every PR body answers the template's **Docs** section; "N/A" needs a reason.
+- **Feature docs are on trial since 2026-10-19** (review 2026-11-19, `features/index.mdx`). Read
+  a feature's doc before changing it, then only the paths its "Where it lives" table names. A doc
+  describes the current state and is rewritten, never appended to; it links ADRs and never copies
+  their reasoning; it stays under 100 lines.
 - A full audit (every ADR, spec and doc page against the code) is on demand only — before a
   release or a native port — not scheduled.
 
