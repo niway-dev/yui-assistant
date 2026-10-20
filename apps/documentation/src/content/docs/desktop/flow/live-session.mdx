@@ -212,7 +212,7 @@ reduced-motion).
 ### Share indicator and click-through
 
 Whether a screen share can see Yui is shown on every surface, in both states
-(ADR-0065, `features/share-visibility/share-visibility-indicator.tsx`): the
+(ADR-0066, `features/share-visibility/share-visibility-indicator.tsx`): the
 main window's top-right chip, the rail's chip (expanded, hidden) or the strip
 (expanded, visible), its tile (slim), the panel header's chip (hidden) or strip
 (visible), and the menu popover's footer line. None is a control: the
@@ -227,7 +227,7 @@ design):
 | Hidden  | Ghost glass: `rgba(13,15,19,.80)`, border `rgba(255,255,255,.12)`; no blur | —                                                                                                                                                                                        |
 | Visible | Solid: gradient `#141519 → #0B0C0F`, the same neutral border               | The expanded rail opens with a strip (violet eye tile, "Visible in screen share", "Shown in your share · rail and panel") in place of the controls-row chip; no Hide button, no top line |
 
-No window draws a violet edge (ADR-0065: it did not follow the rounded corners
+No window draws a violet edge (ADR-0066: it did not follow the rounded corners
 in a live test). Click-through has its own amber banner ("◇
 Click-through is on — clicks pass through to the app behind it") on the main
 window and the panel, and a chip on the rail.

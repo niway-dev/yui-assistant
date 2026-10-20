@@ -99,7 +99,7 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
  * synchronous assertion below is never racing a state update that lands after
  * the test has finished.
  */
-/** `captureVisible` seeds the share status the rail reads from `CaptureVisibilityProvider` (ADR-0065). */
+/** `captureVisible` seeds the share status the rail reads from `CaptureVisibilityProvider` (ADR-0066). */
 async function renderWidget(props: WidgetProps, captureVisible = false): Promise<void> {
   renderWithProviders(<Widget {...props} />, undefined, captureVisible);
   await act(async () => {
@@ -446,7 +446,7 @@ describe("Widget — callbacks", () => {
 
 /**
  * The rail has no strip to spare for the banners the main window renders, so
- * it says both states itself: the share indicator (ADR-0065) and a
+ * it says both states itself: the share indicator (ADR-0066) and a
  * click-through chip.
  */
 describe("Widget — what the window is exposing", () => {

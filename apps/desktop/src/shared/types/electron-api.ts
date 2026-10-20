@@ -104,7 +104,7 @@ export interface DesktopApi {
   };
   overlay: {
     /**
-     * "Visible in screen share" (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`):
+     * "Visible in screen share" (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`):
      * whether others can see the app in a screen share or recording right
      * now, as main applied it. Never persisted — always hidden right after
      * launch (unless this build or platform cannot hide at all).

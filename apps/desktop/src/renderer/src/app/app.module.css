@@ -16,7 +16,7 @@
 }
 
 /*
- * The main window's ghost glass (ADR-0065). While hidden from screen share,
+ * The main window's ghost glass (ADR-0066). While hidden from screen share,
  * main puts the OS material behind this window — `vibrancy: "under-window"`
  * on macOS, acrylic on Windows 11 — and the page's own grounds become light
  * tints over it, so the blurred desktop clearly shows through. The material

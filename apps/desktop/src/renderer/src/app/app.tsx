@@ -93,14 +93,14 @@ export function App({ surface }: { surface: AppSurface }) {
 
   // The main window: whatever it is showing (welcome, setup or the app), the
   // share chip sits top-right in the title-bar strip (the Home v2 design) and
-  // the whole window takes a violet edge while it is visible (ADR-0065).
+  // the whole window takes a violet edge while it is visible (ADR-0066).
   // Status only: the mode changes in Settings. Deliberately painted inside
   // the window, not an OS-level indicator: it appears in exactly the captures
   // the mode exposes the window to, so a recording shows unambiguously that
   // the window was visible.
   //
   // `data-material`: while hidden, main has put the OS material behind this
-  // window (ADR-0065), and the page's backgrounds become translucent tints so
+  // window (ADR-0066), and the page's backgrounds become translucent tints so
   // it shows through. The same `usesGhostGlass` rule main applies it by.
   const material = usesGhostGlass({ visible: captureVisible, canHide }) ? "glass" : "solid";
   return (

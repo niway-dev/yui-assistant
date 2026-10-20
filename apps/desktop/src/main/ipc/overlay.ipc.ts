@@ -41,14 +41,14 @@ export interface RegisterOverlayIpcOptions {
   /**
    * Called with every status this subsystem derives — once at registration and
    * after every change — so a window whose look follows it (the main window's
-   * material, ADR-0065) reads the same source of truth as the indicators.
+   * material, ADR-0066) reads the same source of truth as the indicators.
    */
   onStatusChanged?: (status: CaptureVisibilityStatus) => void;
 }
 
 /**
  * Exposes overlay runtime toggles to the renderer: "Visible in screen share"
- * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`, amending
+ * (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`, amending
  * `docs/adr/0008-debug-capture-visibility-toggle.md`) and click-through
  * (`docs/execution-plan.md` Phase 3) live in the same file because both are
  * "one boolean on a live window, announced over IPC".

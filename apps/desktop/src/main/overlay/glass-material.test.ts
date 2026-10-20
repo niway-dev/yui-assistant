@@ -33,7 +33,7 @@ const HIDDEN = { visible: false, canHide: true } as const;
 const VISIBLE = { visible: true, canHide: true } as const;
 const CANNOT_HIDE = { visible: true, canHide: false } as const;
 
-describe("mainWindowMaterial (at construction: every launch starts hidden, ADR-0065)", () => {
+describe("mainWindowMaterial (at construction: every launch starts hidden, ADR-0066)", () => {
   it("opens in the macOS material over a transparent background when the app can hide", () => {
     expect(mainWindowMaterial("darwin", { canHide: true })).toEqual({
       backgroundColor: "#00000000",

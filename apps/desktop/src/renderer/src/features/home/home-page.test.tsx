@@ -417,7 +417,7 @@ describe("HomePage", () => {
   describe("screen-share visibility", () => {
     const share = messages.en.shareVisibility;
 
-    /** ADR-0065: a call started while visible shows in the share from its first second. */
+    /** ADR-0066: a call started while visible shows in the share from its first second. */
     describe("starting while visible asks first", () => {
       const home = messages.en.home;
 

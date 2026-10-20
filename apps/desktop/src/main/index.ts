@@ -914,11 +914,11 @@ async function bootstrap(): Promise<void> {
   // is app-wide, so it must never leave one window exposed while the others
   // stay protected — and the status every indicator renders is derived from
   // all of them plus whether this build and platform can protect at all
-  // (ADR-0065).
+  // (ADR-0066).
   registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
-    // The main window's material follows the same status (ADR-0065).
+    // The main window's material follows the same status (ADR-0066).
     onStatusChanged: (status) => mainWindow.applyShareMaterial(status),
     canHide: canHideFromCapture({
       buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),

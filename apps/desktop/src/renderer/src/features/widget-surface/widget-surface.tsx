@@ -137,7 +137,7 @@ export function WidgetSurface() {
         onShowChecklist={() => void window.api.panel.showTab("checklist")}
         // Click-through, which the main window shows as a banner. The rail has
         // no strip to spare, so it says it in a chip. Share visibility is read
-        // by the rail's own indicator from `useCaptureVisibility` (ADR-0065).
+        // by the rail's own indicator from `useCaptureVisibility` (ADR-0066).
         exposure={{ clickThrough: clickThroughEnabled }}
         ended={ended}
         // The rail's height is not a constant: a profile summary line, a

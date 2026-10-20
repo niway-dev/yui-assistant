@@ -3,7 +3,7 @@ import type { CaptureVisibilityStatus } from "@shared/types";
 /**
  * "Visible in screen share" — the product mode that lifts content protection
  * so the people a user shares their screen with can see the app
- * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`, which
+ * (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`, which
  * promotes the debug/demo override `docs/adr/0008-debug-capture-visibility-toggle.md`
  * introduced).
  *

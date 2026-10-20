@@ -13,7 +13,7 @@ const share = messages.en.shareVisibility;
 const VARIANTS: ShareVisibilityVariant[] = ["corner", "pill", "slim", "line"];
 
 /**
- * ADR-0065: every surface renders this, and it must never leave the state
+ * ADR-0066: every surface renders this, and it must never leave the state
  * ambiguous — both states always render something, and "hidden" is only
  * claimed when main says the app can hide and does. Status only: the mode
  * changes in Settings alone.

@@ -1,7 +1,7 @@
 /**
  * Whether the app's windows show up in a screen share or recording right now
  * — the one fact every surface's share indicator renders
- * (`docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`).
+ * (`docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`).
  *
  * Derived in main from the protection it actually applied to every window,
  * never from what the renderer last asked for, so the indicator cannot drift
@@ -26,7 +26,7 @@ export interface CaptureVisibilityStatus {
 
 /**
  * Whether the windows wear the hidden "ghost glass" material for this status
- * (ADR-0065): only when the app can hide **and** is hidden. Visible — by
+ * (ADR-0066): only when the app can hide **and** is hidden. Visible — by
  * choice, or because this build or platform cannot hide — is always solid.
  * The one rule main uses to apply the main window's OS material and the
  * renderer uses to switch its translucent tints, so the two cannot disagree.

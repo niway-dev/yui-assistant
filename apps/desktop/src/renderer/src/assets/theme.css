@@ -229,7 +229,7 @@
   --accent-call-quiet: rgba(0, 229, 255, 0.16);
 
   /* ---------------------------------------------------------------------
-   * Screen-share visibility (ADR-0065, the Home v2 design's "share chip").
+   * Screen-share visibility (ADR-0066, the Home v2 design's "share chip").
    * Hidden is the calm default: a quiet white-alpha chip in secondary text.
    * Visible is the brand fill with white text — noticeable, never an alarm.
    * Brand violet as a fill only, per the table above. No violet window edge:
@@ -250,7 +250,7 @@
   --share-solid-fill: linear-gradient(180deg, #141519 0%, #0b0c0f 100%);
   --share-solid-border: rgba(255, 255, 255, 0.12);
 
-  /* The main window's ghost glass (ADR-0065): tints over the OS material,
+  /* The main window's ghost glass (ADR-0066): tints over the OS material,
      which already blurs and darkens the backdrop, so far lighter than the
      overlays' 0.80. The `-light` pair is for a light system appearance,
      where the material itself is light (`app.module.css`). */

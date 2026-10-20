@@ -247,7 +247,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 />
               </div>
 
-              {/* "Visible in screen share" (docs/adr/0065-visible-in-screen-share-is-a-product-mode.md):
+              {/* "Visible in screen share" (docs/adr/0066-visible-in-screen-share-is-a-product-mode.md):
               never persisted — this always reads off right after launch,
               whatever a previous session left it as (see
               capture-visibility-context.tsx). The checkbox shows what main

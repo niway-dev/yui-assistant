@@ -80,7 +80,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
 }
 
 /**
- * docs/adr/0065-visible-in-screen-share-is-a-product-mode.md: the main
+ * docs/adr/0066-visible-in-screen-share-is-a-product-mode.md: the main
  * window's top-right share chip is always there and always says one of the two states.
  * `main.tsx` fetches the real status before the first paint specifically so
  * there is no frame where it says "hidden" while the window is visible — a
@@ -131,7 +131,7 @@ describe("App share chip", () => {
     expect(screen.queryByTestId("share-visibility-toggle")).not.toBeInTheDocument();
   });
 
-  /** ADR-0065: the main window's tints follow the same rule main applies the OS material by. */
+  /** ADR-0066: the main window's tints follow the same rule main applies the OS material by. */
   it("switches the page to the translucent glass tints while hidden, and back to solid while visible", async () => {
     renderWithProviders(<App surface="main" />, undefined, false);
     expect(screen.getByTestId("main-shell")).toHaveAttribute("data-material", "glass");

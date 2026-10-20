@@ -233,7 +233,7 @@ export function Panel(props: PanelProps) {
       className={styles.panel}
       data-testid="panel"
       // Whether a screen share can see this window comes from the one copy of
-      // what main applied (ADR-0065): the header's indicator says it in both
+      // what main applied (ADR-0066): the header's indicator says it in both
       // states, and the edge turns violet while visible.
       data-protection={captureVisible ? "visible" : "hidden"}
     >

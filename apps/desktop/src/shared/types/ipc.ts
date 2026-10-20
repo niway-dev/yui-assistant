@@ -28,7 +28,7 @@ export const IPC_CHANNELS = {
    * "Visible in screen share": whether the app's windows are lifted out of
    * content protection. Never persisted, always hidden on launch. Get and set
    * both answer with the `CaptureVisibilityStatus` main actually applied. See
-   * `docs/adr/0065-visible-in-screen-share-is-a-product-mode.md`.
+   * `docs/adr/0066-visible-in-screen-share-is-a-product-mode.md`.
    */
   overlayGetCaptureVisibility: "overlay:get-capture-visibility",
   overlaySetCaptureVisible: "overlay:set-capture-visible",

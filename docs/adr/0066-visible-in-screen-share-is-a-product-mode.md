@@ -1,4 +1,4 @@
-# ADR 0065 — "Visible in screen share" is a product mode, with an always-on indicator
+# ADR 0066 — "Visible in screen share" is a product mode, with an always-on indicator
 
 - **Status:** accepted (2026-10-20, owner request; revised the same day with the owner's answers
   on toggle location, start warning, placement and materials; revised again after the owner's

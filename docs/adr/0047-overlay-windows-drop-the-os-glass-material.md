@@ -1,8 +1,8 @@
 # ADR 0047 — Overlay and main windows drop the OS glass material
 
 - **Status:** accepted; implemented in the PR that adds this file (`feat/rail-inner-corners`).
-  Amended by ADR-0065.
-- **Amended by:** [ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) (the overlay
+  Amended by ADR-0066.
+- **Amended by:** [ADR-0066](0066-visible-in-screen-share-is-a-product-mode.md) (the overlay
   shell's tint follows screen-share visibility)
 - **Date:** 2026-10-16
 - **Supersedes:** the "frosted overlay" choice recorded only in code comments
@@ -71,7 +71,7 @@ blur back and accepts rounded docked corners.
 
 ## Amendment (2026-10-20)
 
-[ADR-0065](0065-visible-in-screen-share-is-a-product-mode.md) replaces the single shell tint on
+[ADR-0066](0066-visible-in-screen-share-is-a-product-mode.md) replaces the single shell tint on
 the rail, the panel and the menus with two materials keyed to "Visible in screen share":
 
 - **Hidden:** "ghost glass" — `rgba(13,15,19,.80)` with a `rgba(255,255,255,.12)` border. More
@@ -79,7 +79,7 @@ the rail, the panel and the menus with two materials keyed to "Visible in screen
 - **Visible:** solid — a `#141519 → #0B0C0F` gradient with a `rgba(122,0,255,.45)` violet border.
 
 Unchanged for the overlays: no OS material, the square docked edge and the shadows. The
-legibility risk this ADR recorded applies to the hidden material and is ADR-0065's reopening
+legibility risk this ADR recorded applies to the hidden material and is ADR-0066's reopening
 condition.
 
 **The main window** (added the same day, after the owner's live tests): while hidden from screen
@@ -90,5 +90,5 @@ visible it is solid `#121318`, as this ADR chose. That reverses this ADR's fourt
 the main window only and only in the hidden state. The reason it met: the owner wants a real
 blur back on the main window. This ADR's shape argument (macOS rounds all four corners or none)
 does not apply to the main window, which keeps normal rounded corners; its cost and
-capture-protection concerns are ADR-0065's reopening conditions. A transparent main window with
+capture-protection concerns are ADR-0066's reopening conditions. A transparent main window with
 no material was tried in between and dropped at the owner's request.

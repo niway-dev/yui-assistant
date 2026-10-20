@@ -53,7 +53,7 @@ export const MAIN_WINDOW_VIBRANCY = "under-window" as const;
 export const MAIN_WINDOW_BACKGROUND_MATERIAL = "acrylic" as const;
 
 /**
- * The main (base) window's material at construction (ADR-0065, amending
+ * The main (base) window's material at construction (ADR-0066, amending
  * ADR-0047's fourth decision row for this window only). Every launch starts
  * hidden from screen share, so a platform that can hide opens with the OS
  * material — `vibrancy` on macOS, acrylic on Windows — over a transparent

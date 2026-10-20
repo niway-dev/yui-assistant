@@ -83,7 +83,7 @@
   gap: 0.5rem;
 }
 
-/* "Visible in screen share" is on: the share indicator's violet fill (ADR-0065). */
+/* "Visible in screen share" is on: the share indicator's violet fill (ADR-0066). */
 .onBadge {
   padding: 1px 7px;
   border-radius: var(--radius-pill);

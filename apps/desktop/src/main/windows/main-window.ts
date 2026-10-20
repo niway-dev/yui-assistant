@@ -50,7 +50,7 @@ export interface MainWindow {
   setMode(mode: "setup" | "app"): void;
   /**
    * Puts the window in the material the screen-share status asks for
-   * (ADR-0065): the OS material while hidden, solid while visible. Called by
+   * (ADR-0066): the OS material while hidden, solid while visible. Called by
    * `registerOverlayIpc` with the status it derived from every window — never
    * from renderer state.
    */
@@ -97,7 +97,7 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     ...titleBarChrome(),
     /* Every launch starts hidden from screen share, so a platform that can
        hide opens in the OS material (ghost glass); one that cannot opens solid
-       (ADR-0065). `applyShareMaterial` switches it afterwards. */
+       (ADR-0066). `applyShareMaterial` switches it afterwards. */
     ...mainWindowMaterial(process.platform, { canHide }),
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {
