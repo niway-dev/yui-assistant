@@ -1,0 +1,102 @@
+name: Claude PR review
+
+# An advisory code review by Claude Sonnet 5.5, paid from the Anthropic Console API
+# credits through the `ANTHROPIC_API_KEY` secret. It never blocks a merge: the review
+# is a set of comments, not a required check, and this repository has no branch
+# protection anyway.
+#
+# It runs narrowly, because Actions minutes are the cost ADR 0021 already cut:
+#   - `review`: once, when a pull request opens ready for review or leaves draft.
+#     A later push does not re-run it.
+#   - `on-demand`: when the repository owner comments `@claude` on a pull request,
+#     for example `@claude review again` after a push, or a question about the diff.
+#
+# Comments come from `github-actions[bot]` through the workflow token, so the Claude
+# GitHub App does not need to be installed.
+#
+# The review job gets read-only tools (read files, read the PR, comment). It is safe
+# here because only the owner opens pull requests in this private repository; a
+# public repository needs the extra guards for fork pull requests and prompt
+# injection before copying this file.
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude review
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Review the pull request
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. Read CLAUDE.md first: it holds this repository's
+            rules, and the ADRs in docs/adr/ hold its decisions.
+
+            Report only what a careful reviewer would ask the author to change:
+            1. Correctness bugs: give the concrete input or state that fails and what
+               happens.
+            2. Security problems, especially in the Electron main/preload boundary and
+               in anything that handles credentials or user data.
+            3. Violations of CLAUDE.md, including the "Docs track the code" table: a
+               PR that changes something observable must update its docs page.
+            4. A change that contradicts an accepted ADR without superseding it.
+
+            Use inline comments for specific lines. Finish with one short summary
+            comment listing the findings by severity. If you find nothing worth
+            changing, say so in one sentence. Skip praise, style nits a formatter
+            would catch, and speculation you cannot tie to the diff. Write in English.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+
+  on-demand:
+    name: Claude on demand
+    if: |
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      github.event.comment.author_association == 'OWNER' &&
+      contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Answer the comment
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          claude_args: |
+            --model claude-sonnet-5-5
