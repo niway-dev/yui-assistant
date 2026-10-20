@@ -10,7 +10,9 @@ tags: [ci, desktop, web, api]
 release-please keeps one release PR per unit open on `main`. Merging it is what ships.
 
 - **`desktop`** (`apps/desktop`, tag `desktop-v*`).
-  - **Build:** the arm64 app is built, signed with the Developer ID and notarized.
+  - **Build:** the arm64 app is built, the core E2E (`e2e/app.spec.ts`) opens that build on
+    macOS (ADR-0062; a red run stops the release), and then it is signed with the Developer ID
+    and notarized.
   - **Publish:** the DMG goes to a GitHub Release. With the variable `PUBLISH_UPDATES=true`, the
     update feed and installers also go to R2.
 - **`web-api`** (`apps/web-hono` and `apps/server-hono`; their versions are linked; tags

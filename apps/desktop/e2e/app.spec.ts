@@ -49,11 +49,12 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
     await page.waitForLoadState("domcontentloaded");
 
-    // The window exists and is really this app's shell, not a blank page. The
-    // app's identity is the sidebar's brand, not an `h1`: the heading belongs
-    // to whichever page is open, and the base app opens on Home, whose title
-    // is product copy free to change (it reads "Start a session." today).
-    await expect(page.getByRole("navigation", { name: "Yui" })).toBeVisible();
+    // The window exists and is really this app's renderer, not a blank page.
+    // A fresh profile has no account, and the app signs in first (PR #196), so
+    // the first screen is the welcome screen, not the sidebar shell. Found by
+    // its test id, not its copy: the heading and label are product text free
+    // to change, and this suite runs in whatever locale the runner has.
+    await expect(page.getByTestId("welcome-screen")).toBeVisible();
 
     // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
     // reach Node. `contextIsolation: true` + `nodeIntegration: false`

@@ -82,7 +82,7 @@
     },
     "apps/server-hono": {
       "name": "server-hono",
-      "version": "1.0.0",
+      "version": "0.1.0",
       "dependencies": {
         "@invisible-assistant/application": "workspace:*",
         "@invisible-assistant/domain": "workspace:*",
@@ -108,6 +108,7 @@
     },
     "apps/web-hono": {
       "name": "web-hono",
+      "version": "0.1.0",
       "dependencies": {
         "@base-ui/react": "^1.0.0",
         "@better-auth/electron": "1.7.11",

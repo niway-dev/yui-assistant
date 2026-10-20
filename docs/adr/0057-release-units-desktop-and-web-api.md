@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-10-19, owner decisions: "web-api release que sea explícito", "por tag
   como desktop", "no tenemos tantos minutos gratis … lo importante de hacer el GitHub Actions es el
   firmar y subir a R2"). Implemented on `feat/release-web-api`; no release has run yet.
+- **Amended by:** [ADR 0062](0062-core-e2e-before-signing.md) (the core E2E runs before signing)
 - **Date:** 2026-10-19
 - **Amends:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) — decisions 5
   and 6 (the candidate tier on the release PR and its always-reporting required check) are
@@ -118,3 +119,8 @@
 - More than two reverts in a month caused by failures that the retired per-PR or per-merge checks
   would have caught.
 - The web and the API start needing different release cadences.
+
+## Amendment (2026-10-20): the core E2E before signing
+
+ADR-0062 adds one step to the desktop release: `e2e/app.spec.ts` runs against the build on the
+macOS runner before signing. Desktop CI stays manual, and nothing here restores the candidate tier.

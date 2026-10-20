@@ -26,6 +26,11 @@ name: Release Desktop
 # Until those secrets exist this workflow will fail, which is the intended
 # behaviour: releasing an unsigned desktop app is worse than not releasing one.
 # ---------------------------------------------------------------------------
+#
+# Order (ADR 0062): verify (Linux) -> build -> core E2E against that build (macOS,
+# the platform that ships) -> sign & notarize -> publish. The E2E is a step on the
+# macOS runner the release already pays for, not a new job, so it adds about a minute.
+# A red E2E stops the release before anything is signed; fix it and release again.
 
 on:
   workflow_call:
@@ -154,7 +159,23 @@ jobs:
           fi
           echo "APPLE_API_KEY=$KEY_PATH" >> "$GITHUB_ENV"
 
-      - name: Build, sign & notarize
+      # Core E2E (ADR 0062): e2e/app.spec.ts against this exact build, on macOS. It
+      # proves the packaged entry opens its window, the renderer cannot reach Node and a
+      # typed IPC call works — the failure that would otherwise ship signed.
+      - name: Build
+        working-directory: apps/desktop
+        env:
+          # Not a secret: inlined into the main bundle by electron-vite (apps/desktop/.env.example).
+          MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
+        run: bun run build
+
+      - name: Core E2E (Playwright, built app)
+        working-directory: apps/desktop
+        run: |
+          bun run setup:electron
+          bunx playwright test e2e/app.spec.ts
+
+      - name: Sign & notarize
         working-directory: apps/desktop
         env:
           # electron-builder reads these straight from the environment. CSC_LINK
@@ -166,7 +187,6 @@ jobs:
           # Not a secret: inlined into the main bundle by electron-vite (apps/desktop/.env.example).
           MAIN_VITE_WEB_URL: ${{ vars.MAIN_VITE_WEB_URL }}
         run: |
-          bun run build
           # arm64 only: the bundled engines are arm64 builds (ADR-0024), so an
           # x64 DMG would install an app whose local models cannot start.
           bunx electron-builder --mac --arm64 --publish never
