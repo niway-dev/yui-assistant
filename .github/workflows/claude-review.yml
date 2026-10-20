@@ -16,9 +16,10 @@ name: Claude PR review
 #
 # Both jobs call `.github/scripts/claude-pr-comment.sh`: Claude only reads (files, the
 # PR, its diff), and the script posts its answer, capped at $1 a run. That is enough
-# here because only the owner opens pull requests in this private repository; a
-# public repository needs the extra guards for fork pull requests and prompt
-# injection before copying this file.
+# here because only the owner pushes to this private repository, so everything Claude
+# reads is trusted. A public repository needs more before copying this file: fork
+# pull requests, prompt injection, and `.claude/` hooks on the PR head that would run
+# with the key.
 
 on:
   pull_request:
@@ -43,7 +44,11 @@ env:
 jobs:
   review:
     name: Claude review
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    # Fork pull requests get no secrets, so the job could only fail there.
+    if: |
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -87,7 +92,9 @@ jobs:
       pull-requests: write
     steps:
       # Claude reads the pull request head; the script that holds the key comes from
-      # the default branch, so a pushed commit cannot change what runs with it.
+      # the default branch. That is not a sandbox: Claude Code still loads the head's
+      # `.claude/` settings and hooks, which run with the key. It relies on the trust
+      # assumption in the header, like everything else in this file.
       - name: Checkout the pull request head
         uses: actions/checkout@v4
         with:
