@@ -14,3 +14,7 @@ export type NodeStatus = ObjectProperties<typeof NODE_STATUSES>;
 export function isSelectable(status: NodeStatus): boolean {
   return status === NODE_STATUSES.available;
 }
+
+export function isNodeStatus(value: unknown): value is NodeStatus {
+  return Object.values(NODE_STATUSES).some((status) => status === value);
+}
