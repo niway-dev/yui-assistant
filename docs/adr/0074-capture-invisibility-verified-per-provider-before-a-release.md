@@ -1,4 +1,4 @@
-# ADR 0070 — Capture invisibility is verified per provider before a release
+# ADR 0074 — Capture invisibility is verified per provider before a release
 
 - **Status:** proposed (2026-10-21, design PR for #233; nothing implemented, no probe extended, no
   evidence file, no matrix run). Spec:
@@ -11,7 +11,7 @@
   indicator is the proof) — not amended.
 - **Beside:** [ADR 0062](0062-core-e2e-before-signing.md) — not amended. The probes do not join
   the release runner's E2E step; a GitHub macOS runner cannot grant Screen Recording.
-- **Related:** [ADR 0069](0069-no-native-popups-in-the-renderer.md) (native popups as negative
+- **Related:** [ADR 0073](0073-no-native-popups-in-the-renderer.md) (native popups as negative
   controls); [ADR 0003](0003-overlay-stack-and-electron-pin.md) (the Electron pin this ADR's
   first probe may reopen).
 - **Applies to:** `apps/desktop/e2e/overlay-acceptance/`, `apps/desktop/src/main/windows/load-renderer.ts`
@@ -74,7 +74,7 @@ preflights (Screen Recording granted; a plain window reaches the captured displa
    main window's OS material on and after switching it; on the display the rail is on when there
    are several.
 5. **Negative controls** from an e2e-only fixture window: a hovered `title` tooltip, an opened
-   native `<select>`, a `Menu.popup()`. Recorded, not asserted (ADR-0069 decision 6).
+   native `<select>`, a `Menu.popup()`. Recorded, not asserted (ADR-0073 decision 6).
 6. **The mode is off, and proven off.** Before every capture the test reads
    `overlay:get-capture-visibility` and requires `visible: false`. A positive control sets the mode
    on through `overlay:set-capture-visible` and requires the in-window "Visible in screen share"

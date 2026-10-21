@@ -1,11 +1,11 @@
-# ADR 0069 — The desktop renderer draws no OS-native popup
+# ADR 0073 — The desktop renderer draws no OS-native popup
 
 - **Status:** accepted (2026-10-21, after the live recording below; the owner set it as a rule).
   Implementation in progress: tooltips in `fix/remove-native-tooltips`, selects in
   `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
 - **Date:** 2026-10-21
-- **Relates to:** [ADR 0070](0070-capture-invisibility-verified-per-provider-before-a-release.md)
+- **Relates to:** [ADR 0074](0074-capture-invisibility-verified-per-provider-before-a-release.md)
   (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
   (the share indicator's tooltip becomes an in-DOM tooltip; its decision 2 wording stands).
 - **Applies to:** `apps/desktop/src/renderer/**` only. Main-process native UI (the tray menu in
@@ -75,9 +75,9 @@ thing the product promises not to do.
    `title` on a capitalised component is allowed, which is what keeps `Card title=` and
    `Notice title=` legal. The mechanism is chosen at implementation: an oxlint plugin if the pinned
    oxlint supports one, otherwise a script run by `bun run verify`. The e2e fixture that shows a
-   native tooltip, select and menu as a negative control (ADR-0070) lives under `apps/desktop/e2e/`,
+   native tooltip, select and menu as a negative control (ADR-0074) lives under `apps/desktop/e2e/`,
    outside the linted path.
-6. **The probes measure, the rule holds regardless.** ADR-0070's negative controls record whether
+6. **The probes measure, the rule holds regardless.** ADR-0074's negative controls record whether
    each native popup appears in each capture path. A leak confirms this ADR; no leak on every path
    is a reopening condition, not an exemption.
 
@@ -116,7 +116,7 @@ thing the product promises not to do.
 
 - Main-process native UI: the tray context menu (`Menu.buildFromTemplate` in `tray.ts`), OS
   permission prompts, `dialog.showMessageBox`. They are opened by the owner's own action, outside
-  the windows, and the OS owns them. The tray menu is a probe candidate in ADR-0070, not a change
+  the windows, and the OS owns them. The tray menu is a probe candidate in ADR-0074, not a change
   here.
 - Restyling tooltips or selects beyond replacing the native popup.
 - Windows- or Linux-specific behaviour.
@@ -124,11 +124,11 @@ thing the product promises not to do.
 
 ## What would reopen this
 
-- ADR-0070's negative controls show that a native tooltip, select popup and menu are excluded on
+- ADR-0074's negative controls show that a native tooltip, select popup and menu are excluded on
   every capture path on every supported OS. The ban would then cost accessibility work for no
   protection, and decision 1 narrows to what still leaks.
 - Electron or Chromium exposes a way to mark popups as content-protected.
 - The in-DOM select proves unusable with assistive technology in a real test, and no in-window
   implementation fixes it.
-- ADR-0070's first probe shows ScreenCaptureKit ignores `setContentProtection` on macOS 26 with
+- ADR-0074's first probe shows ScreenCaptureKit ignores `setContentProtection` on macOS 26 with
   Electron 44.1.1. Then every window leaks, and this ADR's problem is moot until that is solved.

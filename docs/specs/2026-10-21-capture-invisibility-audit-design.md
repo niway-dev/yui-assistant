@@ -23,24 +23,24 @@ the problem is the product on macOS, not popups, and that is a separate decision
 
 | #   | Decision                                                                                                                                                                                                                         | Why                                                                                                                                                                   | ADR                              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| 1   | Verification has two layers: automated local probes, and a manual per-provider matrix that gates each desktop release                                                                                                            | Probes catch regressions cheaply on every release; only a real provider proves the claim people rely on                                                               | 0070 (new)                       |
-| 2   | The probes extend `apps/desktop/e2e/overlay-acceptance/`: the real UI with a marker element, every window (rail, panel, rail popover, main/Settings), three capture paths                                                        | The harness today captures a `data:` stand-in page, one window, through `desktopCapturer` only; browser providers capture through `getDisplayMedia`, apps through SCK | 0070 (new)                       |
+| 1   | Verification has two layers: automated local probes, and a manual per-provider matrix that gates each desktop release                                                                                                            | Probes catch regressions cheaply on every release; only a real provider proves the claim people rely on                                                               | 0074 (new)                       |
+| 2   | The probes extend `apps/desktop/e2e/overlay-acceptance/`: the real UI with a marker element, every window (rail, panel, rail popover, main/Settings), three capture paths                                                        | The harness today captures a `data:` stand-in page, one window, through `desktopCapturer` only; browser providers capture through `getDisplayMedia`, apps through SCK | 0074 (new)                       |
 | 3   | The first probe run is the ScreenCaptureKit check on macOS 26 with Electron 44.1.1, per share mode (full screen, window)                                                                                                         | The one unknown that changes everything else; two public reports say SCK ignores protection on macOS 15+                                                              | — (its outcome may reopen 0003)  |
-| 4   | The renderer draws no OS-native popup: no `title` tooltips on DOM elements, no native `<select>`/`<datalist>`/date/color pickers, no native context menus; in-DOM `Tooltip` and `Select` replace them; lint enforces it          | A native popup is its own OS window with no protection; the rail menus already became protected windows for this reason                                               | 0069 (new)                       |
-| 5   | A native tooltip, a native `<select>` popup and a native menu are negative controls in the probes, shown from an e2e-only fixture                                                                                                | Turns the inference "native popups leak" into a recorded fact either way                                                                                              | 0069 (new)                       |
+| 4   | The renderer draws no OS-native popup: no `title` tooltips on DOM elements, no native `<select>`/`<datalist>`/date/color pickers, no native context menus; in-DOM `Tooltip` and `Select` replace them; lint enforces it          | A native popup is its own OS window with no protection; the rail menus already became protected windows for this reason                                               | 0073 (new)                       |
+| 5   | A native tooltip, a native `<select>` popup and a native menu are negative controls in the probes, shown from an e2e-only fixture                                                                                                | Turns the inference "native popups leak" into a recorded fact either way                                                                                              | 0073 (new)                       |
 | 6   | Every probe and every matrix row runs with "Visible in screen share" off; a positive control turns it on and must show the in-window "Visible in screen share" strip in the same capture path                                    | The strip is painted inside the windows, so it is the proof of what the mode was during the capture (ADR-0008 guardrail 2, ADR-0066 decision 2)                       | reuses 0066 and 0008             |
-| 7   | The matrix: Zoom, Microsoft Teams, Google Meet, Webex, Lark, CoderPad, HackerRank; Amazon Chime "verify; drop if shut down"; full-screen and window share, plus browser tab where it applies; free tiers where no account exists | The providers people share from; Chime's end of service is reported, not confirmed                                                                                    | 0070 (new)                       |
-| 8   | Each row is recorded in a machine-readable evidence file: provider, app/browser version, share mode, macOS version, Electron version, app version, date, result, recording link, positive-control result                         | A claim must point at the run that backs it; the landing must be able to read it                                                                                      | 0070 (new)                       |
-| 9   | A public "Verified" claim exists only for a provider whose rows passed on the shipping Electron version; the date and share modes in the claim come from the evidence file; wording is scoped to the OS tested                   | No claim beyond the evidence                                                                                                                                          | 0070 (new)                       |
-| 10  | Cadence: probes every desktop release; matrix every desktop release and whenever Electron or macOS changes. macOS 26 now, macOS 15 if a machine is available (else the claim says "tested on macOS 26"); Windows pending         | The two inputs that change capture behaviour are the OS and Electron                                                                                                  | 0070 (new); reuses 0021 and 0062 |
-| 11  | CoderPad and HackerRank are claimed for their screen share (browser `getDisplayMedia`) only, never for their proctoring or monitoring                                                                                            | Proctoring uses other channels (webcam, tab focus, keystrokes); Yui makes no claim there                                                                              | 0070 (new)                       |
+| 7   | The matrix: Zoom, Microsoft Teams, Google Meet, Webex, Lark, CoderPad, HackerRank; Amazon Chime "verify; drop if shut down"; full-screen and window share, plus browser tab where it applies; free tiers where no account exists | The providers people share from; Chime's end of service is reported, not confirmed                                                                                    | 0074 (new)                       |
+| 8   | Each row is recorded in a machine-readable evidence file: provider, app/browser version, share mode, macOS version, Electron version, app version, date, result, recording link, positive-control result                         | A claim must point at the run that backs it; the landing must be able to read it                                                                                      | 0074 (new)                       |
+| 9   | A public "Verified" claim exists only for a provider whose rows passed on the shipping Electron version; the date and share modes in the claim come from the evidence file; wording is scoped to the OS tested                   | No claim beyond the evidence                                                                                                                                          | 0074 (new)                       |
+| 10  | Cadence: probes every desktop release; matrix every desktop release and whenever Electron or macOS changes. macOS 26 now, macOS 15 if a machine is available (else the claim says "tested on macOS 26"); Windows pending         | The two inputs that change capture behaviour are the OS and Electron                                                                                                  | 0074 (new); reuses 0021 and 0062 |
+| 11  | CoderPad and HackerRank are claimed for their screen share (browser `getDisplayMedia`) only, never for their proctoring or monitoring                                                                                            | Proctoring uses other channels (webcam, tab focus, keystrokes); Yui makes no claim there                                                                              | 0074 (new)                       |
 
 ## Open questions
 
 1. **Answered for Google Meet on macOS 26 (2026-10-21, owner, live).** With Electron 44.1.1, every
    Yui window and the rail popover stayed hidden in a Meet screen share watched from a second Mac;
    a recording of the screen also hid them. Native `title` tooltips and the native `<select>`
-   picker appeared every time (ADR-0069 is now accepted on this evidence). Still open: the share
+   picker appeared every time (ADR-0073 is now accepted on this evidence). Still open: the share
    mode of that run, and every other provider. Original question: **Does Electron 44.1.1's
    `setContentProtection` hold under ScreenCaptureKit on macOS 26, and did the Phase 2 Meet pass
    depend on the share mode?** Unknown before this run. The 2026-09-03 evidence does not
@@ -61,7 +61,7 @@ the problem is the product on macOS, not popups, and that is a separate decision
    row in the matrix instead of a probe.
 5. Which lint mechanism: oxlint 1.34 as configured (`.oxlintrc.json`) has no custom rule in use.
    An oxlint JS plugin if the pinned version supports one, else a script in `bun run verify`.
-   Decided at implementation; the rule's text is fixed in ADR-0069.
+   Decided at implementation; the rule's text is fixed in ADR-0073.
 6. Where do recordings live (the `recording` link target), and is a macOS 15 machine available
    this round?
 7. Amazon Chime: reportedly announced end of service 2026-02-20. Verify before the first matrix
@@ -74,12 +74,12 @@ the problem is the product on macOS, not popups, and that is a separate decision
 
 - Building the landing's provider grid ("Verified", "Checked N days ago", "Open one to watch that
   test yourself"). It is a proposal; only the evidence format that must feed it is decided here.
-- Windows and Linux runs. Windows is a pending section in ADR-0070 (known Electron issues are
+- Windows and Linux runs. Windows is a pending section in ADR-0074 (known Electron issues are
   listed under References); Linux cannot hide at all (ADR-0066).
 - Bots joining real calls to automate the matrix.
 - CoderPad's and HackerRank's proctoring or monitoring (decision 11).
 - Main-process native UI: the tray context menu (`main/tray.ts`), OS permission dialogs,
-  `dialog.showMessageBox`. They are OS-owned and opened by the owner on purpose; ADR-0069 covers
+  `dialog.showMessageBox`. They are OS-owned and opened by the owner on purpose; ADR-0073 covers
   the renderer only. The tray menu is listed as a probe candidate, not a product change.
 - A guarantee against a phone photo of the screen, or against audio.
 - Running the probes on a GitHub runner (no Screen Recording grant, no interactive session; the
@@ -174,7 +174,7 @@ popover and re-show the panel, then grab the frame.
 **Sequences.** For each window and path: baseline; after hide/restore; with click-through on; with
 the main window's material on and after switching it. Then the negative controls (decision 5) from
 an e2e-only fixture window, never from the renderer: a hovered `title` tooltip, an opened native
-`<select>`, a `Menu.popup()`. Their result is recorded, not asserted: a leak confirms ADR-0069's
+`<select>`, a `Menu.popup()`. Their result is recorded, not asserted: a leak confirms ADR-0073's
 premise; no leak is a fact that reopens it.
 
 **Controls.** Before every capture the test reads `overlay:get-capture-visibility` and requires
@@ -232,7 +232,7 @@ the file and the check.
 
 - Testing approach: automated probes plus a manual provider matrix as the release gate. Rejected:
   manual only; bots joining real calls (brittle, needs accounts, provider terms of service).
-- Native popups: in-DOM Tooltip, in-DOM Select, lint, ADR-0069.
+- Native popups: in-DOM Tooltip, in-DOM Select, lint, ADR-0073.
 - Landing claim: a provider is "Verified" only after its matrix row passes; date and share mode
   from the evidence file; scoped wording. The grid is a later step.
 - Providers, share modes, free tiers, macOS versions and cadence as in the table.
