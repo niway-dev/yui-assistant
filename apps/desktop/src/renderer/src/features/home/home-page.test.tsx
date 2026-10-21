@@ -1,3 +1,5 @@
+import { LLM_CATALOG } from "@shared/types";
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -193,7 +195,9 @@ describe("HomePage", () => {
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
-      expect(screen.getByText(`Answers in cloud · ${t.answerGemini}`)).toBeInTheDocument();
+      expect(
+        screen.getByText(`Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`),
+      ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.changeInSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
@@ -205,6 +209,22 @@ describe("HomePage", () => {
 
       expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
       expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
+    });
+
+    it("keeps a cloud default in the cloud when the profile only names a local model", async () => {
+      // Main resolves it so: a profile's model picks the model inside the mode
+      // that applies, and only `confidential` forces this Mac (ADR-0015).
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: LLM_CATALOG.models[0]!.id }],
+      });
+      renderHome();
+
+      expect(
+        await screen.findByText(
+          `Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {

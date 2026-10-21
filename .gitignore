@@ -72,3 +72,6 @@ __pycache__/
 
 # sherpa-onnx's websocket server writes this into whatever cwd spawned it
 log.txt
+
+# Local git worktrees made by Claude Code; each is its own checkout.
+.claude/worktrees/

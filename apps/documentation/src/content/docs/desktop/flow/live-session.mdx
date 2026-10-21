@@ -50,7 +50,14 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    `recovering` (below), and while paused "Paused at \{time\}. Nothing is being
    captured."
 4. **Profile:** the profile's name (the slug until the snapshot lands),
-   "\{documents\} documents · \{items\} items", and an arrow "Open profile".
+   "\{documents\} documents · \{items\} items", the model this session's Asks
+   request first — "Answers · \{model\}" or "Answers on this Mac · \{model\}" —
+   and an arrow "Open profile". The model is resolved from the session's own
+   frozen settings and the profile by the same rules main uses
+   (`features/models/answer-model.ts`): only a confidential profile forces this
+   Mac, and a profile's `model:` applies only inside its own provider. It is the
+   _requested_ model; a fallback can still answer, and the panel says so on that
+   answer.
 5. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
    whose state is `active`, `available`, `denied` or `unavailable`
    (`features/capture/meter.tsx`).

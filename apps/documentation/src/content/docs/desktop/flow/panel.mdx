@@ -86,7 +86,11 @@ when there is one, then "Assistant" and one of:
 - **Streaming/completed:** the answer as markdown; **"Stop"** while still
   streaming; "Cut off at the model's length limit." when the model hit its
   limit; "This answer could not be saved." when the durable row failed to
-  write. Under a completed answer, the **source badges** — "What this answer
+  write. Under a saved answer, the model that produced it, from the event's
+  `modelId`: "Answered by \{model\}", or, when the provider's chain fell back
+  (ADR-0034), "Answered by \{model\} · fallback from \{requested\}" in the
+  warning colour, from `requestedModelId`. Answers saved before 2026-10-13 have
+  no model and show no line. Under a completed answer, the **source badges** — "What this answer
   used": "Screen" ("The assistant was sent the screenshot shown above."),
   "Live call" ("…the recent part of this call's conversation, up to the moment
   you asked."), "Profile" ("…this profile's notes, checklist and history."),
@@ -118,6 +122,11 @@ Controls:
   asked, from the conversation and your profile. No screenshot is taken."),
   **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
   first to add intent."), **"Recap"**.
+- At the end of that row, the model chip **"Model · \{model\}"**: the model the
+  next Ask requests first, from the session's settings and profile
+  (`features/models/use-session-answer-model.ts`, the same resolver as the rail).
+  Its tooltip says whether that model runs on this Mac or in the cloud, and that
+  recaps use their own model, shown on each recap.
 - The input, placeholder "Ask about the call, your notes, or the screen";
   disabled while a run is in flight or no session is current.
 - "Save a screenshot to the thread" (icon): a manual `screen` event that
@@ -186,7 +195,8 @@ excludes material from gets no tool.
 5. On the provider's `done`: an **evidence snapshot** (`evidence/<askId>.json`:
    system prompt, volatile suffix, image ref, tool results, model) is written,
    then the completed `ask` event (question as typed or `null`, answer, mode,
-   sources, `modelId`, `finishReason`) is appended to the session's log and
+   sources, `modelId`, `requestedModelId` when a fallback answered,
+   `finishReason`) is appended to the session's log and
    broadcast; only then does the renderer get `done` (ADR-0033). An empty
    answer is an error, never saved. If the write fails, the run ends with
    "This answer could not be saved." and the row stays on screen marked
@@ -228,7 +238,8 @@ Ask but **wait or cancel only**. The spoken turns since the previous recap's
 coverage are chunked (16 000 characters per chunk) and sent one call per
 chunk, each carrying the running summary; a failure on any chunk abandons the
 whole run and appends nothing. Success appends one `recap` event (coverage
-start/end, predecessor id, text, model, chunk count). "Nothing to recap yet."
+start/end, predecessor id, text, model, chunk count); the thread's recap card
+shows its coverage window followed by that model. "Nothing to recap yet."
 or "Nothing new to recap since \{time\}." when there are no new turns. The
 engine is `settings.recapReasoningMode` (default local), never the session's
 Ask mode; a confidential profile forces local.
