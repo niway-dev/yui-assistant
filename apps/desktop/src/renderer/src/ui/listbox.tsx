@@ -32,7 +32,7 @@ export function typeAheadMatch(labels: string[], current: number, typed: string)
 }
 
 const labelOf = (option: HTMLElement): string => (option.textContent ?? "").trim();
-const isPrintable = (event: KeyboardEvent): boolean =>
+export const isTypeAheadKey = (event: KeyboardEvent): boolean =>
   event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
 
 /**
@@ -52,13 +52,15 @@ const isPrintable = (event: KeyboardEvent): boolean =>
 export function Listbox({
   id,
   label,
+  labelledBy,
   initialFocus = "selected",
   onDismiss,
   onSelect,
   children,
 }: {
   id?: string;
-  label: string;
+  label?: string;
+  labelledBy?: string;
   initialFocus?: ListboxInitialFocus;
   onDismiss?: () => void;
   onSelect?: (option: HTMLElement) => void;
@@ -126,7 +128,7 @@ export function Listbox({
         if (current >= 0) onSelect?.(options[current]!);
         return;
       default:
-        if (!isPrintable(event)) return;
+        if (!isTypeAheadKey(event)) return;
         {
           const now = Date.now();
           const text =
@@ -145,7 +147,14 @@ export function Listbox({
     // The keys are handled here, on the list, because the options inside it are
     // the focusable things; the list itself is never focused.
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus
-    <div ref={ref} id={id} role="listbox" aria-label={label} onKeyDown={onKeyDown}>
+    <div
+      ref={ref}
+      id={id}
+      role="listbox"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      onKeyDown={onKeyDown}
+    >
       {children}
     </div>
   );
