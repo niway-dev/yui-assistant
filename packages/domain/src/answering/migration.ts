@@ -72,7 +72,7 @@ function copyOptions(options: unknown): AnswerPreferences["options"] {
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/** A stored recap is kept only when fully valid; anything else is dropped. */
+/** A stored recap is kept (even when equal to the main selection) only when fully valid; anything else is dropped. */
 function copyRecap(raw: unknown, deps: MigrationDeps): AnswerSelection | undefined {
   if (!isAnswerSelection(raw)) return undefined;
   const selection: AnswerSelection = { tier: raw.tier, vendor: raw.vendor, modelId: raw.modelId };
@@ -165,12 +165,8 @@ function readAnswers(
   const options = copyOptions(answers.options);
   if (options) preferences.options = options;
   const recap = copyRecap(answers.recap, deps);
-  if (recap && !sameSelection(recap, preferences)) preferences.recap = recap;
+  if (recap) preferences.recap = recap;
   return { preferences, reported };
-}
-
-function sameSelection(a: AnswerSelection, b: AnswerSelection): boolean {
-  return a.tier === b.tier && a.vendor === b.vendor && a.modelId === b.modelId;
 }
 
 /**
@@ -193,7 +189,8 @@ export function migrateAnswerPreferences(
   const preferences: AnswerPreferences = main
     ? { version: 1, ...main, localModelId }
     : defaultAnswerPreferences(localModelId);
-  if (recap && !sameSelection(recap, preferences)) preferences.recap = recap;
+  // Kept even when equal to the main selection: a recap never silently follows a later switch.
+  if (recap) preferences.recap = recap;
 
   let legacyReport: string | null = null;
   if (legacy.reasoningMode !== undefined) {

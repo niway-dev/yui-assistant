@@ -62,7 +62,7 @@ describe("migrateAnswerPreferences", () => {
     expect(result.migratedFrom).toBe(`reasoningMode:${mode}`);
   });
 
-  it("maps recapReasoningMode into recap and omits it when it equals the main selection", () => {
+  it("maps recapReasoningMode into recap and keeps it explicit when it equals the main selection", () => {
     const different = migrateAnswerPreferences(
       { legacy: { reasoningMode: "local-llama", recapReasoningMode: "gemini" } },
       deps,
@@ -76,7 +76,29 @@ describe("migrateAnswerPreferences", () => {
       { legacy: { reasoningMode: "gemini", recapReasoningMode: "gemini" } },
       deps,
     );
-    expect(same.preferences).not.toHaveProperty("recap");
+    expect(same.preferences.recap).toEqual({
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+    });
+  });
+
+  it("keeps an explicit local recap for a legacy local-llama file", () => {
+    const result = migrateAnswerPreferences(
+      {
+        legacy: {
+          reasoningMode: "local-llama",
+          recapReasoningMode: "local-llama",
+          localReasoningModelId: "llama-big",
+        },
+      },
+      deps,
+    );
+    expect(result.preferences.recap).toEqual({
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: "llama-big",
+    });
   });
 
   it("falls back to the LOCAL default when nothing is stored", () => {
@@ -223,6 +245,7 @@ describe("migrateAnswerPreferences", () => {
       vendor: "GEMINI",
       modelId: "gemini-3.8-flash",
       localModelId: "llama-big",
+      recap: { tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
     });
   });
 

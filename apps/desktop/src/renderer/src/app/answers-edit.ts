@@ -43,13 +43,7 @@ export function withByokVendor(
   return { ...answers, tier: "BYOK", vendor, modelId: BYOK_MODEL_ID_BY_VENDOR[vendor] };
 }
 
-/** The recap choice moved to a legacy reasoning mode; dropped when it equals the main selection. */
+/** The recap choice moved to a legacy reasoning mode; stored as chosen, even when it equals the main selection. */
 export function withRecapMode(answers: AnswerPreferences, mode: ReasoningMode): AnswerPreferences {
-  const recap = selectionFromReasoningMode(mode, answers.localModelId);
-  const { recap: _previous, ...rest } = answers;
-  const same =
-    recap.tier === answers.tier &&
-    recap.vendor === answers.vendor &&
-    recap.modelId === answers.modelId;
-  return same ? rest : { ...rest, recap };
+  return { ...answers, recap: selectionFromReasoningMode(mode, answers.localModelId) };
 }

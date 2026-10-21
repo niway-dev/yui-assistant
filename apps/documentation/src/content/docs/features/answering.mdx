@@ -20,20 +20,20 @@ drawn disabled.
 
 ## Where it lives
 
-| Part                                           | Path                                                                                                                 |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Registry, tiers, vendors, options, statuses    | `packages/domain/src/answering/` (`registry.ts`, `tiers.ts`, `vendors.ts`, `options.ts`, `status.ts`)                |
-| Stored shape, migration, the tree              | `packages/domain/src/answering/{preferences,migration,tree}.ts`, imported as `@invisible-assistant/domain/answering` |
-| Selection to legacy `ReasoningMode` bridge     | `packages/overlay-core/src/answering-bridge.ts`, `reasoning-selection.ts`, `reasoning-session.ts`                    |
-| Shared types, dev override, `answeringTreeFor` | `apps/desktop/src/shared/types/answering.ts`, `settings.ts`, `settings-validation.ts`, `session.ts`                  |
-| Main: stored settings and migration            | `apps/desktop/src/main/infrastructure/settings-store.ts`                                                             |
-| Main: enforcement                              | `settings-validation.ts` (`settings:update`), `main/ipc/session.ipc.ts`, `main/ai/reasoning-provider.ts`             |
-| Main: effort and recap                         | `main/ai/ask-session.ts`, `main/ai/recap-session.ts`, `main/session/session-manager.ts`                              |
-| Shared cards, effort fields, tree hook         | `apps/desktop/src/renderer/src/features/answering/` (`tier-cards.tsx`, `effort-fields.tsx`, `use-answering-tree.ts`) |
-| Settings › Answers                             | `renderer/src/features/settings/answers-section.tsx`, `app/answers-edit.ts`                                          |
-| Onboarding Answers step                        | `renderer/src/features/onboarding/answers-step.tsx`, `setup-wizard.tsx`, `readiness-stage.tsx`                       |
-| Home's footer                                  | `renderer/src/features/home/home-page.tsx`, `features/models/answer-model.ts`                                        |
-| Generated reference page and its check         | `docs/reference/answering-registry.md`, `scripts/answering-registry-doc.ts` (`bun run docs:answering`)               |
+| Part                                           | Path                                                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Registry, tiers, vendors, options, statuses    | `packages/domain/src/answering/` (`registry.ts`, `tiers.ts`, `vendors.ts`, `options.ts`, `status.ts`)                 |
+| Stored shape, migration, the tree              | `packages/domain/src/answering/{preferences,migration,tree}.ts`, imported as `@invisible-assistant/domain/answering`  |
+| Selection to legacy `ReasoningMode` bridge     | `packages/overlay-core/src/answering-bridge.ts`, `reasoning-selection.ts`, `reasoning-session.ts`                     |
+| Shared types, dev override, `answeringTreeFor` | `apps/desktop/src/shared/types/answering.ts`, `settings.ts`, `settings-validation.ts`, `session.ts`                   |
+| Main: stored settings and migration            | `apps/desktop/src/main/infrastructure/settings-store.ts`                                                              |
+| Main: enforcement                              | `shared/types/settings-validation.ts` (`settings:update`), `main/ipc/session.ipc.ts`, `main/ai/reasoning-provider.ts` |
+| Main: effort and recap                         | `main/ai/ask-session.ts`, `main/ai/recap-session.ts`, `main/session/session-manager.ts`                               |
+| Shared cards, effort fields, tree hook         | `apps/desktop/src/renderer/src/features/answering/` (`tier-cards.tsx`, `effort-fields.tsx`, `use-answering-tree.ts`)  |
+| Settings › Answers                             | `renderer/src/features/settings/answers-section.tsx`, `app/answers-edit.ts`                                           |
+| Onboarding Answers step                        | `renderer/src/features/onboarding/answers-step.tsx`, `setup-wizard.tsx`, `readiness-stage.tsx`                        |
+| Home's footer                                  | `renderer/src/features/home/home-page.tsx`, `features/models/answer-model.ts`                                         |
+| Generated reference page and its check         | `docs/reference/answering-registry.md`, `scripts/answering-registry-doc.ts` (`bun run docs:answering`)                |
 
 What each screen shows: [Settings](/desktop/flow/settings), [Onboarding](/desktop/flow/onboarding),
 [Home](/desktop/flow/home).
@@ -75,12 +75,13 @@ in Settings and onboarding, but choosing it does nothing until Cloud has a model
 ## Gotchas
 
 - **A stored coming-soon choice is kept, not reset.** A `CLOUD` choice in `settings.json` stays
-  there and resolves to This Mac with the catalog default; only a `disabled` node becomes the
-  tier's default.
+  there and resolves to This Mac with `localModelId`. Nothing migrates a `disabled` node: it
+  resolves to `localModelId` at run time, and `disabled` only comes from the dev override.
 - **`localModelId` is separate from `modelId`.** It is the local model used whenever answers run on
   this Mac, including a confidential profile on an Own key tier. `LOCAL` implies the two are equal.
-- **A missing `recap` means "same as answers".** A file written before `answers` with recap local
-  and answers cloud migrates with an explicit `recap`.
+- **A missing `recap` means "same as answers" only when none was ever stored.** A legacy
+  `recapReasoningMode` migrates to an explicit `recap`, even when it equals the main choice, so
+  switching to Own key later does not send recaps to the cloud vendor.
 - **Keys never go in `answers`.** The migration copies field by field, so an extra key in a stored
   blob is dropped.
 - **The reference page is not edited by hand.** `bun run verify` fails when it differs from

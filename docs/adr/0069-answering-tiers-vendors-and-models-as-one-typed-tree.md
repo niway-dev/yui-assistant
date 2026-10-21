@@ -163,5 +163,8 @@ default), and a stored session `answers` without it is rebuilt through the same 
 in the decisions changes.
 
 Decision 6's "absent `recap` means same as answers" also stands as written. A legacy file whose
-`recapReasoningMode` was local while `reasoningMode` was a cloud mode migrates with an explicit
-`recap`, so existing users keep local recaps; a new Own key user's recaps follow their vendor.
+`recapReasoningMode` maps to a valid selection migrates with an explicit `recap`, even when it equals
+the main selection (a legacy `local-llama` for both keeps a local `recap`), so a later switch to Own
+key never sends recaps to the cloud vendor. A stored valid `answers.recap` is kept the same way, and
+choosing a recap in Settings stores it as chosen. "Absent means same as answers" holds only when no
+recap was ever stored; a new Own key user's recaps then follow their vendor.
