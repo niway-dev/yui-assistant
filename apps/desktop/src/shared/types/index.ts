@@ -227,3 +227,4 @@ export type {
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
 export * from "./main-window-mode";
+export * from "./answering";

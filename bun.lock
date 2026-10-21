@@ -64,6 +64,7 @@
         "@electron-toolkit/tsconfig": "^2.0.0",
         "@fontsource-variable/geist": "^5.3.0",
         "@fontsource-variable/geist-mono": "^5.3.0",
+        "@invisible-assistant/domain": "workspace:*",
         "@invisible-assistant/i18n": "workspace:*",
         "@invisible-assistant/overlay-core": "workspace:*",
         "@invisible-assistant/tokens": "workspace:*",
@@ -283,6 +284,9 @@
     "packages/overlay-core": {
       "name": "@invisible-assistant/overlay-core",
       "version": "1.0.0",
+      "dependencies": {
+        "@invisible-assistant/domain": "workspace:*",
+      },
       "devDependencies": {
         "@types/node": "^22.14.1",
         "tsdown": "catalog:",
