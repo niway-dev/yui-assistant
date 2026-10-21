@@ -88,7 +88,7 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
         audioMode,
         captureDisplayId: DISPLAY.id,
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
       },
     },
   });
@@ -230,7 +230,7 @@ describe("Widget — expanded", () => {
           audioMode: "both",
           captureDisplayId: DISPLAY.id,
           transcriptionMode: "local-parakeet",
-          reasoningMode: "gemini",
+          answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
         },
       },
     });
@@ -1037,7 +1037,7 @@ describe("Widget — selector rows and their popover", () => {
           audioMode: "both",
           captureDisplayId: DISPLAY.id,
           transcriptionMode: "local-parakeet",
-          reasoningMode: "gemini",
+          answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
         },
       },
     });

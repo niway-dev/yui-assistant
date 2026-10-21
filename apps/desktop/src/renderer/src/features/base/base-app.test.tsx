@@ -1,18 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SessionSummary } from "@shared/types";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
+import { describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { BaseApp } from "./base-app";
-
-// Cloud answers are "Coming soon" (ADR-0068); the Home-to-key-row link stays
-// covered for the day they ship.
-vi.mock("@shared/types", async (importOriginal) =>
-  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
-);
-afterEach(resetCloudAnswers);
 
 const PROFILES = [{ name: "Alice" }, { name: "Bob" }];
 
@@ -118,7 +110,6 @@ describe("BaseApp", () => {
   });
 
   it("Home's 'Add a key' opens Settings on the Gemini key row, input focused", async () => {
-    shipCloudAnswers();
     const user = userEvent.setup();
     Element.prototype.scrollIntoView = vi.fn();
     installFakeApi({ profiles: PROFILES, geminiHasKey: false });

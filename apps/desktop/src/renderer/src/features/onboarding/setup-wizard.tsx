@@ -3,13 +3,16 @@ import { ArrowLeft, ArrowRight, Check, Headphones, Plus } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
-  CLOUD_ANSWERS_AVAILABLE,
-  LOCAL_REASONING_MODE,
-  isAvailableReasoningMode,
+  answeringTreeFor,
   isRunnable,
+  isSelectionAllowed,
   llmCatalogEntry,
+  toReasoningMode,
+  type AnswerPreferences,
   type MeetingDto,
+  type ReasoningMode,
 } from "@shared/types";
+import { localModelOf, withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
 import { useAccount } from "@renderer/features/account/use-account";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
@@ -19,6 +22,7 @@ import {
   AnswersStep,
   cloudHasKey,
   cloudProvider,
+  isCloudTierSelectable,
   type AnswersWhere,
   type CloudMode,
 } from "./answers-step";
@@ -69,6 +73,8 @@ const STAGE_DESCRIPTION: Record<SetupStage, MessageKey> = {
  * to be stored in yet, so it lives here only while setup is open.
  */
 export interface SetupDraft extends SetupDefaults {
+  /** The local model the Local card offers; kept apart from `answers` so flipping cards and back does not forget it. */
+  localModelId: string;
   threadName: string;
   threadHelp: string;
   useCase: UseCase | null;
@@ -87,8 +93,23 @@ export interface SetupWizardProps {
 }
 
 /** What a saved reasoning mode means for the cards. Cloud is never saved: there is no Yui Cloud provider yet. */
-function whereOf(mode: SetupDefaults["reasoningMode"]): AnswersWhere {
+function whereOf(mode: ReasoningMode): AnswersWhere {
   return mode === "local-llama" ? "local" : "own-key";
+}
+
+/**
+ * The saved preferences as this build can run them: a stored choice the
+ * answering tree refuses (CLOUD/YUI) reads as the effective local one, so a
+ * draft never carries it into the save, which main would refuse as a whole.
+ */
+function runnableAnswers(answers: AnswerPreferences): AnswerPreferences {
+  const tree = answeringTreeFor(answers);
+  const { recap, ...rest } = answers;
+  return {
+    ...rest,
+    ...tree.effective,
+    ...(recap !== undefined && isSelectionAllowed(tree, recap) ? { recap } : {}),
+  };
 }
 
 /** A local model counts as chosen when it is one this build can run; the download can come later. */
@@ -119,7 +140,7 @@ function localModelChosen(modelId: string): boolean {
  *   `transcription.engines()`, the language-model list and the credentials API.
  * - **Cloud** is the account flow plus a simulated answer: no Yui Cloud
  *   provider exists in the app yet, so choosing it persists nothing and says
- *   so. `reasoningMode` keeps the saved value.
+ *   so. `answers` keeps the saved value.
  *
  * Everything saved here is a *default for new calls*. Home's per-call
  * choices ("this meeting only") are untouched.
@@ -129,36 +150,40 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
   const account = useAccount();
   const rerun = mode === "replay";
-  // The saved mode as this build can run it: main already reads a stored cloud
-  // mode back as local while cloud answers are "Coming soon" (ADR-0068); this
-  // keeps a draft from ever carrying one into the save.
-  const savedReasoningMode = isAvailableReasoningMode(settings.reasoningMode)
-    ? settings.reasoningMode
-    : LOCAL_REASONING_MODE;
+  // The saved choice as this build can run it (see `runnableAnswers`).
+  const savedAnswers = runnableAnswers(settings.answers);
+  const savedReasoningMode = toReasoningMode(savedAnswers);
+  // A first run starts on Cloud, the recommended card, once the tree lets it
+  // be chosen; a replay starts from what is saved (which is never Cloud).
+  // While Cloud is "Coming soon" (ADR-0068) a first run starts on Local.
+  const initialWhere: AnswersWhere = rerun
+    ? whereOf(savedReasoningMode)
+    : isCloudTierSelectable()
+      ? "cloud"
+      : "local";
   const [stageIndex, setStageIndex] = useState(0);
   const [maxReached, setMaxReached] = useState(0);
   const [practice, setPractice] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => ({
     audioMode: settings.audioMode,
     transcriptionMode: LOCAL_TRANSCRIPTION.mode,
-    reasoningMode: savedReasoningMode,
-    localReasoningModelId: settings.localReasoningModelId,
+    // The draft always matches the card shown: a first run that starts on
+    // Local saves local answers even when the stored choice is another one.
+    answers:
+      initialWhere === "local"
+        ? withLocalModel(savedAnswers, localModelOf(savedAnswers))
+        : savedAnswers,
+    localModelId: localModelOf(savedAnswers),
     microphoneDeviceId: settings.microphoneDeviceId,
     threadName: "",
     threadHelp: "",
     useCase: null,
   }));
-  // A first run starts on Cloud, the recommended card; a replay starts from
-  // what is saved (which is never Cloud). While cloud answers are "Coming
-  // soon" (ADR-0068) both cloud cards are disabled, so every run starts on
-  // Local — the saved mode is `local-llama` anyway, main migrates any other.
-  const [where, setWhere] = useState<AnswersWhere>(
-    !CLOUD_ANSWERS_AVAILABLE ? "local" : rerun ? whereOf(savedReasoningMode) : "cloud",
-  );
+  const [where, setWhere] = useState<AnswersWhere>(initialWhere);
   // The provider the Own key card selects; kept apart from `reasoningMode`
   // so flipping to another card and back does not forget the choice.
   const savedOwnProvider: CloudMode =
-    settings.reasoningMode === "local-llama" ? "anthropic" : settings.reasoningMode;
+    savedReasoningMode === "local-llama" ? "anthropic" : savedReasoningMode;
   const [ownProvider, setOwnProvider] = useState<CloudMode>(savedOwnProvider);
   const [ownKeySaved, setOwnKeySaved] = useState<boolean | null>(null);
   const [thread, setThread] = useState<MeetingDto | null>(null);
@@ -181,7 +206,14 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     void window.api.llmModels.list().then((models) => {
       const suggested = models.find((model) => model.suggested);
       if (cancelled || localModelPicked.current || !suggested) return;
-      setDraft((prev) => ({ ...prev, localReasoningModelId: suggested.entry.id }));
+      setDraft((prev) => ({
+        ...prev,
+        localModelId: suggested.entry.id,
+        answers:
+          prev.answers.tier === "LOCAL"
+            ? withLocalModel(prev.answers, suggested.entry.id)
+            : prev.answers,
+      }));
     });
     return () => {
       cancelled = true;
@@ -236,7 +268,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     where === "cloud"
       ? cloudReady
       : where === "local"
-        ? localModelChosen(draft.localReasoningModelId)
+        ? localModelChosen(draft.localModelId)
         : ownKeySaved === true;
   const transcription = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
   const allReady =
@@ -261,13 +293,13 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const chooseWhere = (choice: AnswersWhere): void => {
     setWhere(choice);
     patch({
-      // Cloud has no provider to save, so the saved reasoning mode stays as it is.
-      reasoningMode:
+      // Cloud has no provider to save, so the saved answers stay as they are.
+      answers:
         choice === "local"
-          ? "local-llama"
+          ? withLocalModel(draft.answers, draft.localModelId)
           : choice === "own-key"
-            ? ownProvider
-            : savedReasoningMode,
+            ? withReasoningMode(draft.answers, ownProvider)
+            : savedAnswers,
     });
   };
 
@@ -276,10 +308,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     if (stage === "access") {
       setWhere(whereOf(savedReasoningMode));
       setOwnProvider(savedOwnProvider);
-      patch({
-        reasoningMode: savedReasoningMode,
-        localReasoningModelId: settings.localReasoningModelId,
-      });
+      patch({ answers: savedAnswers, localModelId: localModelOf(savedAnswers) });
     } else if (stage === "ready") {
       patch({ audioMode: settings.audioMode, microphoneDeviceId: settings.microphoneDeviceId });
     }
@@ -379,16 +408,16 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         <AnswersStep
           where={where}
           ownProvider={ownProvider}
-          localModelId={draft.localReasoningModelId}
+          localModelId={draft.localModelId}
           account={account}
           onWhere={chooseWhere}
           onOwnProvider={(provider) => {
             setOwnProvider(provider);
-            patch({ reasoningMode: provider });
+            patch({ answers: withReasoningMode(draft.answers, provider) });
           }}
-          onLocalModel={(localReasoningModelId) => {
+          onLocalModel={(localModelId) => {
             localModelPicked.current = true;
-            patch({ localReasoningModelId });
+            patch({ localModelId, answers: withLocalModel(draft.answers, localModelId) });
           }}
           onKeyChange={setOwnKeySaved}
         />
@@ -421,7 +450,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
           where={where}
           ownProvider={ownProvider}
-          localModelId={draft.localReasoningModelId}
+          localModelId={draft.localModelId}
           ownKeySaved={ownKeySaved}
           account={account}
           onChangeAnswers={() => goTo(0)}

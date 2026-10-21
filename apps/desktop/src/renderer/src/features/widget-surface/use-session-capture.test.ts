@@ -26,7 +26,7 @@ describe("useSessionCapture", () => {
           audioMode: "microphone",
           captureDisplayId: "7",
           transcriptionMode: "local-parakeet",
-          reasoningMode: "gemini",
+          answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
         },
       },
       transcriptionState: { status: "ready", engineRunId: "run-1" },

@@ -1,3 +1,4 @@
+import { sessionAnswers } from "@shared/types";
 import { useSession } from "@renderer/features/session/session-context";
 import { useProfileSummary } from "@renderer/features/widget/use-profile-summary";
 import { type AnswerModel, resolveAnswerModel } from "./answer-model";
@@ -14,8 +15,7 @@ export function useSessionAnswerModel(): AnswerModel | null {
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   if (!currentSession || summary === undefined) return null;
   return resolveAnswerModel({
-    reasoningMode: currentSession.settings.reasoningMode,
-    localReasoningModelId: currentSession.settings.localReasoningModelId,
+    answers: sessionAnswers(currentSession.settings),
     profile: summary,
   });
 }

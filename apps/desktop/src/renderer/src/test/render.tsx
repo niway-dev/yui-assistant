@@ -8,7 +8,6 @@ import { hydrateSettings } from "@renderer/app/settings-store";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import { SessionProvider } from "@renderer/features/session/session-context";
 import {
-  DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type CaptureVisibilityStatus,
@@ -36,9 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hasCompletedOnboarding: true,
   setupVersion: 1,
   transcriptionMode: "local-parakeet",
-  reasoningMode: "gemini",
-  localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-  recapReasoningMode: "local-llama",
+  answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
   microphoneDeviceId: null,
 };
 

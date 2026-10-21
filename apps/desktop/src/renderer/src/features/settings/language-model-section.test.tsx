@@ -271,7 +271,14 @@ describe("LanguageModelSection", () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: true, ready: true }],
-      settings: { localReasoningModelId: LLM_CATALOG.models[0]!.id },
+      settings: {
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: LLM_CATALOG.models[0]!.id,
+        },
+      },
     });
     renderWithProviders(<LanguageModelSection />);
 
@@ -284,7 +291,11 @@ describe("LanguageModelSection", () => {
     expect(
       await screen.findByText(`Next session reasons with: ${VERIFIED_FIXTURE.id}`),
     ).toBeInTheDocument();
-    expect(state.settings.localReasoningModelId).toBe(VERIFIED_FIXTURE.id);
+    expect(state.settings.answers).toMatchObject({
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: VERIFIED_FIXTURE.id,
+    });
   });
 
   it("disables selection while a session is running, explaining why", async () => {

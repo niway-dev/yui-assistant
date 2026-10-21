@@ -28,10 +28,6 @@ import {
   createReasoningProvider,
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
-import {
-  resolveReasoningMode,
-  type ReasoningMode,
-} from "@invisible-assistant/overlay-core/reasoning-selection";
 import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import {
   isRunnable,
@@ -45,7 +41,12 @@ import { createAnthropicProvider } from "./anthropic-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
-import { isAvailableReasoningMode } from "@shared/types";
+import {
+  answeringTreeFor,
+  DEFAULT_LLM_MODEL_ID,
+  toReasoningMode,
+  type AnswerPreferences,
+} from "@shared/types";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
 
@@ -70,20 +71,16 @@ export interface ResolveReasoningProviderDeps {
   credentialsStore: CredentialsStore;
   profilesRoot: string;
   /**
-   * The reasoning-mode preference (D14) to resolve against for this call —
-   * an explicit argument this file itself never derives. `index.ts` builds
-   * two resolvers over the same underlying call (`resolveProviderWithMode`,
-   * `buildReasoningProviderResolvers` in `session-manager.ts`): the Ask
-   * path's passes the *live session's own* `SessionSettings.reasoningMode`
-   * (falling back to `AppSettings.reasoningMode`, the global preference,
-   * only when no session is active), and the digest path's always passes
-   * the global preference, never a session's — see
-   * `buildReasoningProviderResolvers`'s own doc comment
-   * (`session-manager.ts`) for why the two must not be the same closure
-   * (N1, `task-5-rereview.md`). The field name predates that split and is
-   * unchanged; every test in this file still passes it directly.
+   * The answer preferences to resolve against for this call, an explicit
+   * argument this file never derives. `index.ts` builds the Ask, digest and
+   * recap resolvers over the same underlying call (`resolveProviderWithMode`,
+   * `session-manager.ts`): Ask passes the live session's own `answers`
+   * (the global ones when no session is active), the digest passes the
+   * digested session's recorded ones, and recap passes the recap selection.
+   * The answering tree decides what actually answers: a choice it does not
+   * allow (a stored CLOUD/YUI one) runs on the local model instead.
    */
-  globalReasoningMode: ReasoningMode;
+  answers: AnswerPreferences;
   /**
    * Whether *this build* has a working local reasoning engine available
    * right now — computed by {@link computeLocalReasoningAvailable} below
@@ -102,26 +99,6 @@ export interface ResolveReasoningProviderDeps {
   localReasoningBaseUrl: string | null;
   /** Production's request-owned runtime; the URL seam remains useful for adapter tests. */
   localReasoningPort?: ProviderPort;
-  /**
-   * `AppSettings.localReasoningModelId` — the same catalog entry id
-   * `index.ts` already resolves and passes to {@link computeLocalReasoningAvailable}
-   * (as `llmCatalogEntry(settings.get().localReasoningModelId)`). Threading
-   * the *id itself* through here too is what {@link resolveLocalModelId}
-   * uses as its own fallback, in place of the catalog's first entry — the
-   * fix for C1 (`final-review.md`): before this field existed,
-   * `computeLocalReasoningAvailable` judged whatever entry a caller passed
-   * in (the selection, in production) while `resolveLocalModelId` had no
-   * way to see that same selection and could only fall back to
-   * `defaultLlmCatalogEntry()`, `LLM_CATALOG.models[0]`. A person could
-   * select and download the catalog's *second* entry and get `available:
-   * true` about it while every actual request still ran the first entry —
-   * the availability flag and the id an actual local run reports agreeing
-   * only when the selection happened to be the default. Threading the same
-   * id both places is what makes them agree unconditionally, by
-   * construction, rather than by coincidence of which entry a caller
-   * happened to pass to which function.
-   */
-  localReasoningModelId: string;
 }
 
 /**
@@ -132,11 +109,10 @@ export interface ResolveReasoningProviderDeps {
  * production caller passes an explicit entry, see that function's own doc
  * comment); and {@link resolveLocalModelId}'s own last-resort fallback,
  * reached only if neither a profile's `model:` override nor
- * `ResolveReasoningProviderDeps.localReasoningModelId` (the selection
+ * `localModelIdFor(deps.answers)` (the selection
  * itself) resolves to a real catalog entry — which `settings-store.ts`'s
  * own `sanitize()` should make unreachable in practice, since a stored
- * `localReasoningModelId` is validated against `llmCatalogEntry` on every
- * read. Kept as a genuine fallback rather than removed, so a `ModelEntry`
+ * local model id is validated against `llmCatalogEntry` on every read. Kept as a genuine fallback rather than removed, so a `ModelEntry`
  * is always producible even from a `ResolveReasoningProviderDeps` a test
  * assembles by hand with a bogus id.
  */
@@ -167,12 +143,9 @@ function defaultLlmCatalogEntry(): ModelEntry {
  * `entry` defaults to `defaultLlmCatalogEntry()` only as a fallback for a
  * caller with no real selection to pass (tests, mainly) — `index.ts`'s own
  * composition (Phase 11 Task 5) passes the *selected* entry for real:
- * `llmCatalogEntry(settings.get().localReasoningModelId)`, the same
- * `AppSettings` field `apps/desktop/src/renderer/src/features/settings/language-model-section.tsx`
- * writes, and the same id `resolveReasoningProvider` below threads into
- * {@link resolveLocalModelId} as `deps.localReasoningModelId` (C1,
- * `final-review.md`). Both functions are now driven from that one settings
- * field, so judging anything other than the selected entry here cannot make
+ * `llmCatalogEntry(localModelIdFor(answers))`, the same id
+ * `resolveReasoningProvider` below threads into {@link resolveLocalModelId}
+ * (C1, `final-review.md`). Both functions are driven from that one id, so judging anything other than the selected entry here cannot make
  * this diverge from what an actual local run reports — a person who selects
  * and downloads the catalog's second entry gets `true` about *that* entry,
  * and the run `resolveLocalModelId` resolves is the same one.
@@ -187,7 +160,7 @@ export function computeLocalReasoningAvailable(
 
 /**
  * D12's per-profile override, when it genuinely names a local catalog
- * entry — or `selectedModelId` (`ResolveReasoningProviderDeps.localReasoningModelId`,
+ * entry — or `selectedModelId` (`localModelIdFor(deps.answers)`,
  * the same id `computeLocalReasoningAvailable` above is judged against)
  * otherwise, falling back further to `defaultLlmCatalogEntry()` only if
  * even that fails to resolve. D12's `model:` field is shared across both
@@ -233,28 +206,16 @@ function resolveLocalModelId(
 }
 
 /**
- * The second layer of the full precedence chain (ADR-0015 "Model
- * precedence"): profile `model:` override (D12, resolved inside
- * {@link resolveLocalModelId} above) beats the session's own Home choice,
- * which beats the Settings default. `index.ts`'s `resolveProviderWithMode`
- * calls this to produce the `selectedModelId` it then passes as
- * {@link ResolveReasoningProviderDeps.localReasoningModelId} — i.e. by the
- * time {@link resolveLocalModelId} sees `selectedModelId`, this layer has
- * already run. Pulled out as its own exported, pure function (rather than
- * left as the inline `sessionLocalModelId ?? settings.get().localReasoningModelId`
- * it used to be) purely so this layer of the precedence chain has a name and
- * a direct test, not because its behaviour changed.
+ * The local catalog entry id a call runs on when it runs locally: the
+ * effective selection's own model when that is the LOCAL tier, the catalog
+ * default otherwise (a BYOK choice, or a confidential profile forced local).
+ * `index.ts` judges availability against this same id, so the flag and the
+ * model a local run reports cannot diverge.
  */
-export function resolveSessionOrSettingsModelId(
-  sessionLocalModelId: string | undefined,
-  settingsDefaultModelId: string,
-): string {
-  return sessionLocalModelId ?? settingsDefaultModelId;
+export function localModelIdFor(answers: AnswerPreferences): string {
+  const { effective } = answeringTreeFor(answers);
+  return effective.tier === "LOCAL" ? effective.modelId : DEFAULT_LLM_MODEL_ID;
 }
-
-/** What an Ask, recap or digest says when it reaches a cloud mode while cloud answers are off (ADR-0068). */
-export const CLOUD_ANSWERS_COMING_SOON_REASON =
-  "Cloud answers are coming soon. For now, answers run on this Mac: choose the local model in Settings.";
 
 /**
  * Resolves a `ProviderPort` for a profile, or a clear reason it refuses to.
@@ -267,20 +228,11 @@ export async function resolveReasoningProvider(
   profile: ReasoningProviderRequest,
   deps: ResolveReasoningProviderDeps,
 ): Promise<ReasoningSessionResult> {
-  // Cloud answers are "Coming soon" (ADR-0068). Settings and session start
-  // already refuse a cloud mode; this is the last door, so no cloud adapter is
-  // ever built while they are off, whatever path asked for one.
-  const resolvedMode = resolveReasoningMode(
-    { reasoningMode: deps.globalReasoningMode },
-    { confidential: profile.confidential },
-  );
-  if (!isAvailableReasoningMode(resolvedMode)) {
-    return {
-      ok: false,
-      reason: CLOUD_ANSWERS_COMING_SOON_REASON,
-      reasoningMode: resolvedMode,
-    };
-  }
+  // The tree decides what answers: a choice it refuses (coming-soon CLOUD/YUI)
+  // resolves to the local default, so no cloud adapter is built for it.
+  const { effective } = answeringTreeFor(deps.answers);
+  const globalReasoningMode = toReasoningMode(effective);
+  const localReasoningModelId = localModelIdFor(deps.answers);
 
   const apiKey = await deps.credentialsStore.getGeminiApiKey();
   const openaiApiKey = await deps.credentialsStore.getOpenaiApiKey();
@@ -290,7 +242,7 @@ export async function resolveReasoningProvider(
     { confidential: profile.confidential, model: profile.model },
     {
       localReasoningAvailable: deps.localReasoningAvailable,
-      globalReasoningMode: deps.globalReasoningMode,
+      globalReasoningMode,
       buildGeminiPort: (_token, _modelId) => {
         if (!apiKey) {
           // Constructing a port that immediately reports a clear error is
@@ -374,7 +326,7 @@ export async function resolveReasoningProvider(
             reason: "The local model server is not running yet.",
           };
         }
-        const modelId = resolveLocalModelId(profile.model, deps.localReasoningModelId);
+        const modelId = resolveLocalModelId(profile.model, localReasoningModelId);
         const trimmedOverride = profile.model?.trim();
         if (trimmedOverride && trimmedOverride.length > 0 && trimmedOverride !== modelId) {
           // See `resolveLocalModelId`'s own doc comment: this never changes

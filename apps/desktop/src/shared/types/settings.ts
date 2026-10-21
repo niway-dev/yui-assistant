@@ -1,5 +1,6 @@
 import type { Locale } from "@invisible-assistant/i18n";
-import type { ReasoningMode, TranscriptionMode } from "./ai";
+import type { AnswerPreferences } from "@invisible-assistant/domain/answering";
+import type { TranscriptionMode } from "./ai";
 import type { AudioMode } from "./capture";
 import type { ShortcutSettings } from "./shortcuts";
 
@@ -76,45 +77,19 @@ export interface AppSettings {
    */
   setupVersion: number;
   /**
-   * The two independent axes (D14): which transcription/reasoning engine
-   * this app prefers globally. `local-whisper` transcription runs for real;
-   * `gemini-live` transcription does not exist yet. `local-llama`
-   * reasoning's engine exists too now (Phase 11 Tasks 2-4 —
-   * `llama-process.ts`, `local-provider.ts`, `reasoning-provider.ts`'s
-   * `computeLocalReasoningAvailable`), but reports unavailable in every
-   * real build today because no catalog entry is verified yet (Task 7) — a
-   * profile can still be set to prefer it, it just cannot successfully
-   * reason with it until then. A confidential profile always forces
-   * `reasoningMode` to `local-llama` regardless of this preference
-   * (D13/D14) — see
-   * `@invisible-assistant/overlay-core/reasoning-selection`'s
-   * `resolveReasoningMode`.
+   * Which transcription engine this app prefers globally (D14). `local-whisper`
+   * is retired in favour of Parakeet; `gemini-live` does not exist yet.
    */
   transcriptionMode: TranscriptionMode;
-  reasoningMode: ReasoningMode;
   /**
-   * Which `LLM_CATALOG` entry `local-llama` reasoning uses — chosen in
-   * Settings' language-model control (Phase 11 Task 5). `index.ts` reads this
-   * field into *both* halves of `reasoning-provider.ts`'s own resolution
-   * (C1, `final-review.md`): `computeLocalReasoningAvailable` judges the
-   * entry it names, and `resolveReasoningProvider`'s
-   * `ResolveReasoningProviderDeps.localReasoningModelId` carries the same
-   * string id as `resolveLocalModelId`'s own fallback — so the availability
-   * flag and the id an actual local run reports can never silently diverge,
-   * because both are driven from this one field rather than each reaching
-   * for its own idea of "the default entry". Validated against
-   * `llmCatalogEntry` on read, never trusted as-is
-   * (`src/main/infrastructure/settings-store.ts`) — a stored id may name any
-   * catalog entry, verified or not, because "not on disk yet" is a statement
-   * of intent rather than an invalid selection.
+   * Where answers run and with which model: the tier, vendor and model of the
+   * answering tree (ADR-0069), plus an optional recap choice and per-request
+   * options. Never holds a key — those stay in `credentials.json`. Main sanitises
+   * it on every read and write (`settings-store.ts`) and refuses a choice the
+   * tree does not allow at `settings:update`. A confidential profile is always
+   * answered locally regardless (`resolveReasoningMode`, D13/D14).
    */
-  localReasoningModelId: string;
-  /**
-   * Which engine manual Recap uses. Defaults to local so a recap never
-   * spends cloud tokens unless chosen; a confidential profile is forced
-   * local regardless (`resolveReasoningMode`).
-   */
-  recapReasoningMode: ReasoningMode;
+  answers: AnswerPreferences;
   /**
    * The microphone capture starts on, by concrete device id (set in the setup
    * wizard's Audio step). `null` takes the system default at start, as before.

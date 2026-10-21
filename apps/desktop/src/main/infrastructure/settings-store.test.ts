@@ -9,7 +9,9 @@ import {
   llmCatalogEntry,
   type ShortcutSettings,
 } from "@shared/types";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { LogRecord } from "@shared/types/log";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearSinks, registerSink } from "../observability/log";
 import { SettingsStore } from "./settings-store";
 
 /** Some other catalog entry, so the "persists a selection" test does not hardcode which one — it only needs to differ from the default. */
@@ -43,12 +45,10 @@ describe("SettingsStore", () => {
     hasCompletedOnboarding: false,
     setupVersion: 0,
     transcriptionMode: "local-parakeet",
-    // Both halves run on this machine by default (ADR-0018): a fresh install
+    // Answers run on this machine by default (ADR-0018): a fresh install
     // holds no Gemini API key, so defaulting to that provider shipped the app
     // pointing at something it could not reach.
-    reasoningMode: "local-llama",
-    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-    recapReasoningMode: "local-llama",
+    answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: DEFAULT_LLM_MODEL_ID },
     microphoneDeviceId: null,
   } as const;
 
@@ -290,102 +290,132 @@ describe("SettingsStore", () => {
     });
   });
 
-  describe("localReasoningModelId", () => {
-    it("persists a catalog selection and reloads it in a new instance", () => {
-      store().update({ localReasoningModelId: OTHER_LLM_MODEL_ID });
+  describe("answers", () => {
+    const LOCAL_OTHER = {
+      version: 1,
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: OTHER_LLM_MODEL_ID,
+    } as const;
 
-      expect(store().get().localReasoningModelId).toBe(OTHER_LLM_MODEL_ID);
+    it("persists a local model selection and reloads it in a new instance", () => {
+      store().update({ answers: LOCAL_OTHER });
+
+      expect(store().get().answers).toEqual(LOCAL_OTHER);
+      expect(JSON.parse(readFileSync(filePath, "utf8")).answers).toEqual(LOCAL_OTHER);
     });
 
-    it("defaults to the catalog's own first entry when the field is missing", () => {
-      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
-    });
-
-    // Selecting an entry the catalog has not verified yet is allowed — the
-    // same "not on disk yet is a statement of intent" allowance
-    // `transcriptionModelId` already has (`AppSettings`'s own doc comment).
+    // Selecting an entry the catalog has not verified yet is allowed — "not on
+    // disk yet" is a statement of intent, not an invalid selection.
     it("accepts an unverified catalog entry as a selection", () => {
       const unverified = LLM_CATALOG.models.find((m) => !m.verified);
       expect(unverified, "this test is pointless once every entry is verified").toBeDefined();
 
-      store().update({ localReasoningModelId: unverified!.id });
+      store().update({ answers: { ...LOCAL_OTHER, modelId: unverified!.id } });
 
-      expect(store().get().localReasoningModelId).toBe(unverified!.id);
+      expect(store().get().answers.modelId).toBe(unverified!.id);
     });
 
-    it("falls back to the default when the persisted id is not a catalog entry", () => {
+    it("falls back to the local default when the persisted local model is not a catalog entry", () => {
       const bogusId = "not-a-real-model";
       expect(llmCatalogEntry(bogusId)).toBeNull();
-      writeFileSync(filePath, JSON.stringify({ localReasoningModelId: bogusId }));
+      writeFileSync(filePath, JSON.stringify({ answers: { ...LOCAL_OTHER, modelId: bogusId } }));
 
-      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
+      expect(store().get().answers).toEqual(DEFAULTS.answers);
     });
 
-    it("falls back to the default when the field is not a string", () => {
-      writeFileSync(filePath, JSON.stringify({ localReasoningModelId: 42 }));
+    it("falls back to the local default when answers is not a record", () => {
+      writeFileSync(filePath, JSON.stringify({ answers: 42 }));
 
-      expect(store().get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
-    });
-  });
-
-  describe("recapReasoningMode", () => {
-    it("reads local-llama when the field is missing from the file", () => {
-      writeFileSync(filePath, JSON.stringify({}));
-
-      expect(store().get().recapReasoningMode).toBe("local-llama");
+      expect(store().get().answers).toEqual(DEFAULTS.answers);
     });
 
-    it("falls back to local-llama when the persisted value is invalid", () => {
-      writeFileSync(filePath, JSON.stringify({ recapReasoningMode: "cloud" }));
+    it("reads a settings.json with no answers and no reasoningMode as the LOCAL default", () => {
+      writeFileSync(filePath, JSON.stringify({ theme: "dark" }));
 
-      expect(store().get().recapReasoningMode).toBe("local-llama");
-    });
-
-    it("persists a selection and reloads it in a new instance", () => {
-      store().update({ recapReasoningMode: "local-llama" });
-
-      expect(store().get().recapReasoningMode).toBe("local-llama");
-      expect(JSON.parse(readFileSync(filePath, "utf8")).recapReasoningMode).toBe("local-llama");
-    });
-  });
-
-  // Cloud answers are "Coming soon" (ADR-0068): a cloud mode saved before
-  // then must not leave the app pointed at a provider every Ask refuses.
-  describe("a cloud reasoning mode stored before cloud answers were paused", () => {
-    for (const mode of ["gemini", "openai", "anthropic"] as const) {
-      it(`reads a stored ${mode} as local-llama, for answers and recaps alike`, () => {
-        writeFileSync(filePath, JSON.stringify({ reasoningMode: mode, recapReasoningMode: mode }));
-
-        expect(store().get()).toMatchObject({
-          reasoningMode: "local-llama",
-          recapReasoningMode: "local-llama",
-        });
+      expect(store().get().answers).toEqual({
+        version: 1,
+        tier: "LOCAL",
+        vendor: "LLAMA_CPP",
+        modelId: DEFAULT_LLM_MODEL_ID,
       });
-    }
+    });
 
-    it("writes the local mode back on the next save, keeping every other stored choice", () => {
+    it("reads a pre-registry settings.json (reasoningMode gemini, recapReasoningMode local-llama, localReasoningModelId X) as BYOK/GEMINI with recap LOCAL/X, and writes answers on the next save", () => {
       writeFileSync(
         filePath,
-        JSON.stringify({ reasoningMode: "anthropic", recapReasoningMode: "gemini", theme: "dark" }),
+        JSON.stringify({
+          theme: "dark",
+          reasoningMode: "gemini",
+          recapReasoningMode: "local-llama",
+          localReasoningModelId: OTHER_LLM_MODEL_ID,
+        }),
       );
 
-      store().update({ audioMode: "microphone" });
+      const expected = {
+        version: 1,
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: OTHER_LLM_MODEL_ID },
+      };
+      const s = store();
+      expect(s.get().answers).toEqual(expected);
+
+      s.update({ audioMode: "microphone" });
 
       const written = JSON.parse(readFileSync(filePath, "utf8"));
-      expect(written).toMatchObject({
-        reasoningMode: "local-llama",
-        recapReasoningMode: "local-llama",
-        theme: "dark",
-        audioMode: "microphone",
-      });
+      expect(written).toMatchObject({ answers: expected, theme: "dark", audioMode: "microphone" });
+      expect(written).not.toHaveProperty("reasoningMode");
+      expect(written).not.toHaveProperty("recapReasoningMode");
+      expect(written).not.toHaveProperty("localReasoningModelId");
     });
 
-    it("never stores a cloud mode handed to update()", () => {
-      store().update({ reasoningMode: "openai", recapReasoningMode: "anthropic" });
+    it("keeps a stored CLOUD/YUI choice (does not rewrite it to LOCAL)", () => {
+      const cloud = { version: 1, tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" };
+      writeFileSync(filePath, JSON.stringify({ answers: cloud }));
 
-      expect(store().get()).toMatchObject({
-        reasoningMode: "local-llama",
-        recapReasoningMode: "local-llama",
+      const s = store();
+      expect(s.get().answers).toEqual(cloud);
+
+      s.update({ audioMode: "microphone" });
+
+      expect(JSON.parse(readFileSync(filePath, "utf8")).answers).toEqual(cloud);
+    });
+
+    it("never writes a key or any unknown field stored beside answers", () => {
+      writeFileSync(
+        filePath,
+        JSON.stringify({ answers: { ...LOCAL_OTHER, apiKey: "sk-secret", token: "t" } }),
+      );
+
+      const s = store();
+      s.update({ audioMode: "microphone" });
+
+      expect(readFileSync(filePath, "utf8")).not.toContain("sk-secret");
+      expect(s.get().answers).toEqual(LOCAL_OTHER);
+    });
+
+    describe("logging", () => {
+      let records: LogRecord[];
+      beforeEach(() => {
+        records = [];
+        clearSinks();
+        registerSink({ name: "collector", write: (record) => records.push(record) });
+      });
+      afterEach(() => clearSinks());
+
+      it("logs settings.answers.migrated with what it converted, and nothing for a current file", () => {
+        writeFileSync(filePath, JSON.stringify({ reasoningMode: "openai" }));
+        store();
+        const migrated = records.filter((r) => r.event === "settings.answers.migrated");
+        expect(migrated).toHaveLength(1);
+        expect(migrated[0]?.fields).toMatchObject({ migratedFrom: "reasoningMode:openai" });
+
+        records.length = 0;
+        writeFileSync(filePath, JSON.stringify({ answers: LOCAL_OTHER }));
+        store();
+        expect(records.filter((r) => r.event === "settings.answers.migrated")).toHaveLength(0);
       });
     });
   });

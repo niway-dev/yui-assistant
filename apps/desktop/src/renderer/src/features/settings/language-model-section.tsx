@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, type LlmModelState } from "@shared/types";
+import { localModelOf, withLocalModel } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { MemoryFitNote } from "@renderer/features/models/memory-fit-note";
@@ -33,10 +34,9 @@ import styles from "./language-model-section.module.css";
  * `model-section.tsx`'s row (`Delete` included), there is still no delete
  * here: no product rule has asked for one yet.
  *
- * Selection here writes `AppSettings.localReasoningModelId` — the exact
- * the one
- * `reasoning-provider.ts`'s `computeLocalReasoningAvailable` judges (see
- * that function's own doc comment). Selecting an unverified entry is not
+ * Selection here writes `AppSettings.answers` on the LOCAL tier with that
+ * model: the one `reasoning-provider.ts`'s `computeLocalReasoningAvailable`
+ * judges (see that function's own doc comment). Selecting an unverified entry is not
  * offered: unlike a Whisper row (always verified, so "not on disk yet" is
  * the only ordinary state), an unverified LLM entry cannot run at all, so
  * there is nothing a selection of it could honestly mean yet — the whole
@@ -60,12 +60,13 @@ export function LanguageModelSection({ focus = false }: { focus?: boolean }) {
     if (focus) rootRef.current?.scrollIntoView({ block: "center" });
   }, [focus]);
   const { currentSession } = useSession();
-  const { settings, setLocalReasoningModelId } = useSettings();
+  const { settings, setAnswers } = useSettings();
+  const selectedModelId = localModelOf(settings.answers);
   const { models, pendingIds, errors, download, cancel } = useLlmDownloads();
   const blockedBySession = currentSession !== null;
 
   const select = (modelId: string): void => {
-    void setLocalReasoningModelId(modelId);
+    void setAnswers(withLocalModel(settings.answers, modelId));
   };
 
   return (
@@ -73,7 +74,7 @@ export function LanguageModelSection({ focus = false }: { focus?: boolean }) {
       <div className={styles.card}>
         <div className={styles.header}>{t("languageModel.title")}</div>
         <p className={styles.nextSession}>
-          {t("languageModel.nextSession", { model: settings.localReasoningModelId })}
+          {t("languageModel.nextSession", { model: selectedModelId })}
         </p>
         {/* Honest about the cost of answering on this Mac (ADR-0068): it is the
             only engine while cloud answers are "Coming soon". */}
@@ -90,7 +91,7 @@ export function LanguageModelSection({ focus = false }: { focus?: boolean }) {
             <LanguageModelRow
               key={model.entry.id}
               model={model}
-              selected={settings.localReasoningModelId === model.entry.id}
+              selected={selectedModelId === model.entry.id}
               disabled={blockedBySession}
               onSelect={() => select(model.entry.id)}
               downloadPending={pendingIds.has(model.entry.id)}

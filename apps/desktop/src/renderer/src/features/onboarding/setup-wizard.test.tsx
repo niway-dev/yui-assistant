@@ -6,10 +6,14 @@ import {
   type AccountSnapshot,
   DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
+  DEFAULT_LLM_MODEL_ID,
   DEFAULT_OPENAI_MODEL_ID,
   llmCatalogEntry,
+  selectionFromReasoningMode,
+  toReasoningMode,
+  type AnswerPreferences,
+  type ReasoningMode,
 } from "@shared/types";
-import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,13 +38,23 @@ vi.mock("@renderer/features/capture/use-mic-level", () => ({
   },
 }));
 
-// Cloud answers are "Coming soon" (ADR-0068). The Cloud and Own key flows stay
-// covered for the day they ship: a test that calls `shipCloudAnswers()` runs
-// as if they had.
-vi.mock("@shared/types", async (importOriginal) =>
-  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
-);
-afterEach(resetCloudAnswers);
+/**
+ * The Cloud tier is "coming soon" in the answering tree, so its card is drawn
+ * disabled. A test of the Cloud flow opens it the way a developer does:
+ * `VITE_YUI_ANSWER_TIERS` (read on each call, in a dev build, which a test is).
+ */
+function openCloudTier(): void {
+  vi.stubEnv("VITE_YUI_ANSWER_TIERS", "cloud:available");
+}
+afterEach(() => vi.unstubAllEnvs());
+
+/** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
+function answersFor(
+  mode: ReasoningMode,
+  localModelId: string = DEFAULT_LLM_MODEL_ID,
+): AnswerPreferences {
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId) };
+}
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -144,7 +158,7 @@ describe("SetupWizard", () => {
   });
 
   describe("Stage 1, Answers", () => {
-    it("while cloud answers are coming soon, draws Cloud and Own key disabled and starts on Local", () => {
+    it("while Cloud is coming soon, draws it disabled, starts on Local, and leaves Own key selectable", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
       const radios = screen.getAllByRole("radio");
@@ -155,24 +169,55 @@ describe("SetupWizard", () => {
       expect(radios[1]).toHaveAccessibleName(/^Local/);
       expect(radios[1]).toBeEnabled();
       expect(radios[1]).toBeChecked();
-      expect(radios[2]).toHaveAccessibleName(/^Own key.*Coming soon/);
-      expect(radios[2]).toBeDisabled();
-      expect(
-        screen.getByText("Cloud and Own key are coming soon. Until then, answers run on this Mac."),
-      ).toBeVisible();
+      expect(radios[2]).toHaveAccessibleName(/^Own key/);
+      expect(radios[2]).not.toHaveAccessibleName(/Coming soon/);
+      expect(radios[2]).toBeEnabled();
+      expect(screen.queryByText(/are coming soon\. Until then/)).not.toBeInTheDocument();
       expect(screen.queryByTestId("cloud-account-status")).not.toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "Provider and model" })).toBeNull();
     });
 
-    it("clicking a coming-soon card selects nothing", async () => {
+    it("clicking the coming-soon Cloud card selects nothing", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      await user.click(screen.getByText("Own key"));
       await user.click(screen.getByText("Cloud"));
 
       expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
-      expect(screen.queryByTestId("api-key-row-anthropic")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("cloud-account-status")).not.toBeInTheDocument();
+    });
+
+    it("Own key opens the full key form and saves BYOK answers", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        anthropicHasKey: false,
+        openaiHasKey: true,
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      const row = within(screen.getByTestId("api-key-row-gemini"));
+      expect(row.queryByText("Coming soon")).toBeNull();
+      expect(row.getByPlaceholderText("Paste your API key")).toBeInTheDocument();
+      await user.selectOptions(
+        screen.getByRole("combobox", { name: "Provider and model" }),
+        "openai",
+      );
+
+      await waitFor(() => expect(continueButton()).toBeEnabled());
+      await user.click(continueButton());
+      await user.click(continueButton());
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+      });
     });
 
     it("says local answers are slower and make the Mac work harder", () => {
@@ -183,14 +228,14 @@ describe("SetupWizard", () => {
       );
     });
 
-    it("saves local answers even when the stored mode is still a cloud one", async () => {
+    it("saves local answers on a first run that starts on Local, even when the stored choice is BYOK", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "gemini" },
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, answers: answersFor("gemini") },
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "gemini",
+        answers: answersFor("gemini"),
       });
       await user.click(continueButton());
       await user.click(continueButton());
@@ -198,11 +243,11 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
-      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(toReasoningMode(state.settings.answers)).toBe("local-llama");
     });
 
     it("offers Cloud (preselected and recommended), Local and Own key in the design's order", () => {
-      shipCloudAnswers();
+      openCloudTier();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
       const radios = screen.getAllByRole("radio");
@@ -217,7 +262,7 @@ describe("SetupWizard", () => {
     });
 
     it("Cloud reads the account: no sign-in inside the card, 'not tracked yet' instead of a counter", async () => {
-      shipCloudAnswers();
+      openCloudTier();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
 
@@ -235,7 +280,7 @@ describe("SetupWizard", () => {
     });
 
     it("Cloud with the trial already used keeps Continue off and points to Local or Own key", async () => {
-      shipCloudAnswers();
+      openCloudTier();
       const user = userEvent.setup();
       installFakeApi({
         // A counted account, which nothing produces until the gateway counts questions.
@@ -269,14 +314,14 @@ describe("SetupWizard", () => {
     });
 
     it("choosing Cloud never changes the saved reasoning provider", async () => {
-      shipCloudAnswers();
+      openCloudTier();
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "openai" },
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, answers: answersFor("openai") },
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "openai",
+        answers: answersFor("openai"),
       });
       await waitForCloudReady();
       await user.click(continueButton());
@@ -285,20 +330,19 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
-      expect(state.settings.reasoningMode).toBe("openai");
+      expect(toReasoningMode(state.settings.answers)).toBe("openai");
     });
 
     it("Own key enables Continue only once the selected provider's key is saved", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("anthropic") },
         anthropicHasKey: false,
         openaiHasKey: false,
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
 
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
@@ -342,7 +386,7 @@ describe("SetupWizard", () => {
     it("Local shows the local model choice with its size and memory note", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "local-llama" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("local-llama") },
         llmModels: [
           { entry: llmCatalogEntry("qwen3.5-4b-instruct")!, onDisk: true, ready: true },
           { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: false, ready: false },
@@ -408,8 +452,7 @@ describe("SetupWizard", () => {
       installFakeApi({
         settings: {
           hasCompletedOnboarding: true,
-          reasoningMode: "local-llama",
-          localReasoningModelId: "qwen3.5-9b-instruct",
+          answers: answersFor("local-llama", "qwen3.5-9b-instruct"),
         },
         llmModels: [
           { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: true, ready: true },
@@ -423,8 +466,7 @@ describe("SetupWizard", () => {
       });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "qwen3.5-9b-instruct",
+        answers: answersFor("local-llama", "qwen3.5-9b-instruct"),
       });
 
       const select = await screen.findByRole("combobox", { name: "Model" });
@@ -433,7 +475,6 @@ describe("SetupWizard", () => {
     });
 
     it("Own key covers every provider with its shipped default model", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
@@ -457,11 +498,10 @@ describe("SetupWizard", () => {
     });
 
     it("shows one key row for the selected provider and swaps it on a switch", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
@@ -684,12 +724,11 @@ describe("SetupWizard", () => {
     it("says the saved local model is missing once the model list answers without it", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { reasoningMode: "local-llama", localReasoningModelId: "no-such-model" },
+        settings: { answers: answersFor("local-llama", "no-such-model") },
       });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "no-such-model",
+        answers: answersFor("local-llama", "no-such-model"),
       });
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
 
@@ -782,15 +821,14 @@ describe("SetupWizard", () => {
     });
 
     it("reports answers from the live key state, and Change goes back to Access", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("anthropic") },
         anthropicHasKey: true,
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       await waitFor(() => expect(continueButton()).toBeEnabled());
@@ -822,7 +860,7 @@ describe("SetupWizard", () => {
     });
 
     it("reports Cloud answers as simulated, never as live", async () => {
-      shipCloudAnswers();
+      openCloudTier();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
@@ -962,7 +1000,7 @@ describe("SetupWizard", () => {
     });
 
     it("tells a Cloud choice that its answers are simulated, pointing at Answers", async () => {
-      shipCloudAnswers();
+      openCloudTier();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
@@ -995,7 +1033,7 @@ describe("SetupWizard", () => {
       expect(update).toHaveBeenCalledTimes(1);
       expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
       expect(state.settings.hasCompletedOnboarding).toBe(true);
-      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(toReasoningMode(state.settings.answers)).toBe("local-llama");
     });
 
     it("plays the scripted call to the canned answer, then Go to Home finishes", async () => {
@@ -1079,7 +1117,7 @@ describe("SetupWizard", () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
+        answers: answersFor("local-llama"),
       });
 
       const nav = screen.getByRole("navigation", { name: "Setup stages" });
@@ -1115,7 +1153,6 @@ describe("SetupWizard", () => {
     });
 
     it("Keep as is passes Access even when the saved provider has no key", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />);

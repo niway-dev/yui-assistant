@@ -13,13 +13,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  CLOUD_ANSWERS_AVAILABLE,
   isImplementedTranscriptionMode,
   type AudioMode,
   type CaptureDisplayOption,
   type ReasoningMode,
   QUICK_CALL_NAME,
   QUICK_CALL_SLUG,
+  sessionAnswers,
+  toReasoningMode,
   transcriptionOptionFor,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
@@ -198,12 +199,12 @@ export function HomePage({
   // Mac (D13); a profile's `model:` picks the model inside that mode (ADR-0015
   // "Model precedence"). The footer names the model the Ask will request first.
   const answerModel = resolveAnswerModel({
-    reasoningMode: draft.settings.reasoningMode,
-    localReasoningModelId: draft.settings.localReasoningModelId,
+    answers: sessionAnswers(draft.settings),
     profile: selectedProfile,
   });
+  const draftMode = toReasoningMode(sessionAnswers(draft.settings));
   const answersLocal = answerModel.where === "local";
-  const profileForcesLocal = answersLocal && draft.settings.reasoningMode !== "local-llama";
+  const profileForcesLocal = answersLocal && draftMode !== "local-llama";
   const localModelId = answerModel.modelId;
   const answersSummary =
     answerModel.where === "local"
@@ -223,7 +224,7 @@ export function HomePage({
       const state = localModels.find((model) => model.entry.id === localModelId);
       return state && !state.ready ? { key: "home.answerModelNotInstalled" } : null;
     }
-    const mode = draft.settings.reasoningMode;
+    const mode = draftMode;
     if (hasKey[mode] !== false) return null;
     if (mode === "openai") return { key: "home.answerNoOpenaiKey", section: "openaiKey" };
     if (mode === "anthropic") return { key: "home.answerNoAnthropicKey", section: "anthropicKey" };
@@ -454,13 +455,10 @@ export function HomePage({
               {t("home.changeInSettings")}
             </button>
           </p>
-          {/* Answering on this Mac is the only option while cloud answers are
-              "Coming soon" (ADR-0068), so Home says what it costs. */}
+          {/* Answering on this Mac is honest about its cost. */}
           {answersLocal && (
             <p className={styles.footerNote} data-testid="home-local-slow-note">
-              {CLOUD_ANSWERS_AVAILABLE
-                ? t("languageModel.slowNote")
-                : `${t("home.cloudComingSoon")} ${t("languageModel.slowNote")}`}
+              {t("languageModel.slowNote")}
             </p>
           )}
           {answerWarning && (

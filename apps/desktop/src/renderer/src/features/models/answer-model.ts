@@ -4,7 +4,13 @@ import {
   resolveOpenaiModelId,
   resolveReasoningMode,
 } from "@invisible-assistant/overlay-core/reasoning-selection";
-import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry, type ReasoningMode } from "@shared/types";
+import {
+  DEFAULT_LLM_MODEL_ID,
+  llmCatalogEntry,
+  toReasoningMode,
+  type AnswerPreferences,
+  type ReasoningMode,
+} from "@shared/types";
 
 export type CloudReasoningMode = Exclude<ReasoningMode, "local-llama">;
 
@@ -22,18 +28,17 @@ export type AnswerModel =
  * answer row reports for itself.
  */
 export function resolveAnswerModel(input: {
-  reasoningMode: ReasoningMode;
-  localReasoningModelId?: string;
+  answers: AnswerPreferences;
   profile?: { confidential?: boolean; model?: string } | null;
 }): AnswerModel {
   const override = input.profile?.model;
   const mode = resolveReasoningMode(
-    { reasoningMode: input.reasoningMode },
+    { reasoningMode: toReasoningMode(input.answers) },
     { confidential: input.profile?.confidential === true },
   );
   if (mode === "local-llama") {
     const trimmed = override?.trim();
-    const selected = input.localReasoningModelId;
+    const selected = input.answers.tier === "LOCAL" ? input.answers.modelId : undefined;
     const modelId =
       trimmed && llmCatalogEntry(trimmed)
         ? trimmed

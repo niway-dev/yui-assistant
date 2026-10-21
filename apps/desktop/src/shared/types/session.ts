@@ -15,11 +15,16 @@ export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
 import { isAudioMode, type AudioMode } from "./capture";
+import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
+import {
+  isAnswerPreferences,
+  migrateAnswerPreferences,
+  type AnswerPreferences,
+} from "@invisible-assistant/domain/answering";
 import {
   isReasoningMode,
   isTranscriptionMode,
   migrateTranscriptionMode,
-  type ReasoningMode,
   type TranscriptionMode,
 } from "./ai";
 import { isRetiredTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
@@ -29,9 +34,15 @@ export interface SessionSettings {
   audioMode: AudioMode;
   captureDisplayId: string | null;
   transcriptionMode: TranscriptionMode;
-  reasoningMode: ReasoningMode;
-  /** The local language model this session answers with when `reasoningMode` is local. Absent in sessions stored before it existed; the Settings default applies then. */
-  localReasoningModelId?: string;
+  /** Where this session's answers run and with which model (ADR-0069). */
+  answers: AnswerPreferences;
+  /**
+   * Legacy, read only by `sessionAnswers` when a session stored before
+   * `answers` existed lacks it. Never written by a new session.
+   */
+  reasoningMode?: unknown;
+  /** Legacy, same as `reasoningMode`: the local model a pre-registry session answered with. */
+  localReasoningModelId?: unknown;
   /**
    * Which Whisper catalog model this session transcribes with, when
    * `transcriptionMode` is `local-whisper`. Its exact counterpart on the
@@ -51,10 +62,30 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     isAudioMode(v["audioMode"]) &&
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
-    isReasoningMode(v["reasoningMode"]) &&
-    (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string") &&
+    (isAnswerPreferences(v["answers"]) || isReasoningMode(v["reasoningMode"])) &&
     (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
   );
+}
+
+/**
+ * The answer preferences a session runs with: its own `answers`, or, for a
+ * session stored before they existed, the migration of its legacy
+ * `reasoningMode` / `localReasoningModelId`.
+ */
+export function sessionAnswers(settings: SessionSettings): AnswerPreferences {
+  if (isAnswerPreferences(settings.answers)) return settings.answers;
+  return migrateAnswerPreferences(
+    {
+      legacy: {
+        reasoningMode: settings.reasoningMode,
+        localReasoningModelId: settings.localReasoningModelId,
+      },
+    },
+    {
+      defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
+      isLocalModelId: (id) => llmCatalogEntry(id) !== null,
+    },
+  ).preferences;
 }
 
 /**

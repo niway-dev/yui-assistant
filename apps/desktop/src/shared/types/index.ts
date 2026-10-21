@@ -147,7 +147,12 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { digestAwaitsRetry, isSessionSettings, readSessionSettings } from "./session";
+export {
+  digestAwaitsRetry,
+  isSessionSettings,
+  readSessionSettings,
+  sessionAnswers,
+} from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,

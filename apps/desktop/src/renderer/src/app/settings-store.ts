@@ -2,9 +2,9 @@ import { create } from "zustand";
 import type { Locale } from "@invisible-assistant/i18n";
 import { CURRENT_SETUP_VERSION } from "@shared/types";
 import type {
+  AnswerPreferences,
   AppSettings,
   AudioMode,
-  ReasoningMode,
   ThemePreference,
   TranscriptionMode,
 } from "@shared/types";
@@ -52,9 +52,8 @@ interface SettingsState {
   setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
-  setReasoningMode: (reasoningMode: ReasoningMode) => Promise<void>;
-  setLocalReasoningModelId: (localReasoningModelId: string) => Promise<void>;
-  setRecapReasoningMode: (recapReasoningMode: ReasoningMode) => Promise<void>;
+  /** Writes where answers run and with which model, in one `settings:update`; main refuses a choice the answering tree does not allow. */
+  setAnswers: (answers: AnswerPreferences) => Promise<void>;
   /**
    * The setup wizard's one save ("Save as my default", NIW2-81): the
    * reviewed defaults, the setup version they answer, and the flag that stops
@@ -68,11 +67,7 @@ interface SettingsState {
 /** What the setup wizard reviews and saves as the person's defaults for new calls. */
 export type SetupDefaults = Pick<
   AppSettings,
-  | "audioMode"
-  | "transcriptionMode"
-  | "reasoningMode"
-  | "localReasoningModelId"
-  | "microphoneDeviceId"
+  "audioMode" | "transcriptionMode" | "answers" | "microphoneDeviceId"
 >;
 
 /** What a hydrated store looks like: the same shape, with `settings` known to be present. */
@@ -98,15 +93,12 @@ export const useSettingsStore = create<SettingsState>((set) => {
     setCaptureDisplayId: (captureDisplayId) => write({ captureDisplayId }),
     setHasCompletedOnboarding: (hasCompletedOnboarding) => write({ hasCompletedOnboarding }),
     setTranscriptionMode: (transcriptionMode) => write({ transcriptionMode }),
-    setReasoningMode: (reasoningMode) => write({ reasoningMode }),
-    setLocalReasoningModelId: (localReasoningModelId) => write({ localReasoningModelId }),
-    setRecapReasoningMode: (recapReasoningMode) => write({ recapReasoningMode }),
+    setAnswers: (answers) => write({ answers }),
     saveSetupDefaults: (defaults) =>
       write({
         audioMode: defaults.audioMode,
         transcriptionMode: defaults.transcriptionMode,
-        reasoningMode: defaults.reasoningMode,
-        localReasoningModelId: defaults.localReasoningModelId,
+        answers: defaults.answers,
         microphoneDeviceId: defaults.microphoneDeviceId,
         setupVersion: CURRENT_SETUP_VERSION,
         hasCompletedOnboarding: true,

@@ -1,16 +1,79 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
 import { CURRENT_SETUP_VERSION } from "./settings";
 import { validateSettingsPatch } from "./settings-validation";
 
-describe("validateSettingsPatch — recapReasoningMode", () => {
-  it("accepts a valid reasoning mode", () => {
-    expect(validateSettingsPatch({ recapReasoningMode: "local-llama" })).toEqual({
-      recapReasoningMode: "local-llama",
-    });
+const BYOK_GEMINI = {
+  version: 1,
+  tier: "BYOK",
+  vendor: "GEMINI",
+  modelId: "gemini-3.8-flash",
+} as const;
+
+describe("validateSettingsPatch — answers", () => {
+  it("accepts answers on BYOK/GEMINI/gemini-3.8-flash", () => {
+    expect(validateSettingsPatch({ answers: BYOK_GEMINI })).toEqual({ answers: BYOK_GEMINI });
   });
 
-  it("throws for an invalid value", () => {
-    expect(() => validateSettingsPatch({ recapReasoningMode: "cloud" })).toThrow();
+  it("accepts a LOCAL answer on a catalog model, with a recap on another allowed selection", () => {
+    const answers = {
+      version: 1,
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: DEFAULT_LLM_MODEL_ID,
+      recap: { tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" },
+    } as const;
+    expect(validateSettingsPatch({ answers })).toEqual({ answers });
+  });
+
+  it("refuses answers on CLOUD/YUI with the coming-soon reason", () => {
+    // The tree marks the CLOUD tier `coming-soon`, and `isSelectionAllowed` refuses it.
+    expect(() =>
+      validateSettingsPatch({
+        answers: { version: 1, tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" },
+      }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("refuses a recap on CLOUD/YUI even when the main selection is allowed", () => {
+    expect(() =>
+      validateSettingsPatch({
+        answers: {
+          ...BYOK_GEMINI,
+          recap: { tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" },
+        },
+      }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("refuses a LOCAL modelId the catalog does not know", () => {
+    expect(llmCatalogEntry("not-a-real-model")).toBeNull();
+    expect(() =>
+      validateSettingsPatch({
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: "not-a-real-model",
+        },
+      }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("refuses a BYOK vendor paired with another vendor's model", () => {
+    expect(() =>
+      validateSettingsPatch({ answers: { ...BYOK_GEMINI, modelId: "gpt-6.1-sol" } }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("drops reasoningMode from a patch (no longer a field)", () => {
+    expect(
+      validateSettingsPatch({
+        reasoningMode: "gemini",
+        localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+        recapReasoningMode: "gemini",
+      }),
+    ).toEqual({});
   });
 });
 

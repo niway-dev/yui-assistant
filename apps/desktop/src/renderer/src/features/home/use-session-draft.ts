@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_LLM_MODEL_ID,
   type AudioMode,
   type ReasoningMode,
   type SessionSettings,
   type TranscriptionMode,
 } from "@shared/types";
+import { withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -63,14 +63,8 @@ export interface SessionDraft {
  * silently overrides their choice).
  */
 export function useSessionDraft(): SessionDraft {
-  const {
-    settings,
-    setAudioMode,
-    setTranscriptionMode,
-    setCaptureDisplayId,
-    setReasoningMode,
-    setLocalReasoningModelId,
-  } = useSettings();
+  const { settings, setAudioMode, setTranscriptionMode, setCaptureDisplayId, setAnswers } =
+    useSettings();
   const { profiles } = useProfiles();
 
   const [profileSlug, setProfileSlugState] = useState("");
@@ -88,16 +82,17 @@ export function useSessionDraft(): SessionDraft {
   }, []);
 
   /**
-   * Picking a local model also moves the mode to `local-llama` — one gesture,
-   * one meaning. Awaited in order rather than fired together so the stored
-   * settings never sit, even briefly, naming a local model while still
-   * answering with Gemini.
+   * Picking a local model also moves the tier to LOCAL: one gesture, one
+   * meaning, and one `settings:update`, so the stored settings never sit, even
+   * briefly, naming a local model while still answering with Gemini.
    */
   const setLocalReasoningModel = useCallback(
-    (modelId: string) => {
-      void setLocalReasoningModelId(modelId).then(() => setReasoningMode("local-llama"));
-    },
-    [setLocalReasoningModelId, setReasoningMode],
+    (modelId: string) => void setAnswers(withLocalModel(settings.answers, modelId)),
+    [setAnswers, settings.answers],
+  );
+  const setReasoningMode = useCallback(
+    (mode: ReasoningMode) => void setAnswers(withReasoningMode(settings.answers, mode)),
+    [setAnswers, settings.answers],
   );
 
   // The same fields, in the same shape, main's own `sessionSettingsFrom`
@@ -109,13 +104,7 @@ export function useSessionDraft(): SessionDraft {
       audioMode: settings.audioMode,
       captureDisplayId: settings.captureDisplayId,
       transcriptionMode: settings.transcriptionMode,
-      reasoningMode: settings.reasoningMode,
-      // `AppSettings.localReasoningModelId` is typed as always present, but a
-      // settings record stored before the field existed (or read past the
-      // store's own sanitize()) can still reach here without it — falling
-      // back to the catalog default keeps the Answers select from showing
-      // Gemini while the settings say local (P2-c review item).
-      localReasoningModelId: settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID,
+      answers: settings.answers,
     }),
     [settings],
   );
@@ -127,7 +116,7 @@ export function useSessionDraft(): SessionDraft {
     setAudioMode: (mode) => void setAudioMode(mode),
     setTranscription: (mode) => void setTranscriptionMode(mode),
     setCaptureDisplayId: (id) => void setCaptureDisplayId(id),
-    setReasoningMode: (mode) => void setReasoningMode(mode),
+    setReasoningMode,
     setLocalReasoningModel,
   };
 }

@@ -1,6 +1,8 @@
 import { isLocale } from "@invisible-assistant/i18n";
 import { llmCatalogEntry } from "../models/llm-catalog";
-import { isAvailableReasoningMode, isTranscriptionMode } from "./ai";
+import { isAnswerPreferences, isSelectionAllowed } from "@invisible-assistant/domain/answering";
+import { answeringTreeFor } from "./answering";
+import { isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
 import { isAliasDeviceId } from "./capture";
 import { isSetupVersion, isThemePreference, type AppSettings } from "./settings";
@@ -15,7 +17,7 @@ import { isSetupVersion, isThemePreference, type AppSettings } from "./settings"
  * test fake (`src/renderer/src/test/fake-api.ts`) both derive their
  * behaviour from this one list, not two independently maintained ones —
  * before this, the fake modelled no allow-list at all and accepted a field
- * (`localReasoningModelId`) the real handler silently dropped for an
+ * (a local model id) the real handler silently dropped for an
  * entire task. A field left off this list is now dropped in both places at
  * once; a field added to this list without a validator below fails to
  * compile (`FIELD_VALIDATORS` is typed to require exactly this set).
@@ -28,9 +30,7 @@ export const SETTINGS_PATCH_FIELDS = [
   "hasCompletedOnboarding",
   "setupVersion",
   "transcriptionMode",
-  "reasoningMode",
-  "localReasoningModelId",
-  "recapReasoningMode",
+  "answers",
   "microphoneDeviceId",
 ] as const satisfies readonly (keyof AppSettings)[];
 
@@ -48,15 +48,21 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     setupVersion: (value): value is AppSettings["setupVersion"] => isSetupVersion(value),
     transcriptionMode: (value): value is AppSettings["transcriptionMode"] =>
       isTranscriptionMode(value),
-    // A cloud mode is refused while cloud answers are "Coming soon" (ADR-0068).
-    reasoningMode: (value): value is AppSettings["reasoningMode"] =>
-      isAvailableReasoningMode(value),
-    // Validated against the catalog, not a closed enum: a stored id may name
-    // any entry, verified or not.
-    localReasoningModelId: (value): value is AppSettings["localReasoningModelId"] =>
-      typeof value === "string" && llmCatalogEntry(value) !== null,
-    recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>
-      isAvailableReasoningMode(value),
+    // The answering tree decides (ADR-0069): a coming-soon or disabled tier,
+    // vendor or model is refused. A local model must be a catalog entry, not a
+    // closed enum: a stored id may name any entry, verified or not.
+    answers: (value): value is AppSettings["answers"] => {
+      if (!isAnswerPreferences(value)) return false;
+      const tree = answeringTreeFor(value);
+      if (!isSelectionAllowed(tree, value)) return false;
+      if (value.tier === "LOCAL" && llmCatalogEntry(value.modelId) === null) return false;
+      if (value.recap !== undefined) {
+        if (!isSelectionAllowed(tree, value.recap)) return false;
+        if (value.recap.tier === "LOCAL" && llmCatalogEntry(value.recap.modelId) === null)
+          return false;
+      }
+      return true;
+    },
     // `null` clears it; a string must be a concrete device, never an alias.
     microphoneDeviceId: (value): value is AppSettings["microphoneDeviceId"] =>
       value === null || (typeof value === "string" && !isAliasDeviceId(value)),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type { PermissionStatus, ReasoningMode } from "@shared/types";
+import { toReasoningMode, type PermissionStatus, type ReasoningMode } from "@shared/types";
 import {
   AudioLines,
   CircleUser,
@@ -137,7 +137,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
     setHasKey((current) => ({ ...current, [provider]: stored }));
   }, []);
 
-  const neededKey = KEY_FOR_MODE[settings.reasoningMode];
+  const neededKey = KEY_FOR_MODE[toReasoningMode(settings.answers)];
   const hints: Partial<Record<SettingsSectionId, NavHint>> = {
     general: captureVisible ? { label: "settings.navHintVisible", tone: "accent" } : undefined,
     answers:

@@ -387,7 +387,7 @@ export const IPC_CHANNELS = {
   llmModelsProgressChanged: "llm-models:progress-changed",
   /**
    * Whether *this build* can actually run local reasoning right now, judged
-   * against the persisted selection (`AppSettings.localReasoningModelId`) —
+   * against the persisted selection (the LOCAL model in `AppSettings.answers`) —
    * `reasoning-provider.ts`'s `computeLocalReasoningAvailable`, read fresh on
    * every call. The one real-state check Home's reasoning-mode option and
    * Settings' language-model section both read, so the two can never

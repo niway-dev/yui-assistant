@@ -2,18 +2,18 @@ import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
-  CLOUD_ANSWERS_AVAILABLE,
   REASONING_MODES,
-  isAvailableReasoningMode,
   isReasoningMode,
+  toReasoningMode,
   type ReasoningMode,
 } from "@shared/types";
+import { localModelOf, withReasoningMode, withRecapMode } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { Select } from "@renderer/ui/select";
 import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
 import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
-import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
+import { SettingsCard, SettingsRow } from "./settings-primitives";
 import styles from "./answers-section.module.css";
 
 const REASONING_MODE_LABEL = {
@@ -23,21 +23,9 @@ const REASONING_MODE_LABEL = {
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
 
-/**
- * One recap-engine option. A cloud mode is listed but disabled with "Coming
- * soon" until cloud answers ship (ADR-0068), the same way Light theme and
- * `gemini-live` are drawn. Main refuses one that arrives anyway.
- */
 function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
   const t = useTranslations();
-  const available = isAvailableReasoningMode(mode);
-  return (
-    <option value={mode} disabled={!available}>
-      {available
-        ? t(REASONING_MODE_LABEL[mode])
-        : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
-    </option>
-  );
+  return <option value={mode}>{t(REASONING_MODE_LABEL[mode])}</option>;
 }
 
 /** A cloud reasoning provider whose key is kept on this device. */
@@ -123,7 +111,9 @@ function initialPanel(focus: AnswersFocus | null, mode: ReasoningMode): Reasonin
 /** Settings › Answers: which engine answers, only that engine's details, and which engine recaps. */
 export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProps) {
   const t = useTranslations();
-  const { settings, setReasoningMode, setRecapReasoningMode } = useSettings();
+  const { settings, setAnswers } = useSettings();
+  const mode = toReasoningMode(settings.answers);
+  const recapMode = toReasoningMode(settings.answers.recap ?? settings.answers);
   /** Whether each provider has a stored key; absent until its answer arrives. */
   const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   /**
@@ -131,9 +121,7 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
    * starts on the one a link from another screen named, so a link never writes
    * a setting by itself.
    */
-  const [panel, setPanel] = useState<ReasoningMode>(() =>
-    initialPanel(focus, settings.reasoningMode),
-  );
+  const [panel, setPanel] = useState<ReasoningMode>(() => initialPanel(focus, mode));
 
   useEffect(() => {
     for (const provider of KEYED_PROVIDERS) {
@@ -151,18 +139,16 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
     [onKeyChange],
   );
 
-  // Until cloud answers ship (ADR-0068), Own key still opens its panel, so a key
-  // saved earlier can be removed, but a cloud mode is never written.
-  const choose = (mode: ReasoningMode): void => {
-    setPanel(mode);
-    if (isAvailableReasoningMode(mode)) void setReasoningMode(mode);
+  const choose = (next: ReasoningMode): void => {
+    setPanel(next);
+    void setAnswers(withReasoningMode(settings.answers, next));
   };
 
-  const ownKeyProvider = providerForOwnKey(settings.reasoningMode, hasKey);
+  const ownKeyProvider = providerForOwnKey(mode, hasKey);
   const panelProvider = isKeyed(panel)
     ? KEYED_PROVIDERS.find((provider) => provider.id === panel)!
     : null;
-  const keyActive = isKeyed(settings.reasoningMode);
+  const keyActive = isKeyed(mode);
   const activeProvider = KEYED_PROVIDERS.find((provider) => provider.id === ownKeyProvider)!;
 
   return (
@@ -192,7 +178,7 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
         <button
           type="button"
           role="radio"
-          aria-checked={settings.reasoningMode === "local-llama"}
+          aria-checked={mode === "local-llama"}
           className={styles.engine}
           data-testid="engine-local-llama"
           onClick={() => choose("local-llama")}
@@ -202,7 +188,7 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
             {t("settings.engineLocalTitle")}
           </div>
           <div className={styles.engineDescription}>{t("settings.engineLocalDescription")}</div>
-          <div className={styles.engineStatus}>{settings.localReasoningModelId}</div>
+          <div className={styles.engineStatus}>{localModelOf(settings.answers)}</div>
         </button>
         <button
           type="button"
@@ -218,27 +204,19 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
           </div>
           <div className={styles.engineDescription}>{t("settings.engineKeyDescription")}</div>
           <div className={styles.engineStatus}>
-            {!CLOUD_ANSWERS_AVAILABLE
-              ? t("common.comingSoon")
-              : hasKey[activeProvider.id] === undefined
-                ? activeProvider.name
-                : t(
-                    hasKey[activeProvider.id]
-                      ? "settings.engineKeySaved"
-                      : "settings.engineKeyMissing",
-                    {
-                      provider: activeProvider.name,
-                    },
-                  )}
+            {hasKey[activeProvider.id] === undefined
+              ? activeProvider.name
+              : t(
+                  hasKey[activeProvider.id]
+                    ? "settings.engineKeySaved"
+                    : "settings.engineKeyMissing",
+                  {
+                    provider: activeProvider.name,
+                  },
+                )}
           </div>
         </button>
       </div>
-
-      {!CLOUD_ANSWERS_AVAILABLE && (
-        <div data-testid="settings-cloud-coming-soon">
-          <SettingsFootnote>{t("settings.reasoningCloudComingSoon")}</SettingsFootnote>
-        </div>
-      )}
 
       {panelProvider === null ? (
         <LanguageModelSection focus={focus === "localModel"} />
@@ -270,7 +248,6 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
             hintKey={panelProvider.hintKey}
             focus={focus === panelProvider.focus}
             onKeyChange={(stored) => keyChanged(panelProvider.id, stored)}
-            comingSoon={!CLOUD_ANSWERS_AVAILABLE}
           />
         </div>
       )}
@@ -281,11 +258,11 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
           description={t("settings.recapReasoningModeHint")}
           control={
             <Select
-              value={settings.recapReasoningMode}
+              value={recapMode}
               aria-label={t("settings.recapReasoningMode")}
               onChange={(event) => {
                 const next = event.target.value;
-                if (isAvailableReasoningMode(next)) void setRecapReasoningMode(next);
+                if (isReasoningMode(next)) void setAnswers(withRecapMode(settings.answers, next));
               }}
             >
               {REASONING_MODES.map((mode) => (
