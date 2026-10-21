@@ -91,7 +91,6 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
           ASK_ACTION_KINDS.includes(record.action as AskActionKind)) &&
         (record.evidenceRef === undefined || typeof record.evidenceRef === "string") &&
         (record.sources === undefined || isAskSources(record.sources)) &&
-        (record.modelId === undefined || typeof record.modelId === "string") &&
         (record.requestedModelId === undefined || typeof record.requestedModelId === "string")
       );
     case "checklist":

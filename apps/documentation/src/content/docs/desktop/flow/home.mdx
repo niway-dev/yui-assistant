@@ -133,9 +133,7 @@ you ask."
   (ADR-0015 "Model precedence"): a local id selects the local model when answers
   run on this Mac, a `gemini-*`, `gpt-*` or `claude-*` id the cloud model of that
   provider, and any other id is ignored. Home resolves this with the same rules
-  main uses (`features/models/answer-model.ts`). Before 2026-10-21 Home also
-  said "this Mac" for a profile that only named a local model, while main
-  answered in the cloud.
+  main uses (`features/models/answer-model.ts`).
 - "From your defaults. Change in Settings" — the link opens Settings.
 - Warnings that do not block Start (the session still transcribes; only the
   asks would fail): "No Gemini / OpenAI / Anthropic key on this Mac yet." with
