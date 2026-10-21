@@ -1,0 +1,123 @@
+# ADR 0069 — The desktop renderer draws no OS-native popup
+
+- **Status:** proposed (2026-10-21, design PR for #233; nothing implemented). Spec:
+  [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
+- **Date:** 2026-10-21
+- **Relates to:** [ADR 0070](0070-capture-invisibility-verified-per-provider-before-a-release.md)
+  (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
+  (the share indicator's tooltip becomes an in-DOM tooltip; its decision 2 wording stands).
+- **Applies to:** `apps/desktop/src/renderer/**` only. Main-process native UI (the tray menu in
+  `src/main/tray.ts`, OS dialogs) is out of scope.
+
+## Context
+
+Every Yui window calls `setContentProtection(true)` right after construction, and that is what keeps
+it out of a screen share. The call covers the window. It does not cover anything the OS draws on
+the window's behalf in a window of its own: the tooltip Chromium shows for a `title` attribute, the
+picker it opens for a native `<select>`, `<datalist>`, date or colour input, and a native context
+menu. The rail already learned this once: its microphone and display menus are small protected
+windows beside the rail "because a native menu is not capture-protected"
+(`desktop/flow/live-session.mdx`, `rail-popover-controller.ts`), and a public Electron report shows
+a native app menu captured by Google Meet while the protected window stayed hidden
+(electron/electron#45971, macOS 15.3.1, Electron 35).
+
+Whether a tooltip or a select popup leaks the same way has not been measured here; it is an
+inference from how they are drawn. The renderer draws them in 25 places today:
+
+- `title` attributes on DOM elements in nine files: `features/widget/widget.tsx` (14, on
+  `<button>`, `RailButton` and a `<span>`), `features/ask/ask-panel.tsx` (4, through `ui/button.tsx`,
+  which spreads its props onto `<button>`), and one each in `features/panel/panel.tsx`,
+  `features/home/home-page.tsx`, `features/models/llm-download-panel.tsx`,
+  `features/thread/source-badges.tsx`, `features/thread/answer-markdown.tsx`,
+  `features/settings/api-key-row.tsx` and `features/share-visibility/share-visibility-indicator.tsx`.
+- one native select: `ui/select.tsx`, used by `features/onboarding/readiness-stage.tsx`,
+  `features/onboarding/answers-step.tsx` and `features/settings/settings-page.tsx`. Its own comment
+  says "Electron renders the OS picker, which is the right behaviour for desktop chrome".
+
+About thirty other `title=` occurrences are component props (`Card`, `Notice`, `ConfirmDialog`,
+`ReadyRow`, `WhereCard`) that render as headings. They are not tooltips and are not affected. There
+is no `<datalist>`, date or colour input, and no native context menu in the renderer.
+
+Some of these popups open during a call: the rail's buttons carry shortcut hints ("Ask ⌘⏎"), the
+panel's action buttons carry titles, and the share indicator's tooltip reads "Change it in
+Settings." A tooltip that shows in a share is a leak of the product's existence, which is the one
+thing the product promises not to do.
+
+## Decision
+
+1. **No OS-native popup from the renderer.** No `title` attribute on a DOM element. No native
+   `<select>`, `<datalist>`, `<input type="date|time|month|week|datetime-local|color">`. No native
+   context menu (`contextmenu` left to Chromium, `Menu.popup()` requested by a renderer surface).
+2. **An in-DOM `Tooltip` component** (`ui/tooltip.tsx`) replaces `title` tooltips. It renders
+   inside the window's DOM, so it is captured or hidden with the window. It is positioned within
+   the window's bounds: the rail is 280 px wide and cannot draw outside itself, so a tooltip there
+   is clamped or flipped, never clipped. Accessible names stay on `aria-label` as they are today;
+   the tooltip is the sighted hint, and it is optional where the rail has no room.
+3. **An in-DOM `Select` component** replaces `ui/select.tsx` with the same `value`/`onChange`
+   surface: a `button` with `aria-haspopup="listbox"` opening an in-window listbox with keyboard
+   support (arrows, Home/End, type-ahead, Esc). The three call sites keep their option lists.
+4. **Wrapper components cannot forward `title`.** `ui/button.tsx`'s props become
+   `Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title">`, and the same for any wrapper that
+   spreads onto a DOM element, so TypeScript rejects `title` on `Button` and `RailButton`.
+5. **Lint enforces the rule on DOM elements only.** In `apps/desktop/src/renderer`: a `title`
+   attribute on a lowercase (intrinsic) JSX element, and the elements in decision 1, are errors.
+   `title` on a capitalised component is allowed, which is what keeps `Card title=` and
+   `Notice title=` legal. The mechanism is chosen at implementation: an oxlint plugin if the pinned
+   oxlint supports one, otherwise a script run by `bun run verify`. The e2e fixture that shows a
+   native tooltip, select and menu as a negative control (ADR-0070) lives under `apps/desktop/e2e/`,
+   outside the linted path.
+6. **The probes measure, the rule holds regardless.** ADR-0070's negative controls record whether
+   each native popup appears in each capture path. A leak confirms this ADR; no leak on every path
+   is a reopening condition, not an exemption.
+
+## Alternatives rejected
+
+- **Drop the tooltips and add nothing.** Cheapest. Rejected because the shortcut hints on the rail
+  and the panel's icon-only buttons are how people learn the shortcuts, and the share indicator's
+  "Change it in Settings." is the only pointer from the indicator to its control (ADR-0066
+  decision 2). Accessible names would survive; discoverability would not.
+- **Tooltips as protected child windows, like the rail popovers.** Correct by construction, and
+  too heavy: a window per hover, created lazily, which is exactly the "window created after the
+  share started" case the spec lists as failure 4. The popovers earn their window because they are
+  menus with state; a tooltip does not.
+- **Leave as is until a probe proves a leak.** The inference is strong (a native menu is
+  documented to leak, and the tooltip is drawn the same way), the fix is contained (25 sites, one
+  component), and a leak during a real call is the product's worst failure. Measuring first costs
+  little and is still done (decision 6), but the renderer does not wait for it.
+- **Keep the native `<select>` because it is "right for desktop chrome".** That was true until the
+  window had to be invisible. Settings and onboarding open during calls (the main window via
+  `showBase`), so the picker can open mid-share.
+
+## Consequences
+
+- 25 call sites migrate; `ui/select.tsx` is replaced; `ui/tooltip.tsx` is new. Positioning may use
+  a library (for example Floating UI) as long as the element stays in the window's DOM.
+- Keyboard behaviour the OS gave the native select for free (type-ahead, arrows, Esc) is now the
+  app's to implement and test. A regression there is an accessibility regression.
+- The rail's slim state has little room; some hints become `aria-label` only.
+- `desktop/flow/live-session.mdx`, `panel.mdx` and `settings.mdx` must describe the in-DOM tooltip
+  and select where they describe a hint or a picker today (CLAUDE.md, "Docs track the code"), in
+  the implementing PR.
+- A second `verify` failure mode: a new `title` on a DOM element fails lint, and a `title` on
+  `Button` fails type-check.
+
+## Non-goals
+
+- Main-process native UI: the tray context menu (`Menu.buildFromTemplate` in `tray.ts`), OS
+  permission prompts, `dialog.showMessageBox`. They are opened by the owner's own action, outside
+  the windows, and the OS owns them. The tray menu is a probe candidate in ADR-0070, not a change
+  here.
+- Restyling tooltips or selects beyond replacing the native popup.
+- Windows- or Linux-specific behaviour.
+- Removing component props named `title`.
+
+## What would reopen this
+
+- ADR-0070's negative controls show that a native tooltip, select popup and menu are excluded on
+  every capture path on every supported OS. The ban would then cost accessibility work for no
+  protection, and decision 1 narrows to what still leaks.
+- Electron or Chromium exposes a way to mark popups as content-protected.
+- The in-DOM select proves unusable with assistive technology in a real test, and no in-window
+  implementation fixes it.
+- ADR-0070's first probe shows ScreenCaptureKit ignores `setContentProtection` on macOS 26 with
+  Electron 44.1.1. Then every window leaks, and this ADR's problem is moot until that is solved.

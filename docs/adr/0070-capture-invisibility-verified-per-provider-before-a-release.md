@@ -1,0 +1,195 @@
+# ADR 0070 — Capture invisibility is verified per provider before a release
+
+- **Status:** proposed (2026-10-21, design PR for #233; nothing implemented, no probe extended, no
+  evidence file, no matrix run). Spec:
+  [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
+- **Date:** 2026-10-21
+- **Reuses:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) (decision 1,
+  the release boundary is the gate; decision 3, iteration is verified locally) — not amended.
+  [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md) and
+  [ADR 0008](0008-debug-capture-visibility-toggle.md) (the mode is off in every run; the in-window
+  indicator is the proof) — not amended.
+- **Beside:** [ADR 0062](0062-core-e2e-before-signing.md) — not amended. The probes do not join
+  the release runner's E2E step; a GitHub macOS runner cannot grant Screen Recording.
+- **Related:** [ADR 0069](0069-no-native-popups-in-the-renderer.md) (native popups as negative
+  controls); [ADR 0003](0003-overlay-stack-and-electron-pin.md) (the Electron pin this ADR's
+  first probe may reopen).
+- **Applies to:** `apps/desktop/e2e/overlay-acceptance/`, `apps/desktop/src/main/windows/load-renderer.ts`
+  and `window-router.ts` (marker mode), a new `docs/evidence/capture-invisibility.json`, the
+  release workflow's `verify` tier, and the landing's future provider claim.
+
+## Context
+
+`docs/execution-plan.md` N4: "The overlay must be capture-excluded, and it must be tested. Never
+accepted on code review alone." Phase 2's exit criteria ask for evidence per OS and Electron
+version. What exists:
+
+- One human verification, 2026-09-03: a real Google Meet call shared while the overlay sat on top;
+  the call screenshots show nothing, a phone photo shows the overlay (ADR-0008 context). The share
+  mode is not recorded. Electron 44.1.1, the version still pinned.
+- `apps/desktop/e2e/overlay-acceptance/`: a separate-process `desktopCapturer` capture of the
+  primary display, with the widget replaced by a solid-colour `data:` page
+  (`OVERLAY_ACCEPTANCE_MARKER_COLOR`, `load-renderer.ts`) and the main window and panel kept hidden
+  (`window-router.ts` `widgetOnly`). Its steps 2 and 3 need the Screen Recording permission and an
+  interactive session, so it never runs in CI. It tests one window, one capture path, and not the
+  app's real UI.
+- `apps/desktop/docs/overlay-acceptance-checklist.md`: a manual checklist with no provider and no
+  recorded result.
+
+Two public reports contradict the assumption behind all of it. Electron maintainers state that
+macOS 15+ ScreenCaptureKit ignores `setContentProtection` (electron/electron#48258, closed not
+planned; a reporter saw protected windows in Tencent Meeting and in native macOS recording on
+Electron 37/38). An Apple forum thread reports inconsistent `NSWindowSharingNone` behaviour with
+ScreenCaptureKit, with QuickTime capturing a window it should not (FB21115847, unresolved). An
+unverified Electron change reportedly hides protected windows during ScreenCaptureKit capture but
+only for windows protected before the stream starts; the rail popover is created on first menu
+open, mid-call. The owner's machine runs macOS 26. It is therefore unknown whether the Phase 2 pass
+reflects Electron 44.1.1 on this OS, or the share mode Meet used that day.
+
+The landing wants to say which providers Yui was checked against, with a date. No competitor
+publishes a verification method (unverified). A claim without a run behind it is exactly what N4
+forbids.
+
+## Decision
+
+**Two layers, and a claim that is derived from them.**
+
+### (a) Automated local probes
+
+`apps/desktop/e2e/overlay-acceptance/` is extended, keeping its four Phase 2 steps and both
+preflights (Screen Recording granted; a plain window reaches the captured display).
+
+1. **The real UI with a marker.** With `OVERLAY_ACCEPTANCE_MARKER_COLOR` set, every surface
+   renders the app plus a small block (`data-testid="capture-marker"`) in that colour. The `data:`
+   stand-in page and the `data:`-URL lookups in `helpers.ts` go; windows are found by `?surface=`.
+2. **Every window.** Rail (slim and expanded), panel, rail popover (opened through the rail's own
+   IPC), main window on Settings (through `showBase`). `widgetOnly` becomes a per-test choice.
+3. **Three capture paths**, each a separate process: `screencapture -x -D <display>` (ScreenCaptureKit
+   on macOS 15+; stands for native apps and macOS recording); `desktopCapturer`
+   (`capture-probe.cjs`, unchanged); `getDisplayMedia` in a real Chrome launched by Playwright with
+   an auto-selected source, a frame drawn to a canvas and saved (stands for Meet, CoderPad,
+   HackerRank and any browser share). The Chrome stream stays open while the popover is opened and
+   the panel re-shown, then a frame is taken: the "window created after the stream started" case.
+4. **Sequences per window and path:** baseline; after hide/restore; with click-through on; with the
+   main window's OS material on and after switching it; on the display the rail is on when there
+   are several.
+5. **Negative controls** from an e2e-only fixture window: a hovered `title` tooltip, an opened
+   native `<select>`, a `Menu.popup()`. Recorded, not asserted (ADR-0069 decision 6).
+6. **The mode is off, and proven off.** Before every capture the test reads
+   `overlay:get-capture-visibility` and requires `visible: false`. A positive control sets the mode
+   on through `overlay:set-capture-visible` and requires the in-window "Visible in screen share"
+   strip in the capture, on the same path. This replaces the dev-only control build as the control
+   for packaged builds; step 3's control build stays for dev builds.
+7. **The first run is the ScreenCaptureKit check**: `screencapture` against the rail and the
+   panel on macOS 26 with Electron 44.1.1, full display, before anything else is built on top. Its
+   result is recorded whatever it is.
+8. **Never in CI.** `bun run test:e2e:overlay`, from the owner's interactive session, every desktop
+   release. Its JSON report is appended to the evidence file as automated rows.
+
+### (b) A manual per-provider matrix as a release gate
+
+9. **Providers:** Zoom, Microsoft Teams, Google Meet, Webex, Lark, CoderPad, HackerRank. Amazon
+   Chime: verify; drop the row if its reported end of service (2026-02-20) is confirmed. Free tiers
+   where no account exists. A macOS native screen recording (Cmd+Shift+5) is a control row outside
+   the provider list, proposed, not required.
+10. **Share modes:** full screen and window for every provider; browser tab where the provider
+    runs in a browser (Meet, CoderPad, HackerRank). Each mode is its own row.
+11. **Platforms:** macOS 26 (the owner's machine) now; macOS 15 if a machine is available, else the
+    claim says "tested on macOS 26". Windows is pending: `WDA_EXCLUDEFROMCAPTURE` on Windows 10
+    2004+, with known Electron issues around transparent click-through windows
+    (electron/electron#47834) and `hide()` clearing protection (electron/electron#45844); no
+    Windows row exists until a machine runs it.
+12. **The run:** packaged build, mode off, marker visible; share; open the rail's microphone menu,
+    toggle the panel, hide and restore the rail, open Settings; then turn the mode on for the
+    positive control. The other side of the call records. The recording is the evidence.
+13. **The evidence file:** `docs/evidence/capture-invisibility.json`, one row per run with
+    `provider`, `client` (app or browser and version), `shareMode`, `os`, `electron`, `appVersion`,
+    `date`, `result` (`pass` | `fail` | `not-run`), `positiveControl`, `recording` (link),
+    `notes`. Rows are appended, never edited; the newest row per provider, share mode, OS and
+    Electron version counts. A row cannot pass unless its positive control passed.
+14. **Cadence:** probes every desktop release; the matrix every desktop release and whenever
+    Electron or macOS changes.
+15. **The gate:** the release workflow's `verify` tier (ADR-0021 decision 1) runs a check that, for
+    every provider the landing claims, a passing row exists for each claimed share mode on the
+    shipping Electron version. A missing or failing row fails the check. The human run cannot run
+    on the runner; the check that it happened can.
+
+### (c) The public claim
+
+16. A provider is "Verified" only when its rows passed on the shipping Electron version. The share
+    modes, the OS and the date in the claim come from the evidence file, never from copy. A
+    provider without a passing row is "not verified" or absent, never verified. CoderPad and
+    HackerRank are claimed for their screen share only, not their proctoring or monitoring.
+
+## Alternatives rejected
+
+- **Manual only.** The Phase 2 state. It does not catch a regression between releases, and it is
+  the only layer that costs owner time, so it gets skipped under pressure.
+- **Bots joining real calls** to automate the matrix. Brittle, needs accounts per provider, and
+  against several providers' terms of service.
+- **Run the probes on the GitHub macOS runner**, in ADR-0062's E2E step. The runner has no Screen
+  Recording grant and no interactive session; Phase 2's addendum records that even a local
+  automated agent session failed the preflights. The runner checks the evidence instead.
+- **Trust `setContentProtection` and code review.** N4 forbids it, and electron/electron#48258
+  says the call may do nothing on the owner's OS.
+- **Claim "invisible everywhere"** without a matrix, as competitors do. The landing then makes the
+  promise this repository refuses to accept on review alone.
+- **A hand-written claim with a date.** It drifts. The claim is derived from the file.
+
+## Consequences
+
+- A release costs an interactive session on the owner's Mac: the probe run plus about twenty
+  matrix rows (seven or eight providers by two or three modes). Accounts are needed for each
+  provider; some free tiers limit call length or screen share.
+- A provider that fails loses its claim. Whether the release still ships is the owner's call,
+  recorded in the release PR, until the first matrix shows how often it happens.
+- If the first probe shows ScreenCaptureKit ignores protection on macOS 26 with Electron 44.1.1,
+  nothing here is wasted, but the matrix is moot until a separate decision is made (see "What
+  would reopen this").
+- `docs/evidence/` is a new documentation place: evidence rows, machine-readable, beside specs,
+  ADRs and plans. CLAUDE.md's "one place per doc type" list grows by one line in the implementing
+  PR.
+- `apps/desktop/docs/overlay-acceptance-checklist.md` becomes the matrix procedure and links the
+  evidence file; `desktop/flow/live-session.mdx` names the marker mode where it describes the
+  harness.
+- The landing grid is not built by this ADR. When it is, it reads the file at build time.
+
+## Non-goals
+
+- Windows and Linux runs this round (Windows pending; Linux cannot hide, ADR-0066).
+- CoderPad's and HackerRank's proctoring or monitoring channels.
+- Bots, or any automation that joins a real provider call.
+- A guarantee against a phone photo of the screen, or against audio.
+- Building the landing's provider grid; only the file it will read is decided.
+- Changing ADR-0062's release E2E step or ADR-0021's tiers.
+
+## What would reopen this
+
+- **The first probe fails:** `screencapture` on macOS 26 captures a protected window with Electron
+  44.1.1. That reopens ADR-0003's pin and the product's macOS approach (an Electron version carrying
+  the reported hide-during-capture change, a native `NSWindow.sharingType` path, or a different
+  promise). It is decided in its own ADR, not by amending this one.
+- Electron or macOS changes (the matrix re-runs by decision 14; a change in what either does with
+  protection reopens the capture-path list).
+- A provider changes its capture technology, or a new provider matters to users.
+- A second machine or person can run the matrix: the gate can then require two runs, or macOS 15.
+- The matrix costs more than the release cadence allows: fewer rows per release, with the claim
+  narrowing to match.
+- Chime is confirmed shut down: its row is removed.
+
+## References
+
+- [Sourced] https://github.com/electron/electron/issues/48258 — ScreenCaptureKit ignores
+  `setContentProtection` on macOS 15+; closed not planned.
+- [Sourced] https://developer.apple.com/forums/thread/808016 — inconsistent `NSWindowSharingNone`
+  with ScreenCaptureKit; QuickTime captured it; FB21115847 unresolved.
+- [Unverified] An Electron commit "hide content protected windows during screen capture with
+  ScreenCaptureKit", reportedly only for windows protected before the stream starts; release not
+  confirmed.
+- [Sourced] https://github.com/electron/electron/issues/45971 — a native app menu captured by Google
+  Meet in Chrome while the protected window was hidden; closed as an OS limitation.
+- [Sourced] https://github.com/electron/electron/issues/47834 and
+  https://github.com/electron/electron/issues/45844 — Windows: transparent plus
+  `setIgnoreMouseEvents` windows, and `hide()` clearing protection.
+- [Unverified] No competitor publishes a verification method; a second-hand Cluely statement
+  admits non-invisibility in some Zoom and Meet full-screen shares.
