@@ -27,12 +27,18 @@ interface SettingsRowProps {
   description?: ReactNode;
   /** Drawn on the right, vertically centred: a switch, a select, a button. */
   control?: ReactNode;
+  "data-testid"?: string;
 }
 
 /** One setting: its title and a short description on the left, its control on the right. */
-export function SettingsRow({ title, description, control }: SettingsRowProps) {
+export function SettingsRow({
+  title,
+  description,
+  control,
+  "data-testid": testId,
+}: SettingsRowProps) {
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-testid={testId}>
       <div className={styles.rowText}>
         <div className={styles.rowTitle}>{title}</div>
         {description && <div className={styles.rowDescription}>{description}</div>}

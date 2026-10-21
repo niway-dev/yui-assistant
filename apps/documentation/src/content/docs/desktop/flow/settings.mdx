@@ -40,17 +40,17 @@ icon, its label and, when something needs attention, a pill:
 | "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                       |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
-listed below. Not verified in the running app.
+listed below (General's first row is its own highlighted card). Not verified in the running app.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
-| Row                       | Hint                                                                                                                                                                                                                                                        | Control                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                          | "Run setup again" → the wizard in replay mode                                                                  |
-| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                  | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
-| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                               | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
-| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
-| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0066; applies to every window at once; never persisted). An "On" badge beside the label while on |
+| Row                       | Hint                                                                                                                                                                                                                                                                                                                                                                    | Control                                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Visible in screen share" | "Off. Yui stays out of screen shares and recordings, and only you can see it. Windows use ghost glass so you can tell at a glance. Turns off again each time you open Yui." (or, while on, "On. Yui’s windows are solid and show up when you share your screen or record. Use it to demo Yui or when you want people to know. Turns off again each time you open Yui.") | Switch in its own highlighted card at the top of General (ADR-0066; applies to every window at once; never persisted). Eye tile and an "On" pill while on, ghost tile otherwise; two status tiles below, "Hidden · ghost" and "Visible · solid", the one matching the state emphasised |
+| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                                                                                                                              | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                                                                                                                                                                                                     |
+| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                                                                                                                                           | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it)                                                                                                                                                                         |
+| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the switch itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                                                                                                                                            | Switch (live window state, not persisted)                                                                                                                                                                                                                                              |
+| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                                                                                                                                      | "Run setup again" → the wizard in replay mode                                                                                                                                                                                                                                          |
 
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
@@ -177,7 +177,7 @@ folder, its size, a retention period or deleting every call yet.
 The mode that lifts content protection from every Yui window at once
 (ADR-0066, amending ADR-0008). It is off on every launch and never stored.
 
-**Changed here only.** The General row's checkbox is the one control (ADR-0066);
+**Changed here only.** The General card's switch is the one control (ADR-0066);
 every indicator elsewhere is status only, and its tooltip says "Change it in
 Settings." Home's Start asks before a call starts while it is on (see
 [Home](/desktop/flow/home/#starting-a-session)).
@@ -195,7 +195,7 @@ requested:
 | Panel                             | "Hidden" chip in the header; ghost glass                                                | The one-line strip instead of the chip; solid material                  |
 | Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                     | Footer line "Visible in screen share" in violet text; solid material    |
 | Home footer                       | Fact "Hidden from screen share"                                                         | Fact "Visible in screen share" in violet                                |
-| Settings › General                | Checkbox off                                                                            | Checkbox on, "On" badge beside the label                                |
+| Settings › General                | Switch off, "Hidden · ghost" tile selected                                              | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
 
 Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the
@@ -207,7 +207,7 @@ rounded corners in a live test).
 support (`setContentProtection` exists on macOS and Windows only) together;
 `visible` is true when `canHide` is false or any of the four windows is not
 protected. Where the app cannot hide (Linux, or the dev control build) every
-surface says visible, Start does not ask, and the Settings checkbox is checked
+surface says visible, Start does not ask, and the Settings switch is on
 and disabled with the hint "This system can’t keep Yui out of screen shares, so
 Yui is always visible in shares and recordings here."
 
@@ -239,7 +239,7 @@ back per action, not for the whole set; a registration can fail when another app
 owns the chord, and the UI says so. There is no shortcut for Start or End
 session, on purpose. Emergency erase is not bindable (ADR-0009).
 
-Click-through (the Settings checkbox above) no longer has a shortcut to turn it
+Click-through (the Settings switch above) no longer has a shortcut to turn it
 off. Its state is not saved, so it resets when the app restarts. Not verified in
 the running app.
 

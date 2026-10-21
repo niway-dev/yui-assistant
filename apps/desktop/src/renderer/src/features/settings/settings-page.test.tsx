@@ -242,6 +242,25 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("is a switch whose preview tile and explanation follow the state", async () => {
+    const user = userEvent.setup();
+    installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+    const toggle = await screen.findByRole("switch", { name: "Visible in screen share" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("share-preview-hidden")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "false");
+    expect(screen.getByText(/^Off\. Yui stays out of screen shares/)).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("share-preview-hidden")).toHaveAttribute("data-selected", "false");
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByText(/^On\. Yui’s windows are solid/)).toBeInTheDocument();
+  });
+
   it("uses no debug or demo framing in its copy", async () => {
     installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -261,6 +280,7 @@ describe("SettingsPage", () => {
     expect(toggle).toBeChecked();
     expect(toggle).toBeDisabled();
     expect(screen.getByText(/can’t keep Yui out of screen shares/)).toBeInTheDocument();
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "true");
   });
 
   /**
@@ -273,7 +293,7 @@ describe("SettingsPage", () => {
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    const toggle = await screen.findByLabelText("Click-through", { exact: false });
+    const toggle = await screen.findByRole("switch", { name: "Click-through" });
     expect(toggle).not.toBeChecked();
 
     await user.click(toggle);

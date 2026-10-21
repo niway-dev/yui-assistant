@@ -1,0 +1,110 @@
+/*
+ * The "Visible in screen share" card. Hidden is the calm default (a faint
+ * plane); visible takes the solid material, the brand border and an inset
+ * brand line along the top edge — the same signals the share indicator uses
+ * (ADR-0066). Every colour is a theme token.
+ */
+.shareCard {
+  padding: 16px;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-card);
+  background: var(--ov-plane);
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
+}
+
+.shareCard[data-visible="true"] {
+  border-color: color-mix(in srgb, var(--share-visible-fill) 55%, transparent);
+  background: var(--share-solid-fill);
+  box-shadow: inset 0 2px 0 var(--share-visible-fill);
+}
+
+.shareHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.shareTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ov-quiet);
+  color: var(--foreground);
+}
+
+.shareCard[data-visible="true"] .shareTile {
+  background: var(--share-visible-fill);
+  color: var(--share-visible-text);
+}
+
+.shareText {
+  flex: 1;
+  min-width: 0;
+}
+
+.shareTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.shareWhy {
+  margin: 4px 0 0;
+  color: var(--ov-t2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.previews {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.preview {
+  padding: 10px 12px;
+  border: 1px solid var(--ov-border);
+  border-radius: 9px;
+  opacity: 0.6;
+}
+
+.preview[data-selected="true"] {
+  opacity: 1;
+}
+
+.previewHidden {
+  background: var(--share-ghost-fill);
+  backdrop-filter: blur(10px);
+}
+
+.previewHidden[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+
+.previewVisible {
+  background: var(--share-solid-fill);
+}
+
+.previewVisible[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--share-visible-fill) 60%, transparent);
+  box-shadow: inset 0 2px 0 var(--share-visible-fill);
+}
+
+.previewTitle {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.previewDetail {
+  margin-top: 3px;
+  color: var(--ov-t3);
+  font-size: 11.5px;
+}
