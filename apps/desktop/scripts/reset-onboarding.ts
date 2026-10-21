@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PINNED_USER_DATA_DIR_NAME } from "../src/main/infrastructure/pinned-user-data";
@@ -36,7 +36,10 @@ function main(): void {
   }
   copyFileSync(settingsPath, `${settingsPath}.before-reset`);
   settings.hasCompletedOnboarding = false;
-  writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+  // A temp file, then a rename: a crash mid-write never leaves a truncated settings.json.
+  const tempPath = `${settingsPath}.tmp`;
+  writeFileSync(tempPath, `${JSON.stringify(settings, null, 2)}\n`);
+  renameSync(tempPath, settingsPath);
   console.log(`hasCompletedOnboarding set to false in ${settingsPath}`);
   console.log("Previous file kept as settings.json.before-reset. Start the app and sign in.");
 }
