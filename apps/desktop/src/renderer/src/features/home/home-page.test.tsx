@@ -1,8 +1,11 @@
+import { LLM_CATALOG } from "@shared/types";
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { llmCatalogEntry, type AppSettings, type ModelEntry } from "@shared/types";
+import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -67,6 +70,14 @@ function renderHome(
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+// Cloud answers are "Coming soon" (ADR-0068): Home says so next to local answers.
+vi.mock("@shared/types", async (importOriginal) =>
+  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
+);
+afterEach(resetCloudAnswers);
+
+const SLOW_NOTE = messages.en.languageModel.slowNote;
 
 describe("HomePage", () => {
   it("asks who the call is with, with New and Start, and no capture or engine controls", async () => {
@@ -193,10 +204,40 @@ describe("HomePage", () => {
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
-      expect(screen.getByText(`Answers in cloud · ${t.answerGemini}`)).toBeInTheDocument();
+      expect(
+        screen.getByText(`Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`),
+      ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.changeInSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+
+    it("next to answers on this Mac, says cloud answers are coming soon and what local costs", async () => {
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" } });
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByTestId("home-local-slow-note")).toHaveTextContent(
+        `${t.cloudComingSoon} ${SLOW_NOTE}`,
+      );
+    });
+
+    it("keeps the speed note, without 'coming soon', once cloud answers ship", async () => {
+      shipCloudAnswers();
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" } });
+
+      expect(await screen.findByTestId("home-local-slow-note")).toHaveTextContent(SLOW_NOTE);
+      expect(screen.getByTestId("home-local-slow-note")).not.toHaveTextContent(t.cloudComingSoon);
+    });
+
+    it("says nothing about local speed while a call would answer in the cloud", async () => {
+      shipCloudAnswers();
+      installFakeApi({ geminiHasKey: true });
+      renderHome();
+
+      await screen.findByText(t.fromDefaults);
+      expect(screen.queryByTestId("home-local-slow-note")).not.toBeInTheDocument();
     });
 
     it("says a confidential profile keeps answers on this Mac against a cloud default", async () => {
@@ -205,6 +246,22 @@ describe("HomePage", () => {
 
       expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
       expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
+    });
+
+    it("keeps a cloud default in the cloud when the profile only names a local model", async () => {
+      // Main resolves it so: a profile's model picks the model inside the mode
+      // that applies, and only `confidential` forces this Mac (ADR-0015).
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: LLM_CATALOG.models[0]!.id }],
+      });
+      renderHome();
+
+      expect(
+        await screen.findByText(
+          `Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {

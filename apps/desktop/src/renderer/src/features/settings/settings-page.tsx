@@ -7,18 +7,20 @@ import {
 } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
+  CLOUD_ANSWERS_AVAILABLE,
   CURRENT_SETUP_VERSION,
   PERMISSION_KINDS,
   REASONING_MODES,
   THEME_PREFERENCES,
   TRANSCRIPTION_MODES,
   isAudioMode,
+  isAvailableReasoningMode,
   isImplementedTranscriptionMode,
-  isReasoningMode,
   isThemePreference,
   isTranscriptionMode,
   type CaptureDisplayOption,
   type PermissionStatus,
+  type ReasoningMode,
   type TranscriptionMode,
 } from "@shared/types";
 import { AccountSettings } from "@renderer/features/account/account-settings";
@@ -63,6 +65,24 @@ const REASONING_MODE_LABEL = {
   anthropic: "settings.reasoningModeAnthropic",
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
+
+/**
+ * One reasoning-mode option, for the answers and the recap selects alike. A
+ * cloud mode is listed but disabled with "Coming soon" until cloud answers ship
+ * (ADR-0068), the same way Light theme and `gemini-live` are drawn: a stated
+ * constraint, not a missing control. Main refuses one that arrives anyway.
+ */
+function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
+  const t = useTranslations();
+  const available = isAvailableReasoningMode(mode);
+  return (
+    <option value={mode} disabled={!available}>
+      {available
+        ? t(REASONING_MODE_LABEL[mode])
+        : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
+    </option>
+  );
+}
 
 /** `""` stands for "primary display" (`captureDisplayId: null`) — `<select>` values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
 const PRIMARY_DISPLAY_VALUE = "";
@@ -400,13 +420,11 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                   aria-label={t("settings.reasoningMode")}
                   onChange={(event) => {
                     const next = event.target.value;
-                    if (isReasoningMode(next)) void setReasoningMode(next);
+                    if (isAvailableReasoningMode(next)) void setReasoningMode(next);
                   }}
                 >
                   {REASONING_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {t(REASONING_MODE_LABEL[mode])}
-                    </option>
+                    <ReasoningModeOption key={mode} mode={mode} />
                   ))}
                 </Select>
               </div>
@@ -421,16 +439,20 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                   aria-label={t("settings.recapReasoningMode")}
                   onChange={(event) => {
                     const next = event.target.value;
-                    if (isReasoningMode(next)) void setRecapReasoningMode(next);
+                    if (isAvailableReasoningMode(next)) void setRecapReasoningMode(next);
                   }}
                 >
                   {REASONING_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {t(REASONING_MODE_LABEL[mode])}
-                    </option>
+                    <ReasoningModeOption key={mode} mode={mode} />
                   ))}
                 </Select>
               </div>
+
+              {!CLOUD_ANSWERS_AVAILABLE && (
+                <p className={styles.hint} data-testid="settings-cloud-coming-soon">
+                  {t("settings.reasoningCloudComingSoon")}
+                </p>
+              )}
 
               <ApiKeyRow
                 id="gemini"
@@ -438,6 +460,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 titleKey="settings.geminiApiKeyTitle"
                 hintKey="settings.geminiApiKeyHint"
                 focus={focusSection === "geminiKey"}
+                comingSoon={!CLOUD_ANSWERS_AVAILABLE}
               />
               <ApiKeyRow
                 id="openai"
@@ -445,6 +468,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 titleKey="settings.openaiApiKeyTitle"
                 hintKey="settings.openaiApiKeyHint"
                 focus={focusSection === "openaiKey"}
+                comingSoon={!CLOUD_ANSWERS_AVAILABLE}
               />
               <ApiKeyRow
                 id="anthropic"
@@ -452,6 +476,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                 titleKey="settings.anthropicApiKeyTitle"
                 hintKey="settings.anthropicApiKeyHint"
                 focus={focusSection === "anthropicKey"}
+                comingSoon={!CLOUD_ANSWERS_AVAILABLE}
               />
             </Card>
 

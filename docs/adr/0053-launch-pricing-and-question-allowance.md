@@ -2,6 +2,9 @@
 
 - **Status:** proposed; not implemented. The 500-question allowance is provisional until calibrated
   (spec). The desktop and `packages/domain` still show earlier prices (USD 10/month; USD 8 and 24).
+  **Superseded in part by [ADR-0070](0070-cloud-usage-is-metered-in-credits.md) (proposed,
+  2026-10-21):** the unit of allowance becomes the credit, weighted per model; the price, the free
+  tiers and the exhaustion rule stand.
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md) — its plan
   prices (License USD 8/month, Cloud USD 24/month), the 14-day trial and its start rule.

@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -261,7 +262,9 @@ describe("Home profile picker", () => {
       const picker = screen.getByRole("group", { name: t.profilesPicker });
       await user.click(within(picker).getByRole("button", { name: /^Quick call/ }));
       expect(screen.queryByText(t.profileAnswersLocal)).not.toBeInTheDocument();
-      expect(screen.getByText(`Answers in cloud · ${t.answerGemini}`)).toBeInTheDocument();
+      expect(
+        screen.getByText(`Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`),
+      ).toBeInTheDocument();
     });
   });
 });

@@ -7,9 +7,9 @@ import {
   DEFAULT_TRANSCRIPTION_MODE,
   isAliasDeviceId,
   isAudioMode,
-  isReasoningMode,
   isSetupVersion,
   isThemePreference,
+  migrateReasoningMode,
   migrateTranscriptionMode,
   llmCatalogEntry,
   RETIRED_DEFAULT_SHORTCUTS,
@@ -117,9 +117,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     // the moment another mode is added, which is exactly when a silent
     // fallback would start losing a person's choice.
     transcriptionMode: migrateTranscriptionMode(value.transcriptionMode).mode,
-    reasoningMode: isReasoningMode(value.reasoningMode)
-      ? value.reasoningMode
-      : defaults.reasoningMode,
+    // Cloud answers are "Coming soon" (ADR-0068): a cloud mode stored before
+    // then is read back as `local-llama`, the only engine a call can use now,
+    // instead of leaving the app pointed at a provider every Ask would refuse.
+    // The next write stores the local value, so this runs once per file.
+    reasoningMode: migrateReasoningMode(value.reasoningMode, defaults.reasoningMode).mode,
     // Validated against the catalog, not a closed enum: a stored id that is
     // not an `llmCatalogEntry` falls back rather than reaching a path built
     // instead: a stored id that is not an `llmCatalogEntry` (verified or
@@ -132,9 +134,8 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
         ? value.localReasoningModelId
         : defaults.localReasoningModelId,
     // Same rule as reasoningMode above, mirrored for the recap engine.
-    recapReasoningMode: isReasoningMode(value.recapReasoningMode)
-      ? value.recapReasoningMode
-      : defaults.recapReasoningMode,
+    recapReasoningMode: migrateReasoningMode(value.recapReasoningMode, defaults.recapReasoningMode)
+      .mode,
     // A concrete device id or nothing; an alias would follow the OS default.
     microphoneDeviceId:
       typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)

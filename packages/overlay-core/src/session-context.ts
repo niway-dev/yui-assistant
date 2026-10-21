@@ -100,6 +100,12 @@ export interface AskEvent extends BaseSessionEvent {
    * events written before 2026-10-13 and on outcome rows with no text.
    */
   modelId?: string;
+  /**
+   * The model the run requested, written only when a fallback answered
+   * instead (`modelId` differs from it, ADR-0034). Absent when the requested
+   * model answered, and on every event written before 2026-10-21.
+   */
+  requestedModelId?: string;
   /** Present only when the answer was cut at the model's length limit; absent means it finished normally. */
   finishReason?: "length";
 }

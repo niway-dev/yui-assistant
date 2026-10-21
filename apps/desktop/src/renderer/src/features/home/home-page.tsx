@@ -13,9 +13,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  DEFAULT_LLM_MODEL_ID,
+  CLOUD_ANSWERS_AVAILABLE,
   isImplementedTranscriptionMode,
-  llmCatalogEntry,
   type AudioMode,
   type CaptureDisplayOption,
   type ReasoningMode,
@@ -26,6 +25,7 @@ import {
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { VisibleStartDialog } from "@renderer/features/share-visibility/visible-start-dialog";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import { resolveAnswerModel } from "@renderer/features/models/answer-model";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
@@ -193,21 +193,25 @@ export function HomePage({
   const effectiveDisplayId = draft.settings.captureDisplayId ?? primaryDisplay?.id ?? "";
   const effectiveDisplay = displays.find((display) => display.id === effectiveDisplayId);
 
-  // Where answers will really run for this call. A confidential profile, or
-  // one that names a local model, keeps answers on this Mac whatever the
-  // default says (D13, ADR-0015 "Model precedence") — the footer says so.
-  const profileLocalModel = selectedProfile?.model ? llmCatalogEntry(selectedProfile.model) : null;
-  const profileForcesLocal = !!selectedProfile?.confidential || profileLocalModel !== null;
-  const answersLocal = draft.settings.reasoningMode === "local-llama" || profileForcesLocal;
-  const localModelId =
-    profileLocalModel?.id ?? draft.settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID;
-  const answersSummary = answersLocal
-    ? t("home.answersOnThisMac", { model: localModelId })
-    : t("home.answersInCloud", {
-        provider: t(
-          CLOUD_PROVIDER_KEYS[draft.settings.reasoningMode as keyof typeof CLOUD_PROVIDER_KEYS],
-        ),
-      });
+  // Where answers will really run for this call, and with which model, by the
+  // rules main resolves an Ask with: only a confidential profile forces this
+  // Mac (D13); a profile's `model:` picks the model inside that mode (ADR-0015
+  // "Model precedence"). The footer names the model the Ask will request first.
+  const answerModel = resolveAnswerModel({
+    reasoningMode: draft.settings.reasoningMode,
+    localReasoningModelId: draft.settings.localReasoningModelId,
+    profile: selectedProfile,
+  });
+  const answersLocal = answerModel.where === "local";
+  const profileForcesLocal = answersLocal && draft.settings.reasoningMode !== "local-llama";
+  const localModelId = answerModel.modelId;
+  const answersSummary =
+    answerModel.where === "local"
+      ? t("home.answersOnThisMac", { model: answerModel.modelId })
+      : t("home.answersInCloud", {
+          provider: t(CLOUD_PROVIDER_KEYS[answerModel.provider]),
+          model: answerModel.modelId,
+        });
 
   // A missing key or a local model that is not on disk does not stop a call
   // (it still transcribes), but every Ask would fail — say it before Start.
@@ -426,7 +430,7 @@ export function HomePage({
               <Sparkles className={styles.icon} aria-hidden="true" />
               {answersSummary}
             </span>
-            {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
+            {profileForcesLocal && (
               <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
             )}
             {/* Whether the call will be visible in a screen share (ADR-0066),
@@ -450,6 +454,15 @@ export function HomePage({
               {t("home.changeInSettings")}
             </button>
           </p>
+          {/* Answering on this Mac is the only option while cloud answers are
+              "Coming soon" (ADR-0068), so Home says what it costs. */}
+          {answersLocal && (
+            <p className={styles.footerNote} data-testid="home-local-slow-note">
+              {CLOUD_ANSWERS_AVAILABLE
+                ? t("languageModel.slowNote")
+                : `${t("home.cloudComingSoon")} ${t("languageModel.slowNote")}`}
+            </p>
+          )}
           {answerWarning && (
             <p className={styles.warning} data-testid="home-answer-warning">
               {t(answerWarning.key)}{" "}

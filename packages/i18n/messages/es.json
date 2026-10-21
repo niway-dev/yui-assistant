@@ -12,7 +12,8 @@
     "edit": "Editar",
     "loading": "Cargando…",
     "error": "Algo salió mal",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "comingSoon": "Próximamente"
   },
   "nav": {
     "home": "Inicio",
@@ -114,7 +115,9 @@
     "openaiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a OpenAI al probar la clave o hacer una pregunta.",
     "reasoningModeAnthropic": "Anthropic (nube)",
     "anthropicApiKeyTitle": "Clave de API de Anthropic",
-    "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta."
+    "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta.",
+    "reasoningCloudComingSoon": "Las respuestas en la nube llegarán pronto. Mientras tanto, todas las respuestas y los resúmenes se generan en esta Mac.",
+    "apiKeyComingSoonHint": "Las respuestas en la nube llegarán pronto, así que esta clave todavía no se usa. Si ya guardaste una, se queda en esta Mac hasta que la quites."
   },
   "account": {
     "title": "Cuenta",
@@ -202,7 +205,8 @@
     "needsMemory": "Pensado para {needed} o más; esta Mac tiene {memory}",
     "suggestedOption": "{model} (sugerido)",
     "multilingual": "Todos los idiomas",
-    "languages": "Idiomas: {languages}"
+    "languages": "Idiomas: {languages}",
+    "slowNote": "Los modelos locales responden bastante más lento que los de la nube, y tu Mac trabaja más mientras tanto: puede calentarse y es posible que se enciendan los ventiladores."
   },
   "overlay": {
     "clickThroughBanner": "◇ Clic a través activo — los clics pasan a la app de detrás"
@@ -464,7 +468,8 @@
     "cloudUnknownTitle": "Algo salió mal.",
     "cloudUnknownBody": "No se guardó nada. Empieza de nuevo.",
     "cloudNotConfiguredTitle": "Esta versión no sabe dónde iniciar sesión.",
-    "cloudNotConfiguredBody": "Se compiló sin la dirección de askyui.app. Usa una versión oficial, o define MAIN_VITE_WEB_URL y compila de nuevo."
+    "cloudNotConfiguredBody": "Se compiló sin la dirección de askyui.app. Usa una versión oficial, o define MAIN_VITE_WEB_URL y compila de nuevo.",
+    "answersCloudComingSoon": "Cloud y Clave propia llegarán pronto. Mientras tanto, las respuestas se generan en esta Mac."
   },
   "capture": {
     "title": "Captura en vivo",
@@ -537,6 +542,8 @@
     "screenshotUnavailable": "Captura no disponible",
     "answerPending": "Esperando una respuesta…",
     "answerCutOff": "Cortada en el límite de longitud del modelo.",
+    "answeredBy": "Respondió {model}",
+    "answeredByFallback": "Respondió {model} · respaldo de {requested}",
     "sourcesLabel": "Qué usó esta respuesta",
     "sourceScreen": "Pantalla",
     "sourceScreenTitle": "Al asistente se le envió la captura que se ve arriba.",
@@ -588,6 +595,9 @@
     "assistMeTitle": "Responde lo que acaban de preguntarte, con la conversación y tu perfil. No captura la pantalla.",
     "analyzeScreen": "Analizar pantalla",
     "analyzeScreenTitle": "Captura la pantalla ahora y resuelve lo que muestra. Escribe antes para añadir intención.",
+    "modelChip": "Modelo · {model}",
+    "modelChipLocalTitle": "Tu próxima pregunta se responde en esta Mac con este modelo. Los recaps usan su propio modelo, indicado en cada recap.",
+    "modelChipCloudTitle": "Tu próxima pregunta va primero a este modelo en la nube; si falla, la respuesta dice qué modelo respondió. Los recaps usan su propio modelo, indicado en cada recap.",
     "recap": "Resumen",
     "captureFailed": "No se pudo capturar la pantalla. Revisa el permiso de pantalla e inténtalo de nuevo.",
     "toolCallNotice": "Buscando en tus notas…",
@@ -816,7 +826,7 @@
     "audioSummaryBoth": "Micrófono + audio de la llamada",
     "primaryDisplay": "Pantalla principal",
     "answersOnThisMac": "Respuestas en esta Mac · {model}",
-    "answersInCloud": "Respuestas en Cloud · {provider}",
+    "answersInCloud": "Respuestas en Cloud · {provider} · {model}",
     "profileAnswersLocal": "Perfil: respuestas en esta Mac",
     "fromDefaults": "Según tus valores por defecto.",
     "changeInSettings": "Cambiar en Ajustes",
@@ -837,7 +847,8 @@
     "visibleStartBody": "Visible al compartir pantalla está activado, así que quienes vean tu pantalla compartida, y cualquier grabación, verán el rail y el panel de Yui durante la llamada.",
     "visibleStartConfirm": "Empezar visible",
     "visibleStartHide": "Ocultar y empezar",
-    "visibleStartCancel": "Cancelar"
+    "visibleStartCancel": "Cancelar",
+    "cloudComingSoon": "Las respuestas en la nube llegarán pronto."
   },
   "widget": {
     "pause": "Pausar",
@@ -857,6 +868,8 @@
     "hidePanel": "Ocultar el panel",
     "profile": "Perfil",
     "profileSummary": "{documents} documentos · {items} elementos",
+    "answerModelCloud": "Respuestas · {model}",
+    "answerModelLocal": "Respuestas en esta Mac · {model}",
     "openProfile": "Abrir perfil",
     "channelsBoth": "Ambos canales",
     "channelsMic": "Micrófono",

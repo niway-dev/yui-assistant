@@ -101,7 +101,10 @@ export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-parakeet";
  * installs. A default should name the thing the product is set up to do.
  *
  * `gemini` remains a first-class choice; it is simply no longer what someone
- * who has chosen nothing gets.
+ * who has chosen nothing gets. Since 2026-10-21 the desktop app closes every
+ * cloud mode until the hosted cloud model ships (ADR-0068,
+ * `CLOUD_ANSWERS_AVAILABLE` in `apps/desktop/src/shared/types/ai.ts`); this
+ * package still models all four, because stored sessions carry them.
  */
 export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
 
