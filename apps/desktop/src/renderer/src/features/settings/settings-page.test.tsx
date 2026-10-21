@@ -534,7 +534,7 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
 
       expect(screen.getByTestId("own-key-panel")).toBeInTheDocument();
-      expect(screen.getByLabelText("Provider")).toHaveValue("openai");
+      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("OPENAI");
       expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
       expect(screen.queryByTestId("language-model-section")).not.toBeInTheDocument();
     });
@@ -550,7 +550,7 @@ describe("SettingsPage", () => {
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       // No provider was chosen before, so it lands on the first one with a stored key.
       expect(toReasoningMode(state.settings.answers)).toBe("openai");
-      expect(screen.getByLabelText("Provider")).toHaveValue("openai");
+      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("OPENAI");
     });
 
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
@@ -574,7 +574,7 @@ describe("SettingsPage", () => {
       );
       await openSection(user, "Answers");
 
-      await user.selectOptions(screen.getByLabelText("Provider"), "anthropic");
+      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-gemini")).not.toBeInTheDocument();
@@ -602,7 +602,7 @@ describe("SettingsPage", () => {
         <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
         settings({ answers: answersFor("anthropic") }),
       );
-      expect(screen.getByLabelText("Provider")).toHaveValue("anthropic");
+      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("ANTHROPIC");
       await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
     });
 
@@ -631,7 +631,7 @@ describe("SettingsPage", () => {
       );
     });
 
-    it("Own key opens the full form and writes BYOK answers, with no 'Coming soon' anywhere", async () => {
+    it("Own key opens the full form and writes BYOK answers, with no 'Coming soon' on the card or the key row", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ settings: { answers: answersFor("local-llama") } });
       renderWithProviders(
@@ -642,7 +642,6 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
       const ownKey = screen.getByRole("radio", { name: /^Own key/ });
       expect(ownKey).not.toHaveTextContent("Coming soon");
-      expect(screen.queryByTestId("settings-cloud-coming-soon")).not.toBeInTheDocument();
 
       await user.click(ownKey);
       expect(state.settings.answers).toMatchObject({
@@ -650,13 +649,15 @@ describe("SettingsPage", () => {
         vendor: "GEMINI",
         modelId: "gemini-3.8-flash",
       });
-      await user.selectOptions(screen.getByLabelText("Provider"), "anthropic");
+      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(state.settings.answers).toMatchObject({ tier: "BYOK", vendor: "ANTHROPIC" });
-      expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("api-key-row-anthropic")).queryByText("Coming soon"),
+      ).toBeNull();
     });
 
-    it("lists every recap engine enabled", async () => {
+    it("Recap engine lists This Mac and the three BYOK vendors, Cloud disabled", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
@@ -665,6 +666,107 @@ describe("SettingsPage", () => {
       for (const name of ["This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
         expect(select.getByRole("option", { name })).toBeEnabled();
       }
+      expect(select.getByRole("option", { name: "Cloud — Coming soon" })).toBeDisabled();
+    });
+
+    it("Answers shows three cards; choosing Own key stores tier BYOK with the first vendor's model", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { answers: answersFor("local-llama") } });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("local-llama") }),
+      );
+      await openSection(user, "Answers");
+
+      const group = screen.getByRole("radiogroup", { name: "Where answers run" });
+      expect(within(group).getAllByRole("radio")).toHaveLength(3);
+      expect(screen.getByTestId("tier-cloud")).toBeDisabled();
+      expect(screen.getByTestId("tier-cloud")).toHaveTextContent("Coming soon");
+      expect(screen.getByText(/^Yui Cloud is coming soon/)).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("tier-byok"));
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+      });
+    });
+
+    it("the Provider select switches vendor and the key row shows the full form (field, Save; Test and Remove once saved)", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ openaiHasKey: true, anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("gemini") }),
+      );
+      await openSection(user, "Answers");
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+      });
+      const saved = within(await screen.findByTestId("api-key-row-openai"));
+      expect(await saved.findByRole("button", { name: "Test" })).toBeInTheDocument();
+      expect(saved.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      const empty = within(await screen.findByTestId("api-key-row-anthropic"));
+      expect(await empty.findByPlaceholderText("Paste your API key")).toBeInTheDocument();
+      expect(empty.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    });
+
+    it("the Model select lists the vendor's one model, disabled", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("anthropic") }),
+      );
+      await openSection(user, "Answers");
+
+      const model = screen.getByRole("combobox", { name: "Model" });
+      expect(model).toBeDisabled();
+      expect(within(model).getAllByRole("option")).toHaveLength(1);
+      expect(model).toHaveValue("claude-sonnet-5-5");
+    });
+
+    it("the effort fields are shown under the cards", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("gemini") }),
+      );
+      await openSection(user, "Answers");
+
+      const fields = within(screen.getByTestId("effort-fields"));
+      expect(fields.getByRole("combobox", { name: "Short answers" })).toHaveValue("low");
+      expect(fields.getByRole("combobox", { name: "Explanations" })).toHaveValue("high");
+    });
+
+    it("says the effort is not adjustable while answers run on this Mac", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("local-llama") }),
+      );
+      await openSection(user, "Answers");
+      expect(screen.getByTestId("effort-fields")).toHaveTextContent(
+        "Not adjustable for this model",
+      );
+    });
+
+    it("marks Answers with Key while BYOK is chosen and the vendor has no key", async () => {
+      installFakeApi({ openaiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("openai") }),
+      );
+      await waitFor(() =>
+        expect(
+          within(within(sectionNav()).getByRole("button", { name: /^Answers/ })).getByText("Key"),
+        ).toBeInTheDocument(),
+      );
     });
 
     it("draws every API key row as the full form: a place to paste a key, and Save", async () => {
@@ -678,7 +780,10 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       for (const id of ["gemini", "openai", "anthropic"]) {
-        await user.selectOptions(screen.getByLabelText("Provider"), id);
+        await user.selectOptions(
+          screen.getByRole("combobox", { name: "Provider" }),
+          id.toUpperCase(),
+        );
         const row = within(screen.getByTestId(`api-key-row-${id}`));
         expect(row.queryByText("Coming soon")).toBeNull();
         expect(row.getByPlaceholderText("Paste your API key")).toBeInTheDocument();

@@ -105,14 +105,6 @@
     "navHintVisible": "Visible",
     "navHintKey": "Clave",
     "navHintFix": "Revisar",
-    "answersEngineLabel": "Motor de respuestas",
-    "engineLocalTitle": "Esta Mac",
-    "engineLocalDescription": "Privado. Se ejecuta en esta Mac.",
-    "engineKeyTitle": "Clave propia",
-    "engineKeyDescription": "Tu proveedor, tu factura.",
-    "engineKeySaved": "{provider} · clave guardada",
-    "engineKeyMissing": "{provider} · sin clave todavía",
-    "keyProviderLabel": "Proveedor",
     "confidentialLocalNote": "Los perfiles confidenciales siempre responden en esta Mac, sin importar lo que elijas aquí.",
     "dataStoredTitle": "Guardado en este Mac",
     "dataStoredDescription": "Las llamadas, los perfiles, los ajustes y los modelos descargados se guardan en la carpeta de datos de Yui en este Mac.",
@@ -147,9 +139,7 @@
     "anthropicApiKeyTitle": "Clave de API de Anthropic",
     "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta.",
     "transcriptionModeNotBuilt": "El modo guardado aún no existe. Cambia al modelo local para transcribir.",
-    "transcriptionFootnote": "La transcripción siempre se ejecuta en este Mac, sea cual sea el modo de respuesta. No hay nada que elegir.",
-    "reasoningCloudComingSoon": "Las respuestas en la nube llegarán pronto. Mientras tanto, todas las respuestas y los resúmenes se generan en esta Mac.",
-    "apiKeyComingSoonHint": "Las respuestas en la nube llegarán pronto, así que esta clave todavía no se usa. Si ya guardaste una, se queda en esta Mac hasta que la quites."
+    "transcriptionFootnote": "La transcripción siempre se ejecuta en este Mac, sea cual sea el modo de respuesta. No hay nada que elegir."
   },
   "account": {
     "planTrial": "Prueba de Cloud",
@@ -1359,5 +1349,31 @@
     "checkedHoursAgo": "revisado hace {hours} h",
     "devDisabled": "Las actualizaciones están apagadas en builds de desarrollo.",
     "readyBanner": "Yui {version} está lista. Reinicia para aplicarla."
+  },
+  "answering": {
+    "whereLabel": "Dónde se generan las respuestas",
+    "tierCloudTitle": "Nube",
+    "tierCloudBody": "Lo más fácil y de mejor calidad. Un solo inicio de sesión, sin claves que gestionar.",
+    "tierLocalTitle": "Esta Mac",
+    "tierLocalBody": "Privado. Se ejecuta en esta Mac.",
+    "tierByokTitle": "Clave propia",
+    "tierByokBody": "Tu proveedor, tu factura.",
+    "cloudComingSoon": "Yui Cloud llegará pronto. Mientras tanto, las respuestas se generan en esta Mac o con tu propia clave.",
+    "vendorGemini": "Gemini",
+    "vendorOpenai": "OpenAI",
+    "vendorAnthropic": "Anthropic",
+    "vendorYui": "Yui Cloud",
+    "vendorLlamaCpp": "Esta Mac",
+    "vendorLabel": "Proveedor",
+    "modelLabel": "Modelo",
+    "keySaved": "{provider} · clave guardada",
+    "keyMissing": "{provider} · sin clave todavía",
+    "effortIntro": "Las respuestas cortas usan esfuerzo bajo; las explicaciones llegan hasta alto. Puedes cambiarlo más adelante.",
+    "effortShortAnswers": "Respuestas cortas",
+    "effortExplanations": "Explicaciones",
+    "effortNotAdjustable": "No se puede ajustar en este modelo",
+    "effortLow": "Bajo",
+    "effortMedium": "Medio",
+    "effortHigh": "Alto"
   }
 }

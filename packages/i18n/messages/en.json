@@ -105,14 +105,6 @@
     "navHintVisible": "Visible",
     "navHintKey": "Key",
     "navHintFix": "Fix",
-    "answersEngineLabel": "Answer engine",
-    "engineLocalTitle": "This Mac",
-    "engineLocalDescription": "Private. Runs on this Mac.",
-    "engineKeyTitle": "Own key",
-    "engineKeyDescription": "Your provider, your bill.",
-    "engineKeySaved": "{provider} · key saved",
-    "engineKeyMissing": "{provider} · no key yet",
-    "keyProviderLabel": "Provider",
     "confidentialLocalNote": "Confidential profiles always answer on This Mac, whatever is chosen here.",
     "dataStoredTitle": "Stored on this Mac",
     "dataStoredDescription": "Calls, profiles, settings and downloaded models are kept in Yui’s app data folder on this Mac.",
@@ -147,9 +139,7 @@
     "anthropicApiKeyTitle": "Anthropic API key",
     "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question.",
     "transcriptionModeNotBuilt": "The saved mode is not built yet. Switch to the local model to transcribe.",
-    "transcriptionFootnote": "Transcription always runs on this Mac, whichever answer mode you use. There is nothing to choose.",
-    "reasoningCloudComingSoon": "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
-    "apiKeyComingSoonHint": "Cloud answers are coming soon, so this key is not used yet. A key you already saved stays on this Mac until you remove it."
+    "transcriptionFootnote": "Transcription always runs on this Mac, whichever answer mode you use. There is nothing to choose."
   },
   "account": {
     "planTrial": "Cloud trial",
@@ -1359,5 +1349,31 @@
     "checkedHoursAgo": "checked {hours} h ago",
     "devDisabled": "Updates are off in development builds.",
     "readyBanner": "Yui {version} is ready. Restart to apply it."
+  },
+  "answering": {
+    "whereLabel": "Where answers run",
+    "tierCloudTitle": "Cloud",
+    "tierCloudBody": "Easiest and best quality. One sign-in, no keys to manage.",
+    "tierLocalTitle": "This Mac",
+    "tierLocalBody": "Private. Runs on this Mac.",
+    "tierByokTitle": "Own key",
+    "tierByokBody": "Your provider, your bill.",
+    "cloudComingSoon": "Yui Cloud is coming soon. Until then, answers run on this Mac or with your own key.",
+    "vendorGemini": "Gemini",
+    "vendorOpenai": "OpenAI",
+    "vendorAnthropic": "Anthropic",
+    "vendorYui": "Yui Cloud",
+    "vendorLlamaCpp": "This Mac",
+    "vendorLabel": "Provider",
+    "modelLabel": "Model",
+    "keySaved": "{provider} · key saved",
+    "keyMissing": "{provider} · no key yet",
+    "effortIntro": "Short answers run at low effort; explanations go up to high. You can change this later.",
+    "effortShortAnswers": "Short answers",
+    "effortExplanations": "Explanations",
+    "effortNotAdjustable": "Not adjustable for this model",
+    "effortLow": "Low",
+    "effortMedium": "Medium",
+    "effortHigh": "High"
   }
 }
