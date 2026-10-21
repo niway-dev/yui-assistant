@@ -148,6 +148,7 @@ export {
   isSessionSettings,
   readSessionSettings,
   recordableSessionSettings,
+  digestAnswers,
   sessionAnswers,
 } from "./session";
 export type {

@@ -199,9 +199,12 @@ export async function runSessionDigest(
 
   let result: ReasoningSessionResult;
   try {
+    // The session's own recorded mark counts as much as the profile's current
+    // flag: a profile un-marked after the call must not send a transcript
+    // recorded as confidential to a cloud vendor.
     result = await deps.resolveProvider(sessionId, {
       slug: metadata.profileSlug,
-      confidential: profileDoc.confidential,
+      confidential: profileDoc.confidential || metadata.confidential === true,
       model: profileDoc.model,
     });
   } catch (error) {

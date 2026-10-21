@@ -14,6 +14,7 @@ import {
   type SessionDigestState,
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
+import { createProfile } from "@invisible-assistant/overlay-core/profile";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AnswerPreferences,
@@ -281,7 +282,7 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     expect(calls).toEqual([localAnswers(DEFAULT_LLM_MODEL_ID)]);
   });
 
-  it("a session recorded with legacy reasoningMode gemini digests on BYOK/GEMINI after the upgrade", async () => {
+  it("a session recorded with legacy reasoningMode gemini digests on this Mac: its Asks ran there while cloud answers were paused", async () => {
     const handle = await createSession(sessionsRoot, {
       profileSlug: "interview",
       settings: {
@@ -307,12 +308,11 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     await resolveProviderForDigest(handle.sessionId, { slug: "interview", confidential: false });
 
     // The model downloaded before the upgrade is kept whatever the legacy mode
-    // was, and a legacy record gets the explicit local recap the old
-    // recapReasoningMode defaulted to.
+    // was; the digest runs on it rather than on a vendor key the person may
+    // never have added (the ADR-0019 class of failure).
     expect(calls).toEqual([
       {
-        ...GEMINI_ANSWERS,
-        localModelId: "qwen3.5-2b-instruct",
+        ...localAnswers("qwen3.5-2b-instruct"),
         recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-2b-instruct" },
       },
     ]);
@@ -498,6 +498,27 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
     expect(metadata?.profileSlug).toBe("interview");
     expect(metadata?.endedAt).toBeNull();
+  });
+
+  it("startSession records the profile's confidential flag on the session, and nothing for a plain or missing profile", async () => {
+    await createProfile(profilesRoot, { name: "Secret", confidential: true });
+    await createProfile(profilesRoot, { name: "Plain", confidential: false });
+    // One manager per session: closing one would start a detached digest
+    // that outlives the test's temp folders.
+    const start = async (slug: string) => {
+      const manager = new SessionManager({
+        sessionsRoot,
+        profilesRoot,
+        resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+        defaultSettings: () => DEFAULTS,
+      });
+      const { sessionId } = await manager.startSession(slug);
+      return (await readSessionMetadata(sessionsRoot, sessionId))?.confidential;
+    };
+
+    expect(await start("secret")).toBe(true);
+    expect(await start("plain")).toBeUndefined();
+    expect(await start("no-such-profile")).toBeUndefined();
   });
 
   it("refuses to start a second session while one is already active", async () => {

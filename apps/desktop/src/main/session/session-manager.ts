@@ -6,6 +6,7 @@ import {
   type DigestProfileForProvider,
   type DigestRunOutcome,
 } from "@invisible-assistant/overlay-core/digest";
+import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
@@ -24,6 +25,7 @@ import {
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
+  digestAnswers,
   digestAwaitsRetry,
   readSessionSettings,
   sessionAnswers,
@@ -280,12 +282,12 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return (async (sessionId, profile) => {
     const sessionSettings = await deps.getSessionSettings(sessionId);
-    // `sessionAnswers` also reads a session recorded before `answers` existed
-    // through its legacy `reasoningMode`. Whether the recorded choice can run
-    // now is the answering tree's call, made when the provider is resolved.
+    // `digestAnswers` reads a session recorded before `answers` existed as a
+    // local run, which is what its Asks were. Whether a recorded choice can
+    // run now is the answering tree's call, made when the provider is resolved.
     return deps.resolveProviderWithAnswers(
       profile,
-      sessionSettings ? sessionAnswers(sessionSettings) : deps.getGlobalAnswers(),
+      sessionSettings ? digestAnswers(sessionSettings) : deps.getGlobalAnswers(),
     );
   }) as DigestProviderResolver;
 }
@@ -430,6 +432,12 @@ export class SessionManager {
         "session-manager: a session is already active; close it before starting another.",
       );
     }
+    // The profile's confidential flag is recorded on the session itself, so
+    // the digest honours it even if the profile is un-marked later (ADR-0019).
+    // A missing or unreadable profile records nothing: the digest refuses it.
+    const profile = await readProfileDocument(this.deps.profilesRoot, profileSlug).catch(
+      () => null,
+    );
     const handle = await createSession(this.deps.sessionsRoot, {
       profileSlug,
       // `{ ...settings }`, not `settings` itself: `CreateSessionInput.settings`
@@ -437,6 +445,7 @@ export class SessionManager {
       // on `SessionSettings`) — spreading into a fresh literal here is what
       // makes this assignable without an unsafe cast.
       ...(settings ? { settings: { ...settings } } : {}),
+      ...(profile?.confidential ? { confidential: true } : {}),
     });
     this.current = handle.metadata;
     return { sessionId: handle.sessionId };

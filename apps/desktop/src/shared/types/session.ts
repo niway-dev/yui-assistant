@@ -93,6 +93,20 @@ export function sessionAnswers(settings: SessionSettings): AnswerPreferences {
 }
 
 /**
+ * The answer preferences a session's digest resolves against. A session with
+ * its own `answers` digests on them (ADR-0019). A record from before `answers`
+ * existed carries only a legacy `reasoningMode`: when it was recorded, cloud
+ * answers were paused (ADR-0068), so its Asks ran on this Mac whatever the
+ * mode said, and its digest keeps doing the same instead of needing a key the
+ * person may never have added.
+ */
+export function digestAnswers(settings: SessionSettings): AnswerPreferences {
+  const answers = sessionAnswers(settings);
+  if (isAnswerPreferences(settings.answers)) return answers;
+  return { ...answers, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: answers.localModelId };
+}
+
+/**
  * What `session:start` records for a requested session: every field copied by
  * name, `answers` rebuilt field by field through the migration (so an extra key
  * such as an `apiKey` never reaches `session.json`), and the legacy

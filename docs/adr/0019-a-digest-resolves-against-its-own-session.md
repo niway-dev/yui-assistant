@@ -157,3 +157,20 @@ Checked in `packages/overlay-core/src/digest.ts`. When an attempt fails with
 cancellation outcomes are distinct messages (`DIGEST_TIMEOUT_MESSAGE`,
 `DIGEST_CANCELLED_MESSAGE`). The launch-time settlement and the bulk-retry guards
 were not individually re-verified.
+
+## Amendment (2026-10-21): the session carries its own confidential mark; a legacy record digests locally
+
+Two gaps the review of PR #240 found in "resolves against the session it is summarising":
+
+- Whether a session was confidential was not part of its record: the digest read the profile's
+  flag at digest time. A profile un-marked after the call, or rewritten at the same slug, would
+  have sent a transcript recorded as confidential to a cloud vendor on the next attempt (a
+  `pending` mark after a crash, or a manual "Summarize"). `session:start` now records
+  `confidential: true` on `session.json` when the profile is confidential, and the digest's gate
+  reads that mark OR the profile's current flag.
+- A session recorded before `answers` existed carries only a legacy `reasoningMode`. PR #240
+  migrated it to the matching Own key vendor, so an old `gemini` session needed a Gemini key to
+  summarise, where `main` had summarised it locally. Those sessions' Asks ran on this Mac (cloud
+  answers were paused, ADR-0068), so the digest does the same: `digestAnswers` projects a legacy
+  record to `LOCAL` on its recorded local model. A session recorded with `answers` keeps digesting
+  on them, including a BYOK vendor.

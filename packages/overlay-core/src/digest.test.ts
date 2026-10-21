@@ -150,6 +150,47 @@ describe("runSessionDigest", () => {
     return handle.sessionId;
   }
 
+  it("a session recorded as confidential is refused even after its profile was un-marked: the transcript never reaches a vendor", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Was secret", confidential: false });
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: profile.slug,
+      startedAt: 1000,
+      confidential: true,
+    });
+    await appendSessionEvent(sessionsRoot, handle.sessionId, {
+      t: 1500,
+      kind: "speech",
+      speaker: "them",
+      text: "them: something sensitive",
+    });
+    await closeSession(sessionsRoot, handle.sessionId, 2000);
+
+    const buildGeminiPort = vi.fn(() => fakePort("should never be produced"));
+    const resolveProvider = (_sessionId: string, profileForProvider: DigestProfileForProvider) =>
+      Promise.resolve(
+        createReasoningProvider(
+          { confidential: profileForProvider.confidential, model: profileForProvider.model },
+          {
+            localReasoningAvailable: false,
+            globalReasoningMode: "gemini",
+            buildGeminiPort,
+            buildOpenaiPort: vi.fn(),
+            buildAnthropicPort: vi.fn(),
+            buildLocalPort: vi.fn(() => ({ ok: false, reason: "unused" }) as const),
+          },
+        ),
+      );
+
+    const outcome = await runSessionDigest(handle.sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider,
+    });
+
+    expect(outcome.kind).toBe("refused");
+    expect(buildGeminiPort).not.toHaveBeenCalled();
+  });
+
   it("skips a session id that does not exist", async () => {
     const outcome = await runSessionDigest("nope", {
       sessionsRoot,
