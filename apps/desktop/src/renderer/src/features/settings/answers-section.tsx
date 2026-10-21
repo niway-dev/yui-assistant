@@ -1,12 +1,14 @@
+import { Lock } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { REASONING_MODES, isReasoningMode } from "@shared/types";
+import { REASONING_MODES, isReasoningMode, type ReasoningMode } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
-import { Card } from "@renderer/ui/card";
 import { Select } from "@renderer/ui/select";
-import { ApiKeyRow } from "./api-key-row";
+import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
 import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
-import styles from "./settings.module.css";
+import { SettingsCard, SettingsRow } from "./settings-primitives";
+import styles from "./answers-section.module.css";
 
 const REASONING_MODE_LABEL = {
   gemini: "settings.reasoningModeGemini",
@@ -28,10 +30,115 @@ export interface AnswersSectionProps {
   onKeyChange?: (provider: KeyedProvider, hasKey: boolean) => void;
 }
 
-/** Settings › Answers: which engine answers and recaps, the cloud keys, and the local model. */
+/**
+ * The key providers, in the order "Own key" falls back to. The product names
+ * are proper nouns, not translated copy.
+ */
+const KEYED_PROVIDERS: readonly {
+  id: KeyedProvider;
+  name: string;
+  api: ApiKeyApi;
+  titleKey:
+    | "settings.geminiApiKeyTitle"
+    | "settings.openaiApiKeyTitle"
+    | "settings.anthropicApiKeyTitle";
+  hintKey:
+    | "settings.geminiApiKeyHint"
+    | "settings.openaiApiKeyHint"
+    | "settings.anthropicApiKeyHint";
+  focus: AnswersFocus;
+}[] = [
+  {
+    id: "gemini",
+    name: "Gemini",
+    api: GEMINI_KEY_API,
+    titleKey: "settings.geminiApiKeyTitle",
+    hintKey: "settings.geminiApiKeyHint",
+    focus: "geminiKey",
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    api: OPENAI_KEY_API,
+    titleKey: "settings.openaiApiKeyTitle",
+    hintKey: "settings.openaiApiKeyHint",
+    focus: "openaiKey",
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    api: ANTHROPIC_KEY_API,
+    titleKey: "settings.anthropicApiKeyTitle",
+    hintKey: "settings.anthropicApiKeyHint",
+    focus: "anthropicKey",
+  },
+];
+
+function isKeyed(mode: ReasoningMode): mode is KeyedProvider {
+  return mode !== "local-llama";
+}
+
+/**
+ * The provider "Own key" lands on: the one already chosen if it is a key
+ * provider, else the first that has a key saved, else Gemini (the default).
+ */
+export function providerForOwnKey(
+  current: ReasoningMode,
+  hasKey: Partial<Record<KeyedProvider, boolean>>,
+): KeyedProvider {
+  if (isKeyed(current)) return current;
+  return KEYED_PROVIDERS.find((provider) => hasKey[provider.id])?.id ?? "gemini";
+}
+
+/** The panel a link names, else the one that matches the engine already chosen. */
+function initialPanel(focus: AnswersFocus | null, mode: ReasoningMode): ReasoningMode {
+  if (focus === "localModel") return "local-llama";
+  const linked = KEYED_PROVIDERS.find((provider) => provider.focus === focus);
+  return linked?.id ?? mode;
+}
+
+/** Settings › Answers: which engine answers, only that engine's details, and which engine recaps. */
 export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProps) {
   const t = useTranslations();
   const { settings, setReasoningMode, setRecapReasoningMode } = useSettings();
+  /** Whether each provider has a stored key; absent until its answer arrives. */
+  const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
+  /**
+   * The engine whose details are open. It follows every choice made here, and
+   * starts on the one a link from another screen named, so a link never writes
+   * a setting by itself.
+   */
+  const [panel, setPanel] = useState<ReasoningMode>(() =>
+    initialPanel(focus, settings.reasoningMode),
+  );
+
+  useEffect(() => {
+    for (const provider of KEYED_PROVIDERS) {
+      void provider.api
+        .hasKey()
+        .then((stored) => setHasKey((current) => ({ ...current, [provider.id]: stored })));
+    }
+  }, []);
+
+  const keyChanged = useCallback(
+    (provider: KeyedProvider, stored: boolean) => {
+      setHasKey((current) => ({ ...current, [provider]: stored }));
+      onKeyChange?.(provider, stored);
+    },
+    [onKeyChange],
+  );
+
+  const choose = (mode: ReasoningMode): void => {
+    setPanel(mode);
+    void setReasoningMode(mode);
+  };
+
+  const ownKeyProvider = providerForOwnKey(settings.reasoningMode, hasKey);
+  const panelProvider = isKeyed(panel)
+    ? KEYED_PROVIDERS.find((provider) => provider.id === panel)!
+    : null;
+  const keyActive = isKeyed(settings.reasoningMode);
+  const activeProvider = KEYED_PROVIDERS.find((provider) => provider.id === ownKeyProvider)!;
 
   return (
     <>
@@ -47,80 +154,119 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
         `local-llama` option (`home-page.tsx`), by contrast, *is* driven
         by real availability, because starting a session is the one place
         a silent, certain-to-refuse choice would cost a person an entire
-        call rather than one ask. */}
-      <Card
-        title={t("settings.reasoningSectionTitle")}
-        description={t("settings.reasoningSectionHint")}
+        call rather than one ask.
+
+        There is no Yui Cloud card: `REASONING_MODES` has no cloud mode, so
+        the engines drawn are exactly the ones that exist — This Mac
+        (`local-llama`) and Own key (`gemini` | `openai` | `anthropic`). */}
+      <div
+        className={styles.engines}
+        role="radiogroup"
+        aria-label={t("settings.answersEngineLabel")}
       >
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("settings.reasoningMode")}</div>
-            <p className={styles.hint}>{t("settings.reasoningModeHint")}</p>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={settings.reasoningMode === "local-llama"}
+          className={styles.engine}
+          data-testid="engine-local-llama"
+          onClick={() => choose("local-llama")}
+        >
+          <div className={styles.engineHead}>
+            <span className={styles.dot} aria-hidden="true" />
+            {t("settings.engineLocalTitle")}
           </div>
-          <Select
-            value={settings.reasoningMode}
-            aria-label={t("settings.reasoningMode")}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (isReasoningMode(next)) void setReasoningMode(next);
-            }}
-          >
-            {REASONING_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(REASONING_MODE_LABEL[mode])}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className={styles.row}>
-          <div>
-            <div className={styles.label}>{t("settings.recapReasoningMode")}</div>
-            <p className={styles.hint}>{t("settings.recapReasoningModeHint")}</p>
+          <div className={styles.engineDescription}>{t("settings.engineLocalDescription")}</div>
+          <div className={styles.engineStatus}>{settings.localReasoningModelId}</div>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={keyActive}
+          className={styles.engine}
+          data-testid="engine-own-key"
+          onClick={() => choose(ownKeyProvider)}
+        >
+          <div className={styles.engineHead}>
+            <span className={styles.dot} aria-hidden="true" />
+            {t("settings.engineKeyTitle")}
           </div>
-          <Select
-            value={settings.recapReasoningMode}
-            aria-label={t("settings.recapReasoningMode")}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (isReasoningMode(next)) void setRecapReasoningMode(next);
-            }}
-          >
-            {REASONING_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(REASONING_MODE_LABEL[mode])}
-              </option>
-            ))}
-          </Select>
+          <div className={styles.engineDescription}>{t("settings.engineKeyDescription")}</div>
+          <div className={styles.engineStatus}>
+            {hasKey[activeProvider.id] === undefined
+              ? activeProvider.name
+              : t(
+                  hasKey[activeProvider.id]
+                    ? "settings.engineKeySaved"
+                    : "settings.engineKeyMissing",
+                  {
+                    provider: activeProvider.name,
+                  },
+                )}
+          </div>
+        </button>
+      </div>
+
+      {panelProvider === null ? (
+        <LanguageModelSection focus={focus === "localModel"} />
+      ) : (
+        <div className={styles.keyPanel} data-testid="own-key-panel">
+          <label className={styles.providerField}>
+            {t("settings.keyProviderLabel")}
+            <Select
+              value={panelProvider.id}
+              aria-label={t("settings.keyProviderLabel")}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (isReasoningMode(next)) choose(next);
+              }}
+            >
+              {KEYED_PROVIDERS.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+          {/* Remounting on a provider switch resets the draft and the test verdict. */}
+          <ApiKeyRow
+            key={panelProvider.id}
+            id={panelProvider.id}
+            api={panelProvider.api}
+            titleKey={panelProvider.titleKey}
+            hintKey={panelProvider.hintKey}
+            focus={focus === panelProvider.focus}
+            onKeyChange={(stored) => keyChanged(panelProvider.id, stored)}
+          />
         </div>
+      )}
 
-        <ApiKeyRow
-          id="gemini"
-          api={GEMINI_KEY_API}
-          titleKey="settings.geminiApiKeyTitle"
-          hintKey="settings.geminiApiKeyHint"
-          focus={focus === "geminiKey"}
-          onKeyChange={(hasKey) => onKeyChange?.("gemini", hasKey)}
+      <SettingsCard>
+        <SettingsRow
+          title={t("settings.recapReasoningMode")}
+          description={t("settings.recapReasoningModeHint")}
+          control={
+            <Select
+              value={settings.recapReasoningMode}
+              aria-label={t("settings.recapReasoningMode")}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (isReasoningMode(next)) void setRecapReasoningMode(next);
+              }}
+            >
+              {REASONING_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(REASONING_MODE_LABEL[mode])}
+                </option>
+              ))}
+            </Select>
+          }
         />
-        <ApiKeyRow
-          id="openai"
-          api={OPENAI_KEY_API}
-          titleKey="settings.openaiApiKeyTitle"
-          hintKey="settings.openaiApiKeyHint"
-          focus={focus === "openaiKey"}
-          onKeyChange={(hasKey) => onKeyChange?.("openai", hasKey)}
-        />
-        <ApiKeyRow
-          id="anthropic"
-          api={ANTHROPIC_KEY_API}
-          titleKey="settings.anthropicApiKeyTitle"
-          hintKey="settings.anthropicApiKeyHint"
-          focus={focus === "anthropicKey"}
-          onKeyChange={(hasKey) => onKeyChange?.("anthropic", hasKey)}
-        />
-      </Card>
-
-      <LanguageModelSection />
+        <div className={styles.lock} data-testid="confidential-note">
+          <Lock size={14} aria-hidden="true" className={styles.lockIcon} />
+          {t("settings.confidentialLocalNote")}
+        </div>
+      </SettingsCard>
     </>
   );
 }

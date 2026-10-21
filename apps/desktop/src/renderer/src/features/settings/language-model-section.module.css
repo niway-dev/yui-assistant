@@ -1,0 +1,119 @@
+/*
+ * The local language-model list: one bordered card, a small caps header, then
+ * a radio row per catalog entry split by hairlines. Colours are theme tokens.
+ */
+.card {
+  padding: 0 16px;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-card);
+  background: var(--ov-plane);
+}
+
+.header {
+  padding: 12px 0 4px;
+  color: var(--ov-t3);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nextSession {
+  margin: 0;
+  padding-bottom: 8px;
+  color: var(--ov-t2);
+  font-size: 12.5px;
+}
+
+.warning {
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-control);
+  background: var(--status-warn-quiet);
+  color: var(--status-warn);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ov-line);
+}
+
+.radio {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: 3px 0 0;
+  border: 1.5px solid var(--ov-t3);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.radio:checked {
+  border: 4px solid var(--foreground);
+}
+
+.radio:disabled {
+  opacity: 0.5;
+}
+
+.radio:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.meta {
+  margin: 0;
+  color: var(--ov-t3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.status {
+  flex: none;
+  color: var(--ov-t2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status[data-ready="true"] {
+  color: var(--status-live);
+}
+
+.unverified {
+  margin: 0;
+  color: var(--ov-t3);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.footnote {
+  margin: 0;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--ov-line);
+  color: var(--ov-t3);
+  font-size: 12px;
+}

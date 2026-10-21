@@ -437,9 +437,120 @@ describe("SettingsPage", () => {
       expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
       await openSection(user, "Answers");
-      expect(screen.getByLabelText("Reasoning")).toHaveValue("gemini");
-      await user.selectOptions(screen.getByLabelText("Reasoning"), "local-llama");
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).not.toBeChecked();
+      await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
       expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+      expect(screen.getByTestId("language-model-section")).toBeInTheDocument();
+      expect(screen.queryByTestId("own-key-panel")).not.toBeInTheDocument();
+    });
+
+    it("shows only the chosen engine's details", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "openai" }),
+      );
+      await openSection(user, "Answers");
+
+      expect(screen.getByTestId("own-key-panel")).toBeInTheDocument();
+      expect(screen.getByLabelText("Provider")).toHaveValue("openai");
+      expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
+      expect(screen.queryByTestId("language-model-section")).not.toBeInTheDocument();
+    });
+
+    it("Own key lands on the first provider with a stored key", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ openaiHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      // No provider was chosen before, so it lands on the first one with a stored key.
+      expect(state.settings.reasoningMode).toBe("openai");
+      expect(screen.getByLabelText("Provider")).toHaveValue("openai");
+    });
+
+    it("Own key lands on Gemini when no key is stored anywhere", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(state.settings.reasoningMode).toBe("gemini");
+    });
+
+    it("the provider select stores the matching reasoning mode and swaps the key panel", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "gemini" }),
+      );
+      await openSection(user, "Answers");
+
+      await user.selectOptions(screen.getByLabelText("Provider"), "anthropic");
+      expect(state.settings.reasoningMode).toBe("anthropic");
+      expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
+      expect(screen.queryByTestId("api-key-row-gemini")).not.toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+    });
+
+    it("opens the local model list, without changing the engine, when a link names it", async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="localModel" />,
+        settings({ reasoningMode: "gemini" }),
+      );
+
+      expect(screen.getByRole("heading", { level: 1, name: "Answers" })).toBeInTheDocument();
+      expect(await screen.findByTestId("language-model-section")).toBeInTheDocument();
+      await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+      expect(state.settings.reasoningMode).toBe("gemini");
+    });
+
+    it("opens the panel of the provider a key link names", async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      installFakeApi({ anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
+        settings({ reasoningMode: "anthropic" }),
+      );
+      expect(screen.getByLabelText("Provider")).toHaveValue("anthropic");
+      await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
+    });
+
+    it("says on the Own key card whether the provider's key is saved", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "gemini" }),
+      );
+      await openSection(user, "Answers");
+      const card = screen.getByRole("radio", { name: /^Own key/ });
+      await waitFor(() => expect(card).toHaveTextContent("Gemini · no key yet"));
+      await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(card).toHaveTextContent("Gemini · key saved"));
+    });
+
+    it("states that confidential profiles answer on This Mac", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+      expect(screen.getByTestId("confidential-note")).toHaveTextContent(
+        "Confidential profiles always answer on This Mac",
+      );
     });
 
     it("shows the persisted recap engine and persists a change to it through the bridge", async () => {

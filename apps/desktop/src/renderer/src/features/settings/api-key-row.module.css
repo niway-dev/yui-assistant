@@ -1,0 +1,87 @@
+/*
+ * One provider's key panel: the key field (or the stored-key actions), a
+ * status badge beside the buttons, then the privacy line. Every colour is a
+ * theme token.
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.field {
+  display: flex;
+  gap: 10px;
+}
+
+.input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+}
+
+.input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* What is true of the key right now: not set, stored, being tested, or the verdict of the last test. */
+.badge {
+  font-size: 12px;
+  color: var(--ov-t3);
+}
+
+.badge[data-state="set"] {
+  color: var(--ov-t2);
+}
+
+.badge[data-state="works"] {
+  color: var(--status-live);
+  font-weight: 500;
+}
+
+.badge[data-state="testing"] {
+  color: var(--ov-t2);
+}
+
+.note {
+  margin: 0;
+  color: var(--ov-t3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* A failing fallback does not fail the key; it is only a heads-up. */
+.error {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

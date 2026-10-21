@@ -29,15 +29,15 @@ model.
 section column scrolls on its own and is at most 660px wide. Each nav item has an
 icon, its label and, when something needs attention, a pill:
 
-| Section            | Subtitle under the section title                                           | Pill                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                  |
-| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                       |
-| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the Reasoning mode is a cloud provider with no stored key; it clears as soon as a key is saved here |
-| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                            |
-| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                       |
-| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                       |
-| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                       |
+| Section            | Subtitle under the section title                                           | Pill                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                    |
+| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                         |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the chosen engine is an Own key provider with no stored key; it clears as soon as a key is saved here |
+| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
+| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
+| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
+| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
 listed below (General's first row is its own highlighted card). Not verified in the running app.
@@ -99,17 +99,45 @@ The session token is kept in `userData/account.enc`, encrypted with `safeStorage
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
-### Answers — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
+### Answers — "Where answers are generated."
 
-| Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Reasoning"                                               | "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready." | Select: "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)", "This Mac" (`settings.reasoningMode`, default `local-llama`)                                                                                                                                    |
-| "Recap engine"                                            | "Manual recaps run on this engine. Local costs no tokens."                                                                        | Same four options (`settings.recapReasoningMode`, default `local-llama`)                                                                                                                                                                                         |
-| "Gemini API key" / "OpenAI API key" / "Anthropic API key" | "Stored encrypted on this device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a question."                  | `ApiKeyRow`: "Paste your API key", "Save", "Remove", "Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error; status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now. It is only used when the main model fails." |
+Two engine cards in a radio group ("Answer engine"), then only the chosen
+engine's details, then a card with the recap engine. `REASONING_MODES` has no
+Yui Cloud mode, so there is no Cloud card; the cards are exactly the modes that
+exist.
 
-Then the **"Language model"** section (`language-model-section.tsx`): "Answers
+| Card       | Description                  | Stored `settings.reasoningMode`                                                                                                                                                    | Status line                                              |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| "This Mac" | "Private. Runs on this Mac." | `local-llama` (default)                                                                                                                                                            | The selected local model id (`localReasoningModelId`)    |
+| "Own key"  | "Your provider, your bill."  | `gemini`, `openai` or `anthropic`. Picking the card keeps the current provider if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini. | "\{provider\} · key saved" / "\{provider\} · no key yet" |
+
+- **This Mac** shows the "Language model" list below. **Own key** shows a panel
+  with a "Provider" select (Gemini, OpenAI, Anthropic; changing it stores that
+  provider's mode) and that provider's `ApiKeyRow`.
+- `ApiKeyRow`: the key field ("Paste your API key") and "Save" when no key is
+  stored; "Test" and "Remove" when one is. A status badge reads "Not set",
+  "Set", "Testing…" or "Works · \{model\}" (one real call; the provider's own
+  message in red on failure), plus the fallback warning "\{model\} is busy right
+  now. It is only used when the main model fails." The privacy line under it is
+  the provider's hint ("Stored encrypted on this device. Sent only to
+  Google/OpenAI/Anthropic when you test the key or ask a question.").
+- "Recap engine" ("Manual recaps run on this engine. Local costs no tokens.") is
+  a select with the same four options as before (`settings.recapReasoningMode`,
+  default `local-llama`). It stays an independent select: the design's "Recaps
+  use the same engine" switch cannot map onto it without changing what is
+  stored, because a recap mode can differ from the answer mode.
+- A lock note under it: "Confidential profiles always answer on This Mac,
+  whatever is chosen here."
+- Opening Settings from another screen (`geminiKey`, `openaiKey`,
+  `anthropicKey`, `localModel`) opens Answers on that provider's panel (or the
+  local list), scrolls to it and, for a key, focuses the field. It never writes
+  `reasoningMode`; the cards keep showing the stored engine. The restyled
+  Answers section is covered by component tests only; not verified in the
+  running app.
+
+The **"Language model"** list (`language-model-section.tsx`), with the hint "Answers
 your questions from what you gave it — runs on this machine, once a model is
-downloaded.", "Next session reasons with: \{model\}", one row per catalog entry
+downloaded." as its footnote: "Next session reasons with: \{model\}", one row per catalog entry
 with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
 for 24 GB or more; about twice as slow as Balanced"), "Suggested for this Mac's
 \{memory\}" on the one row suggested for this Mac's total memory and "Made for
