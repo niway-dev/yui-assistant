@@ -135,10 +135,21 @@ you ask."
   provider, and any other id is ignored. Home resolves this with the same rules
   main uses (`features/models/answer-model.ts`).
 - "From your defaults. Change in Settings" — the link opens Settings.
+- While answers run on this Mac, a quiet note under it: "Cloud answers are coming
+  soon. Local models answer noticeably slower than cloud ones, and your Mac works
+  harder while they do: it may get warm and the fans may spin up."
+  (`home.cloudComingSoon` and `languageModel.slowNote`). Home has no control for
+  where answers run, so this is where it says the cloud options are coming soon
+  (ADR-0068). A stored cloud default cannot reach Home: main reads it back as
+  `local-llama`, and `session:start` refuses a cloud mode ("cloud answers
+  (\{mode\}) are coming soon — answers run on this Mac for now", shown as main's
+  own message).
 - Warnings that do not block Start (the session still transcribes; only the
-  asks would fail): "No Gemini / OpenAI / Anthropic key on this Mac yet." with
-  "Add a key" (opens Settings on that key row), or "This model is not installed
-  yet; local Asks will fail until it is." with "Change in Settings".
+  asks would fail): "This model is not installed yet; local Asks will fail until
+  it is." with "Change in Settings". The cloud warning, "No Gemini / OpenAI /
+  Anthropic key on this Mac yet." with "Add a key" (opens Settings on that key
+  row), and the "Answers in cloud" fact stay in the code for when cloud answers
+  ship; nothing reaches them before then.
 - Under a disabled Start, the reason and a fix: "Checking your setup…",
   "Microphone permission is missing", "Screen & System Audio Recording
   permission is missing", "Transcription model not downloaded", "Transcription
@@ -204,7 +215,8 @@ Home is hidden then, so this is a guard, not a path.
 | No profiles                               | First-call copy, the how-it-fits strip open, quick call preselected, "Create your first profile" |
 | Readiness unknown                         | "Checking your setup…" under a disabled Start                                                    |
 | Permission or model missing               | The specific reason and "Fix in setup"                                                           |
-| Key missing for the chosen cloud provider | Footer warning with "Add a key"; Start still enabled                                             |
+| Answers on this Mac                       | "Cloud answers are coming soon." and the slower-and-warmer note under the defaults line          |
+| Key missing for the chosen cloud provider | Once cloud answers ship: footer warning with "Add a key"; Start still enabled                    |
 | Local model not downloaded                | Footer warning with "Change in Settings"; Start still enabled                                    |
 | Starting                                  | Button reads "Preparing…", disabled                                                              |
 | Start refused by main                     | Main's message in the footer                                                                     |
