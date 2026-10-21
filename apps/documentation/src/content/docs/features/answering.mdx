@@ -76,7 +76,7 @@ in Settings and onboarding, but choosing it does nothing until Cloud has a model
 
 - **A stored coming-soon choice is kept, not reset.** A `CLOUD` choice in `settings.json` stays
   there and resolves to This Mac with `localModelId`. Nothing migrates a `disabled` node: it
-  resolves to `localModelId` at run time, and `disabled` only comes from the dev override.
+  resolves to `localModelId` at run time, its card is not drawn, and it only comes from the dev override.
 - **`localModelId` is separate from `modelId`.** It is the local model used whenever answers run on
   this Mac, including a confidential profile on an Own key tier. `LOCAL` implies the two are equal.
 - **A missing `recap` means "same as answers" only on a first run.** A legacy file (one with

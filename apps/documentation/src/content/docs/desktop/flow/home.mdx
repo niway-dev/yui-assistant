@@ -123,14 +123,16 @@ you ask."
   "Call audio only"), the display the session opens on (or "Primary display"),
   "Answers in cloud · \{provider\} · \{model\}" (the provider is the stored
   vendor's name from the answering tree: "Gemini", "OpenAI" or "Anthropic") or
-  "Answers on this Mac · \{model\}" — the model an Ask will request first — and
+  "Answers on this Mac · \{model\}" — the model an Ask will request first, read
+  from the tree's effective choice, so a stored coming-soon or switched-off
+  choice reads as this Mac exactly as main runs it — and
   the share state: "Hidden from screen share" with a ghost icon, or "Visible in
   screen share" with an eye, in violet, while that mode is on (ADR-0066). The
   same state sits in the main window's top-right chip on every page — see
   [Settings](/desktop/flow/settings/#visible-in-screen-share).
 - "Profile: answers on this Mac" when the selected profile is confidential
-  while the stored tier is not This Mac (D13); the answers fact then says This
-  Mac. A profile's `model:` only picks the model inside the mode that applies
+  while the effective tier is not This Mac (D13); the answers fact then says
+  This Mac. A profile's `model:` only picks the model inside the mode that applies
   (ADR-0015 "Model precedence"): a local id selects the local model when answers
   run on this Mac, a `gemini-*`, `gpt-*` or `claude-*` id the cloud model of that
   provider, and any other id is ignored. Home resolves this with the same rules

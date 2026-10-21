@@ -1,6 +1,12 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DEFAULT_LLM_MODEL_ID, answeringTreeFor, type AnswerPreferences } from "@shared/types";
+import {
+  allowedChoices,
+  answeringTreeFor,
+  DEFAULT_LLM_MODEL_ID,
+  ENTITLEMENT_UNRESTRICTED,
+  type AnswerPreferences,
+} from "@shared/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -55,6 +61,24 @@ describe("TierCards", () => {
         "Yui Cloud is coming soon. Until then, answers run on this Mac or with your own key.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("a disabled tier is not drawn, while a coming-soon one is drawn disabled", () => {
+    const tree = allowedChoices(PREFERENCES, ENTITLEMENT_UNRESTRICTED, { BYOK: "disabled" });
+    renderWithProviders(
+      <TierCards
+        tree={tree}
+        value="LOCAL"
+        onChange={vi.fn()}
+        statusLine={(tier) => `status ${tier.id}`}
+        variant="settings"
+      />,
+    );
+    expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("data-testid"))).toEqual([
+      "tier-cloud",
+      "tier-local",
+    ]);
+    expect(screen.queryByTestId("tier-byok")).toBeNull();
   });
 
   it("clicking BYOK calls onChange('BYOK'); clicking CLOUD calls nothing", async () => {

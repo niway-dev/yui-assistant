@@ -68,43 +68,6 @@ describe("useSessionDraft", () => {
     expect(result.current.settings.transcriptionMode).toBe("local-parakeet");
   });
 
-  it("setReasoningMode persists as answers, keeping the local model out of a cloud choice", async () => {
-    const state = installFakeApi();
-    const { result } = renderHook(() => useSessionDraft(), { wrapper });
-
-    act(() => result.current.setReasoningMode("openai"));
-
-    await waitFor(() =>
-      expect(state.settings.answers).toMatchObject({
-        tier: "BYOK",
-        vendor: "OPENAI",
-        modelId: "gpt-6.1-sol",
-      }),
-    );
-  });
-
-  /**
-   * One gesture, one meaning: picking a local model is also choosing to
-   * answer locally. Both halves are one `answers` write, so the digest can
-   * never read a local model id next to a cloud tier.
-   */
-  it("setLocalReasoningModel persists the model and moves the tier with it", async () => {
-    const state = installFakeApi();
-    hydrateSettings({ ...DEFAULT_SETTINGS });
-    const { result } = renderHook(() => useSessionDraft(), { wrapper });
-
-    act(() => result.current.setLocalReasoningModel("qwen3.5-2b-instruct"));
-
-    await waitFor(() =>
-      expect(state.settings.answers).toMatchObject({
-        tier: "LOCAL",
-        vendor: "LLAMA_CPP",
-        modelId: "qwen3.5-2b-instruct",
-      }),
-    );
-    expect(result.current.settings.answers.modelId).toBe("qwen3.5-2b-instruct");
-  });
-
   it("defaults profileSlug to the first profile from useProfiles()", async () => {
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
 

@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  type AudioMode,
-  type ReasoningMode,
-  type SessionSettings,
-  type TranscriptionMode,
-} from "@shared/types";
-import { withLocalAnswers, withReasoningMode } from "@renderer/app/answers-edit";
+import { type AudioMode, type SessionSettings, type TranscriptionMode } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -23,9 +17,6 @@ export interface SessionDraft {
    */
   setTranscription(mode: TranscriptionMode): void;
   setCaptureDisplayId(id: string | null): void;
-  setReasoningMode(mode: ReasoningMode): void;
-  /** Answers with the given local model, moving the mode with it. */
-  setLocalReasoningModel(modelId: string): void;
 }
 
 /**
@@ -63,8 +54,7 @@ export interface SessionDraft {
  * silently overrides their choice).
  */
 export function useSessionDraft(): SessionDraft {
-  const { settings, setAudioMode, setTranscriptionMode, setCaptureDisplayId, setAnswers } =
-    useSettings();
+  const { settings, setAudioMode, setTranscriptionMode, setCaptureDisplayId } = useSettings();
   const { profiles } = useProfiles();
 
   const [profileSlug, setProfileSlugState] = useState("");
@@ -80,20 +70,6 @@ export function useSessionDraft(): SessionDraft {
     touchedRef.current = true;
     setProfileSlugState(slug);
   }, []);
-
-  /**
-   * Picking a local model also moves the tier to LOCAL: one gesture, one
-   * meaning, and one `settings:update`, so the stored settings never sit, even
-   * briefly, naming a local model while still answering with Gemini.
-   */
-  const setLocalReasoningModel = useCallback(
-    (modelId: string) => void setAnswers(withLocalAnswers(settings.answers, modelId)),
-    [setAnswers, settings.answers],
-  );
-  const setReasoningMode = useCallback(
-    (mode: ReasoningMode) => void setAnswers(withReasoningMode(settings.answers, mode)),
-    [setAnswers, settings.answers],
-  );
 
   // The same fields, in the same shape, main's own `sessionSettingsFrom`
   // (`src/main/session/session-manager.ts`) copies into `session.json`. That
@@ -116,7 +92,5 @@ export function useSessionDraft(): SessionDraft {
     setAudioMode: (mode) => void setAudioMode(mode),
     setTranscription: (mode) => void setTranscriptionMode(mode),
     setCaptureDisplayId: (id) => void setCaptureDisplayId(id),
-    setReasoningMode,
-    setLocalReasoningModel,
   };
 }

@@ -10,14 +10,6 @@ export function localModelOf(answers: AnswerPreferences): string {
   return answers.localModelId;
 }
 
-/** The main selection moved to a legacy reasoning mode; options, recap and the local model are kept. */
-export function withReasoningMode(
-  answers: AnswerPreferences,
-  mode: ReasoningMode,
-): AnswerPreferences {
-  return { ...answers, ...selectionFromReasoningMode(mode, answers.localModelId) };
-}
-
 /**
  * The local model changes without moving the tier: `modelId` follows only when
  * the tier is LOCAL (invariant: LOCAL implies `modelId === localModelId`), and

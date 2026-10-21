@@ -55,6 +55,17 @@ describe("resolveAnswerModel", () => {
     });
   });
 
+  it("reads a stored coming-soon choice as this Mac, the way main runs it", () => {
+    const cloud: AnswerPreferences = {
+      version: 1,
+      tier: "CLOUD",
+      vendor: "YUI",
+      modelId: "yui-cloud",
+      localModelId: localId,
+    };
+    expect(resolveAnswerModel({ answers: cloud })).toEqual({ where: "local", modelId: localId });
+  });
+
   it("forces this Mac for a confidential profile", () => {
     expect(
       resolveAnswerModel({

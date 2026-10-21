@@ -5,6 +5,7 @@ import {
   resolveReasoningMode,
 } from "@invisible-assistant/overlay-core/reasoning-selection";
 import {
+  answeringTreeFor,
   DEFAULT_LLM_MODEL_ID,
   llmCatalogEntry,
   toReasoningMode,
@@ -21,11 +22,13 @@ export type AnswerModel =
 /**
  * The model an Ask will request first, by the same rules main resolves it
  * with (`createReasoningProvider` in overlay-core, ADR-0015 "Model
- * precedence"): only a confidential profile forces this Mac; a profile's
- * `model:` picks the model inside the mode that applies and is ignored when it
- * belongs to another provider. It is the *requested* model: the provider's
- * fallback chain (ADR-0034) can still answer with the next one, which each
- * answer row reports for itself.
+ * precedence"): the stored choice is first resolved through the answering
+ * tree, so a coming-soon or disabled choice reads as this Mac exactly as main
+ * runs it (ADR-0069); then only a confidential profile forces this Mac; a
+ * profile's `model:` picks the model inside the mode that applies and is
+ * ignored when it belongs to another provider. It is the *requested* model:
+ * the provider's fallback chain (ADR-0034) can still answer with the next
+ * one, which each answer row reports for itself.
  */
 export function resolveAnswerModel(input: {
   answers: AnswerPreferences;
@@ -33,7 +36,7 @@ export function resolveAnswerModel(input: {
 }): AnswerModel {
   const override = input.profile?.model;
   const mode = resolveReasoningMode(
-    { reasoningMode: toReasoningMode(input.answers) },
+    { reasoningMode: toReasoningMode(answeringTreeFor(input.answers).effective) },
     { confidential: input.profile?.confidential === true },
   );
   if (mode === "local-llama") {

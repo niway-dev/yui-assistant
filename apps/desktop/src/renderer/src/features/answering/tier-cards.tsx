@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import { isSelectable, type AnswerTier, type AnsweringTree, type TierNode } from "@shared/types";
+import {
+  isSelectable,
+  NODE_STATUSES,
+  type AnswerTier,
+  type AnsweringTree,
+  type TierNode,
+} from "@shared/types";
 import styles from "./tier-cards.module.css";
 
 const TIER_BODY_KEY: Record<AnswerTier, MessageKey> = {
@@ -20,17 +26,19 @@ export interface TierCardsProps {
 }
 
 /**
- * One card per answering tier, in tree order, as a radio group. A tier that is
- * not selectable is drawn disabled with a "Coming soon" tag, and its message
- * is stated once under the group.
+ * One card per answering tier, in tree order, as a radio group. A coming-soon
+ * tier is drawn disabled with a "Coming soon" tag, and its message is stated
+ * once under the group. A `disabled` tier is not drawn at all (`status.ts`):
+ * it is switched off, not announced.
  */
 export function TierCards({ tree, value, onChange, statusLine, variant }: TierCardsProps) {
   const t = useTranslations();
-  const unavailable = tree.tiers.filter((tier) => !isSelectable(tier.status));
+  const drawn = tree.tiers.filter((tier) => tier.status !== NODE_STATUSES.disabled);
+  const unavailable = drawn.filter((tier) => !isSelectable(tier.status));
   return (
     <div data-variant={variant}>
       <div className={styles.tiers} role="radiogroup" aria-label={t("answering.whereLabel")}>
-        {tree.tiers.map((tier) => {
+        {drawn.map((tier) => {
           const selectable = isSelectable(tier.status);
           return (
             <button
