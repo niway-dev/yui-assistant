@@ -5,6 +5,7 @@
   live tests: the main window keeps the OS material under much lighter ghost tints, and no
   window draws a violet edge). Implemented on
   `feat/desktop-visible-mode-redesign`; live screen-share behaviour not verified on this branch.
+  Amended 2026-10-21: the indicator's tooltip was removed (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -180,3 +181,12 @@ top-right in the main window's top bar; a solid window with a violet edge when v
   indicator or the Start confirmation: revisit the visible state's strength.
 - Electron gains (or loses) content protection on a platform: `platformSupportsContentProtection`
   must follow it.
+
+## Amendment (2026-10-21)
+
+The share indicator's native tooltip (decision 2: "the tooltip says 'Change it in Settings.'") was
+removed. The owner recorded a real screen share on macOS 26 from a second Mac and native tooltips
+(the HTML `title` attribute) appeared in it: the OS draws them as its own popup, outside the
+window's content protection. The label and detail now ride on the indicator's accessible name and
+description (`aria-label`, `aria-description`) instead. See
+[ADR 0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) and the rule in `CLAUDE.md`.

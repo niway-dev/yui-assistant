@@ -145,7 +145,12 @@ export function ApiKeyRow({
             </p>
             {/* A failing fallback does not fail the key: it is used only when the main model fails. */}
             {verification.warnings?.map((warning) => (
-              <p key={warning.model} className={styles.hint} role="status" title={warning.message}>
+              <p
+                key={warning.model}
+                className={styles.hint}
+                role="status"
+                aria-description={warning.message}
+              >
                 {t("settings.geminiApiKeyFallbackWarning", { model: warning.model })}
               </p>
             ))}

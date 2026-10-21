@@ -8,6 +8,6 @@ import styles from "./text-field.module.css";
  * type-only widening — correct for a field component whether or not anything
  * currently takes a ref to one.
  */
-export function TextField({ className, ...props }: ComponentPropsWithRef<"input">) {
+export function TextField({ className, ...props }: Omit<ComponentPropsWithRef<"input">, "title">) {
   return <input className={[styles.input, className].filter(Boolean).join(" ")} {...props} />;
 }

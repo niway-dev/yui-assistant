@@ -357,7 +357,6 @@ export function HomePage({
           className={styles.helpButton}
           aria-expanded={howOpen}
           aria-label={t("home.howTitle")}
-          title={t("home.howTitle")}
           onClick={() => setShowHow(!howOpen)}
         >
           <CircleHelp className={styles.icon} aria-hidden="true" />
