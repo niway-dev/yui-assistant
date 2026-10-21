@@ -1,6 +1,6 @@
 # ADR 0034 — The provider stream says which model answered, and how it ended
 
-- **Status:** accepted; implemented (answer-stream reliability PRs, see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-4-the-provider-streams-terminal-contract-2026-10-13)).
+- **Status:** accepted; implemented (answer-stream reliability PRs, see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-4-the-provider-streams-terminal-contract-2026-10-13)). Amended 2026-10-21 (see Amendment).
   Not verified live. The "currently" wording in Context is the pre-change state (337c062).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D1, D2, D3, D8).
@@ -103,3 +103,12 @@ its terminal events say:
   retrying them worth the cost.
 - `@tanstack/ai` exposes the provider's raw stop reason, which would let
   Anthropic refusals be classified `blocked`.
+
+## Amendment (2026-10-21)
+
+- A completed `ask` event also records `requestedModelId`, the model the run asked
+  for, but only when it differs from `modelId` (a fallback answered). Two ids, not
+  the chain: the non-goal "recording every attempted model per answer" stands.
+- The panel shows the answering model under every saved answer, and both ids when
+  a fallback answered; the rail and Home show the model a run will request first.
+  See `desktop/flow/panel.mdx` and `desktop/flow/live-session.mdx`.

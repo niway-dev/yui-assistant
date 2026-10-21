@@ -6,6 +6,10 @@ export interface ProfileSummary {
   documents: number;
   /** How many checklist items it carries — the non-empty lines of the checklist file. */
   items: number;
+  /** Read by the answer-model line: a confidential profile answers on this Mac. */
+  confidential: boolean;
+  /** The profile's `model:` override, when it has one. */
+  model?: string;
 }
 
 /**
@@ -39,6 +43,8 @@ export function useProfileSummary(slug: string | null): ProfileSummary | null {
         name: snapshot.document.name,
         documents: snapshot.notes.length,
         items: items.length,
+        confidential: snapshot.document.confidential,
+        ...(snapshot.document.model ? { model: snapshot.document.model } : {}),
       });
     });
     return () => {

@@ -106,6 +106,10 @@ export interface AskThreadRow {
   outcome?: AskOutcome;
   /** Passed through from `AskEvent.finishReason`: `"length"` when the answer was cut at the model's length limit. */
   finishReason?: "length";
+  /** Passed through from `AskEvent.modelId`: the model that produced `answer`. */
+  modelId?: string;
+  /** Passed through from `AskEvent.requestedModelId`: present only when a fallback answered. */
+  requestedModelId?: string;
 }
 
 export interface ChecklistThreadRow {
@@ -122,6 +126,8 @@ export interface RecapThreadRow {
   coverageEndMs: number;
   text: string;
   t: number;
+  /** Passed through from `RecapEvent.modelId`: the model that wrote this recap. */
+  modelId: string;
 }
 
 export type ThreadRow =
@@ -146,6 +152,8 @@ function toAskRow(event: AskEvent): AskThreadRow {
     ...(event.evidenceRef ? { evidenceRef: event.evidenceRef } : {}),
     ...(event.outcome ? { outcome: event.outcome } : {}),
     ...(event.finishReason ? { finishReason: event.finishReason } : {}),
+    ...(event.modelId ? { modelId: event.modelId } : {}),
+    ...(event.requestedModelId ? { requestedModelId: event.requestedModelId } : {}),
   };
 }
 
@@ -202,6 +210,7 @@ export function projectThread(
           coverageEndMs: event.coverageEndMs,
           text: event.text,
           t: event.t,
+          modelId: event.modelId,
         });
         break;
       }

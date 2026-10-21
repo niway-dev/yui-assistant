@@ -142,6 +142,39 @@ describe("AskBubble cut-off answer (ADR-0034 D3)", () => {
 
     expect(screen.queryByText(messages.en.thread.answerCutOff)).toBeNull();
   });
+
+  it("names the model that answered, and the requested one after a fallback", () => {
+    installFakeApi();
+    const { unmount } = renderWithProviders(
+      <AskBubble row={{ ...COMPLETED, modelId: "gemini-3.8-flash" }} focused={false} locale="en" />,
+    );
+    expect(screen.getByTestId("ask-answer-model")).toHaveTextContent(
+      "Answered by gemini-3.8-flash",
+    );
+
+    unmount();
+
+    renderWithProviders(
+      <AskBubble
+        row={{
+          ...COMPLETED,
+          modelId: "gemini-3.5-flash-lite",
+          requestedModelId: "gemini-3.8-flash",
+        }}
+        focused={false}
+        locale="en"
+      />,
+    );
+    expect(screen.getByTestId("ask-answer-model")).toHaveTextContent(
+      "Answered by gemini-3.5-flash-lite · fallback from gemini-3.8-flash",
+    );
+  });
+
+  it("shows no model line on an answer saved before models were recorded", () => {
+    installFakeApi();
+    renderWithProviders(<AskBubble row={COMPLETED} focused={false} locale="en" />);
+    expect(screen.queryByTestId("ask-answer-model")).toBeNull();
+  });
 });
 
 describe("AskBubble interrupted answer (ADR-0032)", () => {
