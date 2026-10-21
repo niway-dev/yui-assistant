@@ -40,7 +40,7 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
    it never hides it.
 2. **Controls row:** while hidden, the share indicator — a status chip, not a
-   control, "Hidden" (ghost, quiet); its tooltip says "Hidden from screen
+   control, "Hidden" (ghost, quiet); its accessible description says "Hidden from screen
    share", what that means, and "Change it in Settings." While visible the
    chip steps aside: the strip across the top says it instead. Then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
@@ -84,7 +84,7 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
 status only) → horizontal grip →
 the status as one glyph (radio icon, pause, or a warning triangle for degraded,
-down, recovering, failed, stopped; the label is in its tooltip) → the timer →
+down, recovering, failed, stopped; the label is its accessible name, with no hover tooltip) → the timer →
 two 3-bar mini meters (ME, CALL) → divider → Checklist (icon and count, or "—")
 → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
 End on the slim rail expands the rail and opens the confirmation; "Keep going"
@@ -95,20 +95,20 @@ returns it to slim.
 `features/widget/session-status.ts`, `deriveSessionStatusKind`. One state at
 a time, highest priority first:
 
-| Kind           | Label                                                                                             | When                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `saving`       | "Saving the last words…"                                                                          | End pressed; capture flushed, main transcribing the tail                 |
-| `down`         | "Not transcribing"                                                                                | Health `down`                                                            |
-| `failed`       | "Something failed"                                                                                | The last Ask ended in error                                              |
-| `thinking`     | "Thinking…"                                                                                       | An Ask is streaming                                                      |
-| `recovering`   | "Reconnecting…"                                                                                   | Health `recovering`                                                      |
-| `transcribing` | "Transcribing…" (tooltip "Transcribing \{count\} segments — Stop waits up to 3 seconds for them") | Segments queued or in flight                                             |
-| `degraded`     | "Missed some audio", or "Mic disconnected" / "Call audio disconnected" when an input was lost     | Health `degraded`                                                        |
-| `ready`        | "Answer ready"                                                                                    | An Ask finished while the panel was hidden; sticky until the panel shows |
-| `paused`       | "Paused"                                                                                          | Pause pressed, or health `paused`                                        |
-| `stopped`      | "Not listening"                                                                                   | Health `stopped` (before main's first report, or no run)                 |
-| `starting`     | "Starting transcription…"                                                                         | Health `starting`                                                        |
-| `listening`    | "Listening"                                                                                       | Health `live` and nothing else going on                                  |
+| Kind           | Label                                                                                                     | When                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `saving`       | "Saving the last words…"                                                                                  | End pressed; capture flushed, main transcribing the tail                 |
+| `down`         | "Not transcribing"                                                                                        | Health `down`                                                            |
+| `failed`       | "Something failed"                                                                                        | The last Ask ended in error                                              |
+| `thinking`     | "Thinking…"                                                                                               | An Ask is streaming                                                      |
+| `recovering`   | "Reconnecting…"                                                                                           | Health `recovering`                                                      |
+| `transcribing` | "Transcribing…" (accessible name "Transcribing \{count\} segments — Stop waits up to 3 seconds for them") | Segments queued or in flight                                             |
+| `degraded`     | "Missed some audio", or "Mic disconnected" / "Call audio disconnected" when an input was lost             | Health `degraded`                                                        |
+| `ready`        | "Answer ready"                                                                                            | An Ask finished while the panel was hidden; sticky until the panel shows |
+| `paused`       | "Paused"                                                                                                  | Pause pressed, or health `paused`                                        |
+| `stopped`      | "Not listening"                                                                                           | Health `stopped` (before main's first report, or no run)                 |
+| `starting`     | "Starting transcription…"                                                                                 | Health `starting`                                                        |
+| `listening`    | "Listening"                                                                                               | Health `live` and nothing else going on                                  |
 
 Working states (transcribing, thinking, saving) are held at least 1.6 s
 (`STATUS_HOLD_MS`, `use-held-status-kind.ts`) so the face completes a motion

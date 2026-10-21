@@ -56,6 +56,7 @@ below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped
   every main-renderer call crosses a single typed `contextBridge` API built from `IPC_CHANNELS` and
   `DesktopApi` in `src/shared/types` (the source of truth on both sides of the boundary — see
   `general-knowledge/desktop/ipc-contract.md`).
+- **No OS-native popups in the renderer.** No `title` attribute tooltips, native `<select>`, `<datalist>`, date/color pickers or native context menus: the OS draws them outside the window's content protection, so they appear in a screen share while Yui stays hidden (confirmed live 2026-10-21). Draw popups inside the window (in-DOM), or in a protected popover window when they must leave the window's bounds (the rail menus). See ADR-0073.
 - `src/main/index.ts` composes one `register*(…)` subsystem function per concern, all called inside
   `app.whenReady()` (`general-knowledge/desktop/main-process-architecture.md`).
 - No `packages/domain` / `packages/application` import (the Todo example these packages backed was
