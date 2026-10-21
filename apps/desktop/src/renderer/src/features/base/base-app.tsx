@@ -89,7 +89,9 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
       />
       <main
         className={styles.main}
-        data-layout={page === "home" || page === "history" ? "fill" : undefined}
+        data-layout={
+          page === "home" || page === "history" || page === "settings" ? "fill" : undefined
+        }
       >
         {page === "home" ? (
           <HomePage
@@ -100,15 +102,12 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           />
         ) : page === "history" ? (
           <HistoryPage initialSessionId={historySessionId} />
+        ) : page === "settings" ? (
+          <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
         ) : (
           <div className={styles.content}>
             {page === "profiles" ? (
               <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-            ) : page === "settings" ? (
-              <SettingsPage
-                onReplayOnboarding={onReplayOnboarding}
-                focusSection={settingsSection}
-              />
             ) : (
               <ShortcutsPage />
             )}

@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by group — General, Account, Capture, Transcription, Reasoning, Permissions, Shortcuts — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -14,16 +14,33 @@ model.
 
 - Sidebar → "Settings"; sidebar → "Shortcuts" (the same shortcuts section on its
   own page, `features/shortcuts/shortcuts-page.tsx`).
-- Home → "Change defaults" (Settings), "Add a key" (Settings › Reasoning with
+- Home → "Change defaults" (Settings), "Add a key" (Settings › Answers with
   that provider's key row focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
   base app forward during a session.
 
 ## Layout
 
-`features/settings/settings-page.tsx`, `SettingsPage`: a left group nav
-("Settings sections") and one group at a time. Each row is a label, a hint and a
-control.
+`features/settings/settings-page.tsx`, `SettingsPage`: a 208px left section nav
+("Settings sections") and one section at a time, each in its own file
+(`general-section.tsx`, `answers-section.tsx`, `audio-section.tsx`,
+`transcription-section.tsx`, `data-section.tsx`; Account and Shortcuts reuse
+`AccountSettings` and `ShortcutsSection`). The page fills the main column; the
+section column scrolls on its own and is at most 660px wide. Each nav item has an
+icon, its label and, when something needs attention, a pill:
+
+| Section            | Subtitle under the section title                                           | Pill                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                  |
+| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                       |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the Reasoning mode is a cloud provider with no stored key; it clears as soon as a key is saved here |
+| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                            |
+| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                       |
+| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                       |
+| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                       |
+
+Inside a section, each row is still a label, a hint and a control, in the cards
+listed below. Not verified in the running app.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
@@ -80,33 +97,7 @@ The session token is kept in `userData/account.enc`, encrypted with `safeStorage
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
-### Capture — "Live capture"
-
-| Row               | Hint                                                                                                  | Control                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| "Audio mode"      | "Which channel(s) to capture. This is a preference only — it never implies a permission was granted." | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both") |
-| "Capture display" | "Chosen here, never asked again when a session starts."                                               | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary)  |
-
-The saved microphone (`settings.microphoneDeviceId`) is set only in the wizard's
-Get ready stage; Settings has no row for it.
-
-### Transcription — "Transcription mode" / "How speech becomes text during a session."
-
-| Row             | Hint                                                                           | Control                                                                    |
-| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| "Transcription" | "The local model runs on this machine. Gemini Live is planned, not built yet." | Select: "Local model (Parakeet)", "Gemini Live (not built yet)" (disabled) |
-
-Then the **"Transcription engine"** section (`transcription-engine-section.tsx`):
-"Which local engine new sessions start with. Home can override it for one
-session.", "New sessions start with: \{engine\}", the Parakeet row with language
-coverage ("25 languages"), "Not on this machine yet — download the model
-below." when the checkpoint is missing, and the shared download panel
-("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} · \{free\}
-free", "The download did not match its checksum and was discarded.",
-"Downloads pause while a session is running.", "The local engine is missing.
-Run bun run setup:local from the repository root to install it.").
-
-### Reasoning — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
+### Answers — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
 
 | Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                                                                                          |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,12 +123,39 @@ The default local model is `qwen3.5-4b-instruct`
 Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real
 call; the key itself never crosses back to the renderer.
 
-### Permissions — "Permissions" / "The real, current OS status — not just whether it's enabled here."
+### Audio and screen — "Live capture", then "Permissions"
+
+| Row               | Hint                                                                                                  | Control                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| "Audio mode"      | "Which channel(s) to capture. This is a preference only — it never implies a permission was granted." | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both") |
+| "Capture display" | "Chosen here, never asked again when a session starts."                                               | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary)  |
+
+The saved microphone (`settings.microphoneDeviceId`) is set only in the wizard's
+Get ready stage; Settings has no row for it.
+
+Below it, in the same section, the **"Permissions"** card: "The real, current OS status — not just
+whether it's enabled here."
 
 Two read-only rows, "Microphone" and "Screen & System Audio Recording", each
 "Granted", "Denied", "Not requested yet" or "Not required on this platform",
 read once on mount. Requesting lives in the wizard (Allow / Open System
 Settings) and in the rail's health action.
+
+### Transcription — "Transcription mode" / "How speech becomes text during a session."
+
+| Row             | Hint                                                                           | Control                                                                    |
+| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| "Transcription" | "The local model runs on this machine. Gemini Live is planned, not built yet." | Select: "Local model (Parakeet)", "Gemini Live (not built yet)" (disabled) |
+
+Then the **"Transcription engine"** section (`transcription-engine-section.tsx`):
+"Which local engine new sessions start with. Home can override it for one
+session.", "New sessions start with: \{engine\}", the Parakeet row with language
+coverage ("25 languages"), "Not on this machine yet — download the model
+below." when the checkpoint is missing, and the shared download panel
+("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} · \{free\}
+free", "The download did not match its checksum and was discarded.",
+"Downloads pause while a session is running.", "The local engine is missing.
+Run bun run setup:local from the repository root to install it.").
 
 ### Shortcuts — "Shortcuts" / "Global keyboard shortcuts — they work even while another app has focus."
 
@@ -147,6 +165,12 @@ combination…" while recording; the global registrations are suspended during
 recording and re-applied after), and "Not active — this combination may already
 be used by another app." when registration failed. Rebinding goes through
 `shortcuts:update`, which persists and re-registers every shortcut.
+
+### Privacy and data
+
+`data-section.tsx`: one row, "Stored on this Mac" / "Calls, profiles, settings and downloaded
+models are kept in Yui’s app data folder on this Mac." No controls: there is no bridge call for the
+folder, its size, a retention period or deleting every call yet.
 
 ## Visible in screen share
 
@@ -232,7 +256,7 @@ four states: `granted`, `denied`, `not-determined` (macOS only: never asked),
 an assumed outcome of a request.
 
 Where it shows: the sidebar footer dot ("Mic and screen granted" /
-"Permissions missing"), the wizard's Get ready rows, Settings › Permissions,
+"Permissions missing"), the wizard's Get ready rows, Settings › Audio and screen (rows and nav pill),
 Home's Start gate ("Microphone permission is missing", "Screen & System Audio
 Recording permission is missing"), and the rail's health reason
 "permission-denied" with "Open permissions".
