@@ -37,8 +37,13 @@ the problem is the product on macOS, not popups, and that is a separate decision
 
 ## Open questions
 
-1. **Does Electron 44.1.1's `setContentProtection` hold under ScreenCaptureKit on macOS 26, and
-   did the Phase 2 Meet pass depend on the share mode?** Unknown. The 2026-09-03 evidence does not
+1. **Answered for Google Meet on macOS 26 (2026-10-21, owner, live).** With Electron 44.1.1, every
+   Yui window and the rail popover stayed hidden in a Meet screen share watched from a second Mac;
+   a recording of the screen also hid them. Native `title` tooltips and the native `<select>`
+   picker appeared every time (ADR-0069 is now accepted on this evidence). Still open: the share
+   mode of that run, and every other provider. Original question: **Does Electron 44.1.1's
+   `setContentProtection` hold under ScreenCaptureKit on macOS 26, and did the Phase 2 Meet pass
+   depend on the share mode?** Unknown before this run. The 2026-09-03 evidence does not
    record whether Meet shared the full screen, a window or a tab. Decision 3 answers this first.
    If protection fails there, the problem is the whole product on macOS, not popups; that is a
    separate decision (an Electron upgrade carrying the reported hide-during-capture change, a

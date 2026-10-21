@@ -1,6 +1,8 @@
 # ADR 0069 — The desktop renderer draws no OS-native popup
 
-- **Status:** proposed (2026-10-21, design PR for #233; nothing implemented). Spec:
+- **Status:** accepted (2026-10-21, after the live recording below; the owner set it as a rule).
+  Implementation in progress: tooltips in `fix/remove-native-tooltips`, selects in
+  `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
 - **Date:** 2026-10-21
 - **Relates to:** [ADR 0070](0070-capture-invisibility-verified-per-provider-before-a-release.md)
@@ -21,8 +23,13 @@ windows beside the rail "because a native menu is not capture-protected"
 a native app menu captured by Google Meet while the protected window stayed hidden
 (electron/electron#45971, macOS 15.3.1, Electron 35).
 
-Whether a tooltip or a select popup leaks the same way has not been measured here; it is an
-inference from how they are drawn. The renderer draws them in 25 places today:
+**Confirmed live on 2026-10-21.** The owner shared the screen in a Google Meet call on macOS 26 and
+watched it from a second Mac as the external participant. Every Yui window stayed hidden, and so
+did the rail's microphone menu (a protected popover window). Native `title` tooltips appeared in the
+share every time, as a tooltip floating over nothing, and so did the picker of a native `<select>` in
+Settings (the Language list). The leak is not a stacking or `z-index` question: the rail menu is
+pixels inside a protected window, while the tooltip and the picker are popups the OS draws in
+windows of their own. The renderer draws them in 25 places today:
 
 - `title` attributes on DOM elements in nine files: `features/widget/widget.tsx` (14, on
   `<button>`, `RailButton` and a `<span>`), `features/ask/ask-panel.tsx` (4, through `ui/button.tsx`,
@@ -48,7 +55,11 @@ thing the product promises not to do.
 1. **No OS-native popup from the renderer.** No `title` attribute on a DOM element. No native
    `<select>`, `<datalist>`, `<input type="date|time|month|week|datetime-local|color">`. No native
    context menu (`contextmenu` left to Chromium, `Menu.popup()` requested by a renderer surface).
-2. **An in-DOM `Tooltip` component** (`ui/tooltip.tsx`) replaces `title` tooltips. It renders
+2. **Tooltips are removed, not replaced, for now** (owner decision after the recording). Each
+   control keeps its accessible name on `aria-label`; information that only a tooltip carried moves
+   to visible text or `aria-describedby`. If a sighted hint is wanted later, it is an in-DOM
+   `Tooltip` component (`ui/tooltip.tsx`), as described next, and nothing else.
+   The in-DOM `Tooltip`, if built, replaces `title` tooltips. It renders
    inside the window's DOM, so it is captured or hidden with the window. It is positioned within
    the window's bounds: the rail is 280 px wide and cannot draw outside itself, so a tooltip there
    is clamped or flipped, never clipped. Accessible names stay on `aria-label` as they are today;
