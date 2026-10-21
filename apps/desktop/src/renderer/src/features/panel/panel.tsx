@@ -276,7 +276,6 @@ export function Panel(props: PanelProps) {
             variant="ghost"
             className={`${styles.returnButton} ${styles.noDrag}`}
             data-testid="panel-return-to-rail"
-            title={t("panel.returnBesideRail")}
             onClick={props.onReturnToRail}
           >
             <ArrowRightToLine size={13} aria-hidden="true" />

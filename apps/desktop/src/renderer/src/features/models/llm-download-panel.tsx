@@ -145,7 +145,7 @@ export function ModelDownloadPanel({
             <Button
               variant="primary"
               disabled={pending || disabledReason !== null}
-              title={disabledReason ?? undefined}
+              aria-description={disabledReason ?? undefined}
               onClick={onDownload}
             >
               {error ? t("models.retry") : t("models.download")}

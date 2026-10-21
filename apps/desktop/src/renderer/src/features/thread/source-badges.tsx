@@ -48,7 +48,7 @@ export function SourceBadges({ row }: { row: AskThreadRow }) {
     profile: t("thread.sourceProfile"),
     general: t("thread.sourceGeneral"),
   };
-  // The badge names the material; the tooltip says what that actually means,
+  // The badge names the material; the description says what that actually means,
   // because "Profile" alone does not tell anyone that their notes, checklist
   // and history all went with the question.
   const explanation: Record<AskSource, string> = {
@@ -61,7 +61,12 @@ export function SourceBadges({ row }: { row: AskThreadRow }) {
   return (
     <ul className={styles.list} aria-label={t("thread.sourcesLabel")}>
       {sources.map((source) => (
-        <li key={source} className={styles.badge} data-source={source} title={explanation[source]}>
+        <li
+          key={source}
+          className={styles.badge}
+          data-source={source}
+          aria-description={explanation[source]}
+        >
           {label[source]}
         </li>
       ))}
