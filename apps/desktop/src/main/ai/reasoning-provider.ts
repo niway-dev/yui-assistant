@@ -41,7 +41,15 @@ import { createAnthropicProvider } from "./anthropic-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
-import { answeringTreeFor, toReasoningMode, type AnswerPreferences } from "@shared/types";
+import {
+  ANSWER_MODEL_INFO,
+  answeringTreeFor,
+  effortFor,
+  toReasoningMode,
+  type AnswerPreferences,
+  type ModelNode,
+  type RequestKind,
+} from "@shared/types";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
 
@@ -233,7 +241,7 @@ export async function resolveReasoningProvider(
   const openaiApiKey = await deps.credentialsStore.getOpenaiApiKey();
   const anthropicApiKey = await deps.credentialsStore.getAnthropicApiKey();
 
-  return createReasoningProvider(
+  const result = createReasoningProvider(
     { confidential: profile.confidential, model: profile.model },
     {
       localReasoningAvailable: deps.localReasoningAvailable,
@@ -339,4 +347,18 @@ export async function resolveReasoningProvider(
       },
     },
   );
+
+  if (!result.ok) return result;
+  // A model run on this Mac (the LOCAL tier, a confidential profile, or a fallback) has no
+  // effort option, whatever model the stored choice names, so it gets no node.
+  const modelNode: Pick<ModelNode, "options"> | null =
+    result.reasoningMode === "local-llama"
+      ? null
+      : ((ANSWER_MODEL_INFO as Record<string, Pick<ModelNode, "options"> | undefined>)[
+          effective.modelId
+        ] ?? null);
+  return {
+    ...result,
+    effortFor: (kind: RequestKind) => effortFor(deps.answers, kind, modelNode),
+  };
 }

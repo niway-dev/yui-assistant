@@ -14,6 +14,7 @@ import { collectProviderResponse } from "@invisible-assistant/overlay-core/provi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogRecord } from "@shared/types/log";
 import {
+  BYOK_MODEL_ID_BY_VENDOR,
   selectionFromReasoningMode,
   type AnswerPreferences,
   type ReasoningMode,
@@ -902,5 +903,59 @@ describe("resolveReasoningProvider — the answering tree decides what answers (
     expect(createGeminiSdkClient).not.toHaveBeenCalled();
     expect(createGeminiProvider).not.toHaveBeenCalled();
     expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveReasoningProvider — effort per request kind comes from the answering registry", () => {
+  const deps = (answers: AnswerPreferences) => ({
+    credentialsStore: fakeCredentialsStore("key"),
+    profilesRoot: "/profiles",
+    answers,
+    localReasoningAvailable: true,
+    localReasoningBaseUrl: "http://127.0.0.1:9999",
+  });
+  const byok = (): AnswerPreferences => ({
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: BYOK_MODEL_ID_BY_VENDOR.GEMINI,
+    localModelId: LLM_CATALOG.models[0]!.id,
+  });
+
+  it("a live Ask on BYOK/GEMINI is low, Explain high, recap and digest medium, key test low", async () => {
+    const result = await resolveReasoningProvider({ slug: "p", confidential: false }, deps(byok()));
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("shortAnswer")).toBe("low");
+    expect(result.effortFor?.("explanation")).toBe("high");
+    expect(result.effortFor?.("recap")).toBe("medium");
+    expect(result.effortFor?.("digest")).toBe("medium");
+    expect(result.effortFor?.("keyTest")).toBe("low");
+  });
+
+  it("a local model has no effort for any kind", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "p", confidential: false },
+      deps(answersFor("local-llama", LLM_CATALOG.models[0]!.id)),
+    );
+    if (!result.ok) throw new Error("unreachable");
+    for (const kind of ["shortAnswer", "explanation", "recap", "digest", "keyTest"] as const) {
+      expect(result.effortFor?.(kind)).toBeUndefined();
+    }
+  });
+
+  it("a confidential profile kept on this Mac has no effort even when a BYOK model is chosen", async () => {
+    const result = await resolveReasoningProvider({ slug: "p", confidential: true }, deps(byok()));
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("explanation")).toBeUndefined();
+  });
+
+  it("a stored options.explanation.effort of medium is honoured when the model lists it", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "p", confidential: false },
+      deps({ ...byok(), options: { explanation: { effort: "medium" } } }),
+    );
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("explanation")).toBe("medium");
+    expect(result.effortFor?.("shortAnswer")).toBe("low");
   });
 });

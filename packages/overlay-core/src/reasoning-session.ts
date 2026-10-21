@@ -49,6 +49,7 @@ import {
   type ReasoningMode,
 } from "./reasoning-selection";
 import type { ProviderPort } from "./provider-port";
+import type { EffortLevel, RequestKind } from "@invisible-assistant/domain/answering";
 
 export interface ReasoningSessionProfile {
   confidential: boolean;
@@ -108,7 +109,18 @@ export interface ReasoningSessionDeps {
 }
 
 export type ReasoningSessionResult =
-  | { ok: true; port: ProviderPort; modelId: string; reasoningMode: ReasoningMode }
+  | {
+      ok: true;
+      port: ProviderPort;
+      modelId: string;
+      reasoningMode: ReasoningMode;
+      /**
+       * Effort for one request kind, from the answering registry. Absent when the
+       * composition root did not attach one; `undefined` from it means the model has
+       * no effort option (local), so the request carries no `reasoningEffort`.
+       */
+      effortFor?: (kind: RequestKind) => EffortLevel | undefined;
+    }
   | { ok: false; reason: string; reasoningMode: ReasoningMode };
 
 export function createReasoningProvider(
