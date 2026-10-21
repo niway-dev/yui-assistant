@@ -5,6 +5,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type SessionSummary,
   type ShortcutSettings,
 } from "@shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,9 +27,28 @@ const SHORTCUTS: ShortcutSettings = Object.fromEntries(
   SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
 ) as ShortcutSettings;
 
-/** Opens one of the page's section groups by its nav label — only the active group's controls are in the DOM. */
-async function openGroup(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  await user.click(screen.getByRole("button", { name }));
+function storedCall(sessionId: string): SessionSummary {
+  return {
+    sessionId,
+    profileSlug: "interview",
+    startedAt: 1_700_000_000_000,
+    endedAt: 1_700_000_060_000,
+    digest: { status: "complete", attempts: 1 },
+  };
+}
+
+/** The section nav, by its accessible name. */
+function sectionNav(): HTMLElement {
+  return screen.getByRole("navigation", { name: "Settings sections" });
+}
+
+/**
+ * Opens one of the page's sections by its nav label — only the active
+ * section's controls are in the DOM. Matches the label's start, because a
+ * nav item also carries its status pill ("Answers Key") in its name.
+ */
+async function openSection(user: ReturnType<typeof userEvent.setup>, label: string): Promise<void> {
+  await user.click(within(sectionNav()).getByRole("button", { name: new RegExp(`^${label}`) }));
 }
 
 function settings(patch: Partial<AppSettings> = {}): AppSettings {
@@ -57,6 +77,167 @@ function geminiRow(): HTMLElement {
 describe("SettingsPage", () => {
   beforeEach(() => {
     installFakeApi();
+  });
+
+  describe("section nav", () => {
+    const SECTIONS = [
+      "General",
+      "Account",
+      "Answers",
+      "Audio and screen",
+      "Transcription",
+      "Shortcuts",
+      "Privacy and data",
+    ];
+
+    function navItem(label: string): HTMLElement {
+      return within(sectionNav()).getByRole("button", { name: new RegExp(`^${label}`) });
+    }
+
+    it("lists the seven sections in order and opens General with its header", async () => {
+      installFakeApi({ geminiHasKey: true });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      const items = within(sectionNav()).getAllByRole("button");
+      expect(items.map((item) => item.textContent)).toEqual(SECTIONS);
+      expect(navItem("General")).toHaveAttribute("aria-current", "true");
+      expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeInTheDocument();
+      expect(screen.getByText("How Yui looks and behaves on this Mac.")).toBeInTheDocument();
+      await waitFor(() => expect(within(sectionNav()).queryByText("Key")).not.toBeInTheDocument());
+    });
+
+    it("switches the section, its header and the current item on click", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Shortcuts");
+
+      expect(navItem("Shortcuts")).toHaveAttribute("aria-current", "true");
+      expect(navItem("General")).not.toHaveAttribute("aria-current");
+      expect(screen.getByRole("heading", { level: 1, name: "Shortcuts" })).toBeInTheDocument();
+      expect(screen.getByText("Global keys for the moments you can’t click.")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Language")).not.toBeInTheDocument();
+      expect(screen.getByText("Show or hide the panel")).toBeInTheDocument();
+    });
+
+    it("opens Answers when a link from another screen names a key row", async () => {
+      shipCloudAnswers();
+      Element.prototype.scrollIntoView = vi.fn();
+      installFakeApi({ openaiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="openaiKey" />,
+        settings(),
+      );
+
+      expect(navItem("Answers")).toHaveAttribute("aria-current", "true");
+      expect(screen.getByRole("heading", { level: 1, name: "Answers" })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Where answers are generated. Transcription is separate and always local.",
+        ),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText("OpenAI API key")).toHaveFocus());
+    });
+
+    it("marks General while Yui is visible in screen share", () => {
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings(), true);
+
+      expect(within(navItem("General")).getByText("Visible")).toBeInTheDocument();
+    });
+
+    it("marks Answers while the chosen cloud engine has no key, and clears it once one is saved", async () => {
+      shipCloudAnswers();
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "gemini" }),
+      );
+
+      await waitFor(() => expect(within(navItem("Answers")).getByText("Key")).toBeInTheDocument());
+
+      await openSection(user, "Answers");
+      await user.type(await screen.findByLabelText("Gemini API key"), "a-fake-key");
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
+
+      await waitFor(() =>
+        expect(within(navItem("Answers")).queryByText("Key")).not.toBeInTheDocument(),
+      );
+    });
+
+    it("does not mark Answers when the chosen engine runs on this Mac", async () => {
+      installFakeApi({ geminiHasKey: false, openaiHasKey: false, anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument());
+      expect(within(navItem("Answers")).queryByText("Key")).not.toBeInTheDocument();
+    });
+
+    it("marks Audio and screen with Fix while macOS has not granted screen recording", async () => {
+      installFakeApi({ permissionStatus: { microphone: "granted", screen: "denied" } });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() =>
+        expect(within(navItem("Audio and screen")).getByText("Fix")).toBeInTheDocument(),
+      );
+    });
+
+    it("does not mark Audio and screen once screen recording is granted", async () => {
+      installFakeApi({ permissionStatus: { microphone: "granted", screen: "granted" } });
+      const check = vi.spyOn(window.api.permissions, "check");
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await waitFor(() => expect(check).toHaveBeenCalled());
+      await act(async () => {});
+      expect(within(navItem("Audio and screen")).queryByText("Fix")).not.toBeInTheDocument();
+    });
+
+    it("Privacy and data states where things are kept and offers no folder or retention control", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Privacy and data");
+
+      const section = screen.getByTestId("settings-data");
+      expect(section).toHaveTextContent("Stored on this Mac");
+      expect(within(section).queryByRole("combobox")).not.toBeInTheDocument();
+      expect(within(section).queryByRole("button", { name: /finder/i })).not.toBeInTheDocument();
+    });
+
+    it("Delete all calls is disabled with no stored calls", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ sessionHistory: [] });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Privacy and data");
+
+      const row = screen.getByTestId("settings-data-delete");
+      expect(await within(row).findByText("No calls are stored on this Mac.")).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Delete…" })).toBeDisabled();
+    });
+
+    it("Delete all calls asks first, then deletes every stored call", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        sessionHistory: [storedCall("a"), storedCall("b")],
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Privacy and data");
+      const row = screen.getByTestId("settings-data-delete");
+      expect(await within(row).findByText(/Removes 2 calls/)).toBeInTheDocument();
+
+      await user.click(within(row).getByRole("button", { name: "Delete…" }));
+      expect(state.deleteSessionCalls).toEqual([]);
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+      );
+
+      await waitFor(() => expect(state.deleteSessionCalls).toEqual([["a", "b"]]));
+    });
   });
 
   it("shows the persisted preferences as the selected options", () => {
@@ -116,6 +297,25 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("is a switch whose preview tile and explanation follow the state", async () => {
+    const user = userEvent.setup();
+    installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+    const toggle = await screen.findByRole("switch", { name: "Visible in screen share" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("share-preview-hidden")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "false");
+    expect(screen.getByText(/^Off\. Yui stays out of screen shares/)).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("share-preview-hidden")).toHaveAttribute("data-selected", "false");
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "true");
+    expect(screen.getByText(/^On\. Yui’s windows are solid/)).toBeInTheDocument();
+  });
+
   it("uses no debug or demo framing in its copy", async () => {
     installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -135,6 +335,7 @@ describe("SettingsPage", () => {
     expect(toggle).toBeChecked();
     expect(toggle).toBeDisabled();
     expect(screen.getByText(/can’t keep Yui out of screen shares/)).toBeInTheDocument();
+    expect(screen.getByTestId("share-preview-visible")).toHaveAttribute("data-selected", "true");
   });
 
   /**
@@ -147,7 +348,7 @@ describe("SettingsPage", () => {
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    const toggle = await screen.findByLabelText("Click-through", { exact: false });
+    const toggle = await screen.findByRole("switch", { name: "Click-through" });
     expect(toggle).not.toBeChecked();
 
     await user.click(toggle);
@@ -163,7 +364,7 @@ describe("SettingsPage", () => {
       togglePanel: "CommandOrControl+K",
     });
 
-    await openGroup(user, "Shortcuts");
+    await openSection(user, "Shortcuts");
 
     expect(screen.getByText("Show or hide the panel")).toBeInTheDocument();
     expect(screen.getByText("Assist me")).toBeInTheDocument();
@@ -172,11 +373,12 @@ describe("SettingsPage", () => {
     // The test harness seeds "mac" by default (`renderWithProviders`'s own
     // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
     expect(screen.getByText("⌘K")).toBeInTheDocument();
+    expect(screen.getByText("Global: they work while another app has focus.")).toBeInTheDocument();
 
     // Lets the permission-status/displays fetch this page also kicks off
     // settle, so it isn't left pending past the end of this test.
-    await openGroup(user, "Permissions");
-    await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+    await openSection(user, "Audio and screen");
+    await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2));
   });
 
   it("shows a warning next to a binding that failed to register", async () => {
@@ -194,11 +396,11 @@ describe("SettingsPage", () => {
       },
     );
 
-    await openGroup(user, "Shortcuts");
+    await openSection(user, "Shortcuts");
 
     expect(screen.getAllByRole("alert")).toHaveLength(1);
 
-    await openGroup(user, "Capture");
+    await openSection(user, "Audio and screen");
     await screen.findByLabelText("Capture display");
   });
 
@@ -211,7 +413,7 @@ describe("SettingsPage", () => {
         settings({ audioMode: "system" }),
       );
 
-      await openGroup(user, "Capture");
+      await openSection(user, "Audio and screen");
 
       expectSelectValue(screen.getByLabelText("Audio mode"), "system");
 
@@ -248,7 +450,7 @@ describe("SettingsPage", () => {
       });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Capture");
+      await openSection(user, "Audio and screen");
 
       const select = await screen.findByLabelText("Capture display");
       const list = await openSelect(user, select);
@@ -265,16 +467,39 @@ describe("SettingsPage", () => {
         settings({ captureDisplayId: null }),
       );
 
-      await openGroup(user, "Capture");
+      await openSection(user, "Audio and screen");
 
       expectSelectValue(screen.getByLabelText("Capture display"), "");
 
-      await openGroup(user, "Permissions");
-      await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2));
     });
   });
 
   describe("reasoning and transcription (Phase 8; D14's two independent axes)", () => {
+    it("keeps a way out of a stored mode that does not run", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ transcriptionMode: "gemini-live" }),
+      );
+
+      await openSection(user, "Transcription");
+      expectSelectValue(screen.getByLabelText("Transcription mode"), "gemini-live");
+      const modes = await openSelect(user, screen.getByLabelText("Transcription mode"));
+      expect(modes.getByRole("option", { name: "Gemini Live (not built yet)" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(modes.getByRole("option", { name: "Local model (Parakeet)" })).not.toHaveAttribute(
+        "aria-disabled",
+      );
+      await user.click(modes.getByRole("option", { name: "Local model (Parakeet)" }));
+      expect(state.settings.transcriptionMode).toBe("local-parakeet");
+      // Once it runs again the row goes away, as in the design.
+      expect(screen.queryByLabelText("Transcription mode")).not.toBeInTheDocument();
+    });
+
     it("shows the persisted modes and persists a change to each through the bridge", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();
@@ -283,59 +508,191 @@ describe("SettingsPage", () => {
         settings({ transcriptionMode: "local-parakeet", reasoningMode: "gemini" }),
       );
 
-      await openGroup(user, "Transcription");
-      expectSelectValue(screen.getByLabelText("Transcription"), "local-parakeet");
-      // Listed, named for what it is, and not selectable (owner decision
-      // 2026-10-13): nothing implements it.
-      const transcription = await openSelect(user, screen.getByLabelText("Transcription"));
+      await openSection(user, "Transcription");
+      // One engine, nothing to choose: no mode select while the stored mode runs.
+      expect(screen.queryByLabelText("Transcription mode")).not.toBeInTheDocument();
+      expect(await screen.findByText("On this Mac · ready")).toBeInTheDocument();
+      expect(screen.getByText("parakeet-tdt-0.6b-v3 · 639 MB · 25 languages")).toBeInTheDocument();
       expect(
-        transcription.getByRole("option", { name: "Local model (Parakeet)" }),
-      ).not.toHaveAttribute("aria-disabled");
-      expect(
-        transcription.getByRole("option", { name: "Gemini Live (not built yet)" }),
-      ).toHaveAttribute("aria-disabled", "true");
-      await user.keyboard("{Escape}");
+        screen.getByText(
+          "Transcription always runs on this Mac, whichever answer mode you use. There is nothing to choose.",
+        ),
+      ).toBeInTheDocument();
       expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
-      await openGroup(user, "Reasoning");
-      expectSelectValue(screen.getByLabelText("Reasoning"), "gemini");
-      await selectOption(user, screen.getByLabelText("Reasoning"), "local-llama");
+      await openSection(user, "Answers");
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).not.toBeChecked();
+      await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
       expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+      expect(screen.getByTestId("language-model-section")).toBeInTheDocument();
+      expect(screen.queryByTestId("own-key-panel")).not.toBeInTheDocument();
     });
 
-    it("lists every cloud engine disabled with 'Coming soon', for answers and recaps", async () => {
+    it("shows only the chosen engine's details", async () => {
       const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "openai" }),
+      );
+      await openSection(user, "Answers");
+
+      expect(screen.getByTestId("own-key-panel")).toBeInTheDocument();
+      expectSelectValue(screen.getByLabelText("Provider"), "openai");
+      expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
+      expect(screen.queryByTestId("language-model-section")).not.toBeInTheDocument();
+    });
+
+    it("Own key lands on the first provider with a stored key", async () => {
+      shipCloudAnswers();
+      const user = userEvent.setup();
+      const state = installFakeApi({ openaiHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      // No provider was chosen before, so it lands on the first one with a stored key.
+      expect(state.settings.reasoningMode).toBe("openai");
+      expectSelectValue(screen.getByLabelText("Provider"), "openai");
+    });
+
+    it("Own key lands on Gemini when no key is stored anywhere", async () => {
+      shipCloudAnswers();
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(state.settings.reasoningMode).toBe("gemini");
+    });
+
+    it("the provider select stores the matching reasoning mode and swaps the key panel", async () => {
+      shipCloudAnswers();
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "gemini" }),
+      );
+      await openSection(user, "Answers");
+
+      await selectOption(user, screen.getByLabelText("Provider"), "anthropic");
+      expect(state.settings.reasoningMode).toBe("anthropic");
+      expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
+      expect(screen.queryByTestId("api-key-row-gemini")).not.toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+    });
+
+    it("opens the local model list, without changing the engine, when a link names it", async () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="localModel" />,
+        settings({ reasoningMode: "gemini" }),
+      );
+
+      expect(screen.getByRole("heading", { level: 1, name: "Answers" })).toBeInTheDocument();
+      expect(await screen.findByTestId("language-model-section")).toBeInTheDocument();
+      await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+      expect(state.settings.reasoningMode).toBe("gemini");
+    });
+
+    it("opens the panel of the provider a key link names", async () => {
+      shipCloudAnswers();
+      Element.prototype.scrollIntoView = vi.fn();
+      installFakeApi({ anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
+        settings({ reasoningMode: "anthropic" }),
+      );
+      expectSelectValue(screen.getByLabelText("Provider"), "anthropic");
+      await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
+    });
+
+    it("says on the Own key card whether the provider's key is saved", async () => {
+      shipCloudAnswers();
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "gemini" }),
+      );
+      await openSection(user, "Answers");
+      const card = screen.getByRole("radio", { name: /^Own key/ });
+      await waitFor(() => expect(card).toHaveTextContent("Gemini · no key yet"));
+      await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(card).toHaveTextContent("Gemini · key saved"));
+    });
+
+    it("states that confidential profiles answer on This Mac", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+      expect(screen.getByTestId("confidential-note")).toHaveTextContent(
+        "Confidential profiles always answer on This Mac",
+      );
+    });
+
+    it("draws Own key as 'Coming soon' and never stores a cloud engine from it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { reasoningMode: "local-llama" } });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
         settings({ reasoningMode: "local-llama" }),
       );
 
-      await openGroup(user, "Reasoning");
-      for (const label of ["Reasoning", "Recap engine"]) {
-        const select = await openSelect(user, screen.getByLabelText(label));
-        expect(select.getByRole("option", { name: "This Mac" })).not.toHaveAttribute(
-          "aria-disabled",
-        );
-        for (const cloud of ["Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
-          expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toHaveAttribute(
-            "aria-disabled",
-            "true",
-          );
-        }
-        await user.keyboard("{Escape}");
-      }
+      await openSection(user, "Answers");
+      const ownKey = screen.getByRole("radio", { name: /^Own key/ });
+      expect(ownKey).toHaveTextContent("Coming soon");
       expect(screen.getByTestId("settings-cloud-coming-soon")).toHaveTextContent(
         "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
       );
+
+      // The panel still opens, so a key saved earlier can be removed.
+      await user.click(ownKey);
+      await selectOption(user, screen.getByLabelText("Provider"), "anthropic");
+      expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
+      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+    });
+
+    it("lists every cloud recap engine disabled with 'Coming soon'", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Answers");
+      const select = await openSelect(user, screen.getByLabelText("Recap engine"));
+      expect(select.getByRole("option", { name: "This Mac" })).not.toHaveAttribute("aria-disabled");
+      for (const cloud of ["Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
+        expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+      }
+      await user.keyboard("{Escape}");
     });
 
     it("draws every API key row as 'Coming soon', with no way to paste or test a key", async () => {
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false, openaiHasKey: false, anthropicHasKey: false });
-      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       for (const id of ["gemini", "openai", "anthropic"]) {
+        await selectOption(user, screen.getByLabelText("Provider"), id);
         const row = within(screen.getByTestId(`api-key-row-${id}`));
         expect(row.getByText("Coming soon")).toBeInTheDocument();
         expect(row.getByText(/so this key is not used yet/)).toBeInTheDocument();
@@ -350,7 +707,7 @@ describe("SettingsPage", () => {
       const state = installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       const row = within(geminiRow());
       await user.click(await row.findByRole("button", { name: "Remove" }));
 
@@ -361,9 +718,12 @@ describe("SettingsPage", () => {
 
     it("says local answers are slower and make the Mac work harder, in the language-model section", async () => {
       const user = userEvent.setup();
-      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       expect(
         within(screen.getByTestId("language-model-section")).getByTestId("local-slow-note"),
       ).toHaveTextContent(/^Local models answer noticeably slower than cloud ones/);
@@ -378,7 +738,7 @@ describe("SettingsPage", () => {
         settings({ recapReasoningMode: "local-llama" }),
       );
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
 
       expectSelectValue(screen.getByLabelText("Recap engine"), "local-llama");
 
@@ -392,7 +752,7 @@ describe("SettingsPage", () => {
       const state = installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await waitFor(() => expect(within(geminiRow()).getByText("Not set")).toBeInTheDocument());
 
       await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
@@ -408,7 +768,7 @@ describe("SettingsPage", () => {
       const state = installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await waitFor(() => expect(within(geminiRow()).getByText("Set")).toBeInTheDocument());
 
       await user.click(within(geminiRow()).getByRole("button", { name: "Remove" }));
@@ -423,7 +783,7 @@ describe("SettingsPage", () => {
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
 
       expect(await screen.findByRole("status")).toHaveTextContent("Works · gemini-3.8-flash");
@@ -443,7 +803,7 @@ describe("SettingsPage", () => {
       });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
 
       const row = geminiRow();
@@ -468,7 +828,7 @@ describe("SettingsPage", () => {
       });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -488,7 +848,7 @@ describe("SettingsPage", () => {
           }),
       );
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
       await user.click(within(geminiRow()).getByRole("button", { name: "Remove" }));
       await user.type(await screen.findByLabelText("Gemini API key"), "replacement-key");
@@ -506,7 +866,7 @@ describe("SettingsPage", () => {
         new Error("IPC unavailable"),
       );
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("IPC unavailable");
       expect(within(geminiRow()).getByRole("button", { name: "Test" })).toBeEnabled();
@@ -518,7 +878,7 @@ describe("SettingsPage", () => {
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Reasoning");
+      await openSection(user, "Answers");
       await waitFor(() => expect(within(geminiRow()).getByText("Not set")).toBeInTheDocument());
       expect(within(geminiRow()).queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
     });
@@ -559,18 +919,57 @@ describe("SettingsPage", () => {
     });
   });
 
-  describe("permissions section", () => {
-    it("shows the real, current status for every permission kind", async () => {
+  describe("audio and screen permissions", () => {
+    it("shows the real macOS status on the microphone and screen rows", async () => {
       const user = userEvent.setup();
       installFakeApi({ permissionStatus: { microphone: "denied", screen: "granted" } });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-      await openGroup(user, "Permissions");
-      await waitFor(() => expect(screen.getByText("Denied")).toBeInTheDocument());
-      expect(screen.getByText("Granted")).toBeInTheDocument();
+      await openSection(user, "Audio and screen");
+      const mic = screen.getByTestId("settings-audio-microphone");
+      const display = screen.getByTestId("settings-audio-screen");
+      await waitFor(() => expect(within(mic).getByText("Denied")).toBeInTheDocument());
+      expect(within(display).getByText("Allowed")).toBeInTheDocument();
+      // Call audio has no OS status of its own, so it shows none.
+      const call = screen.getByTestId("settings-audio-call");
+      expect(within(call).queryByText("Allowed")).not.toBeInTheDocument();
+      expect(within(call).queryByText("Denied")).not.toBeInTheDocument();
     });
 
-    it("calls onReplayOnboarding when Run setup again is clicked, from the General group", async () => {
+    it("offers Open System Settings only for a permission macOS has not granted", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        permissionStatus: { microphone: "granted", screen: "not-determined" },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Audio and screen");
+      const display = screen.getByTestId("settings-audio-screen");
+      await user.click(
+        await within(display).findByRole("button", { name: "Open System Settings" }),
+      );
+
+      expect(state.openSettingsCalls.screen).toBe(1);
+      expect(
+        within(screen.getByTestId("settings-audio-microphone")).queryByRole("button", {
+          name: "Open System Settings",
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("explains that status comes from macOS and never claims the rail follows the display", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Audio and screen");
+
+      expect(
+        screen.getByText("Status comes from macOS, not from a switch here."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/rail/i)).not.toBeInTheDocument();
+    });
+
+    it("calls onReplayOnboarding when Run setup again is clicked, from the General section", async () => {
       const user = userEvent.setup();
       const onReplayOnboarding = vi.fn();
       installFakeApi();

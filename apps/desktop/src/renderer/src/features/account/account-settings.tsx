@@ -1,9 +1,14 @@
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import type { AccountEntitlements, AccountPlan, AccountUser } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
+import {
+  SettingsCard,
+  SettingsFootnote,
+  StatusPill,
+} from "@renderer/features/settings/settings-primitives";
 import styles from "./account-settings.module.css";
 import { useAccount } from "./use-account";
 
@@ -42,16 +47,14 @@ export function AccountSettings() {
   const { state } = snapshot;
 
   return (
-    <Card title={t("account.title")}>
-      <div className={styles.stack} data-testid="account-settings">
-        <SignedIn user={state.user} entitlements={state.entitlements} />
-        {!snapshot.canKeepSignIn && (
-          <p className={styles.warning} role="note" data-testid="account-cannot-keep-sign-in">
-            {t("account.cannotKeepSignIn")}
-          </p>
-        )}
-      </div>
-    </Card>
+    <div className={styles.stack} data-testid="account-settings">
+      <SignedIn user={state.user} entitlements={state.entitlements} />
+      {!snapshot.canKeepSignIn && (
+        <p className={styles.warning} role="note" data-testid="account-cannot-keep-sign-in">
+          {t("account.cannotKeepSignIn")}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -70,48 +73,51 @@ function SignedIn({
 
   return (
     <>
-      <div className={styles.identity}>
-        <div className={styles.avatar} aria-hidden="true">
-          {initialsOf(user)}
-        </div>
-        <div className={styles.who}>
-          <div className={styles.name}>{user.name ?? user.email}</div>
-          {user.name !== null && <div className={styles.email}>{user.email}</div>}
-        </div>
-        <span className={styles.plan}>{t(planLabelKey(plan))}</span>
-      </div>
+      <SettingsCard>
+        <div className={styles.panel}>
+          <div className={styles.identity}>
+            <div className={styles.avatar} aria-hidden="true">
+              {initialsOf(user)}
+            </div>
+            <div className={styles.who}>
+              <div className={styles.name}>{user.name ?? user.email}</div>
+              {user.name !== null && <div className={styles.email}>{user.email}</div>}
+            </div>
+            <StatusPill>{t(planLabelKey(plan))}</StatusPill>
+          </div>
 
-      {cloud.status === "untracked" ? (
-        <div className={styles.usage}>
-          <div className={styles.usageLine} data-testid="account-usage-untracked">
-            {t("account.usageUntracked")}
+          {cloud.status === "untracked" ? (
+            <div className={styles.usage}>
+              <div className={styles.usageLine} data-testid="account-usage-untracked">
+                {t("account.usageUntracked")}
+              </div>
+            </div>
+          ) : (
+            cloud.status !== "none" && <CountedUsage cloud={cloud} />
+          )}
+
+          <div className={styles.actions}>
+            {showUpgrade && (
+              <Button
+                variant="primary"
+                onClick={() => void window.api.account.openWeb("upgrade-cloud")}
+              >
+                {t(cloud.status === "untracked" ? "account.seePlans" : "account.continueCloud")}
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => void window.api.account.openWeb("manage")}>
+              {t("account.manage")}
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </Button>
+            <span className={styles.spacer} />
+            <Button variant="ghost" onClick={() => setConfirming(true)}>
+              {t("account.signOut")}
+            </Button>
           </div>
         </div>
-      ) : (
-        cloud.status !== "none" && <CountedUsage cloud={cloud} />
-      )}
-
-      <div className={styles.actions}>
-        {showUpgrade && (
-          <Button
-            variant="primary"
-            onClick={() => void window.api.account.openWeb("upgrade-cloud")}
-          >
-            {t(cloud.status === "untracked" ? "account.seePlans" : "account.continueCloud")}
-          </Button>
-        )}
-        <Button variant="secondary" onClick={() => void window.api.account.openWeb("manage")}>
-          {t("account.manage")}
-        </Button>
-      </div>
-      <p className={styles.note}>{t("account.billingNote")}</p>
-
-      <div className={styles.footer}>
-        <Button variant="ghost" onClick={() => setConfirming(true)}>
-          {t("account.signOut")}
-        </Button>
-      </div>
-      <p className={styles.note}>{t("account.webNote")}</p>
+      </SettingsCard>
+      <SettingsFootnote>{t("account.webNote")}</SettingsFootnote>
 
       {confirming && (
         <ConfirmDialog

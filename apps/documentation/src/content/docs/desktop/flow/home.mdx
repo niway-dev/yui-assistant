@@ -13,9 +13,9 @@ visible whenever no session runs and hides when one starts
 **Sidebar** (`features/base/sidebar.tsx`, `Sidebar`):
 
 - Brand: Yui's face, "Yui", tagline "Call assistant".
-- Five destinations, in order: "Home", "Profiles" (badge: profile count,
+- Four destinations, in order: "Home", "Profiles" (badge: profile count,
   excluding the hidden quick-call profile), "History" (badge: stored session
-  count), "Settings", "Shortcuts".
+  count), "Settings". Shortcuts lives in Settings, not in the sidebar.
 - Footer: a permission dot and "Mic and screen granted" or "Permissions
   missing" (read once on mount from `permissions.check()`), then
   "\{version\} · macOS/Windows/Linux".

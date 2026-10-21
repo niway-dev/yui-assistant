@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
-import { Command, History, House, Settings, Zap } from "lucide-react";
+import { History, House, Settings, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PermissionStatus, Platform } from "@shared/types";
 import { usePlatform } from "@renderer/app/platform-context";
@@ -14,12 +14,11 @@ const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
   profiles: "nav.profiles",
   history: "nav.history",
   settings: "settings.title",
-  shortcuts: "nav.shortcuts",
 };
 
 /**
  * The icon each destination carries, named by the design doc's own sidebar
- * table (§1): house, zap, history, settings, command. A second
+ * table (§1): house, zap, history, settings. A second
  * `Record<BasePage, …>` for the same reason as the labels — a new page does
  * not compile until it has one.
  */
@@ -28,7 +27,6 @@ const NAV_ICON: Record<BasePage, LucideIcon> = {
   profiles: Zap,
   history: History,
   settings: Settings,
-  shortcuts: Command,
 };
 
 const PAGES = Object.keys(NAV_LABEL_KEY) as BasePage[];

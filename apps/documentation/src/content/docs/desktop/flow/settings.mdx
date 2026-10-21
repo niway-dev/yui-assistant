@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by group — General, Account, Capture, Transcription, Reasoning, Permissions, Shortcuts — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -12,28 +12,45 @@ model.
 
 ## Entry points
 
-- Sidebar → "Settings"; sidebar → "Shortcuts" (the same shortcuts section on its
-  own page, `features/shortcuts/shortcuts-page.tsx`).
-- Home → "Change defaults" (Settings), "Add a key" (once cloud answers ship; Settings › Reasoning with
+- Sidebar → "Settings". Shortcuts has no sidebar entry or page of its own: it is
+  Settings › Shortcuts only.
+- Home → "Change defaults" (Settings), "Add a key" (once cloud answers ship; Settings › Answers with
   that provider's key row focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
   base app forward during a session.
 
 ## Layout
 
-`features/settings/settings-page.tsx`, `SettingsPage`: a left group nav
-("Settings sections") and one group at a time. Each row is a label, a hint and a
-control.
+`features/settings/settings-page.tsx`, `SettingsPage`: a 208px left section nav
+("Settings sections") and one section at a time, each in its own file
+(`general-section.tsx`, `answers-section.tsx`, `audio-section.tsx`,
+`transcription-section.tsx`, `data-section.tsx`; Account and Shortcuts reuse
+`AccountSettings` and `ShortcutsSection`). The page fills the main column; the
+section column scrolls on its own and is at most 660px wide. Each nav item has an
+icon, its label and, when something needs attention, a pill:
+
+| Section            | Subtitle under the section title                                           | Pill                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                    |
+| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                         |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the chosen engine is an Own key provider with no stored key; it clears as soon as a key is saved here |
+| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
+| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
+| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
+| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
+
+Inside a section, each row is still a label, a hint and a control, in the cards
+listed below (General's first row is its own highlighted card). Not verified in the running app.
 
 ### General — "Settings" / "Preferences are stored on this device."
 
-| Row                       | Hint                                                                                                                                                                                                                                                        | Control                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                          | "Run setup again" → the wizard in replay mode                                                                  |
-| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                  | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                             |
-| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                               | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it) |
-| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
-| "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0066; applies to every window at once; never persisted). An "On" badge beside the label while on |
+| Row                       | Hint                                                                                                                                                                                                                                                                                                                                                                    | Control                                                                                                                                                                                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Visible in screen share" | "Off. Yui stays out of screen shares and recordings, and only you can see it. Windows use ghost glass so you can tell at a glance. Turns off again each time you open Yui." (or, while on, "On. Yui’s windows are solid and show up when you share your screen or record. Use it to demo Yui or when you want people to know. Turns off again each time you open Yui.") | Switch in its own highlighted card at the top of General (ADR-0066; applies to every window at once; never persisted). Eye tile and an "On" pill while on, ghost tile otherwise; two status tiles below, "Hidden · ghost" and "Visible · solid", the one matching the state emphasised |
+| "Language"                | "Applies to the window and the tray menu."                                                                                                                                                                                                                                                                                                                              | Select: "English", "Spanish" (`settings.locale`; the tray redraws)                                                                                                                                                                                                                     |
+| "Theme"                   | "The overlay is dark by design: a translucent light surface is unreadable over a video call."                                                                                                                                                                                                                                                                           | Select: "System", "Light — Not available" (disabled), "Dark" (`settings.theme`; only the OS chrome follows it)                                                                                                                                                                         |
+| "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the switch itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                                                                                                                                            | Switch (live window state, not persisted)                                                                                                                                                                                                                                              |
+| "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                                                                                                                                      | "Run setup again" → the wizard in replay mode                                                                                                                                                                                                                                          |
 
 Every "Select" in Settings is a list drawn inside the window (`ui/select.tsx`), never the
 operating system's picker, so it stays out of a screen share together with the window. It opens
@@ -67,17 +84,19 @@ paste-code path that development builds rely on (the app registers `yui://` only
   screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
   and this section draws nothing until the person is signed in again. The waiting and failure views
   live on that screen.
-- **Signed in:** initials avatar, name, email and a plan label from the plan chosen on askyui.app
-  ("No plan yet", "License", "Cloud trial", "Cloud", and "… · canceled"). Under it, **"Cloud trial: not
+- **Signed in:** one bordered card with the initials avatar, name and email, and the plan as a neutral
+  pill on the right, from the plan chosen on askyui.app ("No plan yet", "License", "Cloud trial",
+  "Cloud", and "… · canceled"). Under a hairline, **"Cloud trial: not
   tracked yet"**: no server counts Cloud trial questions yet (ADR-0053), so the page shows no
   counter and no bar. Counted statuses (a "N of 30 free questions left" bar, "Continue with Cloud —
   $10/month" once the trial is used up) are **planned, not built**: the UI exists and is tested, but
   nothing in main produces those statuses until the gateway exists.
 - **Buttons:** **"See plans on askyui.app"** and **"Manage on askyui.app"** call `account:open-web` with
   a fixed target (`upgrade-cloud` opens `/dashboard/plan`, `manage` opens `/dashboard/billing` on the
-  web origin). The renderer never sends a URL. A note says invoices, card and cancellation live on
-  askyui.app. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
-- **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
+  web origin). The renderer never sends a URL. Both carry an arrow-up-right icon; **"Sign out"**
+  sits at the right end of the same row. A footnote under the card says invoices, payment method,
+  devices and account deletion live on askyui.app/account. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
+- **"Sign out"** (a quiet button, last in the button row) asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
   stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
   stays) and deletes the local session.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
@@ -88,46 +107,50 @@ The session token is kept in `userData/account.enc`, encrypted with `safeStorage
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
-### Capture — "Live capture"
+### Answers — "Where answers are generated."
 
-| Row               | Hint                                                                                                  | Control                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| "Audio mode"      | "Which channel(s) to capture. This is a preference only — it never implies a permission was granted." | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both") |
-| "Capture display" | "Chosen here, never asked again when a session starts."                                               | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary)  |
+Two engine cards in a radio group ("Answer engine"), then only the chosen
+engine's details, then a card with the recap engine. `REASONING_MODES` has no
+Yui Cloud mode, so there is no Cloud card; the cards are exactly the modes that
+exist.
 
-The saved microphone (`settings.microphoneDeviceId`) is set only in the wizard's
-Get ready stage; Settings has no row for it.
+| Card       | Description                  | Stored `settings.reasoningMode`                                                                                                                                                    | Status line                                              |
+| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| "This Mac" | "Private. Runs on this Mac." | `local-llama` (default)                                                                                                                                                            | The selected local model id (`localReasoningModelId`)    |
+| "Own key"  | "Your provider, your bill."  | `gemini`, `openai` or `anthropic`. Picking the card keeps the current provider if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini. | "\{provider\} · key saved" / "\{provider\} · no key yet" |
 
-### Transcription — "Transcription mode" / "How speech becomes text during a session."
+Cloud answers are paused until the hosted cloud model ships (ADR-0068,
+`CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`), so today:
 
-| Row             | Hint                                                                           | Control                                                                    |
-| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| "Transcription" | "The local model runs on this machine. Gemini Live is planned, not built yet." | Select: "Local model (Parakeet)", "Gemini Live (not built yet)" (disabled) |
+- The "Own key" card's status line reads "Coming soon". Picking it, or a
+  provider in its panel, opens that panel but never stores a cloud mode;
+  `reasoningMode` stays `local-llama`.
+- Under the cards: "Cloud answers are coming soon. Until then, every answer and
+  recap runs on this Mac."
+- **This Mac** shows the "Language model" list below. **Own key** shows a panel
+  with a "Provider" select (Gemini, OpenAI, Anthropic) and that provider's
+  `ApiKeyRow` with `comingSoon`: a "Coming soon" badge, the hint "Cloud answers
+  are coming soon, so this key is not used yet. A key you already saved stays on
+  this Mac until you remove it.", no key field, no "Save" and no "Test" (a test
+  is a real provider call); "Remove" only when a key is already stored.
+- "Recap engine" ("Manual recaps run on this engine. Local costs no tokens.") is
+  a select with the same four options, the three cloud ones disabled as
+  "Gemini (cloud) — Coming soon" and so on (`settings.recapReasoningMode`,
+  default `local-llama`). It stays an independent select: the design's "Recaps
+  use the same engine" switch cannot map onto it without changing what is
+  stored, because a recap mode can differ from the answer mode.
+- A lock note under it: "Confidential profiles always answer on This Mac,
+  whatever is chosen here."
+- Opening Settings from another screen (`geminiKey`, `openaiKey`,
+  `anthropicKey`, `localModel`) opens Answers on that provider's panel (or the
+  local list), scrolls to it and, for a key, focuses the field. It never writes
+  `reasoningMode`; the cards keep showing the stored engine. The restyled
+  Answers section is covered by component tests only; not verified in the
+  running app.
 
-Then the **"Transcription engine"** section (`transcription-engine-section.tsx`):
-"Which local engine new sessions start with. Home can override it for one
-session.", "New sessions start with: \{engine\}", the Parakeet row with language
-coverage ("25 languages"), "Not on this machine yet — download the model
-below." when the checkpoint is missing, and the shared download panel
-("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} · \{free\}
-free", "The download did not match its checksum and was discarded.",
-"Downloads pause while a session is running.", "The local engine is missing.
-Run bun run setup:local from the repository root to install it.").
-
-### Reasoning — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
-
-| Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                      |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Reasoning"                                               | "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready." | Select: "Gemini (cloud) — Coming soon", "OpenAI (cloud) — Coming soon", "Anthropic (cloud) — Coming soon" (all three disabled), "This Mac" (`settings.reasoningMode`, default `local-llama`) |
-| "Recap engine"                                            | "Manual recaps run on this engine. Local costs no tokens."                                                                        | Same four options, the same three disabled (`settings.recapReasoningMode`, default `local-llama`)                                                                                            |
-| "Gemini API key" / "OpenAI API key" / "Anthropic API key" | "Cloud answers are coming soon, so this key is not used yet. A key you already saved stays on this Mac until you remove it."      | `ApiKeyRow` with `comingSoon`: status "Coming soon", no key field, no "Save" and no "Test" (a test is a real provider call); "Remove" only when a key is already stored                      |
-
-Under the selects: "Cloud answers are coming soon. Until then, every answer and
-recap runs on this Mac." Cloud answers are paused until the hosted cloud model
-ships (ADR-0068, `CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`). In
-`bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns them back
-on for testing; a packaged build ignores it. Main
-enforces it too: `settings:update` refuses a cloud `reasoningMode` or
+In `bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns
+cloud answers back on for testing; a packaged build ignores it. Main enforces the
+pause too: `settings:update` refuses a cloud `reasoningMode` or
 `recapReasoningMode` ("Invalid value for settings field …"), a cloud value already
 in `settings.json` is read back as `local-llama` (and written so on the next save),
 and resolving a provider for an Ask, recap or digest in a cloud mode refuses with
@@ -136,18 +159,19 @@ model in Settings." without reading any key. A digest of a session recorded on a
 cloud provider runs on this Mac instead.
 
 :::note[Planned, not built: cloud answers]
-When the hosted cloud model ships, the cloud options become selectable again and
+When the hosted cloud model ships, Own key stores the provider's mode again and
 each key row goes back to its full form: "Paste your API key", "Save", "Remove",
 "Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error;
 status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now.
 It is only used when the main model fails."; hint "Stored encrypted on this
 device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a
-question." That code stays and is tested with the flag switched on.
+question." The card's status line goes back to "\{provider\} · key saved" /
+"\{provider\} · no key yet". That code stays and is tested with the flag switched on.
 :::
 
-Then the **"Language model"** section (`language-model-section.tsx`): "Answers
+The **"Language model"** list (`language-model-section.tsx`), with the hint "Answers
 your questions from what you gave it — runs on this machine, once a model is
-downloaded.", "Next session reasons with: \{model\}", the note "Local models answer
+downloaded." as its footnote: "Next session reasons with: \{model\}", the note "Local models answer
 noticeably slower than cloud ones, and your Mac works harder while they do: it may
 get warm and the fans may spin up.", one row per catalog entry
 with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
@@ -165,28 +189,91 @@ The default local model is `qwen3.5-4b-instruct`
 Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Once cloud answers ship, keys are tested
 with one minimal real call; the key itself never crosses back to the renderer.
 
-### Permissions — "Permissions" / "The real, current OS status — not just whether it's enabled here."
+### Audio and screen — "What Yui hears and sees during a call."
 
-Two read-only rows, "Microphone" and "Screen & System Audio Recording", each
-"Granted", "Denied", "Not requested yet" or "Not required on this platform",
-read once on mount. Requesting lives in the wizard (Allow / Open System
-Settings) and in the rail's health action.
+One card with three rows, each with an icon tile. The macOS permission status
+is read once on mount and shown inline after the title: a green dot and
+"Allowed" when granted, otherwise an amber dot and macOS's own word ("Denied",
+"Not requested yet"; "Not required on this platform" is neutral).
 
-### Shortcuts — "Shortcuts" / "Global keyboard shortcuts — they work even while another app has focus."
+| Row          | Description                                                                                                                                                                                                             | Control                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Microphone" | "Your voice. Yui reads macOS for the permission; it is not a switch here." Status: microphone permission.                                                                                                               | "Open System Settings" while "Denied" or "Not requested yet"; no device select                                                                                       |
+| "Audio mode" | "What the other side says, from your Mac's output. A preference only — it never implies a permission was granted." No status.                                                                                           | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both")                                                                        |
+| "Screen"     | "Used only when you capture. Chosen here, never asked again when a session starts." Status: screen permission. When not granted: "Needed for screenshots and call audio. Allow it in System Settings, then reopen Yui." | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary); "Open System Settings" beside it while "Denied" or "Not requested yet" |
 
-`features/settings/shortcuts-section.tsx`. One row per action: label,
-description, the current accelerator, a **"Record"** button ("Press a key
-combination…" while recording; the global registrations are suspended during
-recording and re-applied after), and "Not active — this combination may already
-be used by another app." when registration failed. Rebinding goes through
-`shortcuts:update`, which persists and re-registers every shortcut.
+"Open System Settings" calls `permissions.openSystemSettings(kind)`, the same
+bridge call the wizard uses. The saved microphone (`settings.microphoneDeviceId`)
+is set only in the wizard's Get ready stage: Settings has no setter for it, so
+the Microphone row has no device select. Call audio has no status because the
+app reads only two permissions, Microphone and Screen & System Audio Recording.
+Requesting (Allow) lives in the wizard and in the rail's health action.
+
+Footnote: "Status comes from macOS, not from a switch here." The design's second
+sentence about the rail is left out: the code does not show that the rail
+ignores the capture display. Not verified in the running app.
+
+### Transcription — "Transcription" / "How speech becomes text."
+
+`transcription-section.tsx` and `transcription-engine-section.tsx`. One card:
+
+| Row                           | Shows                                                                                                                     | Control                                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Parakeet" (audio-lines tile) | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages") | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads |
+
+While the checkpoint is not on disk, the shared download panel sits under the
+meta line ("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} ·
+\{free\} free", the checksum and engine-missing messages, "Retry" after an
+error). Footnote: "Transcription always runs on this Mac, whichever answer mode
+you use. There is nothing to choose."
+
+The mode select is gone, with one exception: **"Transcription mode"** appears
+above the Parakeet row only while the stored `transcriptionMode` is not an
+implemented one (a stored `gemini-live`, which settings validation accepts and a
+session start refuses). It reads "The saved mode is not built yet. Switch to the
+local model to transcribe." and offers "Local model (Parakeet)" and "Gemini Live
+(not built yet)" (disabled). Once `local-parakeet` is stored the row disappears.
+
+The design's "Spoken language" row is left out: no such setting exists. Parakeet
+detects the language itself and exposes no language argument. Not verified in the
+running app.
+
+### Shortcuts — "Shortcuts" / "Global keys for the moments you can’t click."
+
+`features/settings/shortcuts-section.tsx`. One card with a row per real action
+(three, ADR-0049: show or hide the panel, "Assist me", "Assist me with a
+screenshot"): label, description, the current accelerator in a mono keycap chip,
+and a quiet **"Change"** text button. "Change" starts the recorder: the keycap
+reads "Press a key combination…", the button becomes "Cancel", the other rows'
+buttons are disabled, and the global registrations are suspended during
+recording and re-applied after. A row whose registration failed shows "Not
+active — this combination may already be used by another app." under its
+description. Rebinding goes through `shortcuts:update`, which persists and
+re-registers every shortcut. Footnote: "Global: they work while another app has
+focus."
+
+The design’s "Pause or resume" and "Start from Home" rows are left out: no such
+global shortcuts exist (ADR-0049). The button was labelled "Record" before; the
+behaviour is unchanged. Not verified in the running app.
+
+### Privacy and data
+
+`data-section.tsx`: one card with two rows.
+
+| Row                  | Hint                                                                                                    | Control                                                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Stored on this Mac" | "Calls, profiles, settings and downloaded models are kept in Yui’s app data folder on this Mac."        | None: no bridge call reveals the folder or reports its size                                                                                                                                                                               |
+| "Delete all calls"   | "Removes N calls from this Mac. This cannot be undone." ("No calls are stored on this Mac." when empty) | Danger button "Delete…", disabled with no calls. Reads `session.listHistory()`, confirms in-app (the History dialog), then `session.delete()` with every id; a refused batch (a call is live) shows "That did not work: …" under the card |
+
+Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
+for" retention select (no retention setting exists). Profiles are not touched by the delete. Not verified in the running app.
 
 ## Visible in screen share
 
 The mode that lifts content protection from every Yui window at once
 (ADR-0066, amending ADR-0008). It is off on every launch and never stored.
 
-**Changed here only.** The General row's checkbox is the one control (ADR-0066);
+**Changed here only.** The General card's switch is the one control (ADR-0066);
 every indicator elsewhere is status only, and its accessible description says
 "Change it in Settings." (There is no hover tooltip: the OS draws those into a
 screen share, ADR-0073.) Home's Start asks before a call starts while it is on (see
@@ -205,7 +292,7 @@ requested:
 | Panel                             | "Hidden" chip in the header; ghost glass                                                | The one-line strip instead of the chip; solid material                  |
 | Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                     | Footer line "Visible in screen share" in violet text; solid material    |
 | Home footer                       | Fact "Hidden from screen share"                                                         | Fact "Visible in screen share" in violet                                |
-| Settings › General                | Checkbox off                                                                            | Checkbox on, "On" badge beside the label                                |
+| Settings › General                | Switch off, "Hidden · ghost" tile selected                                              | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
 
 Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the
@@ -217,7 +304,7 @@ rounded corners in a live test).
 support (`setContentProtection` exists on macOS and Windows only) together;
 `visible` is true when `canHide` is false or any of the four windows is not
 protected. Where the app cannot hide (Linux, or the dev control build) every
-surface says visible, Start does not ask, and the Settings checkbox is checked
+surface says visible, Start does not ask, and the Settings switch is on
 and disabled with the hint "This system can’t keep Yui out of screen shares, so
 Yui is always visible in shares and recordings here."
 
@@ -249,7 +336,7 @@ back per action, not for the whole set; a registration can fail when another app
 owns the chord, and the UI says so. There is no shortcut for Start or End
 session, on purpose. Emergency erase is not bindable (ADR-0009).
 
-Click-through (the Settings checkbox above) no longer has a shortcut to turn it
+Click-through (the Settings switch above) no longer has a shortcut to turn it
 off. Its state is not saved, so it resets when the app restarts. Not verified in
 the running app.
 
@@ -266,7 +353,7 @@ four states: `granted`, `denied`, `not-determined` (macOS only: never asked),
 an assumed outcome of a request.
 
 Where it shows: the sidebar footer dot ("Mic and screen granted" /
-"Permissions missing"), the wizard's Get ready rows, Settings › Permissions,
+"Permissions missing"), the wizard's Get ready rows, Settings › Audio and screen (rows and nav pill),
 Home's Start gate ("Microphone permission is missing", "Screen & System Audio
 Recording permission is missing"), and the rail's health reason
 "permission-denied" with "Open permissions".
@@ -282,7 +369,7 @@ launch; the wizard says so.
 | ------------------------ | ------------------------- | ------------------------------------------------------------- |
 | `locale`                 | the OS locale, normalised | Settings, tray                                                |
 | `theme`                  | `system`                  | Settings                                                      |
-| `shortcuts`              | per-platform table above  | Shortcuts section/page                                        |
+| `shortcuts`              | per-platform table above  | Settings › Shortcuts                                          |
 | `audioMode`              | `both`                    | Settings, wizard, Home                                        |
 | `captureDisplayId`       | `null` (primary)          | Settings, Home                                                |
 | `microphoneDeviceId`     | `null` (system default)   | wizard                                                        |
