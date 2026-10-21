@@ -222,9 +222,15 @@ behaviour is unchanged. Not verified in the running app.
 
 ### Privacy and data
 
-`data-section.tsx`: one row, "Stored on this Mac" / "Calls, profiles, settings and downloaded
-models are kept in Yui’s app data folder on this Mac." No controls: there is no bridge call for the
-folder, its size, a retention period or deleting every call yet.
+`data-section.tsx`: one card with two rows.
+
+| Row                  | Hint                                                                                                    | Control                                                                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Stored on this Mac" | "Calls, profiles, settings and downloaded models are kept in Yui’s app data folder on this Mac."        | None: no bridge call reveals the folder or reports its size                                                                                                                                                                               |
+| "Delete all calls"   | "Removes N calls from this Mac. This cannot be undone." ("No calls are stored on this Mac." when empty) | Danger button "Delete…", disabled with no calls. Reads `session.listHistory()`, confirms in-app (the History dialog), then `session.delete()` with every id; a refused batch (a call is live) shows "That did not work: …" under the card |
+
+Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
+for" retention select (no retention setting exists). Profiles are not touched by the delete. Not verified in the running app.
 
 ## Visible in screen share
 

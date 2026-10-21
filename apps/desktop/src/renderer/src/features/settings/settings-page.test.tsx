@@ -5,6 +5,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type SessionSummary,
   type ShortcutSettings,
 } from "@shared/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,16 @@ import { SettingsPage } from "./settings-page";
 const SHORTCUTS: ShortcutSettings = Object.fromEntries(
   SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
 ) as ShortcutSettings;
+
+function storedCall(sessionId: string): SessionSummary {
+  return {
+    sessionId,
+    profileSlug: "interview",
+    startedAt: 1_700_000_000_000,
+    endedAt: 1_700_000_060_000,
+    digest: { status: "complete", attempts: 1 },
+  };
+}
 
 /** The section nav, by its accessible name. */
 function sectionNav(): HTMLElement {
@@ -172,7 +183,7 @@ describe("SettingsPage", () => {
       expect(within(navItem("Audio and screen")).queryByText("Fix")).not.toBeInTheDocument();
     });
 
-    it("Privacy and data states where things are kept and draws no controls", async () => {
+    it("Privacy and data states where things are kept and offers no folder or retention control", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
@@ -180,8 +191,40 @@ describe("SettingsPage", () => {
 
       const section = screen.getByTestId("settings-data");
       expect(section).toHaveTextContent("Stored on this Mac");
-      expect(within(section).queryByRole("button")).not.toBeInTheDocument();
       expect(within(section).queryByRole("combobox")).not.toBeInTheDocument();
+      expect(within(section).queryByRole("button", { name: /finder/i })).not.toBeInTheDocument();
+    });
+
+    it("Delete all calls is disabled with no stored calls", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ sessionHistory: [] });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Privacy and data");
+
+      const row = screen.getByTestId("settings-data-delete");
+      expect(await within(row).findByText("No calls are stored on this Mac.")).toBeInTheDocument();
+      expect(within(row).getByRole("button", { name: "Delete…" })).toBeDisabled();
+    });
+
+    it("Delete all calls asks first, then deletes every stored call", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        sessionHistory: [storedCall("a"), storedCall("b")],
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Privacy and data");
+      const row = screen.getByTestId("settings-data-delete");
+      expect(await within(row).findByText(/Removes 2 calls/)).toBeInTheDocument();
+
+      await user.click(within(row).getByRole("button", { name: "Delete…" }));
+      expect(state.deleteSessionCalls).toEqual([]);
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+      );
+
+      await waitFor(() => expect(state.deleteSessionCalls).toEqual([["a", "b"]]));
     });
   });
 
