@@ -214,7 +214,7 @@ describe("HomePage", () => {
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
       expect(
-        screen.getByText(`Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`),
+        screen.getByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
       ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.changeInSettings }));
@@ -255,11 +255,41 @@ describe("HomePage", () => {
       renderHome();
 
       expect(
-        await screen.findByText(
-          `Answers in cloud · ${t.answerGemini} · ${DEFAULT_GEMINI_MODEL_ID}`,
-        ),
+        await screen.findByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
       ).toBeInTheDocument();
       expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
+    });
+
+    it("the footer names Answers in cloud · Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
+      installFakeApi({ anthropicHasKey: true });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(
+        await screen.findByText("Answers in cloud · Anthropic · claude-sonnet-5-5"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/coming soon/i)).toBeNull();
+    });
+
+    it("warns 'No Anthropic key on this Mac yet' before Start when BYOK/ANTHROPIC has no key", async () => {
+      installFakeApi({ anthropicHasKey: false });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(await screen.findByText(t.answerNoAnthropicKey)).toBeInTheDocument();
+      expect(t.answerNoAnthropicKey).toMatch(/No Anthropic key on this Mac yet/);
+      expect(screen.getByTestId("home-answer-warning")).toBeInTheDocument();
+    });
+
+    it("a confidential profile forces the footer to this Mac", async () => {
+      installFakeApi({
+        anthropicHasKey: false,
+        profiles: [{ name: "Acme — renewal call", confidential: true }],
+      });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByText(t.profileAnswersLocal)).toBeInTheDocument();
+      expect(screen.queryByText(/Answers in cloud/)).toBeNull();
+      expect(screen.queryByText(t.answerNoAnthropicKey)).toBeNull();
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {

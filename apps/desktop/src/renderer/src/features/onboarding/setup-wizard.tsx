@@ -7,25 +7,25 @@ import {
   isRunnable,
   isSelectionAllowed,
   llmCatalogEntry,
-  toReasoningMode,
   type AnswerPreferences,
+  type AnswerTier,
   type MeetingDto,
-  type ReasoningMode,
 } from "@shared/types";
-import { withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
+import { withByokVendor, withLocalAnswers, withLocalModel } from "@renderer/app/answers-edit";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
-import { useAccount } from "@renderer/features/account/use-account";
+import {
+  defaultByokVendor,
+  isByokVendor,
+  KEYED_VENDORS,
+  type ByokVendor,
+  type KeyedProvider,
+} from "@renderer/features/answering/keyed-vendors";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
-import {
-  AnswersStep,
-  cloudHasKey,
-  cloudProvider,
-  isCloudTierSelectable,
-  type AnswersWhere,
-  type CloudMode,
-} from "./answers-step";
+import { AnswersStep } from "./answers-step";
 import { ConversationStage, type UseCase } from "./conversation-stage";
 import { PracticeCall } from "./practice-call";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
@@ -90,11 +90,6 @@ export interface SetupWizardProps {
   onClose: () => void;
 }
 
-/** What a saved reasoning mode means for the cards. Cloud is never saved: there is no Yui Cloud provider yet. */
-function whereOf(mode: ReasoningMode): AnswersWhere {
-  return mode === "local-llama" ? "local" : "own-key";
-}
-
 /**
  * The saved preferences as this build can run them: a stored choice the
  * answering tree refuses (CLOUD/YUI) reads as the effective local one, so a
@@ -136,9 +131,8 @@ function localModelChosen(modelId: string): boolean {
  * - **Readiness** is never inferred from a saved preference: stage 1's gate
  *   and stage 2's list read it live from the account snapshot,
  *   `transcription.engines()`, the language-model list and the credentials API.
- * - **Cloud** is the account flow plus a simulated answer: no Yui Cloud
- *   provider exists in the app yet, so choosing it persists nothing and says
- *   so. `answers` keeps the saved value.
+ * - **Cloud** is drawn disabled ("Coming soon") while the answering tree says
+ *   so; it is never a choice the draft can hold.
  *
  * Everything saved here is a *default for new calls*. Home's per-call
  * choices ("this meeting only") are untouched.
@@ -146,41 +140,27 @@ function localModelChosen(modelId: string): boolean {
 export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const t = useTranslations();
   const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
-  const account = useAccount();
+  const tree = useAnsweringTree();
   const rerun = mode === "replay";
-  // The saved choice as this build can run it (see `runnableAnswers`).
+  // The saved choice as this build can run it (see `runnableAnswers`). A first
+  // run and a replay both start on it, so merely opening the wizard never
+  // overwrites the stored tier.
   const savedAnswers = runnableAnswers(settings.answers);
-  const savedReasoningMode = toReasoningMode(savedAnswers);
-  // A first run starts on Cloud, the recommended card, once the tree lets it
-  // be chosen; a replay starts from what is saved (which is never Cloud).
-  // While Cloud is "Coming soon" (ADR-0068) a first run starts on Local.
-  const initialWhere: AnswersWhere = rerun
-    ? whereOf(savedReasoningMode)
-    : isCloudTierSelectable()
-      ? "cloud"
-      : "local";
   const [stageIndex, setStageIndex] = useState(0);
   const [maxReached, setMaxReached] = useState(0);
   const [practice, setPractice] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => ({
     audioMode: settings.audioMode,
     transcriptionMode: LOCAL_TRANSCRIPTION.mode,
-    // The draft always matches the card shown: a first run that starts on
-    // Local saves local answers even when the stored choice is another one.
-    answers:
-      initialWhere === "local" ? withReasoningMode(savedAnswers, "local-llama") : savedAnswers,
+    answers: savedAnswers,
     microphoneDeviceId: settings.microphoneDeviceId,
     threadName: "",
     threadHelp: "",
     useCase: null,
   }));
-  const [where, setWhere] = useState<AnswersWhere>(initialWhere);
-  // The provider the Own key card selects; kept apart from `reasoningMode`
-  // so flipping to another card and back does not forget the choice.
-  const savedOwnProvider: CloudMode =
-    savedReasoningMode === "local-llama" ? "anthropic" : savedReasoningMode;
-  const [ownProvider, setOwnProvider] = useState<CloudMode>(savedOwnProvider);
-  const [ownKeySaved, setOwnKeySaved] = useState<boolean | null>(null);
+  // Whether each provider has a stored key, read once; absent until its answer
+  // arrives. Saves and removals in the key row update it through `onKeyChange`.
+  const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   const [thread, setThread] = useState<MeetingDto | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -234,33 +214,23 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
             ? t("onboarding.railTranscriptFailed")
             : null;
 
-  // The selected provider's key, read when Own key is chosen or the provider
-  // changes, and forgotten when the choice leaves it. Saves and removals in
-  // the key row arrive through its `onKeyChange`, so moving between stages
-  // does not re-read it.
   useEffect(() => {
-    setOwnKeySaved(null);
-    if (where !== "own-key") return;
-    let cancelled = false;
-    void cloudHasKey(ownProvider).then((value) => {
-      if (!cancelled) setOwnKeySaved(value);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [where, ownProvider]);
+    for (const vendor of Object.values(KEYED_VENDORS)) {
+      void vendor.api
+        .hasKey()
+        .then((stored) => setHasKey((current) => ({ ...current, [vendor.id]: stored })));
+    }
+  }, []);
 
-  // Signed in with questions left to spend (or a paid plan). A used-up trial
-  // is signed in too, but it is an exit screen, not a way to continue on Cloud.
-  const cloudReady =
-    account?.state.status === "signed-in" &&
-    account.state.entitlements.cloud.status !== "trial-used";
+  const vendor: ByokVendor = isByokVendor(draft.answers.vendor) ? draft.answers.vendor : "GEMINI";
+  /** The chosen Own key provider's stored key; `null` while it is read or when Own key is not chosen. */
+  const ownKeySaved =
+    draft.answers.tier === "BYOK" ? (hasKey[KEYED_VENDORS[vendor].id] ?? null) : null;
+
   const answersConnected =
-    where === "cloud"
-      ? cloudReady
-      : where === "local"
-        ? localModelChosen(draft.answers.localModelId)
-        : ownKeySaved === true;
+    draft.answers.tier === "LOCAL"
+      ? localModelChosen(draft.answers.localModelId)
+      : draft.answers.tier === "BYOK" && ownKeySaved === true;
   const transcription = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
   const allReady =
     requiredPermissionsGranted(permissions.statuses) &&
@@ -281,24 +251,24 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   };
   const next = (): void => goTo(Math.min(stageIndex + 1, SETUP_STAGES.length - 1));
 
-  const chooseWhere = (choice: AnswersWhere): void => {
-    setWhere(choice);
-    patch({
-      // Cloud has no provider to save, so the saved answers stay as they are.
-      answers:
-        choice === "local"
-          ? withReasoningMode(draft.answers, "local-llama")
-          : choice === "own-key"
-            ? withReasoningMode(draft.answers, ownProvider)
-            : savedAnswers,
-    });
+  const chooseVendor = (next: ByokVendor): void =>
+    setDraft((prev) => ({ ...prev, answers: withByokVendor(prev.answers, next) }));
+
+  /** Cloud is never a choice here: its card is drawn disabled. */
+  const chooseTier = (tier: AnswerTier): void => {
+    if (tier === "LOCAL") {
+      setDraft((prev) => ({
+        ...prev,
+        answers: withLocalAnswers(prev.answers, prev.answers.localModelId),
+      }));
+    } else if (tier === "BYOK") {
+      chooseVendor(defaultByokVendor(draft.answers, hasKey));
+    }
   };
 
   /** Replay only: drop this stage's draft changes and move on. */
   const keepAsIs = (): void => {
     if (stage === "access") {
-      setWhere(whereOf(savedReasoningMode));
-      setOwnProvider(savedOwnProvider);
       patch({ answers: savedAnswers });
     } else if (stage === "ready") {
       patch({ audioMode: settings.audioMode, microphoneDeviceId: settings.microphoneDeviceId });
@@ -363,23 +333,19 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         ? { reason: "onboarding.blockMicrophone", fix: "onboarding.blockFixReady", stage: 1 }
         : permissions.statuses.screen !== "granted"
           ? { reason: "onboarding.blockCallAudio", fix: "onboarding.blockFixReady", stage: 1 }
-          : where === "cloud"
-            ? {
-                reason: "onboarding.blockCloudSimulated",
-                fix: "onboarding.blockFixAccess",
-                stage: 0,
-              }
-            : !answersConnected
-              ? { reason: "onboarding.blockAnswers", fix: "onboarding.blockFixAccess", stage: 0 }
-              : null;
+          : !answersConnected
+            ? { reason: "onboarding.blockAnswers", fix: "onboarding.blockFixAccess", stage: 0 }
+            : null;
 
   if (practice) {
+    const chosenTier = tree.tiers.find((tier) => tier.id === draft.answers.tier);
+    const chosenVendor = vendorNode(tree, draft.answers.vendor);
     const whereLabel =
-      where === "cloud"
-        ? t("onboarding.practiceWhereCloud")
-        : where === "local"
-          ? t("onboarding.practiceWhereLocal")
-          : cloudProvider(ownProvider).company.toUpperCase();
+      draft.answers.tier === "BYOK" && chosenVendor !== undefined
+        ? t(chosenVendor.labelKey as MessageKey)
+        : chosenTier !== undefined
+          ? t(chosenTier.labelKey as MessageKey)
+          : "";
     return (
       <PracticeCall
         where={whereLabel}
@@ -397,38 +363,26 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     case "access":
       body = (
         <AnswersStep
-          where={where}
-          ownProvider={ownProvider}
-          localModelId={draft.answers.localModelId}
-          account={account}
-          onWhere={chooseWhere}
-          onOwnProvider={(provider) => {
-            setOwnProvider(provider);
-            patch({ answers: withReasoningMode(draft.answers, provider) });
-          }}
+          answers={draft.answers}
+          keySaved={ownKeySaved}
+          onTier={chooseTier}
+          onVendor={chooseVendor}
           onLocalModel={(localModelId) => {
             localModelPicked.current = true;
-            patch({ answers: withLocalModel(draft.answers, localModelId) });
+            setDraft((prev) => ({ ...prev, answers: withLocalModel(prev.answers, localModelId) }));
           }}
-          onKeyChange={setOwnKeySaved}
+          onKeyChange={(stored) =>
+            setHasKey((current) => ({ ...current, [KEYED_VENDORS[vendor].id]: stored }))
+          }
         />
       );
-      // Cloud with nothing to say yet (the first account read) shows no note;
-      // a used-up trial says why Continue is off and where to go instead.
-      footerNote =
-        where === "cloud"
-          ? cloudReady
-            ? t("onboarding.accessNoteCloudSimulated")
-            : account?.state.status === "signed-in"
-              ? t("onboarding.accessNoteTrialUsed")
-              : null
-          : t(
-              answersConnected
-                ? "onboarding.accessNoteConnected"
-                : where === "local"
-                  ? "onboarding.accessNoteLocal"
-                  : "onboarding.accessNoteFinish",
-            );
+      footerNote = t(
+        answersConnected
+          ? "onboarding.accessNoteConnected"
+          : draft.answers.tier === "LOCAL"
+            ? "onboarding.accessNoteLocal"
+            : "onboarding.accessNoteFinish",
+      );
       break;
     case "ready":
       body = (
@@ -439,11 +393,8 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           microphoneDeviceId={draft.microphoneDeviceId}
           onAudioMode={(audioMode) => patch({ audioMode })}
           onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
-          where={where}
-          ownProvider={ownProvider}
-          localModelId={draft.answers.localModelId}
+          answers={draft.answers}
           ownKeySaved={ownKeySaved}
-          account={account}
           onChangeAnswers={() => goTo(0)}
         />
       );

@@ -2,7 +2,6 @@ import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
-  BYOK_MODEL_ID_BY_VENDOR,
   REASONING_MODES,
   isReasoningMode,
   toReasoningMode,
@@ -13,14 +12,21 @@ import {
   type ReasoningMode,
   type TierNode,
 } from "@shared/types";
-import { withRecapMode } from "@renderer/app/answers-edit";
+import { withByokVendor, withLocalAnswers, withRecapMode } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { EffortFields } from "@renderer/features/answering/effort-fields";
 import { TierCards } from "@renderer/features/answering/tier-cards";
+import {
+  defaultByokVendor,
+  isByokVendor,
+  KEYED_VENDORS,
+  type AnswersFocus,
+  type ByokVendor,
+  type KeyedProvider,
+} from "@renderer/features/answering/keyed-vendors";
 import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { Select } from "@renderer/ui/select";
-import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
-import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
+import { ApiKeyRow } from "./api-key-row";
 import { LanguageModelSection } from "./language-model-section";
 import { SettingsCard, SettingsRow } from "./settings-primitives";
 import styles from "./answers-section.module.css";
@@ -37,57 +43,13 @@ function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
   return <option value={mode}>{t(REASONING_MODE_LABEL[mode])}</option>;
 }
 
-/** A cloud reasoning provider whose key is kept on this device. */
-export type KeyedProvider = "gemini" | "openai" | "anthropic";
-
-/** A row inside this section another screen can land on. */
-export type AnswersFocus = "geminiKey" | "openaiKey" | "anthropicKey" | "localModel";
+export type { AnswersFocus, KeyedProvider };
 
 export interface AnswersSectionProps {
   /** Scrolled into view and focused once, when a link from another screen named it. */
   focus?: AnswersFocus | null;
   /** Told after a key is saved or removed, so the section nav can re-draw its key hint. */
   onKeyChange?: (provider: KeyedProvider, hasKey: boolean) => void;
-}
-
-type ByokVendor = Extract<AnswerVendor, "GEMINI" | "OPENAI" | "ANTHROPIC">;
-
-/** What each Own key provider needs to draw its key row, keyed by registry vendor. */
-const KEYED_VENDORS: Record<
-  ByokVendor,
-  {
-    id: KeyedProvider;
-    api: ApiKeyApi;
-    titleKey: MessageKey;
-    hintKey: MessageKey;
-    focus: AnswersFocus;
-  }
-> = {
-  GEMINI: {
-    id: "gemini",
-    api: GEMINI_KEY_API,
-    titleKey: "settings.geminiApiKeyTitle",
-    hintKey: "settings.geminiApiKeyHint",
-    focus: "geminiKey",
-  },
-  OPENAI: {
-    id: "openai",
-    api: OPENAI_KEY_API,
-    titleKey: "settings.openaiApiKeyTitle",
-    hintKey: "settings.openaiApiKeyHint",
-    focus: "openaiKey",
-  },
-  ANTHROPIC: {
-    id: "anthropic",
-    api: ANTHROPIC_KEY_API,
-    titleKey: "settings.anthropicApiKeyTitle",
-    hintKey: "settings.anthropicApiKeyHint",
-    focus: "anthropicKey",
-  },
-};
-
-function isByokVendor(vendor: AnswerVendor): vendor is ByokVendor {
-  return vendor in KEYED_VENDORS;
 }
 
 /** The panel a link names, else the one that matches the choice already stored. */
@@ -138,29 +100,15 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
 
   const chooseVendor = (vendor: ByokVendor): void => {
     setPanel({ tier: "BYOK", vendor });
-    void setAnswers({
-      ...answers,
-      tier: "BYOK",
-      vendor,
-      modelId: BYOK_MODEL_ID_BY_VENDOR[vendor],
-    });
+    void setAnswers(withByokVendor(answers, vendor));
   };
 
   const chooseTier = (tier: AnswerTier): void => {
     if (tier === "LOCAL") {
       setPanel((current) => ({ ...current, tier: "LOCAL" }));
-      void setAnswers({
-        ...answers,
-        tier: "LOCAL",
-        vendor: "LLAMA_CPP",
-        modelId: answers.localModelId,
-      });
+      void setAnswers(withLocalAnswers(answers, answers.localModelId));
     } else if (tier === "BYOK") {
-      const stored = isByokVendor(answers.vendor) ? answers.vendor : undefined;
-      const withKey = (Object.keys(KEYED_VENDORS) as ByokVendor[]).find(
-        (vendor) => hasKey[KEYED_VENDORS[vendor].id],
-      );
-      chooseVendor(stored ?? withKey ?? "GEMINI");
+      chooseVendor(defaultByokVendor(answers, hasKey));
     }
   };
 

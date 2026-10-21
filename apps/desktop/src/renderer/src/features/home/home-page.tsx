@@ -16,16 +16,21 @@ import {
   isImplementedTranscriptionMode,
   type AudioMode,
   type CaptureDisplayOption,
-  type ReasoningMode,
   QUICK_CALL_NAME,
   QUICK_CALL_SLUG,
   sessionAnswers,
-  toReasoningMode,
   transcriptionOptionFor,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { VisibleStartDialog } from "@renderer/features/share-visibility/visible-start-dialog";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import {
+  isByokVendor,
+  KEYED_VENDORS,
+  type KeyedProvider,
+} from "@renderer/features/answering/keyed-vendors";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { resolveAnswerModel } from "@renderer/features/models/answer-model";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
@@ -60,12 +65,6 @@ const AUDIO_SUMMARY_KEYS = {
   both: "home.audioSummaryBoth",
 } as const satisfies Record<AudioMode, MessageKey>;
 
-const CLOUD_PROVIDER_KEYS = {
-  gemini: "home.answerGemini",
-  openai: "home.answerOpenai",
-  anthropic: "home.answerAnthropic",
-} as const satisfies Record<Exclude<ReasoningMode, "local-llama">, MessageKey>;
-
 /** The three ideas Home rests on, in the order a person meets them. */
 const HOW_STEPS = [
   { icon: FolderOpen, title: "home.howProfileTitle", body: "home.howProfileBody" },
@@ -95,6 +94,7 @@ export function HomePage({
   onOpenSetup,
 }: HomePageProps) {
   const t = useTranslations();
+  const answeringTree = useAnsweringTree();
   const locale = useLocale();
   const {
     profiles,
@@ -139,7 +139,7 @@ export function HomePage({
 
   const { models: localModels } = useLlmDownloads();
   const { installed: engineInstalled, modelFor: transcriptionModelFor } = useTranscriptionEngines();
-  const [hasKey, setHasKey] = useState<Partial<Record<ReasoningMode, boolean>>>({});
+  const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   useEffect(() => {
     void Promise.all([
       window.api.credentials.geminiHasKey(),
@@ -198,19 +198,19 @@ export function HomePage({
   // rules main resolves an Ask with: only a confidential profile forces this
   // Mac (D13); a profile's `model:` picks the model inside that mode (ADR-0015
   // "Model precedence"). The footer names the model the Ask will request first.
-  const answerModel = resolveAnswerModel({
-    answers: sessionAnswers(draft.settings),
-    profile: selectedProfile,
-  });
-  const draftMode = toReasoningMode(sessionAnswers(draft.settings));
+  const answers = sessionAnswers(draft.settings);
+  const answerModel = resolveAnswerModel({ answers, profile: selectedProfile });
   const answersLocal = answerModel.where === "local";
-  const profileForcesLocal = answersLocal && draftMode !== "local-llama";
+  const profileForcesLocal = answersLocal && answers.tier !== "LOCAL";
   const localModelId = answerModel.modelId;
   const answersSummary =
     answerModel.where === "local"
       ? t("home.answersOnThisMac", { model: answerModel.modelId })
       : t("home.answersInCloud", {
-          provider: t(CLOUD_PROVIDER_KEYS[answerModel.provider]),
+          provider: t(
+            (vendorNode(answeringTree, answers.vendor)?.labelKey ??
+              "answering.tierByokTitle") as MessageKey,
+          ),
           model: answerModel.modelId,
         });
 
@@ -224,10 +224,11 @@ export function HomePage({
       const state = localModels.find((model) => model.entry.id === localModelId);
       return state && !state.ready ? { key: "home.answerModelNotInstalled" } : null;
     }
-    const mode = draftMode;
-    if (hasKey[mode] !== false) return null;
-    if (mode === "openai") return { key: "home.answerNoOpenaiKey", section: "openaiKey" };
-    if (mode === "anthropic") return { key: "home.answerNoAnthropicKey", section: "anthropicKey" };
+    const vendor = answers.vendor;
+    if (!isByokVendor(vendor) || hasKey[KEYED_VENDORS[vendor].id] !== false) return null;
+    if (vendor === "OPENAI") return { key: "home.answerNoOpenaiKey", section: "openaiKey" };
+    if (vendor === "ANTHROPIC")
+      return { key: "home.answerNoAnthropicKey", section: "anthropicKey" };
     return { key: "home.answerNoKey", section: "geminiKey" };
   })();
 

@@ -4,7 +4,7 @@ import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
   AUDIO_MODES,
   TRANSCRIPTION_OPTIONS,
-  type AccountSnapshot,
+  type AnswerPreferences,
   type AudioMode,
   type PermissionKind,
   type PermissionState,
@@ -14,6 +14,8 @@ import {
   onAudioDeviceChange,
   type AudioInput,
 } from "@renderer/features/capture/mic-capture";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { useMicLevel } from "@renderer/features/capture/use-mic-level";
 import { ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
@@ -21,7 +23,6 @@ import type { useTranscriptionEngines } from "@renderer/features/models/use-tran
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
-import { cloudProvider, type AnswersWhere, type CloudMode } from "./answers-step";
 import { PERMISSION_STATUS_LABEL_KEY } from "./permission-status-label";
 import type { usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
@@ -57,12 +58,10 @@ export interface ReadinessStageProps {
   microphoneDeviceId: string | null;
   onAudioMode: (mode: AudioMode) => void;
   onMicrophone: (deviceId: string | null) => void;
-  where: AnswersWhere | null;
-  ownProvider: CloudMode;
-  localModelId: string;
+  /** The draft answer choice: its tier says which row state to read. */
+  answers: AnswerPreferences;
   /** The selected own-key provider's stored key, read live; `null` while it is read. */
   ownKeySaved: boolean | null;
-  account: AccountSnapshot | null;
   onChangeAnswers: () => void;
 }
 
@@ -490,43 +489,27 @@ function TranscriptionRow({ engines }: { engines: TranscriptionEngines }) {
   );
 }
 
-/** Stage 1's outcome, live: the account for Cloud, the stored key for own key, or the chosen local model's own state. */
-function AnswersRow({
-  where,
-  ownProvider,
-  localModelId,
-  ownKeySaved,
-  account,
-  onChangeAnswers,
-}: ReadinessStageProps) {
+/** Stage 1's outcome, live: the stored key for own key, or the chosen local model's own state. */
+function AnswersRow({ answers, ownKeySaved, onChangeAnswers }: ReadinessStageProps) {
   const t = useTranslations();
+  const tree = useAnsweringTree();
   const { models, loaded } = useLlmDownloads();
+  const localModelId = answers.localModelId;
   const local = models.find((model) => model.entry.id === localModelId) ?? null;
 
   let state: { tone: Tone; text: string };
   let note = "";
-  if (where === "cloud") {
-    const status = account?.state.status;
-    note = t("onboarding.answersCloudSimulatedNote");
-    state =
-      account === null
-        ? { tone: "pending", text: t("onboarding.checkingStatus") }
-        : status === "signed-in"
-          ? { tone: "warn", text: t("onboarding.answersCloudSignedIn") }
-          : { tone: "warn", text: t("onboarding.answersCloudSignedOut") };
-  } else if (where === "own-key") {
-    const provider = cloudProvider(ownProvider);
-    note = provider.model;
+  if (answers.tier === "BYOK") {
+    const vendor = vendorNode(tree, answers.vendor);
+    const provider = vendor === undefined ? answers.vendor : t(vendor.labelKey as MessageKey);
+    note = answers.modelId;
     state =
       ownKeySaved === null
         ? { tone: "pending", text: t("onboarding.checkingStatus") }
         : ownKeySaved
-          ? { tone: "ok", text: t("onboarding.answersKeySaved", { provider: provider.company }) }
-          : {
-              tone: "warn",
-              text: t("onboarding.answersKeyMissing", { provider: provider.company }),
-            };
-  } else if (where === "local") {
+          ? { tone: "ok", text: t("onboarding.answersKeySaved", { provider }) }
+          : { tone: "warn", text: t("onboarding.answersKeyMissing", { provider }) };
+  } else if (answers.tier === "LOCAL") {
     note = localModelId;
     state =
       local === null

@@ -1,4 +1,5 @@
 import {
+  BYOK_MODEL_ID_BY_VENDOR,
   selectionFromReasoningMode,
   type AnswerPreferences,
   type ReasoningMode,
@@ -32,6 +33,14 @@ export function withLocalModel(answers: AnswerPreferences, modelId: string): Ans
 /** Answers on the given local model, moving the tier to LOCAL with it. */
 export function withLocalAnswers(answers: AnswerPreferences, modelId: string): AnswerPreferences {
   return { ...answers, tier: "LOCAL", vendor: "LLAMA_CPP", modelId, localModelId: modelId };
+}
+
+/** Own key answers on a vendor's one model, moving the tier to BYOK with it. */
+export function withByokVendor(
+  answers: AnswerPreferences,
+  vendor: keyof typeof BYOK_MODEL_ID_BY_VENDOR,
+): AnswerPreferences {
+  return { ...answers, tier: "BYOK", vendor, modelId: BYOK_MODEL_ID_BY_VENDOR[vendor] };
 }
 
 /** The recap choice moved to a legacy reasoning mode; dropped when it equals the main selection. */
