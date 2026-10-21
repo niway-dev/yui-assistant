@@ -19,8 +19,7 @@
     "profiles": "Perfiles",
     "signIn": "Iniciar sesión",
     "signOut": "Cerrar sesión",
-    "history": "Historial",
-    "shortcuts": "Atajos"
+    "history": "Historial"
   },
   "base": {
     "permissionsGranted": "Micrófono y pantalla concedidos",

@@ -19,8 +19,7 @@
     "profiles": "Profiles",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "history": "History",
-    "shortcuts": "Shortcuts"
+    "history": "History"
   },
   "base": {
     "permissionsGranted": "Mic and screen granted",

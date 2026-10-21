@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data — the Shortcuts page, the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -12,8 +12,8 @@ model.
 
 ## Entry points
 
-- Sidebar → "Settings"; sidebar → "Shortcuts" (the same shortcuts section on its
-  own page, `features/shortcuts/shortcuts-page.tsx`).
+- Sidebar → "Settings". Shortcuts has no sidebar entry or page of its own: it is
+  Settings › Shortcuts only.
 - Home → "Change defaults" (Settings), "Add a key" (Settings › Answers with
   that provider's key row focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
@@ -332,7 +332,7 @@ launch; the wizard says so.
 | ------------------------ | ------------------------- | ------------------------------------------------------------- |
 | `locale`                 | the OS locale, normalised | Settings, tray                                                |
 | `theme`                  | `system`                  | Settings                                                      |
-| `shortcuts`              | per-platform table above  | Shortcuts section/page                                        |
+| `shortcuts`              | per-platform table above  | Settings › Shortcuts                                          |
 | `audioMode`              | `both`                    | Settings, wizard, Home                                        |
 | `captureDisplayId`       | `null` (primary)          | Settings, Home                                                |
 | `microphoneDeviceId`     | `null` (system default)   | wizard                                                        |

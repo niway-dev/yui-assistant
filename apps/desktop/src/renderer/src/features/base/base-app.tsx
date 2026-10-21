@@ -7,12 +7,11 @@ import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage, type SettingsSection } from "@renderer/features/settings/settings-page";
-import { ShortcutsPage } from "@renderer/features/shortcuts/shortcuts-page";
 import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
 
 /** Every page the sidebar offers, in the order it lists them. */
-export const BASE_PAGES = ["home", "profiles", "history", "settings", "shortcuts"] as const;
+export const BASE_PAGES = ["home", "profiles", "history", "settings"] as const;
 export type BasePage = (typeof BASE_PAGES)[number];
 
 export interface BaseAppProps {
@@ -106,11 +105,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
         ) : (
           <div className={styles.content}>
-            {page === "profiles" ? (
-              <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-            ) : (
-              <ShortcutsPage />
-            )}
+            <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
           </div>
         )}
       </main>
