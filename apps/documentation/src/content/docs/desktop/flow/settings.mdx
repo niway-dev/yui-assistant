@@ -152,7 +152,7 @@ tree draws disabled).
 Main enforces the same tree. `settings:update` refuses an `answers` value whose
 tier, vendor or model the tree does not allow ("Invalid value for settings
 field …"), a Cloud choice already in `settings.json` is **kept** and runs on This
-Mac with the catalog default (it comes back the day Cloud ships), and
+Mac with the stored `localModelId` (it comes back the day Cloud ships), and
 `session:start` refuses a selection the tree does not allow. Resolving a
 provider for an Ask, recap or digest reads the tree's effective choice, so a
 coming-soon choice answers on This Mac without reading any key.
