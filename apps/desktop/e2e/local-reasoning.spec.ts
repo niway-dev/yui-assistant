@@ -58,7 +58,10 @@ test("a confidential profile gets a real local answer through the built app with
         audioMode: "system",
         captureDisplayId: null,
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        // Not a cloud mode: session:start refuses one while cloud answers are
+        // "Coming soon" (ADR-0068). The confidential profile still forces this
+        // Mac on its own; that rule is unit-tested in overlay-core.
+        reasoningMode: "local-llama",
       });
       return await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {

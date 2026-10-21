@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -208,6 +209,39 @@ describe("Widget — expanded", () => {
     expect(await screen.findByText("Acme — renewal call")).toBeInTheDocument();
     expect(await screen.findByText("2 documents · 2 items")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.openProfile })).toBeInTheDocument();
+  });
+
+  it("names the model this session's Asks request first", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(await screen.findByTestId("widget-answer-model")).toHaveTextContent(
+      `Answers · ${DEFAULT_GEMINI_MODEL_ID}`,
+    );
+  });
+
+  it("waits for the profile, then names this Mac for a confidential one", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme — renewal call", confidential: true }],
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: PROFILE_SLUG,
+        settings: {
+          audioMode: "both",
+          captureDisplayId: DISPLAY.id,
+          transcriptionMode: "local-parakeet",
+          reasoningMode: "gemini",
+        },
+      },
+    });
+    renderWithProviders(<Widget {...widgetProps()} />);
+    // Before the profile snapshot lands there is no model to show: guessing
+    // without it would read "Answers · gemini-…" for a confidential profile.
+    expect(screen.queryByText(/^Answers · /)).toBeNull();
+
+    expect(await screen.findByTestId("widget-answer-model")).toHaveTextContent(
+      /^Answers on this Mac · /,
+    );
   });
 
   it("shows the elapsed time in the header", async () => {

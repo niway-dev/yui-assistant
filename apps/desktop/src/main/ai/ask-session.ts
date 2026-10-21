@@ -578,6 +578,9 @@ export async function* runAsk(
         sources,
         ...(evidenceRef ? { evidenceRef } : {}),
         modelId: answeredBy,
+        // Only when the chain fell back, so the panel can say which model was
+        // asked for and which one answered (ADR-0034).
+        ...(answeredBy !== result.modelId ? { requestedModelId: result.modelId } : {}),
         ...(providerDone.finishReason === "length" ? { finishReason: "length" as const } : {}),
       });
     } catch (error) {

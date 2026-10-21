@@ -1,3 +1,4 @@
+import { DEFAULT_ANTHROPIC_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import type { MutableRefObject } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,6 +19,26 @@ async function waitForComposerReady(): Promise<HTMLElement> {
 }
 
 describe("AskPanel (D15: a single entry point for asking)", () => {
+  it("shows the model the next Ask requests first", async () => {
+    installFakeApi({
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: "interview",
+        settings: {
+          audioMode: "both",
+          captureDisplayId: null,
+          transcriptionMode: "local-parakeet",
+          reasoningMode: "anthropic",
+        },
+      },
+    });
+    renderWithProviders(<AskPanel />);
+
+    expect(await screen.findByTestId("ask-model-chip")).toHaveTextContent(
+      `Model · ${DEFAULT_ANTHROPIC_MODEL_ID}`,
+    );
+  });
+
   /**
    * The composer reports the exchange upward and renders none of it. It used
    * to print the streaming answer under the input, which grew the footer token

@@ -325,11 +325,16 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     // shared-`deps` factory this replaces (New 1, task-5-rereview-2.md).
     // `getSessionSettings` only ever reads the *named* `sessionId` it is
     // called with — never "whichever session happens to be live."
+    // The local model each call resolved with, too: a cloud mode is now read
+    // as `local-llama` (ADR-0068), so the mode alone no longer tells A's
+    // settings from B's or the global default — A's own model still does.
+    const models: Array<string | undefined> = [];
     const resolveProviderForDigest = buildDigestProviderResolver({
       getGlobalReasoningMode: () => "gemini",
       getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
-      resolveProviderWithMode: async (_profile, reasoningMode) => {
+      resolveProviderWithMode: async (_profile, reasoningMode, localReasoningModelId) => {
         calls.push(reasoningMode);
+        models.push(localReasoningModelId);
         return OK_RESULT;
       },
     });
@@ -354,22 +359,52 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     const { sessionId: sessionAId } = await manager.startSession("session-a-profile", {
       ...DEFAULTS,
       reasoningMode: "local-llama",
+      localReasoningModelId: "qwen3.5-2b-instruct",
     });
     await manager.closeSession();
     await digestFinished; // session A's own automatic digest, triggered by closeSession
     calls.length = 0; // not what this test is about — only the manual retry below is
+    models.length = 0;
 
     // Session B is now live, with its own reasoningMode ("gemini") —
     // deliberately different from A's own ("local-llama"), and deliberately
     // the same as the global default, so a resolver that fell back to
     // either wrong source would produce the same wrong answer.
-    await manager.startSession("session-b-profile", { ...DEFAULTS, reasoningMode: "gemini" });
+    await manager.startSession("session-b-profile", {
+      ...DEFAULTS,
+      reasoningMode: "gemini",
+      localReasoningModelId: "qwen3.5-9b-instruct",
+    });
 
     digestFinished = nextDigestFinished();
     await manager.generateDigest(sessionAId);
     await digestFinished;
 
     expect(calls).toEqual(["local-llama"]);
+    expect(models).toEqual(["qwen3.5-2b-instruct"]);
+  });
+
+  // ADR-0068: every cloud mode is refused when a provider is resolved, so a
+  // session recorded on one before cloud answers were paused is summarised on
+  // this Mac with its own local model — not refused on every "Summarize again".
+  it("buildDigestProviderResolver summarises a session recorded on a cloud provider on this Mac", async () => {
+    const calls: Array<[SessionSettings["reasoningMode"], string | undefined]> = [];
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      getGlobalReasoningMode: () => "local-llama",
+      getSessionSettings: async () => ({
+        ...DEFAULTS,
+        reasoningMode: "anthropic",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      }),
+      resolveProviderWithMode: async (_profile, reasoningMode, localReasoningModelId) => {
+        calls.push([reasoningMode, localReasoningModelId]);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForDigest("session-cloud", { slug: "p", confidential: false });
+
+    expect(calls).toEqual([["local-llama", "qwen3.5-2b-instruct"]]);
   });
 });
 

@@ -342,9 +342,51 @@ describe("SettingsStore", () => {
     });
 
     it("persists a selection and reloads it in a new instance", () => {
-      store().update({ recapReasoningMode: "gemini" });
+      store().update({ recapReasoningMode: "local-llama" });
 
-      expect(store().get().recapReasoningMode).toBe("gemini");
+      expect(store().get().recapReasoningMode).toBe("local-llama");
+      expect(JSON.parse(readFileSync(filePath, "utf8")).recapReasoningMode).toBe("local-llama");
+    });
+  });
+
+  // Cloud answers are "Coming soon" (ADR-0068): a cloud mode saved before
+  // then must not leave the app pointed at a provider every Ask refuses.
+  describe("a cloud reasoning mode stored before cloud answers were paused", () => {
+    for (const mode of ["gemini", "openai", "anthropic"] as const) {
+      it(`reads a stored ${mode} as local-llama, for answers and recaps alike`, () => {
+        writeFileSync(filePath, JSON.stringify({ reasoningMode: mode, recapReasoningMode: mode }));
+
+        expect(store().get()).toMatchObject({
+          reasoningMode: "local-llama",
+          recapReasoningMode: "local-llama",
+        });
+      });
+    }
+
+    it("writes the local mode back on the next save, keeping every other stored choice", () => {
+      writeFileSync(
+        filePath,
+        JSON.stringify({ reasoningMode: "anthropic", recapReasoningMode: "gemini", theme: "dark" }),
+      );
+
+      store().update({ audioMode: "microphone" });
+
+      const written = JSON.parse(readFileSync(filePath, "utf8"));
+      expect(written).toMatchObject({
+        reasoningMode: "local-llama",
+        recapReasoningMode: "local-llama",
+        theme: "dark",
+        audioMode: "microphone",
+      });
+    });
+
+    it("never stores a cloud mode handed to update()", () => {
+      store().update({ reasoningMode: "openai", recapReasoningMode: "anthropic" });
+
+      expect(store().get()).toMatchObject({
+        reasoningMode: "local-llama",
+        recapReasoningMode: "local-llama",
+      });
     });
   });
 

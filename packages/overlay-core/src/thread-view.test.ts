@@ -212,6 +212,26 @@ describe("projectThread — screenshot belongs to its explicit Ask", () => {
     });
   });
 
+  it("passes the answering and requested model through to the ask row", () => {
+    const [fellBack, direct] = projectThread([
+      {
+        kind: "ask",
+        t: 1,
+        question: "q",
+        answer: "a",
+        modelId: "gemini-3.5-flash-lite",
+        requestedModelId: "gemini-3.8-flash",
+      },
+      { kind: "ask", t: 2, question: "q", answer: "a", modelId: "gemini-3.8-flash" },
+    ]) as AskThreadRow[];
+    expect(fellBack).toMatchObject({
+      modelId: "gemini-3.5-flash-lite",
+      requestedModelId: "gemini-3.8-flash",
+    });
+    expect(direct?.modelId).toBe("gemini-3.8-flash");
+    expect(direct?.requestedModelId).toBeUndefined();
+  });
+
   it("passes outcome through to the ask row, and leaves it absent for a completed answer", () => {
     const [failed] = projectThread([
       {
@@ -531,6 +551,7 @@ describe("recap projection", () => {
         coverageEndMs: 4,
         text: "## Summary\nx",
         t: 5,
+        modelId: "m",
       },
     ]);
   });

@@ -8,6 +8,7 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import { BrowserWindow, ipcMain } from "electron";
 import {
   IPC_CHANNELS,
+  isAvailableReasoningMode,
   isSessionSettings,
   llmCatalogEntry,
   type CurrentSession,
@@ -89,6 +90,14 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       }
       if (rawSettings !== undefined && !isSessionSettings(rawSettings)) {
         throw new Error("session:start expects a SessionSettings object or nothing");
+      }
+      // Cloud answers are "Coming soon" (ADR-0068): Home cannot pick one, so a
+      // cloud mode arriving here is refused rather than recorded on a session
+      // whose every Ask would then fail.
+      if (rawSettings !== undefined && !isAvailableReasoningMode(rawSettings.reasoningMode)) {
+        throw new Error(
+          `session:start refused: cloud answers ("${rawSettings.reasoningMode}") are coming soon — answers run on this Mac for now`,
+        );
       }
       // Untrusted input, same discipline `llm-models.ipc.ts` documents: an id
       // that does not resolve through `llmCatalogEntry` must be rejected here

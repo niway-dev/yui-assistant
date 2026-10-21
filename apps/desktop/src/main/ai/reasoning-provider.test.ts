@@ -21,6 +21,7 @@ import { createAnthropicProvider } from "./anthropic-provider";
 import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import {
+  CLOUD_ANSWERS_COMING_SOON_REASON,
   computeLocalReasoningAvailable,
   resolveReasoningProvider,
   resolveSessionOrSettingsModelId,
@@ -60,6 +61,31 @@ vi.mock("../reasoning/local-provider", () => ({
   })),
 }));
 
+/**
+ * Cloud answers are "Coming soon" (ADR-0068), so the shipped
+ * `isAvailableReasoningMode` refuses every cloud mode. The cloud adapters stay
+ * for the day they ship, and so does their wiring coverage: a describe that
+ * calls {@link whenCloudAnswersShip} runs as if they had.
+ */
+const cloud = vi.hoisted(() => ({ available: false }));
+vi.mock("@shared/types", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@shared/types")>();
+  return {
+    ...actual,
+    isAvailableReasoningMode: (value: unknown) =>
+      cloud.available ? actual.isReasoningMode(value) : actual.isAvailableReasoningMode(value),
+  };
+});
+
+function whenCloudAnswersShip(): void {
+  beforeEach(() => {
+    cloud.available = true;
+  });
+  afterEach(() => {
+    cloud.available = false;
+  });
+}
+
 function fakeCredentialsStore(
   apiKey: string | null,
   openaiApiKey: string | null = null,
@@ -85,6 +111,8 @@ afterEach(() => {
 });
 
 describe("resolveReasoningProvider — the confidential hard stop, at the real apps/desktop composition level", () => {
+  whenCloudAnswersShip();
+
   it("refuses a confidential profile and NEVER constructs the real Gemini SDK client or provider", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: true, model: null },
@@ -689,6 +717,8 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
 });
 
 describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
+  whenCloudAnswersShip();
+
   it("builds an OpenAI port on gpt-6.1-sol when the openai mode is chosen and a key is stored", async () => {
     const result = await resolveReasoningProvider(
       { slug: "interview", confidential: false, model: null },
@@ -737,6 +767,8 @@ describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
 });
 
 describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
+  whenCloudAnswersShip();
+
   const ANTHROPIC_KEY = "sk-ant-api03-test-anthropic-key-123456";
 
   it("builds an Anthropic port on claude-sonnet-5-5 with the stored key when the anthropic mode is chosen", async () => {
@@ -832,5 +864,53 @@ describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
     expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
     expect(createLocalProvider).toHaveBeenCalledWith("http://127.0.0.1:9999");
     expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveReasoningProvider — cloud answers are coming soon (ADR-0068)", () => {
+  for (const mode of ["gemini", "openai", "anthropic"] as const) {
+    it(`refuses the ${mode} mode before reading any key, and builds no cloud adapter`, async () => {
+      const credentialsStore = fakeCredentialsStore("gemini-key", "sk-openai", "sk-ant-key");
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: false, model: null },
+        {
+          credentialsStore,
+          profilesRoot: "/profiles",
+          globalReasoningMode: mode,
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: null,
+          localReasoningModelId: LLM_CATALOG.models[0]!.id,
+        },
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        reason: CLOUD_ANSWERS_COMING_SOON_REASON,
+        reasoningMode: mode,
+      });
+      expect(credentialsStore.getGeminiApiKey).not.toHaveBeenCalled();
+      expect(credentialsStore.getOpenaiApiKey).not.toHaveBeenCalled();
+      expect(credentialsStore.getAnthropicApiKey).not.toHaveBeenCalled();
+      expect(createGeminiSdkClient).not.toHaveBeenCalled();
+      expect(createGeminiProvider).not.toHaveBeenCalled();
+      expect(createAnthropicProvider).not.toHaveBeenCalled();
+    });
+  }
+
+  it("still answers a confidential profile on this Mac whatever cloud mode is stored", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore("gemini-key"),
+        profilesRoot: "/profiles",
+        globalReasoningMode: "gemini",
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:1",
+        localReasoningModelId: LLM_CATALOG.models[0]!.id,
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
+    expect(createGeminiSdkClient).not.toHaveBeenCalled();
   });
 });

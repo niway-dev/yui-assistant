@@ -28,7 +28,10 @@ import {
   createReasoningProvider,
   type ReasoningSessionResult,
 } from "@invisible-assistant/overlay-core/reasoning-session";
-import type { ReasoningMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import {
+  resolveReasoningMode,
+  type ReasoningMode,
+} from "@invisible-assistant/overlay-core/reasoning-selection";
 import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import {
   isRunnable,
@@ -42,6 +45,7 @@ import { createAnthropicProvider } from "./anthropic-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
+import { isAvailableReasoningMode } from "@shared/types";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
 
@@ -248,6 +252,10 @@ export function resolveSessionOrSettingsModelId(
   return sessionLocalModelId ?? settingsDefaultModelId;
 }
 
+/** What an Ask, recap or digest says when it reaches a cloud mode while cloud answers are off (ADR-0068). */
+export const CLOUD_ANSWERS_COMING_SOON_REASON =
+  "Cloud answers are coming soon. For now, answers run on this Mac: choose the local model in Settings.";
+
 /**
  * Resolves a `ProviderPort` for a profile, or a clear reason it refuses to.
  * Reads the stored credential once, up front — both builders stay plain,
@@ -259,6 +267,21 @@ export async function resolveReasoningProvider(
   profile: ReasoningProviderRequest,
   deps: ResolveReasoningProviderDeps,
 ): Promise<ReasoningSessionResult> {
+  // Cloud answers are "Coming soon" (ADR-0068). Settings and session start
+  // already refuse a cloud mode; this is the last door, so no cloud adapter is
+  // ever built while they are off, whatever path asked for one.
+  const resolvedMode = resolveReasoningMode(
+    { reasoningMode: deps.globalReasoningMode },
+    { confidential: profile.confidential },
+  );
+  if (!isAvailableReasoningMode(resolvedMode)) {
+    return {
+      ok: false,
+      reason: CLOUD_ANSWERS_COMING_SOON_REASON,
+      reasoningMode: resolvedMode,
+    };
+  }
+
   const apiKey = await deps.credentialsStore.getGeminiApiKey();
   const openaiApiKey = await deps.credentialsStore.getOpenaiApiKey();
   const anthropicApiKey = await deps.credentialsStore.getAnthropicApiKey();

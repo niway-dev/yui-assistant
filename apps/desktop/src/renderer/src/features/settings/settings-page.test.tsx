@@ -8,10 +8,19 @@ import {
   type SessionSummary,
   type ShortcutSettings,
 } from "@shared/types";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { SettingsPage } from "./settings-page";
+
+// Cloud answers are "Coming soon" (ADR-0068). The key rows and the cloud
+// recap engine stay covered for the day they ship: a test that calls
+// `shipCloudAnswers()` runs as if they had.
+vi.mock("@shared/types", async (importOriginal) =>
+  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
+);
+afterEach(resetCloudAnswers);
 
 const SHORTCUTS: ShortcutSettings = Object.fromEntries(
   SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
@@ -111,6 +120,7 @@ describe("SettingsPage", () => {
     });
 
     it("opens Answers when a link from another screen names a key row", async () => {
+      shipCloudAnswers();
       Element.prototype.scrollIntoView = vi.fn();
       installFakeApi({ openaiHasKey: false });
       renderWithProviders(
@@ -135,6 +145,7 @@ describe("SettingsPage", () => {
     });
 
     it("marks Answers while the chosen cloud engine has no key, and clears it once one is saved", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(
@@ -529,6 +540,7 @@ describe("SettingsPage", () => {
     });
 
     it("Own key lands on the first provider with a stored key", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ openaiHasKey: true });
       renderWithProviders(
@@ -543,6 +555,7 @@ describe("SettingsPage", () => {
     });
 
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
@@ -555,6 +568,7 @@ describe("SettingsPage", () => {
     });
 
     it("the provider select stores the matching reasoning mode and swaps the key panel", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
@@ -585,6 +599,7 @@ describe("SettingsPage", () => {
     });
 
     it("opens the panel of the provider a key link names", async () => {
+      shipCloudAnswers();
       Element.prototype.scrollIntoView = vi.fn();
       installFakeApi({ anthropicHasKey: false });
       renderWithProviders(
@@ -596,6 +611,7 @@ describe("SettingsPage", () => {
     });
 
     it("says on the Own key card whether the provider's key is saved", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(
@@ -620,7 +636,91 @@ describe("SettingsPage", () => {
       );
     });
 
+    it("draws Own key as 'Coming soon' and never stores a cloud engine from it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { reasoningMode: "local-llama" } });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+
+      await openSection(user, "Answers");
+      const ownKey = screen.getByRole("radio", { name: /^Own key/ });
+      expect(ownKey).toHaveTextContent("Coming soon");
+      expect(screen.getByTestId("settings-cloud-coming-soon")).toHaveTextContent(
+        "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
+      );
+
+      // The panel still opens, so a key saved earlier can be removed.
+      await user.click(ownKey);
+      await user.selectOptions(screen.getByLabelText("Provider"), "anthropic");
+      expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
+      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+    });
+
+    it("lists every cloud recap engine disabled with 'Coming soon'", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Answers");
+      const select = within(screen.getByLabelText("Recap engine"));
+      expect(select.getByRole("option", { name: "This Mac" })).toBeEnabled();
+      for (const cloud of ["Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
+        expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toBeDisabled();
+      }
+    });
+
+    it("draws every API key row as 'Coming soon', with no way to paste or test a key", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false, openaiHasKey: false, anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      for (const id of ["gemini", "openai", "anthropic"]) {
+        await user.selectOptions(screen.getByLabelText("Provider"), id);
+        const row = within(screen.getByTestId(`api-key-row-${id}`));
+        expect(row.getByText("Coming soon")).toBeInTheDocument();
+        expect(row.getByText(/so this key is not used yet/)).toBeInTheDocument();
+        expect(row.queryByRole("textbox")).toBeNull();
+        expect(row.queryByPlaceholderText("Paste your API key")).toBeNull();
+        expect(row.queryByRole("button")).toBeNull();
+      }
+    });
+
+    it("keeps Remove for a key saved before cloud answers were paused, and never offers Test", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Answers");
+      const row = within(geminiRow());
+      await user.click(await row.findByRole("button", { name: "Remove" }));
+
+      expect(row.queryByRole("button", { name: "Test" })).toBeNull();
+      await waitFor(() => expect(state.geminiHasKey).toBe(false));
+      expect(row.queryByRole("button", { name: "Remove" })).toBeNull();
+    });
+
+    it("says local answers are slower and make the Mac work harder, in the language-model section", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ reasoningMode: "local-llama" }),
+      );
+
+      await openSection(user, "Answers");
+      expect(
+        within(screen.getByTestId("language-model-section")).getByTestId("local-slow-note"),
+      ).toHaveTextContent(/^Local models answer noticeably slower than cloud ones/);
+    });
+
     it("shows the persisted recap engine and persists a change to it through the bridge", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
@@ -637,6 +737,7 @@ describe("SettingsPage", () => {
     });
 
     it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Set'", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -652,6 +753,7 @@ describe("SettingsPage", () => {
     });
 
     it("shows 'Set' with a key already configured, and Remove clears it", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -666,6 +768,7 @@ describe("SettingsPage", () => {
     });
 
     it("Test makes one real call and says which model answered", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -677,6 +780,7 @@ describe("SettingsPage", () => {
     });
 
     it("Test passes the key and warns, without failing it, when only a fallback model is busy", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         geminiHasKey: true,
@@ -703,6 +807,7 @@ describe("SettingsPage", () => {
     });
 
     it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         geminiHasKey: true,
@@ -722,6 +827,7 @@ describe("SettingsPage", () => {
     });
 
     it("discards a pending verdict after replacing the key", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       let resolve!: (result: { ok: true; model: string }) => void;
@@ -743,6 +849,7 @@ describe("SettingsPage", () => {
     });
 
     it("shows IPC failures and allows retrying", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       vi.spyOn(window.api.credentials, "geminiVerifyKey").mockRejectedValueOnce(
@@ -756,6 +863,7 @@ describe("SettingsPage", () => {
     });
 
     it("there is no Test without a key — nothing to test", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -766,6 +874,7 @@ describe("SettingsPage", () => {
     });
 
     it("lands on the key row, input focused, when opened for it from another screen", async () => {
+      shipCloudAnswers();
       const scrollIntoView = vi.fn();
       Element.prototype.scrollIntoView = scrollIntoView;
       installFakeApi({ geminiHasKey: false });
@@ -779,6 +888,7 @@ describe("SettingsPage", () => {
     });
 
     it("has its own Anthropic key row that saves, tests and lands focused (ADR-0031)", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       Element.prototype.scrollIntoView = vi.fn();
       const state = installFakeApi({ anthropicHasKey: false });

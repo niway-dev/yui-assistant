@@ -100,6 +100,18 @@
   color: var(--ov-t3, var(--ov-t2));
 }
 
+.answerModel {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--ov-t3, var(--ov-t2));
+  overflow-wrap: anywhere;
+}
+
+.answerModel[data-fallback] {
+  color: var(--ov-warn-text);
+}
+
 .cancelButton {
   margin-top: 0.25rem;
   align-self: flex-start;

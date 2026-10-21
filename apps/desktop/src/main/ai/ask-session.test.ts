@@ -291,6 +291,55 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     );
   });
 
+  it.each([
+    ["the requested model answered", "gemini-3.8-flash", undefined],
+    ["a fallback answered", "gemini-3.5-flash-lite", "gemini-3.8-flash"],
+  ])("records which model answered when %s", async (_case, answeredBy, requested) => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield {
+            type: "done" as const,
+            model: answeredBy,
+            text: "ok",
+            finishReason: "stop" as const,
+          };
+        })(),
+    };
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-3.8-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "hi" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const [saved] = await eventLog.readAll();
+    expect(saved).toMatchObject({ kind: "ask", modelId: answeredBy });
+    expect(saved && "requestedModelId" in saved ? saved.requestedModelId : undefined).toBe(
+      requested,
+    );
+  });
+
   it("passes a typed question through untouched", async () => {
     const request = await runAskAndCaptureProviderRequest({ question: "what did we quote?" });
     expect(request.messages.at(-1)).toContain("what did we quote?");

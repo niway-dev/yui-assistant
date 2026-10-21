@@ -1,13 +1,19 @@
 import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { REASONING_MODES, isReasoningMode, type ReasoningMode } from "@shared/types";
+import {
+  CLOUD_ANSWERS_AVAILABLE,
+  REASONING_MODES,
+  isAvailableReasoningMode,
+  isReasoningMode,
+  type ReasoningMode,
+} from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { Select } from "@renderer/ui/select";
 import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
 import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
-import { SettingsCard, SettingsRow } from "./settings-primitives";
+import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
 import styles from "./answers-section.module.css";
 
 const REASONING_MODE_LABEL = {
@@ -16,6 +22,23 @@ const REASONING_MODE_LABEL = {
   anthropic: "settings.reasoningModeAnthropic",
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
+
+/**
+ * One recap-engine option. A cloud mode is listed but disabled with "Coming
+ * soon" until cloud answers ship (ADR-0068), the same way Light theme and
+ * `gemini-live` are drawn. Main refuses one that arrives anyway.
+ */
+function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
+  const t = useTranslations();
+  const available = isAvailableReasoningMode(mode);
+  return (
+    <option value={mode} disabled={!available}>
+      {available
+        ? t(REASONING_MODE_LABEL[mode])
+        : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
+    </option>
+  );
+}
 
 /** A cloud reasoning provider whose key is kept on this device. */
 export type KeyedProvider = "gemini" | "openai" | "anthropic";
@@ -128,9 +151,11 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
     [onKeyChange],
   );
 
+  // Until cloud answers ship (ADR-0068), Own key still opens its panel, so a key
+  // saved earlier can be removed, but a cloud mode is never written.
   const choose = (mode: ReasoningMode): void => {
     setPanel(mode);
-    void setReasoningMode(mode);
+    if (isAvailableReasoningMode(mode)) void setReasoningMode(mode);
   };
 
   const ownKeyProvider = providerForOwnKey(settings.reasoningMode, hasKey);
@@ -193,19 +218,27 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
           </div>
           <div className={styles.engineDescription}>{t("settings.engineKeyDescription")}</div>
           <div className={styles.engineStatus}>
-            {hasKey[activeProvider.id] === undefined
-              ? activeProvider.name
-              : t(
-                  hasKey[activeProvider.id]
-                    ? "settings.engineKeySaved"
-                    : "settings.engineKeyMissing",
-                  {
-                    provider: activeProvider.name,
-                  },
-                )}
+            {!CLOUD_ANSWERS_AVAILABLE
+              ? t("common.comingSoon")
+              : hasKey[activeProvider.id] === undefined
+                ? activeProvider.name
+                : t(
+                    hasKey[activeProvider.id]
+                      ? "settings.engineKeySaved"
+                      : "settings.engineKeyMissing",
+                    {
+                      provider: activeProvider.name,
+                    },
+                  )}
           </div>
         </button>
       </div>
+
+      {!CLOUD_ANSWERS_AVAILABLE && (
+        <div data-testid="settings-cloud-coming-soon">
+          <SettingsFootnote>{t("settings.reasoningCloudComingSoon")}</SettingsFootnote>
+        </div>
+      )}
 
       {panelProvider === null ? (
         <LanguageModelSection focus={focus === "localModel"} />
@@ -237,6 +270,7 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
             hintKey={panelProvider.hintKey}
             focus={focus === panelProvider.focus}
             onKeyChange={(stored) => keyChanged(panelProvider.id, stored)}
+            comingSoon={!CLOUD_ANSWERS_AVAILABLE}
           />
         </div>
       )}
@@ -251,13 +285,11 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
               aria-label={t("settings.recapReasoningMode")}
               onChange={(event) => {
                 const next = event.target.value;
-                if (isReasoningMode(next)) void setRecapReasoningMode(next);
+                if (isAvailableReasoningMode(next)) void setRecapReasoningMode(next);
               }}
             >
               {REASONING_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {t(REASONING_MODE_LABEL[mode])}
-                </option>
+                <ReasoningModeOption key={mode} mode={mode} />
               ))}
             </Select>
           }

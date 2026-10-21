@@ -14,7 +14,7 @@ model.
 
 - Sidebar → "Settings". Shortcuts has no sidebar entry or page of its own: it is
   Settings › Shortcuts only.
-- Home → "Change defaults" (Settings), "Add a key" (Settings › Answers with
+- Home → "Change defaults" (Settings), "Add a key" (once cloud answers ship; Settings › Answers with
   that provider's key row focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
   base app forward during a session.
@@ -111,18 +111,23 @@ exist.
 | "This Mac" | "Private. Runs on this Mac." | `local-llama` (default)                                                                                                                                                            | The selected local model id (`localReasoningModelId`)    |
 | "Own key"  | "Your provider, your bill."  | `gemini`, `openai` or `anthropic`. Picking the card keeps the current provider if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini. | "\{provider\} · key saved" / "\{provider\} · no key yet" |
 
+Cloud answers are paused until the hosted cloud model ships (ADR-0068,
+`CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`), so today:
+
+- The "Own key" card's status line reads "Coming soon". Picking it, or a
+  provider in its panel, opens that panel but never stores a cloud mode;
+  `reasoningMode` stays `local-llama`.
+- Under the cards: "Cloud answers are coming soon. Until then, every answer and
+  recap runs on this Mac."
 - **This Mac** shows the "Language model" list below. **Own key** shows a panel
-  with a "Provider" select (Gemini, OpenAI, Anthropic; changing it stores that
-  provider's mode) and that provider's `ApiKeyRow`.
-- `ApiKeyRow`: the key field ("Paste your API key") and "Save" when no key is
-  stored; "Test" and "Remove" when one is. A status badge reads "Not set",
-  "Set", "Testing…" or "Works · \{model\}" (one real call; the provider's own
-  message in red on failure), plus the fallback warning "\{model\} is busy right
-  now. It is only used when the main model fails." The privacy line under it is
-  the provider's hint ("Stored encrypted on this device. Sent only to
-  Google/OpenAI/Anthropic when you test the key or ask a question.").
+  with a "Provider" select (Gemini, OpenAI, Anthropic) and that provider's
+  `ApiKeyRow` with `comingSoon`: a "Coming soon" badge, the hint "Cloud answers
+  are coming soon, so this key is not used yet. A key you already saved stays on
+  this Mac until you remove it.", no key field, no "Save" and no "Test" (a test
+  is a real provider call); "Remove" only when a key is already stored.
 - "Recap engine" ("Manual recaps run on this engine. Local costs no tokens.") is
-  a select with the same four options as before (`settings.recapReasoningMode`,
+  a select with the same four options, the three cloud ones disabled as
+  "Gemini (cloud) — Coming soon" and so on (`settings.recapReasoningMode`,
   default `local-llama`). It stays an independent select: the design's "Recaps
   use the same engine" switch cannot map onto it without changing what is
   stored, because a recap mode can differ from the answer mode.
@@ -135,9 +140,32 @@ exist.
   Answers section is covered by component tests only; not verified in the
   running app.
 
+In `bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns
+cloud answers back on for testing; a packaged build ignores it. Main enforces the
+pause too: `settings:update` refuses a cloud `reasoningMode` or
+`recapReasoningMode` ("Invalid value for settings field …"), a cloud value already
+in `settings.json` is read back as `local-llama` (and written so on the next save),
+and resolving a provider for an Ask, recap or digest in a cloud mode refuses with
+"Cloud answers are coming soon. For now, answers run on this Mac: choose the local
+model in Settings." without reading any key. A digest of a session recorded on a
+cloud provider runs on this Mac instead.
+
+:::note[Planned, not built: cloud answers]
+When the hosted cloud model ships, Own key stores the provider's mode again and
+each key row goes back to its full form: "Paste your API key", "Save", "Remove",
+"Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error;
+status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now.
+It is only used when the main model fails."; hint "Stored encrypted on this
+device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a
+question." The card's status line goes back to "\{provider\} · key saved" /
+"\{provider\} · no key yet". That code stays and is tested with the flag switched on.
+:::
+
 The **"Language model"** list (`language-model-section.tsx`), with the hint "Answers
 your questions from what you gave it — runs on this machine, once a model is
-downloaded." as its footnote: "Next session reasons with: \{model\}", one row per catalog entry
+downloaded." as its footnote: "Next session reasons with: \{model\}", the note "Local models answer
+noticeably slower than cloud ones, and your Mac works harder while they do: it may
+get warm and the fans may spin up.", one row per catalog entry
 with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
 for 24 GB or more; about twice as slow as Balanced"), "Suggested for this Mac's
 \{memory\}" on the one row suggested for this Mac's total memory and "Made for
@@ -150,8 +178,8 @@ ready: an Ask then gets an honest refusal rather than a greyed option.
 
 The default local model is `qwen3.5-4b-instruct`
 (`DEFAULT_LLM_MODEL_ID`, `shared/models/llm-catalog.ts`); verified entries are
-Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real
-call; the key itself never crosses back to the renderer.
+Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Once cloud answers ship, keys are tested
+with one minimal real call; the key itself never crosses back to the renderer.
 
 ### Audio and screen — "What Yui hears and sees during a call."
 
@@ -339,9 +367,9 @@ launch; the wizard says so.
 | `hasCompletedOnboarding` | `false`                   | wizard ("Set up later" or any final action)                   |
 | `setupVersion`           | `0`                       | wizard's final actions only                                   |
 | `transcriptionMode`      | `local-parakeet`          | Settings, wizard, Home (a stored `local-whisper` is migrated) |
-| `reasoningMode`          | `local-llama`             | Settings, wizard, Home                                        |
+| `reasoningMode`          | `local-llama`             | Settings, wizard, Home (a stored cloud mode is migrated)      |
 | `localReasoningModelId`  | `qwen3.5-4b-instruct`     | Settings, wizard, Home                                        |
-| `recapReasoningMode`     | `local-llama`             | Settings                                                      |
+| `recapReasoningMode`     | `local-llama`             | Settings (a stored cloud mode is migrated)                    |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
