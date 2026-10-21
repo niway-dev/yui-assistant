@@ -1,0 +1,140 @@
+# ADR 0069 — Answering is modelled as tiers, vendors, models and options, derived as one typed tree; BYOK is available
+
+- **Status:** proposed (2026-10-21, owner decision in the design conversation; recorded by
+  `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
+  csdev19/invisible-assistant#235). **Not implemented.** `main` still stores `reasoningMode` and
+  gates every cloud choice on ADR-0068's `CLOUD_ANSWERS_AVAILABLE`.
+- **Date:** 2026-10-21
+- **Supersedes in part:** [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md)
+  — its decision 1 ("answers run on local models only") and the part of decision 2 that draws Own key
+  and the key rows disabled. Its decisions 3–7 (migration, enforcement in main, the slow-answers copy,
+  the kept cloud code, the dev override) survive in the forms described below. The rejected
+  alternative "Keep Own key available while only hosted Cloud is paused" is now the decision.
+- **Lifts the suspension of:** [ADR-0030](0030-openai-as-a-direct-reasoning-provider.md) and
+  [ADR-0031](0031-anthropic-as-a-third-reasoning-provider.md): the OpenAI and Anthropic vendors are
+  selectable again under BYOK, with the defaults those ADRs chose.
+- **Relates to:** [ADR-0018](0018-settings-are-remembered-and-owned-by-main.md) (main owns settings),
+  [ADR-0019](0019-a-digest-resolves-against-its-own-session.md) (a session keeps its own choice),
+  [ADR-0038](0038-the-chosen-provider-is-the-only-provider.md) (no
+  cross-vendor fallback; unchanged), [ADR-0040](0040-effort-and-time-budgets-per-request-kind.md),
+  [ADR-0053](0053-launch-pricing-and-question-allowance.md) and
+  [ADR-0054](0054-an-account-for-every-mode.md) (Cloud, Local and BYOK as the launch modes),
+  [ADR-0070](0070-cloud-usage-is-metered-in-credits.md), [ADR-0071](0071-effort-is-a-model-option-chosen-per-request-kind.md),
+  [ADR-0072](0072-the-answering-registry-doc-is-generated-and-checked.md).
+
+## Context
+
+The place where answers run is stored as one string, `reasoningMode`, with the values `gemini`,
+`openai`, `anthropic` and `local-llama`. Three of them name a vendor and one names a tier, so the
+string answers two different questions at once and cannot answer two others: which model, and with
+which options. Every new model or vendor is a new enum value, a validator change, a settings
+migration, an i18n key and an ADR.
+
+ADR-0068 (2026-10-21) had to pause the person's own key to pause Yui's hosted Cloud, because one
+boolean covers both. The owner did not intend that: Yui's hosted service is not ready, but bringing
+your own key has worked since Phase 8 and is the developer path. The same day, the Settings
+redesign (PR #230) drew two engine cards while onboarding drew three, because each surface derived
+its options by hand from the same enum.
+
+The owner's product intent is wider than today's four values: local models beyond the curated
+catalog, Cloud credits that may let a person pick a heavier model, and other vendors' keys later.
+All of that shares one shape — who pays, which API, which weights, which options — and T3 Code
+(`pingdotgg/t3code`, MIT) models exactly that split: a driver kind, a configured instance, a model
+slug per driver, and option descriptors (effort, thinking) declared by the model.
+
+## Decision
+
+1. **Four axes replace `reasoningMode`:** tier (`CLOUD`, `LOCAL`, `BYOK`), vendor (`YUI`, `GEMINI`,
+   `OPENAI`, `ANTHROPIC`, `LLAMA_CPP`), model (an id inside a vendor) and model options (effort among
+   them, ADR-0071). Each axis is an `as const` object with a type derived from it, an `*_INFO`
+   record and a type guard, as the hub's `constants-pattern` describes. No TypeScript enum, no JSON.
+2. **Tiers in that order, everywhere.** `CLOUD` is `coming-soon`; `LOCAL` and `BYOK` are `available`.
+   BYOK offers the three vendors that have adapters, each with the one default model and the effort
+   values already chosen (`gemini-3.8-flash`, `gpt-6.1-sol`, `claude-sonnet-5-5`; fallbacks as
+   ADR-0026, 0030, 0031 set them). Nothing more is selectable until a later decision adds it.
+3. **The allowed choices are a tree derived from the tier down**, by one pure function
+   `allowedChoices(preferences, entitlement)` that every surface and every validator in main reads.
+   Each node carries a status and an i18n message key, so each layer can block and explain. There is
+   no enumerated matrix of combinations.
+4. **Three statuses.** `available`: drawn, selectable, accepted by main. `coming-soon`: drawn disabled
+   with its message, refused by main with the same message. `disabled`: not drawn, refused by main, a
+   stored value migrated to the tier's default. A `disabled` vendor is simply absent from the tree,
+   so BYOK may list vendors Cloud does not.
+5. **Where it lives.** Types, constants, guards, the derivation and the migration are pure and go to
+   `packages/domain/src/answering/`, because tiers are vocabulary the website shares (pricing,
+   ADR-0053). `overlay-core` keeps the local model catalog (a download manifest), the resolution of a
+   selection to a vendor port, the model chains and the timing table. The desktop imports
+   `@invisible-assistant/domain/answering` only — never `packages/application`. `CLAUDE.md`'s import
+   rule is amended accordingly.
+6. **The stored shape is `AnswerPreferences { version, tier, vendor, modelId, options? }`:**
+   serializable, versioned, never carrying a key, a token or free text, so it can later sync to the
+   account. Keys stay in `credentials.json`. A session copies it at start, as `SessionSettings`
+   does today, and a digest resolves against its own copy (ADR-0019).
+7. **Lossless migration.** `local-llama` → `LOCAL` / `LLAMA_CPP` / `localReasoningModelId`;
+   `gemini`, `openai`, `anthropic` → `BYOK` / that vendor / its default model; absent or corrupt →
+   `LOCAL` with the default catalog model. Sessions stored in the old shape are read through the same
+   function. A BYOK choice without a stored key is kept, with the "Key" hint, as today.
+8. **Main enforces the tree at every door** (`settings:update`, `session:start`, provider
+   resolution), as ADR-0068 decision 4 did for the boolean. A confidential profile still forces
+   `LOCAL`.
+9. **The development override becomes `VITE_YUI_ANSWER_TIERS=<tier>:<status>`**, DEV-only, marking
+   the node `decidedBy: "dev-override"`. It replaces `VITE_YUI_CLOUD_ANSWERS` and is a no-op for a
+   person until Cloud has a model.
+10. **"Provider" leaves the code.** Bounded context _Answering_: tier, vendor, model, option.
+    `ProviderPort` becomes `VendorPort`, `resolveReasoningProvider` becomes `resolveAnswerVendor`.
+    The rename is mechanical and ships in its own PR after the registry lands; ADRs that name the old
+    identifiers get a one-line dated amendment, never a rewrite.
+
+## Alternatives rejected
+
+- **Keep `reasoningMode` and add a second boolean for BYOK.** Fixes today's bug and reproduces it
+  for the next vendor; the owner asked for the axes to be separate.
+- **Three collections and an explicit JSON of allowed combinations** (the owner's first proposal).
+  With four axes the matrix is hundreds of rows, a JSON is untyped, and "active" at which level is
+  ambiguous (Cloud is an active tier with zero models). Derivation per node is what T3 Code does.
+- **Model the tier as a property of the model.** The same `claude-sonnet-5-5` runs under BYOK (your
+  key) and under Cloud (Yui's credits); what differs is where the credential comes from, which is the
+  vendor's and the tier's business, not the model's.
+- **Put the registry in `overlay-core` only.** The pricing page must say "Local and BYOK free, Cloud
+  paid"; tiers are shared vocabulary. `packages/domain` already holds `PLAN_KINDS`.
+- **Put it in `packages/application`.** The desktop would then see services and repositories it must
+  not use; `domain` is the layer meant to be imported for types and constants.
+- **Call the tiers "providers"** (the owner's first name for them). "Provider" already means the
+  vendor adapter in 21 files of `main` and `overlay-core`; one word for two things.
+- **Hide `coming-soon` nodes.** ADR-0068 chose to show that Cloud is coming, and the owner confirmed
+  it; `disabled` exists for the cases that must not be seen.
+- **Keep the migration lossy** (ADR-0068 decision 3). No release carried that build, so nothing is
+  lost today, and the owner wants the chain of stored choices respected from here on.
+
+## Consequences
+
+- BYOK works again on the first build that ships this; Cloud stays a disabled card.
+- `settings.json` gains `answers` (an `AnswerPreferences`) and drops `reasoningMode`,
+  `localReasoningModelId` and the vendor half of `recapReasoningMode`; every stored session is read
+  through the migration. `SessionSettings`, `AppSettings`, their validators, `settings-store.ts`,
+  the fake API and the test fixtures change shape.
+- `CLOUD_ANSWERS_AVAILABLE`, `isAvailableReasoningMode`, `migrateReasoningMode` and the test mock
+  `withCloudAnswersSwitch` go; tests that used `shipCloudAnswers()` read the tree instead.
+- The desktop depends on `@invisible-assistant/domain` (zod comes with it); `CLAUDE.md`'s rule and
+  the stale line "this product's own pure domain package does not exist yet" are corrected.
+- Onboarding, Settings › Answers, Home's footer and the Settings nav read one tree; the onboarding
+  and Settings flow pages and the features docs are rewritten in the implementing PR.
+- ADR-0030 and ADR-0031 return to their own Status lines once this ships.
+- The rename (decision 10) touches about 21 files and several ADR amendments; it is scheduled, not
+  part of the first PR.
+
+## Non-goals
+
+- Yui's hosted Cloud service, its gateway or its model.
+- Syncing preferences to the account; only the shape is prepared.
+- Custom local models or new vendors; the records carry the fields, nothing is added.
+- Changing which local model is suggested or default (ADR-0015, ADR-0060).
+
+## Reopen when
+
+- Yui's hosted model ships: `CLOUD` becomes `available` with its first models and credit weights
+  (ADR-0070), and the onboarding default is reconsidered.
+- A second model is allowed under a BYOK vendor, or a new vendor's adapter lands: the node is added
+  with a dated amendment here (expectation, options discarded).
+- The website needs more than tiers from `domain/answering` (for example model names on the pricing
+  page): the split between `domain` and `overlay-core` is reviewed.
