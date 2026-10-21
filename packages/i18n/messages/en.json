@@ -12,7 +12,8 @@
     "edit": "Edit",
     "loading": "Loading…",
     "error": "Something went wrong",
-    "retry": "Retry"
+    "retry": "Retry",
+    "comingSoon": "Coming soon"
   },
   "nav": {
     "home": "Home",
@@ -114,7 +115,9 @@
     "openaiApiKeyHint": "Stored encrypted on this device. Sent only to OpenAI when you test the key or ask a question.",
     "reasoningModeAnthropic": "Anthropic (cloud)",
     "anthropicApiKeyTitle": "Anthropic API key",
-    "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question."
+    "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question.",
+    "reasoningCloudComingSoon": "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
+    "apiKeyComingSoonHint": "Cloud answers are coming soon, so this key is not used yet. A key you already saved stays on this Mac until you remove it."
   },
   "account": {
     "title": "Account",
@@ -202,7 +205,8 @@
     "needsMemory": "Made for {needed} or more; this Mac has {memory}",
     "suggestedOption": "{model} (suggested)",
     "multilingual": "All languages",
-    "languages": "Languages: {languages}"
+    "languages": "Languages: {languages}",
+    "slowNote": "Local models answer noticeably slower than cloud ones, and your Mac works harder while they do: it may get warm and the fans may spin up."
   },
   "overlay": {
     "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"
@@ -464,7 +468,8 @@
     "cloudUnknownTitle": "Something went wrong.",
     "cloudUnknownBody": "Nothing was saved. Start again.",
     "cloudNotConfiguredTitle": "This build doesn’t know where to sign in.",
-    "cloudNotConfiguredBody": "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again."
+    "cloudNotConfiguredBody": "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again.",
+    "answersCloudComingSoon": "Cloud and Own key are coming soon. Until then, answers run on this Mac."
   },
   "capture": {
     "title": "Live capture",
@@ -842,7 +847,8 @@
     "visibleStartBody": "Visible in screen share is on, so people you share your screen with, and any recording, will see Yui’s rail and panel during the call.",
     "visibleStartConfirm": "Start visible",
     "visibleStartHide": "Hide and start",
-    "visibleStartCancel": "Cancel"
+    "visibleStartCancel": "Cancel",
+    "cloudComingSoon": "Cloud answers are coming soon."
   },
   "widget": {
     "pause": "Pause",

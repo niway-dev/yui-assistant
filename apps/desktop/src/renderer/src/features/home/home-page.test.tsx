@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
 import { llmCatalogEntry, type AppSettings, type ModelEntry } from "@shared/types";
+import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -69,6 +70,14 @@ function renderHome(
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+// Cloud answers are "Coming soon" (ADR-0068): Home says so next to local answers.
+vi.mock("@shared/types", async (importOriginal) =>
+  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
+);
+afterEach(resetCloudAnswers);
+
+const SLOW_NOTE = messages.en.languageModel.slowNote;
 
 describe("HomePage", () => {
   it("asks who the call is with, with New and Start, and no capture or engine controls", async () => {
@@ -201,6 +210,34 @@ describe("HomePage", () => {
 
       await user.click(screen.getByRole("button", { name: t.changeInSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+
+    it("next to answers on this Mac, says cloud answers are coming soon and what local costs", async () => {
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" } });
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByTestId("home-local-slow-note")).toHaveTextContent(
+        `${t.cloudComingSoon} ${SLOW_NOTE}`,
+      );
+    });
+
+    it("keeps the speed note, without 'coming soon', once cloud answers ship", async () => {
+      shipCloudAnswers();
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" } });
+
+      expect(await screen.findByTestId("home-local-slow-note")).toHaveTextContent(SLOW_NOTE);
+      expect(screen.getByTestId("home-local-slow-note")).not.toHaveTextContent(t.cloudComingSoon);
+    });
+
+    it("says nothing about local speed while a call would answer in the cloud", async () => {
+      shipCloudAnswers();
+      installFakeApi({ geminiHasKey: true });
+      renderHome();
+
+      await screen.findByText(t.fromDefaults);
+      expect(screen.queryByTestId("home-local-slow-note")).not.toBeInTheDocument();
     });
 
     it("says a confidential profile keeps answers on this Mac against a cloud default", async () => {

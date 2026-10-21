@@ -9,6 +9,7 @@ import {
   DEFAULT_OPENAI_MODEL_ID,
   llmCatalogEntry,
 } from "@shared/types";
+import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +33,14 @@ vi.mock("@renderer/features/capture/use-mic-level", () => ({
     return micLevel.value;
   },
 }));
+
+// Cloud answers are "Coming soon" (ADR-0068). The Cloud and Own key flows stay
+// covered for the day they ship: a test that calls `shipCloudAnswers()` runs
+// as if they had.
+vi.mock("@shared/types", async (importOriginal) =>
+  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
+);
+afterEach(resetCloudAnswers);
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -135,7 +144,65 @@ describe("SetupWizard", () => {
   });
 
   describe("Stage 1, Answers", () => {
+    it("while cloud answers are coming soon, draws Cloud and Own key disabled and starts on Local", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      const radios = screen.getAllByRole("radio");
+      expect(radios).toHaveLength(3);
+      expect(radios[0]).toHaveAccessibleName(/^Cloud.*Coming soon/);
+      expect(radios[0]).toBeDisabled();
+      expect(radios[0]).not.toHaveAccessibleName(/Recommended/);
+      expect(radios[1]).toHaveAccessibleName(/^Local/);
+      expect(radios[1]).toBeEnabled();
+      expect(radios[1]).toBeChecked();
+      expect(radios[2]).toHaveAccessibleName(/^Own key.*Coming soon/);
+      expect(radios[2]).toBeDisabled();
+      expect(
+        screen.getByText("Cloud and Own key are coming soon. Until then, answers run on this Mac."),
+      ).toBeVisible();
+      expect(screen.queryByTestId("cloud-account-status")).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Provider and model" })).toBeNull();
+    });
+
+    it("clicking a coming-soon card selects nothing", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await user.click(screen.getByText("Own key"));
+      await user.click(screen.getByText("Cloud"));
+
+      expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
+      expect(screen.queryByTestId("api-key-row-anthropic")).not.toBeInTheDocument();
+    });
+
+    it("says local answers are slower and make the Mac work harder", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      expect(screen.getByTestId("local-slow-note")).toHaveTextContent(
+        "Local models answer noticeably slower than cloud ones, and your Mac works harder while they do: it may get warm and the fans may spin up.",
+      );
+    });
+
+    it("saves local answers even when the stored mode is still a cloud one", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "gemini" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
+        ...FRESH,
+        reasoningMode: "gemini",
+      });
+      await user.click(continueButton());
+      await user.click(continueButton());
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
+      expect(state.settings.reasoningMode).toBe("local-llama");
+    });
+
     it("offers Cloud (preselected and recommended), Local and Own key in the design's order", () => {
+      shipCloudAnswers();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
       const radios = screen.getAllByRole("radio");
@@ -150,6 +217,7 @@ describe("SetupWizard", () => {
     });
 
     it("Cloud reads the account: no sign-in inside the card, 'not tracked yet' instead of a counter", async () => {
+      shipCloudAnswers();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
 
@@ -167,6 +235,7 @@ describe("SetupWizard", () => {
     });
 
     it("Cloud with the trial already used keeps Continue off and points to Local or Own key", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         // A counted account, which nothing produces until the gateway counts questions.
@@ -200,6 +269,7 @@ describe("SetupWizard", () => {
     });
 
     it("choosing Cloud never changes the saved reasoning provider", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "openai" },
@@ -219,6 +289,7 @@ describe("SetupWizard", () => {
     });
 
     it("Own key enables Continue only once the selected provider's key is saved", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({
         settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
@@ -362,6 +433,7 @@ describe("SetupWizard", () => {
     });
 
     it("Own key covers every provider with its shipped default model", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
@@ -385,6 +457,7 @@ describe("SetupWizard", () => {
     });
 
     it("shows one key row for the selected provider and swaps it on a switch", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
@@ -709,6 +782,7 @@ describe("SetupWizard", () => {
     });
 
     it("reports answers from the live key state, and Change goes back to Access", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
@@ -748,6 +822,7 @@ describe("SetupWizard", () => {
     });
 
     it("reports Cloud answers as simulated, never as live", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
@@ -887,6 +962,7 @@ describe("SetupWizard", () => {
     });
 
     it("tells a Cloud choice that its answers are simulated, pointing at Answers", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await waitForCloudReady();
@@ -1039,6 +1115,7 @@ describe("SetupWizard", () => {
     });
 
     it("Keep as is passes Access even when the saved provider has no key", async () => {
+      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />);

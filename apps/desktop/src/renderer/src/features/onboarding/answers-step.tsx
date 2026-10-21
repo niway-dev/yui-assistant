@@ -1,6 +1,7 @@
 import { Cpu, KeyRound, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
+  CLOUD_ANSWERS_AVAILABLE,
   DEFAULT_ANTHROPIC_MODEL_ID,
   DEFAULT_GEMINI_MODEL_ID,
   DEFAULT_OPENAI_MODEL_ID,
@@ -91,7 +92,9 @@ export type AnswersWhere = "cloud" | "local" | "own-key";
 
 /**
  * Stage 1, Answers (design "Onboarding v2"): three cards, Cloud first and
- * preselected on a first run. Signing in already happened (the welcome screen,
+ * preselected on a first run — once cloud answers ship. Until then
+ * (`CLOUD_ANSWERS_AVAILABLE`, ADR-0068) Cloud and Own key are drawn disabled
+ * with "Coming soon", and Local is the one choice, preselected. Signing in already happened (the welcome screen,
  * ADR-0054), so Cloud only reads the account snapshot; Local and Own key
  * keep the real flows they always had (the local model download, the
  * provider key stored in the credentials API). There is no Yui Cloud provider
@@ -132,8 +135,9 @@ export function AnswersStep({
           title={t("onboarding.answersCloudTitle")}
           body={t("onboarding.answersCloudBody")}
           foot={t("onboarding.answersCloudFoot")}
-          tag={t("onboarding.answersCloudTag")}
-          tone="recommended"
+          tag={t(CLOUD_ANSWERS_AVAILABLE ? "onboarding.answersCloudTag" : "common.comingSoon")}
+          tone={CLOUD_ANSWERS_AVAILABLE ? "recommended" : "soon"}
+          disabled={!CLOUD_ANSWERS_AVAILABLE}
           onSelect={() => onWhere("cloud")}
         />
         <WhereCard
@@ -154,9 +158,15 @@ export function AnswersStep({
           title={t("onboarding.answersOwnKeyTitle")}
           body={t("onboarding.answersOwnKeyBody")}
           foot={t("onboarding.answersOwnKeyFoot")}
+          tag={CLOUD_ANSWERS_AVAILABLE ? undefined : t("common.comingSoon")}
+          tone={CLOUD_ANSWERS_AVAILABLE ? undefined : "soon"}
+          disabled={!CLOUD_ANSWERS_AVAILABLE}
           onSelect={() => onWhere("own-key")}
         />
       </div>
+      {!CLOUD_ANSWERS_AVAILABLE && (
+        <p className={styles.note}>{t("onboarding.answersCloudComingSoon")}</p>
+      )}
 
       {where === "cloud" && (
         <CloudAccountStatus
@@ -169,6 +179,9 @@ export function AnswersStep({
         <>
           <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
           <p className={styles.note}>{t("onboarding.answersLocalNote")}</p>
+          <p className={styles.note} data-testid="local-slow-note">
+            {t("languageModel.slowNote")}
+          </p>
         </>
       )}
       {where === "own-key" && (
@@ -223,6 +236,7 @@ function WhereCard({
   foot,
   tag,
   tone,
+  disabled = false,
   onSelect,
 }: {
   name: string;
@@ -232,15 +246,24 @@ function WhereCard({
   title: string;
   body: string;
   foot: string;
-  /** Only Cloud has one: Local and Own key need no label now that every mode has an account. */
+  /** Cloud's offer, or "Coming soon" on a card that cannot be chosen yet. Local never has one. */
   tag?: string;
-  tone?: "recommended";
+  tone?: "recommended" | "soon";
+  /** A card for answers this build cannot give yet (ADR-0068): drawn, never selectable. */
+  disabled?: boolean;
   onSelect: () => void;
 }) {
   return (
-    <label className={styles.whereCard} data-checked={checked}>
+    <label className={styles.whereCard} data-checked={checked} data-disabled={disabled}>
       <span className={styles.whereHead}>
-        <input type="radio" name={name} value={value} checked={checked} onChange={onSelect} />
+        <input
+          type="radio"
+          name={name}
+          value={value}
+          checked={checked}
+          disabled={disabled}
+          onChange={onSelect}
+        />
         <Icon size={16} aria-hidden="true" />
         <span className={styles.whereTitle}>{title}</span>
       </span>

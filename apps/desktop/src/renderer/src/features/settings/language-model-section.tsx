@@ -70,6 +70,11 @@ export function LanguageModelSection() {
         <p className={styles.nextSession}>
           {t("languageModel.nextSession", { model: settings.localReasoningModelId })}
         </p>
+        {/* Honest about the cost of answering on this Mac (ADR-0068): it is the
+            only engine while cloud answers are "Coming soon". */}
+        <p className={styles.meta} data-testid="local-slow-note">
+          {t("languageModel.slowNote")}
+        </p>
         {blockedBySession && (
           <p className={styles.warning} role="alert">
             {t("languageModel.blockedBySession")}

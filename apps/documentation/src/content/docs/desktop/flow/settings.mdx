@@ -14,7 +14,7 @@ model.
 
 - Sidebar → "Settings"; sidebar → "Shortcuts" (the same shortcuts section on its
   own page, `features/shortcuts/shortcuts-page.tsx`).
-- Home → "Change defaults" (Settings), "Add a key" (Settings › Reasoning with
+- Home → "Change defaults" (Settings), "Add a key" (once cloud answers ship; Settings › Reasoning with
   that provider's key row focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
   base app forward during a session.
@@ -108,15 +108,40 @@ Run bun run setup:local from the repository root to install it.").
 
 ### Reasoning — "Reasoning" / "Which engine answers, plus the credential a cloud call needs."
 
-| Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Reasoning"                                               | "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready." | Select: "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)", "This Mac" (`settings.reasoningMode`, default `local-llama`)                                                                                                                                    |
-| "Recap engine"                                            | "Manual recaps run on this engine. Local costs no tokens."                                                                        | Same four options (`settings.recapReasoningMode`, default `local-llama`)                                                                                                                                                                                         |
-| "Gemini API key" / "OpenAI API key" / "Anthropic API key" | "Stored encrypted on this device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a question."                  | `ApiKeyRow`: "Paste your API key", "Save", "Remove", "Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error; status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now. It is only used when the main model fails." |
+| Row                                                       | Hint                                                                                                                              | Control                                                                                                                                                                                      |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Reasoning"                                               | "A confidential profile always reasons locally, regardless of this preference — and refuses to run until a local model is ready." | Select: "Gemini (cloud) — Coming soon", "OpenAI (cloud) — Coming soon", "Anthropic (cloud) — Coming soon" (all three disabled), "This Mac" (`settings.reasoningMode`, default `local-llama`) |
+| "Recap engine"                                            | "Manual recaps run on this engine. Local costs no tokens."                                                                        | Same four options, the same three disabled (`settings.recapReasoningMode`, default `local-llama`)                                                                                            |
+| "Gemini API key" / "OpenAI API key" / "Anthropic API key" | "Cloud answers are coming soon, so this key is not used yet. A key you already saved stays on this Mac until you remove it."      | `ApiKeyRow` with `comingSoon`: status "Coming soon", no key field, no "Save" and no "Test" (a test is a real provider call); "Remove" only when a key is already stored                      |
+
+Under the selects: "Cloud answers are coming soon. Until then, every answer and
+recap runs on this Mac." Cloud answers are paused until the hosted cloud model
+ships (ADR-0068, `CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`). In
+`bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns them back
+on for testing; a packaged build ignores it. Main
+enforces it too: `settings:update` refuses a cloud `reasoningMode` or
+`recapReasoningMode` ("Invalid value for settings field …"), a cloud value already
+in `settings.json` is read back as `local-llama` (and written so on the next save),
+and resolving a provider for an Ask, recap or digest in a cloud mode refuses with
+"Cloud answers are coming soon. For now, answers run on this Mac: choose the local
+model in Settings." without reading any key. A digest of a session recorded on a
+cloud provider runs on this Mac instead.
+
+:::note[Planned, not built: cloud answers]
+When the hosted cloud model ships, the cloud options become selectable again and
+each key row goes back to its full form: "Paste your API key", "Save", "Remove",
+"Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error;
+status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now.
+It is only used when the main model fails."; hint "Stored encrypted on this
+device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a
+question." That code stays and is tested with the flag switched on.
+:::
 
 Then the **"Language model"** section (`language-model-section.tsx`): "Answers
 your questions from what you gave it — runs on this machine, once a model is
-downloaded.", "Next session reasons with: \{model\}", one row per catalog entry
+downloaded.", "Next session reasons with: \{model\}", the note "Local models answer
+noticeably slower than cloud ones, and your Mac works harder while they do: it may
+get warm and the fans may spin up.", one row per catalog entry
 with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
 for 24 GB or more; about twice as slow as Balanced"), "Suggested for this Mac's
 \{memory\}" on the one row suggested for this Mac's total memory and "Made for
@@ -129,8 +154,8 @@ ready: an Ask then gets an honest refusal rather than a greyed option.
 
 The default local model is `qwen3.5-4b-instruct`
 (`DEFAULT_LLM_MODEL_ID`, `shared/models/llm-catalog.ts`); verified entries are
-Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real
-call; the key itself never crosses back to the renderer.
+Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Once cloud answers ship, keys are tested
+with one minimal real call; the key itself never crosses back to the renderer.
 
 ### Permissions — "Permissions" / "The real, current OS status — not just whether it's enabled here."
 
@@ -255,9 +280,9 @@ launch; the wizard says so.
 | `hasCompletedOnboarding` | `false`                   | wizard ("Set up later" or any final action)                   |
 | `setupVersion`           | `0`                       | wizard's final actions only                                   |
 | `transcriptionMode`      | `local-parakeet`          | Settings, wizard, Home (a stored `local-whisper` is migrated) |
-| `reasoningMode`          | `local-llama`             | Settings, wizard, Home                                        |
+| `reasoningMode`          | `local-llama`             | Settings, wizard, Home (a stored cloud mode is migrated)      |
 | `localReasoningModelId`  | `qwen3.5-4b-instruct`     | Settings, wizard, Home                                        |
-| `recapReasoningMode`     | `local-llama`             | Settings                                                      |
+| `recapReasoningMode`     | `local-llama`             | Settings (a stored cloud mode is migrated)                    |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in

@@ -99,6 +99,26 @@ describe("settings IPC — settings:update", () => {
     expect(store.get().localReasoningModelId).toBe(DEFAULT_LLM_MODEL_ID);
   });
 
+  // ADR-0068: cloud answers are "Coming soon"; Settings draws them disabled,
+  // and main refuses one that arrives anyway.
+  it("refuses a cloud reasoning or recap mode, and stores nothing", () => {
+    const store = register();
+    const handler = handlerFor(IPC_CHANNELS.settingsUpdate);
+
+    for (const mode of ["gemini", "openai", "anthropic"]) {
+      expect(() => handler({}, { reasoningMode: mode })).toThrow(
+        /invalid value for settings field "reasoningMode"/i,
+      );
+      expect(() => handler({}, { recapReasoningMode: mode })).toThrow(
+        /invalid value for settings field "recapReasoningMode"/i,
+      );
+    }
+    expect(store.get()).toMatchObject({
+      reasoningMode: "local-llama",
+      recapReasoningMode: "local-llama",
+    });
+  });
+
   it("round-trips every AppSettings field the renderer is allowed to change", async () => {
     const store = register();
     const handler = handlerFor(IPC_CHANNELS.settingsUpdate);
@@ -120,7 +140,7 @@ describe("settings IPC — settings:update", () => {
       transcriptionMode: "local-parakeet",
       reasoningMode: "local-llama",
       localReasoningModelId: OTHER_LLM_MODEL_ID,
-      recapReasoningMode: "gemini",
+      recapReasoningMode: "local-llama",
       microphoneDeviceId: "usb-mic-1",
     };
     const patch: Partial<AppSettings> = Object.fromEntries(

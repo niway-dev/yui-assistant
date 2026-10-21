@@ -6,7 +6,9 @@
   stable prefix with `cache_control: { type: "ephemeral" }`
   (`apps/desktop/src/main/ai/anthropic-provider.ts`). Unit-tested against fakes
   only, **not yet exercised against the live Anthropic API**, and prompt caching
-  has not been verified live.
+  has not been verified live. **Suspended since 2026-10-21 by
+  [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md):** the `anthropic`
+  mode cannot be chosen until the hosted cloud model ships; the adapter stays.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0030's non-goal "Any other provider", and D14's reasoning axis
   (`gemini | openai | local-llama` becomes `gemini | openai | anthropic |
@@ -138,3 +140,12 @@ the owner can choose per session and compare.
   adapter.
 - A live measurement shows the stable prefix does not cache, or the 6 s budget
   sends most live answers to Haiku.
+
+## Amendment (2026-10-21): suspended until the hosted cloud model ships
+
+[ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md) closes every cloud
+reasoning mode, `anthropic` included, until the hosted cloud model ships. Settings lists "Anthropic
+(cloud) — Coming soon" disabled, the Anthropic key row has no key field and no Test, a stored
+`anthropic` mode is read back as `local-llama`, and main refuses the mode at `settings:update`,
+`session:start` and provider resolution. The adapter, its default and fallback models and its tests
+are unchanged and unreached. The decision above returns when ADR-0068 is reopened.

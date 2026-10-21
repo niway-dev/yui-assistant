@@ -1,6 +1,6 @@
 import { isLocale } from "@invisible-assistant/i18n";
 import { llmCatalogEntry } from "../models/llm-catalog";
-import { isReasoningMode, isTranscriptionMode } from "./ai";
+import { isAvailableReasoningMode, isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
 import { isAliasDeviceId } from "./capture";
 import { isSetupVersion, isThemePreference, type AppSettings } from "./settings";
@@ -48,13 +48,15 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     setupVersion: (value): value is AppSettings["setupVersion"] => isSetupVersion(value),
     transcriptionMode: (value): value is AppSettings["transcriptionMode"] =>
       isTranscriptionMode(value),
-    reasoningMode: (value): value is AppSettings["reasoningMode"] => isReasoningMode(value),
+    // A cloud mode is refused while cloud answers are "Coming soon" (ADR-0068).
+    reasoningMode: (value): value is AppSettings["reasoningMode"] =>
+      isAvailableReasoningMode(value),
     // Validated against the catalog, not a closed enum: a stored id may name
     // any entry, verified or not.
     localReasoningModelId: (value): value is AppSettings["localReasoningModelId"] =>
       typeof value === "string" && llmCatalogEntry(value) !== null,
     recapReasoningMode: (value): value is AppSettings["recapReasoningMode"] =>
-      isReasoningMode(value),
+      isAvailableReasoningMode(value),
     // `null` clears it; a string must be a concrete device, never an alias.
     microphoneDeviceId: (value): value is AppSettings["microphoneDeviceId"] =>
       value === null || (typeof value === "string" && !isAliasDeviceId(value)),

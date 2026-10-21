@@ -2,7 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Headphones, Plus } from "lucide-react";
 import type { MessageKey } from "@invisible-assistant/i18n";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { isRunnable, llmCatalogEntry, type MeetingDto } from "@shared/types";
+import {
+  CLOUD_ANSWERS_AVAILABLE,
+  LOCAL_REASONING_MODE,
+  isAvailableReasoningMode,
+  isRunnable,
+  llmCatalogEntry,
+  type MeetingDto,
+} from "@shared/types";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
 import { useAccount } from "@renderer/features/account/use-account";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
@@ -122,13 +129,19 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
   const account = useAccount();
   const rerun = mode === "replay";
+  // The saved mode as this build can run it: main already reads a stored cloud
+  // mode back as local while cloud answers are "Coming soon" (ADR-0068); this
+  // keeps a draft from ever carrying one into the save.
+  const savedReasoningMode = isAvailableReasoningMode(settings.reasoningMode)
+    ? settings.reasoningMode
+    : LOCAL_REASONING_MODE;
   const [stageIndex, setStageIndex] = useState(0);
   const [maxReached, setMaxReached] = useState(0);
   const [practice, setPractice] = useState(false);
   const [draft, setDraft] = useState<SetupDraft>(() => ({
     audioMode: settings.audioMode,
     transcriptionMode: LOCAL_TRANSCRIPTION.mode,
-    reasoningMode: settings.reasoningMode,
+    reasoningMode: savedReasoningMode,
     localReasoningModelId: settings.localReasoningModelId,
     microphoneDeviceId: settings.microphoneDeviceId,
     threadName: "",
@@ -136,9 +149,11 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     useCase: null,
   }));
   // A first run starts on Cloud, the recommended card; a replay starts from
-  // what is saved (which is never Cloud).
+  // what is saved (which is never Cloud). While cloud answers are "Coming
+  // soon" (ADR-0068) both cloud cards are disabled, so every run starts on
+  // Local — the saved mode is `local-llama` anyway, main migrates any other.
   const [where, setWhere] = useState<AnswersWhere>(
-    rerun ? whereOf(settings.reasoningMode) : "cloud",
+    !CLOUD_ANSWERS_AVAILABLE ? "local" : rerun ? whereOf(savedReasoningMode) : "cloud",
   );
   // The provider the Own key card selects; kept apart from `reasoningMode`
   // so flipping to another card and back does not forget the choice.
@@ -252,17 +267,17 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           ? "local-llama"
           : choice === "own-key"
             ? ownProvider
-            : settings.reasoningMode,
+            : savedReasoningMode,
     });
   };
 
   /** Replay only: drop this stage's draft changes and move on. */
   const keepAsIs = (): void => {
     if (stage === "access") {
-      setWhere(whereOf(settings.reasoningMode));
+      setWhere(whereOf(savedReasoningMode));
       setOwnProvider(savedOwnProvider);
       patch({
-        reasoningMode: settings.reasoningMode,
+        reasoningMode: savedReasoningMode,
         localReasoningModelId: settings.localReasoningModelId,
       });
     } else if (stage === "ready") {
