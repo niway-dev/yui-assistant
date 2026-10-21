@@ -35,6 +35,14 @@ control.
 | "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the checkbox itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                              | Checkbox (live window state, not persisted)                                                                    |
 | "Visible in screen share" | "Off, Yui stays out of screen shares and recordings, and only you can see it. On, everyone in your share sees every Yui window, which helps when you walk someone through it. This is the only place to change it. Turns off again each time you open Yui." | Checkbox (ADR-0066; applies to every window at once; never persisted). An "On" badge beside the label while on |
 
+Every "Select" in Settings is a list drawn inside the window (`ui/select.tsx`), never the
+operating system's picker, so it stays out of a screen share together with the window. It opens
+with a click, Enter, Space or the arrow keys; inside the list the arrows, Home/End and PageUp/
+PageDown move, typing a letter jumps to the matching option, Enter or Space chooses, and Esc
+closes without changing. A disabled option (for example "Light — Not available") cannot be
+chosen. The list flips above the control or scrolls when there is no room below. Not verified
+live in a screen share yet.
+
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
 and, after a completed check, "checked just now" / "checked \{minutes\} min ago" / "checked

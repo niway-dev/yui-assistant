@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import { expectSelectValue, openSelect, selectOption } from "@renderer/test/select";
 import { SettingsPage } from "./settings-page";
 
 // Cloud answers are "Coming soon" (ADR-0068). The key rows and the cloud
@@ -64,8 +65,8 @@ describe("SettingsPage", () => {
       settings({ locale: "es", theme: "dark" }),
     );
 
-    expect(screen.getByLabelText("Idioma")).toHaveValue("es");
-    expect(screen.getByLabelText("Tema")).toHaveValue("dark");
+    expectSelectValue(screen.getByLabelText("Idioma"), "es");
+    expectSelectValue(screen.getByLabelText("Tema"), "dark");
   });
 
   /**
@@ -76,7 +77,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    await user.selectOptions(screen.getByLabelText("Language"), "es");
+    await selectOption(user, screen.getByLabelText("Language"), "es");
 
     expect(await screen.findByLabelText("Idioma")).toBeInTheDocument();
   });
@@ -86,7 +87,7 @@ describe("SettingsPage", () => {
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    await user.selectOptions(screen.getByLabelText("Theme"), "dark");
+    await selectOption(user, screen.getByLabelText("Theme"), "dark");
 
     expect(state.settings.theme).toBe("dark");
   });
@@ -212,9 +213,9 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Capture");
 
-      expect(screen.getByLabelText("Audio mode")).toHaveValue("system");
+      expectSelectValue(screen.getByLabelText("Audio mode"), "system");
 
-      await user.selectOptions(screen.getByLabelText("Audio mode"), "microphone");
+      await selectOption(user, screen.getByLabelText("Audio mode"), "microphone");
 
       expect(state.settings.audioMode).toBe("microphone");
     });
@@ -250,9 +251,9 @@ describe("SettingsPage", () => {
       await openGroup(user, "Capture");
 
       const select = await screen.findByLabelText("Capture display");
-      await waitFor(() => expect(screen.getByText("Display 2 (2560×1440)")).toBeInTheDocument());
-
-      await user.selectOptions(select, "2");
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getByText("Display 2 (2560×1440)")).toBeInTheDocument());
+      await user.click(list.getByRole("option", { name: "Display 2 (2560×1440)" }));
 
       expect(state.settings.captureDisplayId).toBe("2");
     });
@@ -266,7 +267,7 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Capture");
 
-      expect(screen.getByLabelText("Capture display")).toHaveValue("");
+      expectSelectValue(screen.getByLabelText("Capture display"), "");
 
       await openGroup(user, "Permissions");
       await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
@@ -283,16 +284,22 @@ describe("SettingsPage", () => {
       );
 
       await openGroup(user, "Transcription");
-      expect(screen.getByLabelText("Transcription")).toHaveValue("local-parakeet");
+      expectSelectValue(screen.getByLabelText("Transcription"), "local-parakeet");
       // Listed, named for what it is, and not selectable (owner decision
       // 2026-10-13): nothing implements it.
-      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
-      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
+      const transcription = await openSelect(user, screen.getByLabelText("Transcription"));
+      expect(
+        transcription.getByRole("option", { name: "Local model (Parakeet)" }),
+      ).not.toHaveAttribute("aria-disabled");
+      expect(
+        transcription.getByRole("option", { name: "Gemini Live (not built yet)" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      await user.keyboard("{Escape}");
       expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
       await openGroup(user, "Reasoning");
-      expect(screen.getByLabelText("Reasoning")).toHaveValue("gemini");
-      await user.selectOptions(screen.getByLabelText("Reasoning"), "local-llama");
+      expectSelectValue(screen.getByLabelText("Reasoning"), "gemini");
+      await selectOption(user, screen.getByLabelText("Reasoning"), "local-llama");
       expect(state.settings.reasoningMode).toBe("local-llama");
     });
 
@@ -305,11 +312,17 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Reasoning");
       for (const label of ["Reasoning", "Recap engine"]) {
-        const select = within(screen.getByLabelText(label));
-        expect(select.getByRole("option", { name: "This Mac" })).toBeEnabled();
+        const select = await openSelect(user, screen.getByLabelText(label));
+        expect(select.getByRole("option", { name: "This Mac" })).not.toHaveAttribute(
+          "aria-disabled",
+        );
         for (const cloud of ["Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
-          expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toBeDisabled();
+          expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toHaveAttribute(
+            "aria-disabled",
+            "true",
+          );
         }
+        await user.keyboard("{Escape}");
       }
       expect(screen.getByTestId("settings-cloud-coming-soon")).toHaveTextContent(
         "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
@@ -367,9 +380,9 @@ describe("SettingsPage", () => {
 
       await openGroup(user, "Reasoning");
 
-      expect(screen.getByLabelText("Recap engine")).toHaveValue("local-llama");
+      expectSelectValue(screen.getByLabelText("Recap engine"), "local-llama");
 
-      await user.selectOptions(screen.getByLabelText("Recap engine"), "gemini");
+      await selectOption(user, screen.getByLabelText("Recap engine"), "gemini");
       expect(state.settings.recapReasoningMode).toBe("gemini");
     });
 

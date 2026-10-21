@@ -20,7 +20,6 @@ import {
   isTranscriptionMode,
   type CaptureDisplayOption,
   type PermissionStatus,
-  type ReasoningMode,
   type TranscriptionMode,
 } from "@shared/types";
 import { AccountSettings } from "@renderer/features/account/account-settings";
@@ -30,7 +29,7 @@ import { useSettings } from "@renderer/app/settings-store";
 import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permission-status-label";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
-import { Select } from "@renderer/ui/select";
+import { Select, SelectOption } from "@renderer/ui/select";
 import { ApiKeyRow } from "./api-key-row";
 import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
 import { LanguageModelSection } from "./language-model-section";
@@ -67,24 +66,29 @@ const REASONING_MODE_LABEL = {
 } as const;
 
 /**
- * One reasoning-mode option, for the answers and the recap selects alike. A
+ * The reasoning-mode options, for the answers and the recap selects alike. A
  * cloud mode is listed but disabled with "Coming soon" until cloud answers ship
  * (ADR-0068), the same way Light theme and `gemini-live` are drawn: a stated
  * constraint, not a missing control. Main refuses one that arrives anyway.
+ *
+ * A function, not a component: `Select` reads its direct children to draw the
+ * list, so the options must be elements it can see, not a component that
+ * renders them.
  */
-function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
-  const t = useTranslations();
-  const available = isAvailableReasoningMode(mode);
-  return (
-    <option value={mode} disabled={!available}>
-      {available
-        ? t(REASONING_MODE_LABEL[mode])
-        : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
-    </option>
-  );
+function reasoningModeOptions(t: (key: MessageKey) => string) {
+  return REASONING_MODES.map((mode) => {
+    const available = isAvailableReasoningMode(mode);
+    return (
+      <SelectOption key={mode} value={mode} disabled={!available}>
+        {available
+          ? t(REASONING_MODE_LABEL[mode])
+          : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
+      </SelectOption>
+    );
+  });
 }
 
-/** `""` stands for "primary display" (`captureDisplayId: null`) — `<select>` values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
+/** `""` stands for "primary display" (`captureDisplayId: null`) — a select's values are always strings, so `null` needs a real sentinel rather than being unrepresentable. */
 const PRIMARY_DISPLAY_VALUE = "";
 
 /**
@@ -423,9 +427,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                     if (isAvailableReasoningMode(next)) void setReasoningMode(next);
                   }}
                 >
-                  {REASONING_MODES.map((mode) => (
-                    <ReasoningModeOption key={mode} mode={mode} />
-                  ))}
+                  {reasoningModeOptions(t)}
                 </Select>
               </div>
 
@@ -442,9 +444,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
                     if (isAvailableReasoningMode(next)) void setRecapReasoningMode(next);
                   }}
                 >
-                  {REASONING_MODES.map((mode) => (
-                    <ReasoningModeOption key={mode} mode={mode} />
-                  ))}
+                  {reasoningModeOptions(t)}
                 </Select>
               </div>
 
