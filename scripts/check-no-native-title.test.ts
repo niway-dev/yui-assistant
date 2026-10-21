@@ -7,6 +7,11 @@ describe("check-no-native-title", () => {
     expect(findNativeTitles("f.tsx", src)).toHaveLength(2);
   });
 
+  test("flags an SVG <title> element, which is the same native tooltip", () => {
+    const src = `const a = <svg><title>Pause</title><path d="M0 0" /></svg>;`;
+    expect(findNativeTitles("f.tsx", src)).toEqual(["f.tsx:1: <title> element (SVG tooltip)"]);
+  });
+
   test("allows title as a component prop", () => {
     expect(findNativeTitles("f.tsx", `const a = <Card title="x"><h2>x</h2></Card>;`)).toEqual([]);
   });
