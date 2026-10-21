@@ -312,6 +312,10 @@
   --dur-hover: 140ms;
   --dur-panel: 200ms;
   --dur-expand: 280ms;
+
+  /* Orders a popover above the page *inside its own window*; a z-index can
+     never move anything into or out of another window. */
+  --z-popover: 1000;
 }
 
 /*

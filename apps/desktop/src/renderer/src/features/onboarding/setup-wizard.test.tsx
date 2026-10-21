@@ -12,6 +12,7 @@ import {
 import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
 import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
+import { expectSelectValue, openSelect, selectOption } from "@renderer/test/select";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_PROVIDERS } from "./answers-step";
 import { SETUP_STAGES, SetupWizard } from "./setup-wizard";
@@ -316,7 +317,8 @@ describe("SetupWizard", () => {
       expect(screen.getByText("Answers connected. You can change this later.")).toBeInTheDocument();
 
       // Another provider has no key: the gate is per provider, read live.
-      await user.selectOptions(
+      await selectOption(
+        user,
         screen.getByRole("combobox", { name: "Provider and model" }),
         "openai",
       );
@@ -352,8 +354,9 @@ describe("SetupWizard", () => {
       await chooseThisMac(user);
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
-      await user.selectOptions(select, "qwen3.5-9b-instruct");
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(2));
+      await user.click(list.getByRole("option", { name: /qwen3\.5-9b-instruct/ }));
 
       expect(screen.getByText(/Heavy — for 24 GB or more/)).toBeInTheDocument();
       expect(screen.getByText(/5\.7 GB/)).toBeInTheDocument();
@@ -393,14 +396,16 @@ describe("SetupWizard", () => {
       await chooseThisMac(user);
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(select).toHaveValue("qwen3.5-2b-instruct"));
+      await waitFor(() => expectSelectValue(select, "qwen3.5-2b-instruct"));
+      const list = await openSelect(user, select);
       expect(
-        screen.getByRole("option", { name: "qwen3.5-2b-instruct (suggested)" }),
+        list.getByRole("option", { name: "qwen3.5-2b-instruct (suggested)" }),
       ).toBeInTheDocument();
+      await user.keyboard("{Escape}");
       expect(screen.getByText("Suggested for this Mac's 8 GB")).toBeInTheDocument();
 
       // A model made for more memory than this Mac has says so, and stays selectable.
-      await user.selectOptions(select, "qwen3.5-9b-instruct");
+      await selectOption(user, select, "qwen3.5-9b-instruct");
       expect(screen.getByText("Made for 24 GB or more; this Mac has 8 GB")).toBeInTheDocument();
     });
 
@@ -428,8 +433,9 @@ describe("SetupWizard", () => {
       });
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
-      expect(select).toHaveValue("qwen3.5-9b-instruct");
+      const list = await openSelect(userEvent.setup(), select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(2));
+      expectSelectValue(select, "qwen3.5-9b-instruct");
     });
 
     it("Own key covers every provider with its shipped default model", async () => {
@@ -439,12 +445,11 @@ describe("SetupWizard", () => {
 
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
-      const select = screen.getByRole("combobox", { name: "Provider and model" });
-      expect(
-        within(select)
-          .getAllByRole("option")
-          .map((option) => option.textContent),
-      ).toEqual([
+      const select = await openSelect(
+        user,
+        screen.getByRole("combobox", { name: "Provider and model" }),
+      );
+      expect(select.getAllByRole("option").map((option) => option.textContent)).toEqual([
         "Claude Sonnet 5.5 · Anthropic",
         "GPT-6.1 Sol · OpenAI",
         "Gemini 3.8 Flash · Google",
@@ -471,7 +476,8 @@ describe("SetupWizard", () => {
         screen.getByText(/Stored encrypted on this Mac\. You pay Anthropic directly/),
       ).toBeVisible();
 
-      await user.selectOptions(
+      await selectOption(
+        user,
         screen.getByRole("combobox", { name: "Provider and model" }),
         "openai",
       );
@@ -581,16 +587,17 @@ describe("SetupWizard", () => {
       await reach(user, "ready");
 
       const select = await screen.findByRole("combobox", { name: "Microphone" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
-      expect(
-        within(select)
-          .getAllByRole("option")
-          .map((option) => option.textContent),
-      ).toEqual(["System default", "MacBook Pro Microphone", "Shure MV7"]);
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(3));
+      expect(list.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
+        "MacBook Pro Microphone",
+        "Shure MV7",
+      ]);
 
-      await user.selectOptions(select, "usb-mic-1");
+      await user.click(list.getByRole("option", { name: "Shure MV7" }));
 
-      expect(select).toHaveValue("usb-mic-1");
+      expectSelectValue(select, "usb-mic-1");
       expect(state.settings.microphoneDeviceId).toBeNull();
       expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent("Allowed · Shure MV7");
       expect(screen.getByRole("meter", { name: "Microphone level" })).toBeInTheDocument();
@@ -620,7 +627,7 @@ describe("SetupWizard", () => {
 
       const select = await screen.findByRole("combobox", { name: "Microphone" });
       expect(select).toBeEnabled();
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "system");
       expect(select).toBeDisabled();
     });
 
@@ -709,7 +716,7 @@ describe("SetupWizard", () => {
 
       // Any re-render reads the new level; changing Listen to is one.
       micLevel.value = { level: 0.4, status: "listening" };
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "microphone");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "microphone");
 
       await waitFor(() => expect(mic).toHaveTextContent("Heard you · System default"));
     });
@@ -724,9 +731,9 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
 
       const listen = screen.getByRole("combobox", { name: "Listen to" });
-      expect(listen).toHaveValue("microphone");
-      await user.selectOptions(listen, "both");
-      expect(listen).toHaveValue("both");
+      expectSelectValue(listen, "microphone");
+      await selectOption(user, listen, "both");
+      expectSelectValue(listen, "both");
       expect(state.settings.audioMode).toBe("microphone");
     });
 
@@ -1100,11 +1107,11 @@ describe("SetupWizard", () => {
       renderWithProviders(<SetupWizard mode="replay" onClose={onClose} />);
 
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "system");
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
       expect(currentStage()).toContain("First conversation");
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
-      expect(screen.getByRole("combobox", { name: "Listen to" })).toHaveValue("both");
+      expectSelectValue(screen.getByRole("combobox", { name: "Listen to" }), "both");
 
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
