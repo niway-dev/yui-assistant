@@ -8,6 +8,7 @@ const BYOK_GEMINI = {
   tier: "BYOK",
   vendor: "GEMINI",
   modelId: "gemini-3.8-flash",
+  localModelId: DEFAULT_LLM_MODEL_ID,
 } as const;
 
 describe("validateSettingsPatch — answers", () => {
@@ -21,16 +22,23 @@ describe("validateSettingsPatch — answers", () => {
       tier: "LOCAL",
       vendor: "LLAMA_CPP",
       modelId: DEFAULT_LLM_MODEL_ID,
+      localModelId: DEFAULT_LLM_MODEL_ID,
       recap: { tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" },
     } as const;
     expect(validateSettingsPatch({ answers })).toEqual({ answers });
   });
 
-  it("refuses answers on CLOUD/YUI with the coming-soon reason", () => {
-    // The tree marks the CLOUD tier `coming-soon`, and `isSelectionAllowed` refuses it.
+  it("refuses answers on CLOUD/YUI", () => {
+    // The tree marks the CLOUD tier `coming-soon`; the validator only yields the generic message.
     expect(() =>
       validateSettingsPatch({
-        answers: { version: 1, tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" },
+        answers: {
+          version: 1,
+          tier: "CLOUD",
+          vendor: "YUI",
+          modelId: "yui-cloud",
+          localModelId: DEFAULT_LLM_MODEL_ID,
+        },
       }),
     ).toThrow(/Invalid value for settings field "answers"/);
   });
@@ -55,6 +63,29 @@ describe("validateSettingsPatch — answers", () => {
           tier: "LOCAL",
           vendor: "LLAMA_CPP",
           modelId: "not-a-real-model",
+          localModelId: "not-a-real-model",
+        },
+      }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("refuses a BYOK answer whose localModelId the catalog does not know", () => {
+    expect(() =>
+      validateSettingsPatch({ answers: { ...BYOK_GEMINI, localModelId: "not-a-real-model" } }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
+  it("refuses a LOCAL answer whose modelId differs from its localModelId", () => {
+    const other = "qwen3.5-2b-instruct";
+    expect(llmCatalogEntry(other)).not.toBeNull();
+    expect(() =>
+      validateSettingsPatch({
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: other,
+          localModelId: DEFAULT_LLM_MODEL_ID,
         },
       }),
     ).toThrow(/Invalid value for settings field "answers"/);

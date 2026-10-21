@@ -67,6 +67,11 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
   );
 }
 
+const MIGRATION_DEPS = {
+  defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
+  isLocalModelId: (id: string) => llmCatalogEntry(id) !== null,
+};
+
 /**
  * The answer preferences a session runs with: its own `answers`, or, for a
  * session stored before they existed, the migration of its legacy
@@ -76,16 +81,35 @@ export function sessionAnswers(settings: SessionSettings): AnswerPreferences {
   if (isAnswerPreferences(settings.answers)) return settings.answers;
   return migrateAnswerPreferences(
     {
+      // Also rebuilds a stored `answers` that predates `localModelId`.
+      answers: settings.answers,
       legacy: {
         reasoningMode: settings.reasoningMode,
         localReasoningModelId: settings.localReasoningModelId,
       },
     },
-    {
-      defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
-      isLocalModelId: (id) => llmCatalogEntry(id) !== null,
-    },
+    MIGRATION_DEPS,
   ).preferences;
+}
+
+/**
+ * What `session:start` records for a requested session: every field copied by
+ * name, `answers` rebuilt field by field through the migration (so an extra key
+ * such as an `apiKey` never reaches `session.json`), and the legacy
+ * `reasoningMode` / `localReasoningModelId` left out.
+ */
+export function recordableSessionSettings(settings: SessionSettings): SessionSettings {
+  const recorded: SessionSettings = {
+    audioMode: settings.audioMode,
+    captureDisplayId: settings.captureDisplayId,
+    transcriptionMode: settings.transcriptionMode,
+    answers: migrateAnswerPreferences({ answers: sessionAnswers(settings) }, MIGRATION_DEPS)
+      .preferences,
+  };
+  if (settings.transcriptionModelId !== undefined) {
+    recorded.transcriptionModelId = settings.transcriptionModelId;
+  }
+  return recorded;
 }
 
 /**
@@ -98,11 +122,28 @@ export function sessionAnswers(settings: SessionSettings): AnswerPreferences {
  * corrupt made the digest fall back to the global reasoning mode instead of
  * the one the session ran with.
  */
+/** A stored session written before `localModelId` existed: its `answers` gets one through the migration. */
+function withLocalModelId(v: Record<string, unknown>): Record<string, unknown> {
+  const answers = v["answers"];
+  if (
+    typeof answers !== "object" ||
+    answers === null ||
+    (answers as Record<string, unknown>)["version"] !== 1 ||
+    (answers as Record<string, unknown>)["localModelId"] !== undefined
+  ) {
+    return v;
+  }
+  return {
+    ...v,
+    answers: migrateAnswerPreferences({ answers, legacy: v }, MIGRATION_DEPS).preferences,
+  };
+}
+
 export function readSessionSettings(value: unknown): SessionSettings | null {
   if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
+  const v = withLocalModelId(value as Record<string, unknown>);
   const mode = v["transcriptionMode"];
-  if (!isRetiredTranscriptionMode(mode)) return isSessionSettings(value) ? value : null;
+  if (!isRetiredTranscriptionMode(mode)) return isSessionSettings(v) ? v : null;
   const normalised = { ...v, transcriptionMode: migrateTranscriptionMode(mode).mode };
   return isSessionSettings(normalised) ? normalised : null;
 }

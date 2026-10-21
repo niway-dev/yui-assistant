@@ -53,7 +53,7 @@ function answersFor(
   mode: ReasoningMode,
   localModelId: string = DEFAULT_LLM_MODEL_ID,
 ): AnswerPreferences {
-  return { version: 1, ...selectionFromReasoningMode(mode, localModelId) };
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId), localModelId };
 }
 
 type User = ReturnType<typeof userEvent.setup>;

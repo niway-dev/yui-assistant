@@ -41,12 +41,7 @@ import { createAnthropicProvider } from "./anthropic-provider";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
 import { log } from "../observability/log";
 import { createLocalProvider } from "../reasoning/local-provider";
-import {
-  answeringTreeFor,
-  DEFAULT_LLM_MODEL_ID,
-  toReasoningMode,
-  type AnswerPreferences,
-} from "@shared/types";
+import { answeringTreeFor, toReasoningMode, type AnswerPreferences } from "@shared/types";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import type { CredentialsStore } from "./credentials-store";
 
@@ -206,15 +201,15 @@ function resolveLocalModelId(
 }
 
 /**
- * The local catalog entry id a call runs on when it runs locally: the
- * effective selection's own model when that is the LOCAL tier, the catalog
- * default otherwise (a BYOK choice, or a confidential profile forced local).
- * `index.ts` judges availability against this same id, so the flag and the
- * model a local run reports cannot diverge.
+ * The local catalog entry id a call runs on when it runs locally: the stored
+ * `answers.localModelId`, whatever the tier. A BYOK user's confidential
+ * profile, and the fallback for a coming-soon choice, answer on the model the
+ * person chose and downloaded, not on the catalog default. `index.ts` judges
+ * availability against this same id, so the flag and the model a local run
+ * reports cannot diverge.
  */
 export function localModelIdFor(answers: AnswerPreferences): string {
-  const { effective } = answeringTreeFor(answers);
-  return effective.tier === "LOCAL" ? effective.modelId : DEFAULT_LLM_MODEL_ID;
+  return answers.localModelId;
 }
 
 /**

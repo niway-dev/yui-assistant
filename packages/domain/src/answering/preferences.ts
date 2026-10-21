@@ -13,6 +13,12 @@ export interface AnswerSelection {
 
 export interface AnswerPreferences extends AnswerSelection {
   version: 1;
+  /**
+   * The local model used whenever answers run on this Mac: the LOCAL tier, a confidential
+   * profile, or the fallback for a coming-soon or disabled choice. `modelId` stays the
+   * chosen vendor's model. Invariant: `tier === "LOCAL"` implies `modelId === localModelId`.
+   */
+  localModelId: string;
   options?: Partial<Record<"shortAnswer" | "explanation", { effort?: EffortLevel }>>;
   recap?: AnswerSelection;
 }
@@ -60,11 +66,12 @@ function hasValidOptions(options: unknown): boolean {
 export function isAnswerPreferences(value: unknown): value is AnswerPreferences {
   if (!isRecord(value) || value.version !== ANSWER_PREFERENCES_VERSION) return false;
   if (!isAnswerSelection(value)) return false;
+  if (typeof value.localModelId !== "string" || value.localModelId.length === 0) return false;
   if (value.options !== undefined && !hasValidOptions(value.options)) return false;
   if (value.recap !== undefined && !isAnswerSelection(value.recap)) return false;
   return true;
 }
 
 export function defaultAnswerPreferences(localModelId: string): AnswerPreferences {
-  return { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: localModelId };
+  return { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: localModelId, localModelId };
 }

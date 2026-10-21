@@ -67,7 +67,7 @@ vi.mock("../reasoning/local-provider", () => ({
 
 /** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
 function answersFor(mode: ReasoningMode, localModelId: string): AnswerPreferences {
-  return { version: 1, ...selectionFromReasoningMode(mode, localModelId) };
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId), localModelId };
 }
 
 function fakeCredentialsStore(
@@ -365,13 +365,30 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   // meet in `localModelIdFor`; the first is `resolveLocalModelId`, exercised
   // through `resolveReasoningProvider`'s own `modelId` since it is not exported.
   describe("model precedence — profile override > session choice > Settings default", () => {
-    it("localModelIdFor: the LOCAL selection's model, the catalog default for anything else", () => {
+    it("localModelIdFor: the stored localModelId, whatever the tier", () => {
       expect(localModelIdFor(answersFor("local-llama", "qwen3.5-2b-instruct"))).toBe(
         "qwen3.5-2b-instruct",
       );
       expect(localModelIdFor(answersFor("gemini", "qwen3.5-2b-instruct"))).toBe(
-        LLM_CATALOG.models[0]!.id,
+        "qwen3.5-2b-instruct",
       );
+    });
+
+    it("a confidential profile of a BYOK user answers on the stored localModelId, not the catalog default", async () => {
+      const stored = "qwen3.5-2b-instruct";
+      expect(stored).not.toBe(LLM_CATALOG.models[0]!.id);
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: null },
+        {
+          credentialsStore: fakeCredentialsStore("gemini-key"),
+          profilesRoot: "/profiles",
+          answers: answersFor("gemini", stored),
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+        },
+      );
+      expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama", modelId: stored });
+      expect(createGeminiProvider).not.toHaveBeenCalled();
     });
 
     it("a profile's local model: override wins over the session's own choice", async () => {
@@ -815,6 +832,7 @@ describe("resolveReasoningProvider — the answering tree decides what answers (
     tier: "CLOUD",
     vendor: "YUI",
     modelId: "yui-cloud",
+    localModelId: LLM_CATALOG.models[0]!.id,
   };
 
   it("a stored CLOUD/YUI choice resolves to the local port with the default model", async () => {
@@ -851,6 +869,7 @@ describe("resolveReasoningProvider — the answering tree decides what answers (
           tier: "BYOK",
           vendor: "ANTHROPIC",
           modelId: "claude-sonnet-5-5",
+          localModelId: LLM_CATALOG.models[0]!.id,
         },
         localReasoningAvailable: true,
         localReasoningBaseUrl: null,

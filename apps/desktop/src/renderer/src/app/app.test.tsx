@@ -71,7 +71,13 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     hasCompletedOnboarding: true,
     setupVersion: 1,
     transcriptionMode: "local-parakeet",
-    answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+    answers: {
+      version: 1,
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+      localModelId: "qwen3.5-4b-instruct",
+    },
     microphoneDeviceId: null,
     ...patch,
   };

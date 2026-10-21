@@ -38,7 +38,7 @@ export function resolveAnswerModel(input: {
   );
   if (mode === "local-llama") {
     const trimmed = override?.trim();
-    const selected = input.answers.tier === "LOCAL" ? input.answers.modelId : undefined;
+    const selected = input.answers.localModelId;
     const modelId =
       trimmed && llmCatalogEntry(trimmed)
         ? trimmed

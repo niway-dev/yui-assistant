@@ -61,7 +61,13 @@ test("a confidential profile gets a real local answer through the built app with
         // The local tier: session:start refuses a tier that is coming soon.
         // The confidential profile still forces this Mac on its own; that rule
         // is unit-tested in overlay-core.
-        answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: localModelId },
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: localModelId,
+          localModelId,
+        },
       });
       return await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {

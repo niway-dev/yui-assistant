@@ -55,7 +55,8 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       if (!isAnswerPreferences(value)) return false;
       const tree = answeringTreeFor(value);
       if (!isSelectionAllowed(tree, value)) return false;
-      if (value.tier === "LOCAL" && llmCatalogEntry(value.modelId) === null) return false;
+      if (llmCatalogEntry(value.localModelId) === null) return false;
+      if (value.tier === "LOCAL" && value.modelId !== value.localModelId) return false;
       if (value.recap !== undefined) {
         if (!isSelectionAllowed(tree, value.recap)) return false;
         if (value.recap.tier === "LOCAL" && llmCatalogEntry(value.recap.modelId) === null)

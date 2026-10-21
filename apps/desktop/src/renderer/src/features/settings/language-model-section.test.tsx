@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { LLM_CATALOG, llmCatalogEntry, type ModelEntry } from "@shared/types";
 import { installFakeApi, type LlmModelSeed } from "@renderer/test/fake-api";
-import { renderWithProviders } from "@renderer/test/render";
+import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { LanguageModelSection } from "./language-model-section";
 
 /** Non-null lookup, typed for use in closures below. */
@@ -277,6 +277,7 @@ describe("LanguageModelSection", () => {
           tier: "LOCAL",
           vendor: "LLAMA_CPP",
           modelId: LLM_CATALOG.models[0]!.id,
+          localModelId: LLM_CATALOG.models[0]!.id,
         },
       },
     });
@@ -291,11 +292,41 @@ describe("LanguageModelSection", () => {
     expect(
       await screen.findByText(`Next session reasons with: ${VERIFIED_FIXTURE.id}`),
     ).toBeInTheDocument();
+    // The tier is left where it was (BYOK/Gemini here): only the local model changes.
     expect(state.settings.answers).toMatchObject({
-      tier: "LOCAL",
-      vendor: "LLAMA_CPP",
-      modelId: VERIFIED_FIXTURE.id,
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+      localModelId: VERIFIED_FIXTURE.id,
     });
+  });
+
+  it("on the LOCAL tier, a selection moves modelId with localModelId", async () => {
+    const user = userEvent.setup();
+    const local = LLM_CATALOG.models[0]!.id;
+    const state = installFakeApi({
+      llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: true, ready: true }],
+    });
+    renderWithProviders(<LanguageModelSection />, {
+      ...DEFAULT_SETTINGS,
+      answers: {
+        version: 1,
+        tier: "LOCAL",
+        vendor: "LLAMA_CPP",
+        modelId: local,
+        localModelId: local,
+      },
+    });
+
+    await user.click(await screen.findByRole("radio", { name: new RegExp(VERIFIED_FIXTURE.id) }));
+
+    await waitFor(() =>
+      expect(state.settings.answers).toMatchObject({
+        tier: "LOCAL",
+        modelId: VERIFIED_FIXTURE.id,
+        localModelId: VERIFIED_FIXTURE.id,
+      }),
+    );
   });
 
   it("disables selection while a session is running, explaining why", async () => {

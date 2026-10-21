@@ -147,6 +147,7 @@ export {
   digestAwaitsRetry,
   isSessionSettings,
   readSessionSettings,
+  recordableSessionSettings,
   sessionAnswers,
 } from "./session";
 export type {

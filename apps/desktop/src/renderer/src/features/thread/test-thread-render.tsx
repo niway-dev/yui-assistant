@@ -5,6 +5,7 @@ import { I18nRoot } from "@renderer/app/i18n-root";
 import { hydrateSettings } from "@renderer/app/settings-store";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
 import {
+  DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
   type ShortcutAction,
@@ -40,7 +41,13 @@ export const TEST_SETTINGS: AppSettings = {
   hasCompletedOnboarding: true,
   setupVersion: 1,
   transcriptionMode: "local-parakeet",
-  answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+  answers: {
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: "gemini-3.8-flash",
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  },
   microphoneDeviceId: null,
 };
 

@@ -81,16 +81,21 @@ function copyRecap(raw: unknown, deps: MigrationDeps): AnswerSelection | undefin
   return selection;
 }
 
+/** The model downloaded before `answers` existed, kept whatever the legacy mode was. */
+function legacyLocalModelId(legacy: LegacyAnswerFields, deps: MigrationDeps): string {
+  const stored = legacy.localReasoningModelId;
+  return typeof stored === "string" && deps.isLocalModelId(stored)
+    ? stored
+    : deps.defaultLocalModelId;
+}
+
 function legacySelection(
   mode: unknown,
   legacy: LegacyAnswerFields,
   deps: MigrationDeps,
 ): AnswerSelection | null {
   if (mode === "local-llama") {
-    const stored = legacy.localReasoningModelId;
-    const modelId =
-      typeof stored === "string" && deps.isLocalModelId(stored) ? stored : deps.defaultLocalModelId;
-    return { tier: "LOCAL", vendor: "LLAMA_CPP", modelId };
+    return { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: legacyLocalModelId(legacy, deps) };
   }
   if (mode === "gemini" || mode === "openai" || mode === "anthropic") {
     const vendor = mode === "gemini" ? "GEMINI" : mode === "openai" ? "OPENAI" : "ANTHROPIC";
@@ -104,7 +109,11 @@ interface StoredAnswers {
   reported: string | null;
 }
 
-function readAnswers(answers: unknown, deps: MigrationDeps): StoredAnswers {
+function readAnswers(
+  answers: unknown,
+  legacy: LegacyAnswerFields,
+  deps: MigrationDeps,
+): StoredAnswers {
   if (answers === undefined || answers === null) return { preferences: null, reported: null };
   if (!isRecord(answers))
     return { preferences: null, reported: `answers.version:${describe(answers)}` };
@@ -120,7 +129,22 @@ function readAnswers(answers: unknown, deps: MigrationDeps): StoredAnswers {
   let finalModelId = hasModelId ? modelId : "";
   let reported: string | null = null;
   const rule = expectedModelId({ tier, vendor, modelId: finalModelId }, deps);
-  if (rule) {
+  const storedLocal = answers.localModelId;
+  const storedLocalOk = typeof storedLocal === "string" && deps.isLocalModelId(storedLocal);
+  // Stored answers are authoritative, then a LOCAL main selection's own model (the shape
+  // before `localModelId` existed), then the legacy field, then the default.
+  const localModelId = storedLocalOk
+    ? storedLocal
+    : tier === "LOCAL" && hasModelId && deps.isLocalModelId(modelId)
+      ? modelId
+      : legacyLocalModelId(legacy, deps);
+  if (tier === "LOCAL") {
+    // Invariant: a LOCAL main selection always runs the local model.
+    if (!hasModelId || modelId !== localModelId) {
+      reported = `answers.modelId:${describe(modelId)}`;
+    }
+    finalModelId = localModelId;
+  } else if (rule) {
     if (!hasModelId || !rule.ok) {
       finalModelId = rule.replacement;
       reported = `answers.modelId:${describe(modelId)}`;
@@ -128,7 +152,16 @@ function readAnswers(answers: unknown, deps: MigrationDeps): StoredAnswers {
   } else if (!hasModelId) {
     return { preferences: null, reported: `answers.modelId:${describe(modelId)}` };
   }
-  const preferences: AnswerPreferences = { version: 1, tier, vendor, modelId: finalModelId };
+  if (reported === null && !storedLocalOk) {
+    reported = `answers.localModelId:${describe(storedLocal)}`;
+  }
+  const preferences: AnswerPreferences = {
+    version: 1,
+    tier,
+    vendor,
+    modelId: finalModelId,
+    localModelId,
+  };
   const options = copyOptions(answers.options);
   if (options) preferences.options = options;
   const recap = copyRecap(answers.recap, deps);
@@ -148,17 +181,18 @@ export function migrateAnswerPreferences(
   input: MigrationInput,
   deps: MigrationDeps,
 ): MigrationResult {
-  const stored = readAnswers(input.answers, deps);
+  const legacy = input.legacy ?? {};
+  const stored = readAnswers(input.answers, legacy, deps);
   if (stored.preferences) {
     return { preferences: stored.preferences, migratedFrom: stored.reported };
   }
 
-  const legacy = input.legacy ?? {};
   const main = legacySelection(legacy.reasoningMode, legacy, deps);
   const recap = legacySelection(legacy.recapReasoningMode, legacy, deps);
+  const localModelId = legacyLocalModelId(legacy, deps);
   const preferences: AnswerPreferences = main
-    ? { version: 1, ...main }
-    : defaultAnswerPreferences(deps.defaultLocalModelId);
+    ? { version: 1, ...main, localModelId }
+    : defaultAnswerPreferences(localModelId);
   if (recap && !sameSelection(recap, preferences)) preferences.recap = recap;
 
   let legacyReport: string | null = null;

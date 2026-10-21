@@ -39,10 +39,11 @@ const GEMINI_ANSWERS: AnswerPreferences = {
   tier: "BYOK",
   vendor: "GEMINI",
   modelId: "gemini-3.8-flash",
+  localModelId: DEFAULT_LLM_MODEL_ID,
 };
 
 function localAnswers(modelId: string): AnswerPreferences {
-  return { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId };
+  return { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId, localModelId: modelId };
 }
 
 const DEFAULTS: SessionSettings = {
@@ -305,7 +306,8 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
 
     await resolveProviderForDigest(handle.sessionId, { slug: "interview", confidential: false });
 
-    expect(calls).toEqual([GEMINI_ANSWERS]);
+    // The model downloaded before the upgrade is kept whatever the legacy mode was.
+    expect(calls).toEqual([{ ...GEMINI_ANSWERS, localModelId: "qwen3.5-2b-instruct" }]);
   });
 
   it("buildRecapProviderResolver uses answers.recap when present, else answers — its deps type has no getCurrentSession to call either", async () => {
@@ -439,6 +441,7 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
       tier: "CLOUD",
       vendor: "YUI",
       modelId: "yui-cloud",
+      localModelId: DEFAULT_LLM_MODEL_ID,
     };
     const calls: AnswerPreferences[] = [];
     const resolveProviderForDigest = buildDigestProviderResolver({

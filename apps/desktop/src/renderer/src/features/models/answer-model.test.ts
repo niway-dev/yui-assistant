@@ -17,7 +17,7 @@ const localId = LLM_CATALOG.models[0]!.id;
 
 /** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
 function answersFor(mode: ReasoningMode, localModelId: string = localId): AnswerPreferences {
-  return { version: 1, ...selectionFromReasoningMode(mode, localModelId) };
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId), localModelId };
 }
 
 describe("resolveAnswerModel", () => {

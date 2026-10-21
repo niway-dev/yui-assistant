@@ -44,6 +44,7 @@ const OTHER_LOCAL_ANSWERS = {
   tier: "LOCAL",
   vendor: "LLAMA_CPP",
   modelId: OTHER_LLM_MODEL_ID,
+  localModelId: OTHER_LLM_MODEL_ID,
 } as const;
 
 let filePath: string;

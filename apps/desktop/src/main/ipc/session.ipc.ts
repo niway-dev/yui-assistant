@@ -12,6 +12,7 @@ import {
   isSelectionAllowed,
   isSessionSettings,
   llmCatalogEntry,
+  recordableSessionSettings,
   sessionAnswers,
   type CurrentSession,
   type RedigestFailedResult,
@@ -109,9 +110,9 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
         // that does not resolve through `llmCatalogEntry` is rejected rather
         // than silently falling back to the catalog default while the stored
         // session record still claims the unknown id.
-        if (answers.tier === "LOCAL" && llmCatalogEntry(answers.modelId) === null) {
+        if (llmCatalogEntry(answers.localModelId) === null) {
           throw new Error(
-            `session:start expects the local model to be a known catalog id, got "${answers.modelId}"`,
+            `session:start expects the local model to be a known catalog id, got "${answers.localModelId}"`,
           );
         }
       }
@@ -130,7 +131,10 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
       // carries the field because sessions recorded before then have one.
-      const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
+      const result = await sessionManager.startSession(
+        rawProfileSlug,
+        rawSettings === undefined ? undefined : recordableSessionSettings(rawSettings),
+      );
       options.onStarted?.(result.sessionId);
       broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());
       return result;

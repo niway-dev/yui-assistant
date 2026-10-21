@@ -16,12 +16,14 @@ const geminiPrefs: AnswerPreferences = {
   tier: "BYOK",
   vendor: "GEMINI",
   modelId: "gemini-3.8-flash",
+  localModelId: LOCAL_MODEL,
 };
 const cloudPrefs: AnswerPreferences = {
   version: 1,
   tier: "CLOUD",
   vendor: "YUI",
   modelId: "yui-1",
+  localModelId: LOCAL_MODEL,
 };
 const effortModel = { options: [{ id: "effort", choices: ["low", "medium", "high"] }] } as const;
 
@@ -63,6 +65,20 @@ describe("allowedChoices", () => {
     const prefs = defaultAnswerPreferences("other.gguf");
     const tree = allowedChoices(prefs, ENTITLEMENT_UNRESTRICTED);
     expect(tree.effective.modelId).toBe("other.gguf");
+  });
+
+  it("the LOCAL fallback uses the stored localModelId, and the default only when it is empty", () => {
+    const stored = { ...cloudPrefs, localModelId: "stored.gguf" };
+    const tree = allowedChoices(stored, ENTITLEMENT_UNRESTRICTED, undefined, {
+      defaultLocalModelId: "catalog-default.gguf",
+    });
+    expect(tree.effective).toEqual({ tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "stored.gguf" });
+    const empty = { ...cloudPrefs, localModelId: "" };
+    expect(
+      allowedChoices(empty, ENTITLEMENT_UNRESTRICTED, undefined, {
+        defaultLocalModelId: "catalog-default.gguf",
+      }).effective.modelId,
+    ).toBe("catalog-default.gguf");
   });
 
   it("a dev override on a tier marks it dev-override and changes its status", () => {

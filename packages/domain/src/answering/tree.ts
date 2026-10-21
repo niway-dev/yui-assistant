@@ -161,16 +161,16 @@ export function resolveEffectiveSelection(
 ): AnswerSelection {
   const { tier, vendor, modelId } = preferences;
   if (isSelectionAllowed(tree, { tier, vendor, modelId })) return { tier, vendor, modelId };
-  const fallback = defaultAnswerPreferences(defaultLocalModelId);
+  const fallback = defaultAnswerPreferences(preferences.localModelId || defaultLocalModelId);
   return { tier: fallback.tier, vendor: fallback.vendor, modelId: fallback.modelId };
 }
 
 /**
  * Derives the tree every surface and validator reads. Pure and deterministic.
  *
- * `options.defaultLocalModelId` is the model the LOCAL fallback uses when the stored choice
- * is not allowed. The desktop always passes it; when omitted it falls back to the
- * preferences' own model id if they are LOCAL, and to `""` otherwise.
+ * The LOCAL fallback for a choice that is not allowed uses `preferences.localModelId`;
+ * `options.defaultLocalModelId` applies only when that is empty. When both are absent it
+ * falls back to the preferences' own model id if they are LOCAL, and to `""` otherwise.
  */
 export function allowedChoices(
   preferences: AnswerPreferences,

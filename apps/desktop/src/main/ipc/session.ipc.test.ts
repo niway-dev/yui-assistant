@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -44,6 +44,7 @@ const LOCAL_ANSWERS: AnswerPreferences = {
   tier: "LOCAL",
   vendor: "LLAMA_CPP",
   modelId: DEFAULT_LLM_MODEL_ID,
+  localModelId: DEFAULT_LLM_MODEL_ID,
 };
 
 const DEFAULTS: SessionSettings = {
@@ -161,7 +162,13 @@ describe("registerSessionIpc", () => {
     await expect(
       invoke(IPC_CHANNELS.sessionStart, "interview", {
         ...DEFAULTS,
-        answers: { version: 1, tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" },
+        answers: {
+          version: 1,
+          tier: "CLOUD",
+          vendor: "YUI",
+          modelId: "yui-cloud",
+          localModelId: DEFAULT_LLM_MODEL_ID,
+        },
       }),
     ).rejects.toThrow(
       "session:start refused: CLOUD is not available right now — answers run on this Mac or with your own key",
@@ -180,12 +187,40 @@ describe("registerSessionIpc", () => {
     await expect(
       invoke(IPC_CHANNELS.sessionStart, "interview", {
         ...DEFAULTS,
-        answers: { version: 1, tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" },
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "OPENAI",
+          modelId: "gpt-6.1-sol",
+          localModelId: "qwen3.5-4b-instruct",
+        },
       }),
     ).resolves.toMatchObject({ sessionId: expect.any(String) });
     expect(
       (await invoke<CurrentSession | null>(IPC_CHANNELS.sessionGetCurrent))?.settings.answers,
     ).toMatchObject({ tier: "BYOK", vendor: "OPENAI" });
+  });
+
+  it("session:start does not record an unknown key riding on answers, nor the legacy fields", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+
+    await invoke(IPC_CHANNELS.sessionStart, "interview", {
+      ...DEFAULTS,
+      reasoningMode: "gemini",
+      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
+      answers: { ...LOCAL_ANSWERS, apiKey: "sk-x" },
+    });
+
+    const current = await invoke<CurrentSession | null>(IPC_CHANNELS.sessionGetCurrent);
+    expect(current?.settings.answers).toEqual(LOCAL_ANSWERS);
+    expect(current?.settings).not.toHaveProperty("reasoningMode");
+    expect(current?.settings).not.toHaveProperty("localReasoningModelId");
+    const files = await readdir(sessionsRoot, { recursive: true });
+    const records = files.filter((name) => name.endsWith("session.json"));
+    expect(records).toHaveLength(1);
+    for (const file of records) {
+      expect(await readFile(join(sessionsRoot, file), "utf8")).not.toContain("sk-x");
+    }
   });
 
   it("session:start judges a legacy reasoningMode the same way (an older renderer's request)", async () => {
@@ -423,7 +458,11 @@ describe("registerSessionIpc", () => {
     await expect(
       invoke(IPC_CHANNELS.sessionStart, "p", {
         ...DEFAULTS,
-        answers: { ...LOCAL_ANSWERS, modelId: "not-a-real-catalog-id" },
+        answers: {
+          ...LOCAL_ANSWERS,
+          modelId: "not-a-real-catalog-id",
+          localModelId: "not-a-real-catalog-id",
+        },
       }),
     ).rejects.toThrow(/local model to be a known catalog id/);
   });

@@ -58,6 +58,7 @@ import {
   type CreateProfileInput,
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
+  DEFAULT_LLM_MODEL_ID,
   digestAwaitsRetry,
   type DesktopApi,
   type DownloadOutcome,
@@ -147,7 +148,13 @@ const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
   transcriptionMode: "local-parakeet",
-  answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+  answers: {
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: "gemini-3.8-flash",
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  },
 };
 
 /** `CurrentSession.startedAt` for every seeded/started fake session — fixed and arbitrary, just far enough in the past to read as "real" in a widget timer. */
@@ -553,7 +560,13 @@ export function installFakeApi(
       hasCompletedOnboarding: true,
       setupVersion: 1,
       transcriptionMode: "local-parakeet",
-      answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+      answers: {
+        version: 1,
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+        localModelId: DEFAULT_LLM_MODEL_ID,
+      },
       microphoneDeviceId: null,
       ...initial.settings,
     } as AppSettings,

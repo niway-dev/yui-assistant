@@ -5,7 +5,7 @@ import {
   type SessionSettings,
   type TranscriptionMode,
 } from "@shared/types";
-import { withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
+import { withLocalAnswers, withReasoningMode } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -87,7 +87,7 @@ export function useSessionDraft(): SessionDraft {
    * briefly, naming a local model while still answering with Gemini.
    */
   const setLocalReasoningModel = useCallback(
-    (modelId: string) => void setAnswers(withLocalModel(settings.answers, modelId)),
+    (modelId: string) => void setAnswers(withLocalAnswers(settings.answers, modelId)),
     [setAnswers, settings.answers],
   );
   const setReasoningMode = useCallback(

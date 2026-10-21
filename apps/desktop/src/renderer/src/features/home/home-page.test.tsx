@@ -30,7 +30,11 @@ function requireLlm(id: string): ModelEntry {
 
 /** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
 function answersFor(mode: ReasoningMode): AnswerPreferences {
-  return { version: 1, ...selectionFromReasoningMode(mode, DEFAULT_LLM_MODEL_ID) };
+  return {
+    version: 1,
+    ...selectionFromReasoningMode(mode, DEFAULT_LLM_MODEL_ID),
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  };
 }
 
 const PRIMARY = {

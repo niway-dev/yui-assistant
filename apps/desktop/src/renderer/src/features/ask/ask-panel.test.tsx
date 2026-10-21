@@ -28,7 +28,13 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
           audioMode: "both",
           captureDisplayId: null,
           transcriptionMode: "local-parakeet",
-          answers: { version: 1, tier: "BYOK", vendor: "ANTHROPIC", modelId: "claude-sonnet-5-5" },
+          answers: {
+            version: 1,
+            tier: "BYOK",
+            vendor: "ANTHROPIC",
+            modelId: "claude-sonnet-5-5",
+            localModelId: "qwen3.5-4b-instruct",
+          },
         },
       },
     });

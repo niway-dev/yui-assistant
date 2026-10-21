@@ -48,7 +48,13 @@ describe("SettingsStore", () => {
     // Answers run on this machine by default (ADR-0018): a fresh install
     // holds no Gemini API key, so defaulting to that provider shipped the app
     // pointing at something it could not reach.
-    answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: DEFAULT_LLM_MODEL_ID },
+    answers: {
+      version: 1,
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: DEFAULT_LLM_MODEL_ID,
+      localModelId: DEFAULT_LLM_MODEL_ID,
+    },
     microphoneDeviceId: null,
   } as const;
 
@@ -296,6 +302,7 @@ describe("SettingsStore", () => {
       tier: "LOCAL",
       vendor: "LLAMA_CPP",
       modelId: OTHER_LLM_MODEL_ID,
+      localModelId: OTHER_LLM_MODEL_ID,
     } as const;
 
     it("persists a local model selection and reloads it in a new instance", () => {
@@ -311,7 +318,9 @@ describe("SettingsStore", () => {
       const unverified = LLM_CATALOG.models.find((m) => !m.verified);
       expect(unverified, "this test is pointless once every entry is verified").toBeDefined();
 
-      store().update({ answers: { ...LOCAL_OTHER, modelId: unverified!.id } });
+      store().update({
+        answers: { ...LOCAL_OTHER, modelId: unverified!.id, localModelId: unverified!.id },
+      });
 
       expect(store().get().answers.modelId).toBe(unverified!.id);
     });
@@ -319,7 +328,10 @@ describe("SettingsStore", () => {
     it("falls back to the local default when the persisted local model is not a catalog entry", () => {
       const bogusId = "not-a-real-model";
       expect(llmCatalogEntry(bogusId)).toBeNull();
-      writeFileSync(filePath, JSON.stringify({ answers: { ...LOCAL_OTHER, modelId: bogusId } }));
+      writeFileSync(
+        filePath,
+        JSON.stringify({ answers: { ...LOCAL_OTHER, modelId: bogusId, localModelId: bogusId } }),
+      );
 
       expect(store().get().answers).toEqual(DEFAULTS.answers);
     });
@@ -338,6 +350,7 @@ describe("SettingsStore", () => {
         tier: "LOCAL",
         vendor: "LLAMA_CPP",
         modelId: DEFAULT_LLM_MODEL_ID,
+        localModelId: DEFAULT_LLM_MODEL_ID,
       });
     });
 
@@ -357,6 +370,7 @@ describe("SettingsStore", () => {
         tier: "BYOK",
         vendor: "GEMINI",
         modelId: "gemini-3.8-flash",
+        localModelId: OTHER_LLM_MODEL_ID,
         recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: OTHER_LLM_MODEL_ID },
       };
       const s = store();
@@ -372,7 +386,13 @@ describe("SettingsStore", () => {
     });
 
     it("keeps a stored CLOUD/YUI choice (does not rewrite it to LOCAL)", () => {
-      const cloud = { version: 1, tier: "CLOUD", vendor: "YUI", modelId: "yui-cloud" };
+      const cloud = {
+        version: 1,
+        tier: "CLOUD",
+        vendor: "YUI",
+        modelId: "yui-cloud",
+        localModelId: DEFAULT_LLM_MODEL_ID,
+      };
       writeFileSync(filePath, JSON.stringify({ answers: cloud }));
 
       const s = store();

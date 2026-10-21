@@ -17,7 +17,13 @@ describe("useSession", () => {
         audioMode: "both",
         captureDisplayId: null,
         transcriptionMode: "local-parakeet",
-        answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-3.8-flash",
+          localModelId: "qwen3.5-4b-instruct",
+        },
       },
     });
   });

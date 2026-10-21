@@ -19,6 +19,7 @@ describe("migrateAnswerPreferences", () => {
       tier: "BYOK",
       vendor: "OPENAI",
       modelId: "gpt-6.1-sol",
+      localModelId: "llama-big",
       options: { explanation: { effort: "medium" } },
       recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "llama-big" },
     };
@@ -34,7 +35,13 @@ describe("migrateAnswerPreferences", () => {
       deps,
     );
     expect(result).toEqual({
-      preferences: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "llama-big" },
+      preferences: {
+        version: 1,
+        tier: "LOCAL",
+        vendor: "LLAMA_CPP",
+        modelId: "llama-big",
+        localModelId: "llama-big",
+      },
       migratedFrom: "reasoningMode:local-llama",
     });
   });
@@ -50,6 +57,7 @@ describe("migrateAnswerPreferences", () => {
       tier: "BYOK",
       vendor,
       modelId: BYOK_MODEL_ID_BY_VENDOR[vendor],
+      localModelId: "qwen-default",
     });
     expect(result.migratedFrom).toBe(`reasoningMode:${mode}`);
   });
@@ -81,12 +89,21 @@ describe("migrateAnswerPreferences", () => {
       tier: "LOCAL",
       vendor: "LLAMA_CPP",
       modelId: "qwen-default",
+      localModelId: "qwen-default",
     });
   });
 
   it("treats an unknown vendor as corrupt and falls back, reporting it", () => {
     const result = migrateAnswerPreferences(
-      { answers: { version: 1, tier: "BYOK", vendor: "DEEPSEEK", modelId: "x" } },
+      {
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "DEEPSEEK",
+          modelId: "x",
+          localModelId: "llama-big",
+        },
+      },
       deps,
     );
     expect(result).toEqual({
@@ -97,23 +114,115 @@ describe("migrateAnswerPreferences", () => {
 
   it("replaces a BYOK modelId that is not the vendor's model, reporting it", () => {
     const result = migrateAnswerPreferences(
-      { answers: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-old" } },
+      {
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-old",
+          localModelId: "llama-big",
+        },
+      },
       deps,
     );
     expect(result).toEqual({
-      preferences: { version: 1, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+      preferences: {
+        version: 1,
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+        localModelId: "llama-big",
+      },
       migratedFrom: "answers.modelId:gemini-old",
     });
   });
 
   it("replaces a LOCAL modelId the catalog does not know, reporting it", () => {
     const result = migrateAnswerPreferences(
-      { answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "gone" } },
+      {
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: "gone",
+          localModelId: "gone",
+        },
+      },
       deps,
     );
     expect(result).toEqual({
-      preferences: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen-default" },
+      preferences: {
+        version: 1,
+        tier: "LOCAL",
+        vendor: "LLAMA_CPP",
+        modelId: "qwen-default",
+        localModelId: "qwen-default",
+      },
       migratedFrom: "answers.modelId:gone",
+    });
+  });
+
+  it("replaces a stored localModelId the catalog does not know, reporting it", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-3.8-flash",
+          localModelId: "gone",
+        },
+      },
+      deps,
+    );
+    expect(result.preferences.localModelId).toBe("qwen-default");
+    expect(result.migratedFrom).toBe("answers.localModelId:gone");
+  });
+
+  it("forces a LOCAL main selection's modelId to the stored localModelId, reporting it", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: "qwen-default",
+          localModelId: "llama-big",
+        },
+      },
+      deps,
+    );
+    expect(result.preferences).toMatchObject({ modelId: "llama-big", localModelId: "llama-big" });
+    expect(result.migratedFrom).toBe("answers.modelId:qwen-default");
+  });
+
+  it("fills a missing localModelId (answers stored before it existed) from a LOCAL modelId", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "llama-big" },
+      },
+      deps,
+    );
+    expect(result.preferences).toMatchObject({ modelId: "llama-big", localModelId: "llama-big" });
+  });
+
+  it("keeps the legacy localReasoningModelId whatever the legacy mode was", () => {
+    const result = migrateAnswerPreferences(
+      {
+        legacy: {
+          reasoningMode: "gemini",
+          recapReasoningMode: "gemini",
+          localReasoningModelId: "llama-big",
+        },
+      },
+      deps,
+    );
+    expect(result.preferences).toEqual({
+      version: 1,
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+      localModelId: "llama-big",
     });
   });
 
@@ -123,6 +232,7 @@ describe("migrateAnswerPreferences", () => {
       tier: "BYOK",
       vendor: "OPENAI",
       modelId: "gpt-6.1-sol",
+      localModelId: "qwen-default",
       apiKey: "sk-secret",
     };
     // Secrets are kept out by construction, not by the guard: unknown fields are ignored.
@@ -133,14 +243,35 @@ describe("migrateAnswerPreferences", () => {
       tier: "BYOK",
       vendor: "OPENAI",
       modelId: "gpt-6.1-sol",
+      localModelId: "qwen-default",
     });
     expect(JSON.stringify(preferences)).not.toContain("sk-secret");
     expect(isAnswerPreferences({ ...withKey, tier: "LOCAL" })).toBe(false);
   });
 
+  it("the guard requires a non-empty localModelId", () => {
+    const base = {
+      version: 1,
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+    };
+    expect(isAnswerPreferences({ ...base, localModelId: "llama-big" })).toBe(true);
+    expect(isAnswerPreferences(base)).toBe(false);
+    expect(isAnswerPreferences({ ...base, localModelId: "" })).toBe(false);
+  });
+
   it("treats a missing or different version as corrupt and reports it", () => {
     const result = migrateAnswerPreferences(
-      { answers: { version: 2, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" } },
+      {
+        answers: {
+          version: 2,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-3.8-flash",
+          localModelId: "qwen-default",
+        },
+      },
       deps,
     );
     expect(result).toEqual({

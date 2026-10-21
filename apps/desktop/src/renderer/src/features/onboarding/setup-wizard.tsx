@@ -12,7 +12,7 @@ import {
   type MeetingDto,
   type ReasoningMode,
 } from "@shared/types";
-import { localModelOf, withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
+import { withLocalModel, withReasoningMode } from "@renderer/app/answers-edit";
 import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
 import { useAccount } from "@renderer/features/account/use-account";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
@@ -73,8 +73,6 @@ const STAGE_DESCRIPTION: Record<SetupStage, MessageKey> = {
  * to be stored in yet, so it lives here only while setup is open.
  */
 export interface SetupDraft extends SetupDefaults {
-  /** The local model the Local card offers; kept apart from `answers` so flipping cards and back does not forget it. */
-  localModelId: string;
   threadName: string;
   threadHelp: string;
   useCase: UseCase | null;
@@ -170,10 +168,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     // The draft always matches the card shown: a first run that starts on
     // Local saves local answers even when the stored choice is another one.
     answers:
-      initialWhere === "local"
-        ? withLocalModel(savedAnswers, localModelOf(savedAnswers))
-        : savedAnswers,
-    localModelId: localModelOf(savedAnswers),
+      initialWhere === "local" ? withReasoningMode(savedAnswers, "local-llama") : savedAnswers,
     microphoneDeviceId: settings.microphoneDeviceId,
     threadName: "",
     threadHelp: "",
@@ -208,11 +203,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       if (cancelled || localModelPicked.current || !suggested) return;
       setDraft((prev) => ({
         ...prev,
-        localModelId: suggested.entry.id,
-        answers:
-          prev.answers.tier === "LOCAL"
-            ? withLocalModel(prev.answers, suggested.entry.id)
-            : prev.answers,
+        answers: withLocalModel(prev.answers, suggested.entry.id),
       }));
     });
     return () => {
@@ -268,7 +259,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     where === "cloud"
       ? cloudReady
       : where === "local"
-        ? localModelChosen(draft.localModelId)
+        ? localModelChosen(draft.answers.localModelId)
         : ownKeySaved === true;
   const transcription = engines.modelFor(LOCAL_TRANSCRIPTION.mode);
   const allReady =
@@ -296,7 +287,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       // Cloud has no provider to save, so the saved answers stay as they are.
       answers:
         choice === "local"
-          ? withLocalModel(draft.answers, draft.localModelId)
+          ? withReasoningMode(draft.answers, "local-llama")
           : choice === "own-key"
             ? withReasoningMode(draft.answers, ownProvider)
             : savedAnswers,
@@ -308,7 +299,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     if (stage === "access") {
       setWhere(whereOf(savedReasoningMode));
       setOwnProvider(savedOwnProvider);
-      patch({ answers: savedAnswers, localModelId: localModelOf(savedAnswers) });
+      patch({ answers: savedAnswers });
     } else if (stage === "ready") {
       patch({ audioMode: settings.audioMode, microphoneDeviceId: settings.microphoneDeviceId });
     }
@@ -408,7 +399,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
         <AnswersStep
           where={where}
           ownProvider={ownProvider}
-          localModelId={draft.localModelId}
+          localModelId={draft.answers.localModelId}
           account={account}
           onWhere={chooseWhere}
           onOwnProvider={(provider) => {
@@ -417,7 +408,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           }}
           onLocalModel={(localModelId) => {
             localModelPicked.current = true;
-            patch({ localModelId, answers: withLocalModel(draft.answers, localModelId) });
+            patch({ answers: withLocalModel(draft.answers, localModelId) });
           }}
           onKeyChange={setOwnKeySaved}
         />
@@ -450,7 +441,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           onMicrophone={(microphoneDeviceId) => patch({ microphoneDeviceId })}
           where={where}
           ownProvider={ownProvider}
-          localModelId={draft.localModelId}
+          localModelId={draft.answers.localModelId}
           ownKeySaved={ownKeySaved}
           account={account}
           onChangeAnswers={() => goTo(0)}
