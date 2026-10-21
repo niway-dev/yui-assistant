@@ -96,8 +96,9 @@ writes to the profile.
   have been added. The profile's `model:` override and the confidential gate
   apply exactly as for an Ask; the gate also reads the session's own
   `confidential` mark, written at start, so un-marking the profile later never
-  sends a recorded transcript to a vendor. Deadlines: first word within 60 s,
-  whole summary within 120 s.
+  sends a recorded transcript to a vendor. Effort `medium` (from the registry,
+  ADR-0071; a local model sends none). Deadlines: first word within 60 s, whole
+  summary within 120 s.
 - **Output:** the whole summary written to the call's own
   `sessions/<id>/digest.md` (what History shows), then one entry appended to
   the profile's `history.md` under a `## <ISO timestamp>` heading, and that
