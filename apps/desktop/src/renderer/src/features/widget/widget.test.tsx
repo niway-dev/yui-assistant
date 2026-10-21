@@ -220,6 +220,30 @@ describe("Widget — expanded", () => {
     );
   });
 
+  it("waits for the profile, then names this Mac for a confidential one", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme — renewal call", confidential: true }],
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: PROFILE_SLUG,
+        settings: {
+          audioMode: "both",
+          captureDisplayId: DISPLAY.id,
+          transcriptionMode: "local-parakeet",
+          reasoningMode: "gemini",
+        },
+      },
+    });
+    renderWithProviders(<Widget {...widgetProps()} />);
+    // Before the profile snapshot lands there is no model to show: guessing
+    // without it would read "Answers · gemini-…" for a confidential profile.
+    expect(screen.queryByText(/^Answers · /)).toBeNull();
+
+    expect(await screen.findByTestId("widget-answer-model")).toHaveTextContent(
+      /^Answers on this Mac · /,
+    );
+  });
+
   it("shows the elapsed time in the header", async () => {
     installSessionApi();
     await renderWidget(widgetProps());

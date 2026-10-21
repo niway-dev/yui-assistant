@@ -17,20 +17,22 @@ export interface ProfileSummary {
  * from the profile itself rather than from anything the session stores
  * (spec "Widget — expanded").
  *
- * `null` until the snapshot arrives, and `null` for a slug that no longer
- * resolves — the widget shows the slug it was given rather than invented
- * counts. The two counts are computed exactly as Home computes them, off
+ * `undefined` until the snapshot arrives, and `null` for no slug or a slug
+ * that no longer resolves — the widget shows the slug it was given rather than
+ * invented counts. The two are kept apart so a reader that depends on the
+ * profile (the answer model) can wait instead of guessing without it. The two counts are computed exactly as Home computes them, off
  * `notes` and the checklist's own text; there is no stored count anywhere to
  * read instead.
  */
-export function useProfileSummary(slug: string | null): ProfileSummary | null {
-  const [summary, setSummary] = useState<ProfileSummary | null>(null);
+export function useProfileSummary(slug: string | null): ProfileSummary | null | undefined {
+  const [summary, setSummary] = useState<ProfileSummary | null | undefined>(undefined);
 
   useEffect(() => {
     if (!slug) {
       setSummary(null);
       return;
     }
+    setSummary(undefined);
     let cancelled = false;
     void window.api.profiles.get(slug).then((snapshot) => {
       if (cancelled) return;
