@@ -201,40 +201,22 @@ describe("registerSessionIpc", () => {
     ).toMatchObject({ tier: "BYOK", vendor: "OPENAI" });
   });
 
-  it("session:start does not record an unknown key riding on answers, nor the legacy fields", async () => {
+  it("session:start does not record an unknown key riding on answers", async () => {
     registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
 
     await invoke(IPC_CHANNELS.sessionStart, "interview", {
       ...DEFAULTS,
-      reasoningMode: "gemini",
-      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
       answers: { ...LOCAL_ANSWERS, apiKey: "sk-x" },
     });
 
     const current = await invoke<CurrentSession | null>(IPC_CHANNELS.sessionGetCurrent);
     expect(current?.settings.answers).toEqual(LOCAL_ANSWERS);
-    expect(current?.settings).not.toHaveProperty("reasoningMode");
-    expect(current?.settings).not.toHaveProperty("localReasoningModelId");
     const files = await readdir(sessionsRoot, { recursive: true });
     const records = files.filter((name) => name.endsWith("session.json"));
     expect(records).toHaveLength(1);
     for (const file of records) {
       expect(await readFile(join(sessionsRoot, file), "utf8")).not.toContain("sk-x");
     }
-  });
-
-  it("session:start judges a legacy reasoningMode the same way (an older renderer's request)", async () => {
-    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
-    const legacy = {
-      audioMode: "both",
-      captureDisplayId: null,
-      transcriptionMode: "local-parakeet",
-      reasoningMode: "openai",
-    };
-
-    await expect(invoke(IPC_CHANNELS.sessionStart, "interview", legacy)).resolves.toMatchObject({
-      sessionId: expect.any(String),
-    });
   });
 
   it("session:close returns instantly (the manager's own digest is fired, not awaited) and reports the closed session id", async () => {

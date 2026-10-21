@@ -6,6 +6,7 @@ import {
   type DigestProfileForProvider,
   type DigestRunOutcome,
 } from "@invisible-assistant/overlay-core/digest";
+import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
@@ -54,9 +55,8 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
 
 /**
  * Which answer preferences a *live Ask* should resolve against: the *current*
- * session's own frozen `answers` when one is active (its legacy
- * `reasoningMode` read through `sessionAnswers` when it predates them), the
- * global `AppSettings.answers` otherwise. `buildAskProviderResolver` below is
+ * session's own frozen `answers` when one is active, the global
+ * `AppSettings.answers` otherwise. `buildAskProviderResolver` below is
  * the one real caller, a pure function so the choice is unit-testable without
  * a whole `SessionManager`.
  *
@@ -221,8 +221,7 @@ export function buildAskProviderResolver(
 
 /**
  * The digest path's own resolver: the *digested session's own* recorded
- * `settings.answers` (or, for a session older than that field, its legacy
- * `reasoningMode`) — read fresh,
+ * `settings.answers` — read fresh,
  * by the explicit `sessionId` this function is called with, via
  * `deps.getSessionSettings`; falls back to `deps.getGlobalAnswers()`
  * only when that session has no recorded settings at all (a session
@@ -280,9 +279,8 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return (async (sessionId, profile) => {
     const sessionSettings = await deps.getSessionSettings(sessionId);
-    // `sessionAnswers` also reads a session recorded before `answers` existed
-    // through its legacy `reasoningMode`. Whether the recorded choice can run
-    // now is the answering tree's call, made when the provider is resolved.
+    // Whether the recorded choice can run now is the answering tree's call,
+    // made when the provider is resolved.
     return deps.resolveProviderWithAnswers(
       profile,
       sessionSettings ? sessionAnswers(sessionSettings) : deps.getGlobalAnswers(),
@@ -430,6 +428,12 @@ export class SessionManager {
         "session-manager: a session is already active; close it before starting another.",
       );
     }
+    // The profile's confidential flag is recorded on the session itself, so
+    // the digest honours it even if the profile is un-marked later (ADR-0019).
+    // A missing or unreadable profile records nothing: the digest refuses it.
+    const profile = await readProfileDocument(this.deps.profilesRoot, profileSlug).catch(
+      () => null,
+    );
     const handle = await createSession(this.deps.sessionsRoot, {
       profileSlug,
       // `{ ...settings }`, not `settings` itself: `CreateSessionInput.settings`
@@ -437,6 +441,7 @@ export class SessionManager {
       // on `SessionSettings`) — spreading into a fresh literal here is what
       // makes this assignable without an unsafe cast.
       ...(settings ? { settings: { ...settings } } : {}),
+      ...(profile?.confidential ? { confidential: true } : {}),
     });
     this.current = handle.metadata;
     return { sessionId: handle.sessionId };

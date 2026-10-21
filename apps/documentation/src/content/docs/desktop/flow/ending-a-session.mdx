@@ -67,7 +67,7 @@ the summary can still be refused or fail.
 
 ```
 userData/sessions/<id>/
-  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), settings (frozen), digest { status, attempts, lastError?, completedAt? }
+  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), digest { status, attempts, lastError?, completedAt? }
   events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
@@ -89,11 +89,14 @@ writes to the profile.
   what was said, under "## Agreements", "## Open items", "## Names and roles",
   "## Figures and dates", omit empty sections, 10–15 lines.
 - **Provider:** resolved against **this session's own recorded settings**
-  (`answers` from its `session.json`; a record from before `answers` existed is read through the migration), never the
-  live session and never the global default alone
-  (`buildDigestProviderResolver`). The profile's `model:` override and the
-  confidential gate apply exactly as for an Ask. Deadlines: first word within
-  60 s, whole summary within 120 s.
+  (`answers` from its `session.json`), never the live session and never the
+  global default alone (`buildDigestProviderResolver`). The profile's `model:`
+  override and the confidential gate
+  apply exactly as for an Ask; the gate also reads the session's own
+  `confidential` mark, written at start, so un-marking the profile later never
+  sends a recorded transcript to a vendor. Effort `medium` (from the registry,
+  ADR-0071; a local model sends none). Deadlines: first word within 60 s, whole
+  summary within 120 s.
 - **Output:** the whole summary written to the call's own
   `sessions/<id>/digest.md` (what History shows), then one entry appended to
   the profile's `history.md` under a `## <ISO timestamp>` heading, and that
@@ -101,7 +104,8 @@ writes to the profile.
   grow without bound. Then
   `digest.status: "complete"` with `completedAt`.
 - **Attempts:** the counter is incremented before the provider call. A genuine
-  failure leaves `pending` with `lastError` below the cap and flips to terminal
+  failure leaves `pending` with `lastError` (the vendor's text, any key fragment
+  redacted) below the cap and flips to terminal
   `failed` at **3** attempts. A **refusal** (confidential profile with no local
   model) is terminal `refused` at once and never auto-retries — it would refuse
   identically every time. A cancel because the app quit **refunds** the attempt

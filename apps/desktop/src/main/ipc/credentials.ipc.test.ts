@@ -75,6 +75,25 @@ describe("credentials:gemini-verify-key", () => {
     expect(JSON.stringify(result)).not.toContain("AIza");
   });
 
+  it("scrubs a key fragment out of the vendor's message before it reaches the renderer", async () => {
+    const createClient = (): GeminiSdkClient => ({
+      models: {
+        generateContentStream: async () => {
+          throw new Error(
+            "API key not valid: AIzaSyB1_this-looks-like-a-real-google-key-xyz was rejected.",
+          );
+        },
+      },
+    });
+    registerCredentialsIpc(store, { createClient });
+    await handlerFor(IPC_CHANNELS.credentialsGeminiSetKey)({}, "bad-key");
+
+    await expect(handlerFor(IPC_CHANNELS.credentialsGeminiVerifyKey)({})).resolves.toEqual({
+      ok: false,
+      message: "API key not valid: [redacted] was rejected.",
+    });
+  });
+
   it("returns Google's message verbatim when the call is refused", async () => {
     const createClient = (): GeminiSdkClient => ({
       models: {

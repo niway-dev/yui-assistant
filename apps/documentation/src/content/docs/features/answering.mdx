@@ -20,20 +20,20 @@ drawn disabled.
 
 ## Where it lives
 
-| Part                                           | Path                                                                                                                  |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Registry, tiers, vendors, options, statuses    | `packages/domain/src/answering/` (`registry.ts`, `tiers.ts`, `vendors.ts`, `options.ts`, `status.ts`)                 |
-| Stored shape, migration, the tree              | `packages/domain/src/answering/{preferences,migration,tree}.ts`, imported as `@invisible-assistant/domain/answering`  |
-| Selection to legacy `ReasoningMode` bridge     | `packages/overlay-core/src/answering-bridge.ts`, `reasoning-selection.ts`, `reasoning-session.ts`                     |
-| Shared types, dev override, `answeringTreeFor` | `apps/desktop/src/shared/types/answering.ts`, `settings.ts`, `settings-validation.ts`, `session.ts`                   |
-| Main: stored settings and migration            | `apps/desktop/src/main/infrastructure/settings-store.ts`                                                              |
-| Main: enforcement                              | `shared/types/settings-validation.ts` (`settings:update`), `main/ipc/session.ipc.ts`, `main/ai/reasoning-provider.ts` |
-| Main: effort and recap                         | `main/ai/ask-session.ts`, `main/ai/recap-session.ts`, `main/session/session-manager.ts`                               |
-| Shared cards, effort fields, tree hook         | `apps/desktop/src/renderer/src/features/answering/` (`tier-cards.tsx`, `effort-fields.tsx`, `use-answering-tree.ts`)  |
-| Settings › Answers                             | `renderer/src/features/settings/answers-section.tsx`, `app/answers-edit.ts`                                           |
-| Onboarding Answers step                        | `renderer/src/features/onboarding/answers-step.tsx`, `setup-wizard.tsx`, `readiness-stage.tsx`                        |
-| Home's footer                                  | `renderer/src/features/home/home-page.tsx`, `features/models/answer-model.ts`                                         |
-| Generated reference page and its check         | `docs/reference/answering-registry.md`, `scripts/answering-registry-doc.ts` (`bun run docs:answering`)                |
+| Part                                           | Path                                                                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Registry, tiers, vendors, options, statuses    | `packages/domain/src/answering/` (`registry.ts`, `tiers.ts`, `vendors.ts`, `options.ts`, `status.ts`)                         |
+| Stored shape, its read-back, the tree          | `packages/domain/src/answering/{preferences,stored-preferences,tree}.ts`, imported as `@invisible-assistant/domain/answering` |
+| Selection to legacy `ReasoningMode` bridge     | `packages/overlay-core/src/answering-bridge.ts`, `reasoning-selection.ts`, `reasoning-session.ts`                             |
+| Shared types, dev override, `answeringTreeFor` | `apps/desktop/src/shared/types/answering.ts`, `settings.ts`, `settings-validation.ts`, `session.ts`                           |
+| Main: stored settings                          | `apps/desktop/src/main/infrastructure/settings-store.ts`                                                                      |
+| Main: enforcement                              | `shared/types/settings-validation.ts` (`settings:update`), `main/ipc/session.ipc.ts`, `main/ai/reasoning-provider.ts`         |
+| Main: effort and recap                         | `main/ai/ask-session.ts`, `main/ai/recap-session.ts`, `main/session/session-manager.ts`                                       |
+| Shared cards, effort fields, tree hook         | `apps/desktop/src/renderer/src/features/answering/` (`tier-cards.tsx`, `effort-fields.tsx`, `use-answering-tree.ts`)          |
+| Settings › Answers                             | `renderer/src/features/settings/answers-section.tsx`, `app/answers-edit.ts`                                                   |
+| Onboarding Answers step                        | `renderer/src/features/onboarding/answers-step.tsx`, `setup-wizard.tsx`, `readiness-stage.tsx`                                |
+| Home's footer                                  | `renderer/src/features/home/home-page.tsx`, `features/models/answer-model.ts`                                                 |
+| Generated reference page and its check         | `docs/reference/answering-registry.md`, `scripts/answering-registry-doc.ts` (`bun run docs:answering`)                        |
 
 What each screen shows: [Settings](/desktop/flow/settings), [Onboarding](/desktop/flow/onboarding),
 [Home](/desktop/flow/home).
@@ -46,8 +46,10 @@ What each screen shows: [Settings](/desktop/flow/settings), [Onboarding](/deskto
    `medium`, key test `low`).
 2. **Stored shape.** `settings.json` holds `answers`: `{ version, tier, vendor, modelId,
 localModelId, options?, recap? }`. It never holds a key; keys stay in `credentials.json`.
-3. **Migration.** A file with `reasoningMode`, `localReasoningModelId` or `recapReasoningMode` is
-   converted when read; a stored session without `answers` goes through the same function.
+3. **Read-back.** A stored `answers` is checked against the registry and the catalog on every
+   read (`readStoredAnswerPreferences`): a stale field is corrected on its own and reported in the
+   `settings.answers.corrected` log event; a value with no usable tier or vendor falls back to the
+   local default. There is no migration from an older shape: none shipped to anyone.
 4. **The tree.** `allowedChoices` derives tier, vendor, model and options with a status and
    message per node. `answeringTreeFor` adds the dev override and the catalog default.
 5. **Enforcement in main.** `settings:update` refuses an `answers` value the tree does not allow,
@@ -60,7 +62,7 @@ localModelId, options?, recap? }`. It never holds a key; keys stay in `credentia
 
 | Decision                                                | ADR / spec                                                                                                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Four axes, one tree, lossless migration                 | [ADR-0069](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) |
+| Four axes, one tree                                     | [ADR-0069](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) |
 | Cloud usage in credits (proposed, not built)            | [ADR-0070](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0070-cloud-usage-is-metered-in-credits.md)                    |
 | Effort is a model option per request kind               | [ADR-0071](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0071-effort-is-a-model-option-chosen-per-request-kind.md)     |
 | The reference page is generated and checked in `verify` | [ADR-0072](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0072-the-answering-registry-doc-is-generated-and-checked.md)  |
@@ -76,13 +78,15 @@ in Settings and onboarding, but choosing it does nothing until Cloud has a model
 
 - **A stored coming-soon choice is kept, not reset.** A `CLOUD` choice in `settings.json` stays
   there and resolves to This Mac with `localModelId`. Nothing migrates a `disabled` node: it
-  resolves to `localModelId` at run time, and `disabled` only comes from the dev override.
+  resolves to `localModelId` at run time, its card is not drawn, and it only comes from the dev override.
 - **`localModelId` is separate from `modelId`.** It is the local model used whenever answers run on
   this Mac, including a confidential profile on an Own key tier. `LOCAL` implies the two are equal.
-- **A missing `recap` means "same as answers" only when none was ever stored.** A legacy
-  `recapReasoningMode` migrates to an explicit `recap`, even when it equals the main choice, so
-  switching to Own key later does not send recaps to the cloud vendor.
-- **Keys never go in `answers`.** The migration copies field by field, so an extra key in a stored
+- **A missing `recap` means "same as answers".** A new Own key user's recaps follow their vendor
+  until they choose a recap engine, which is then stored even when it equals the main choice.
+- **A stale recap model is corrected, never dropped.** A LOCAL recap follows `localModelId`
+  (also when the local model changes in Settings); a BYOK recap takes the vendor's model. Dropping
+  it would make recaps silently follow a cloud main selection.
+- **Keys never go in `answers`.** The read-back copies field by field, so an extra key in a stored
   blob is dropped.
 - **The reference page is not edited by hand.** `bun run verify` fails when it differs from
   `bun run docs:answering`.

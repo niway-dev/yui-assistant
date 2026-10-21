@@ -9,7 +9,7 @@ import {
   isSetupVersion,
   isThemePreference,
   defaultAnswerPreferences,
-  migrateAnswerPreferences,
+  readStoredAnswerPreferences,
   migrateTranscriptionMode,
   llmCatalogEntry,
   RETIRED_DEFAULT_SHORTCUTS,
@@ -116,12 +116,11 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     // the moment another mode is added, which is exactly when a silent
     // fallback would start losing a person's choice.
     transcriptionMode: migrateTranscriptionMode(value.transcriptionMode).mode,
-    // `answers` replaced `reasoningMode`, `localReasoningModelId` and
-    // `recapReasoningMode` (ADR-0069). A file written before then is converted
-    // losslessly, a missing or corrupt value reads as the local default, and a
-    // stored CLOUD/YUI choice is kept as is: it is refused only when something
-    // tries to use it, so it comes back the day the hosted model ships.
-    answers: sanitizeAnswers(value),
+    // Where answers run (ADR-0069). A missing or corrupt value reads as the
+    // local default, a stale field is corrected on its own, and a stored
+    // CLOUD/YUI choice is kept as is: it is refused only when something tries
+    // to use it, so it comes back the day the hosted model ships.
+    answers: sanitizeAnswers(value.answers),
     // A concrete device id or nothing; an alias would follow the OS default.
     microphoneDeviceId:
       typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)
@@ -130,17 +129,14 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
   };
 }
 
-function sanitizeAnswers(value: Record<string, unknown>): AppSettings["answers"] {
-  const { preferences, migratedFrom } = migrateAnswerPreferences(
-    { answers: value.answers, legacy: value },
-    {
-      defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
-      isLocalModelId: (id) => llmCatalogEntry(id) !== null,
-    },
-  );
-  // Runs on every read and every write, but only a file that still carries the
-  // old fields (or a bad value) reports: the next save writes `answers`.
-  if (migratedFrom !== null) log("info", "settings.answers.migrated", { migratedFrom });
+function sanitizeAnswers(stored: unknown): AppSettings["answers"] {
+  const { preferences, corrected } = readStoredAnswerPreferences(stored, {
+    defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
+    isLocalModelId: (id) => llmCatalogEntry(id) !== null,
+  });
+  // Runs on every read and every write, but only a bad value reports: the
+  // next save writes the corrected `answers`.
+  if (corrected !== null) log("info", "settings.answers.corrected", { corrected });
   return preferences;
 }
 

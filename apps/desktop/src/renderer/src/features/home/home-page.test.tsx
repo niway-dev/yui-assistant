@@ -246,6 +246,28 @@ describe("HomePage", () => {
       expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
     });
 
+    it("a stored coming-soon choice reads as this Mac, with no profile chip", async () => {
+      installFakeApi();
+      renderHome(
+        {},
+        {
+          settings: {
+            ...DEFAULT_SETTINGS,
+            answers: {
+              version: 1,
+              tier: "CLOUD",
+              vendor: "YUI",
+              modelId: "yui-cloud",
+              localModelId: DEFAULT_LLM_MODEL_ID,
+            },
+          },
+        },
+      );
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
+    });
+
     it("keeps a cloud default in the cloud when the profile only names a local model", async () => {
       // Main resolves it so: a profile's model picks the model inside the mode
       // that applies, and only `confidential` forces this Mac (ADR-0015).

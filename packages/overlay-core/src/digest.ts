@@ -41,6 +41,7 @@
  */
 
 import { RevisionMismatchError } from "./atomic-file";
+import { scrubApiKeys } from "./api-key-scrub";
 import { readHistory, readProfileDocument, writeHistory } from "./profile";
 import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
 import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
@@ -199,15 +200,18 @@ export async function runSessionDigest(
 
   let result: ReasoningSessionResult;
   try {
+    // The session's own recorded mark counts as much as the profile's current
+    // flag: a profile un-marked after the call must not send a transcript
+    // recorded as confidential to a cloud vendor.
     result = await deps.resolveProvider(sessionId, {
       slug: metadata.profileSlug,
-      confidential: profileDoc.confidential,
+      confidential: profileDoc.confidential || metadata.confidential === true,
       model: profileDoc.model,
     });
   } catch (error) {
     // A resolver that throws is a genuine failure of this attempt: record it
     // rather than leaving `pending` with no error behind.
-    const message = error instanceof Error ? error.message : String(error);
+    const message = scrubApiKeys(error instanceof Error ? error.message : String(error));
     await recordAttemptFailure(deps, sessionId, message);
     return { kind: "error", message };
   }
@@ -267,14 +271,14 @@ export async function runSessionDigest(
       throw new Error("digest: the model returned an empty summary.");
     }
   } catch (error) {
+    // A vendor's text can echo part of a rejected key; it is recorded on
+    // `session.json` and shown in History, so it is scrubbed first.
     const message =
       error instanceof ProviderCancelledError
         ? timedOut !== null
           ? DIGEST_TIMEOUT_MESSAGE
           : DIGEST_CANCELLED_MESSAGE
-        : error instanceof Error
-          ? error.message
-          : String(error);
+        : scrubApiKeys(error instanceof Error ? error.message : String(error));
     // A caller's abort (app quit) is not a failure of the digest: give the
     // attempt back instead of spending one of D24's three.
     if (error instanceof ProviderCancelledError && timedOut === null) {

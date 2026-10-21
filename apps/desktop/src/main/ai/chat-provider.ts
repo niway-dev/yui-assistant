@@ -69,8 +69,10 @@ function isContentFilter(code: string | undefined, message: string): boolean {
 /**
  * How long one model in the chain may stay silent before the next is tried.
  * A live answer thinks at `low`, so its first word normally lands within a
- * couple of seconds; an explanation (`medium`) or a recap/digest (provider
- * default) thinks longer before writing anything.
+ * couple of seconds; an explanation (`high`) or a recap/digest (`medium`),
+ * both from the answering registry (ADR-0071), thinks longer before writing
+ * anything. ADR-0040's per-effort waits are not implemented: every non-`low`
+ * request gets the same budget.
  */
 export function firstChunkBudgetMs(
   effort: ProviderRequest["reasoningEffort"],

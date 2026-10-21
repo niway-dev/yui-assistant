@@ -97,8 +97,6 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       // The answering tree decides (ADR-0069): a tier that is coming soon or
       // switched off is refused here rather than recorded on a session whose
       // every Ask would then answer somewhere the person did not choose.
-      // `sessionAnswers` also reads a legacy `reasoningMode`, so an old
-      // renderer's request is judged the same way.
       if (rawSettings !== undefined) {
         const answers = sessionAnswers(rawSettings);
         if (!isSelectionAllowed(answeringTreeFor(answers), answers)) {

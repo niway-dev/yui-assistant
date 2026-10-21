@@ -201,7 +201,10 @@ export function HomePage({
   const answers = sessionAnswers(draft.settings);
   const answerModel = resolveAnswerModel({ answers, profile: selectedProfile });
   const answersLocal = answerModel.where === "local";
-  const profileForcesLocal = answersLocal && answers.tier !== "LOCAL";
+  // The chip names the profile as the reason only when the tree's effective
+  // choice would otherwise leave this Mac: a stored coming-soon choice already
+  // runs here on its own.
+  const profileForcesLocal = answersLocal && answeringTree.effective.tier !== "LOCAL";
   const localModelId = answerModel.modelId;
   const answersSummary =
     answerModel.where === "local"

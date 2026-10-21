@@ -145,10 +145,8 @@ tree draws disabled).
   a select with "This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic
   (cloud)" and a disabled "Cloud — Coming soon". It stores `answers.recap` as chosen,
   even when it equals the main one. **A missing `recap` means "same as
-  answers"** only when none was ever stored: a new Own key user's recaps run on
-  their vendor, while a legacy file with a `recapReasoningMode` keeps it as an
-  explicit `recap` (even a local one equal to the main choice), so a later
-  switch to Own key does not move recaps to the cloud.
+  answers"**: a new Own key user's recaps run on their vendor until they choose
+  a recap engine here. Changing the local model moves a local recap with it.
 - A lock note under it: "Confidential profiles always answer on This Mac,
   whatever is chosen here."
 - Opening Settings from another screen (`geminiKey`, `openaiKey`,
@@ -167,10 +165,15 @@ coming-soon choice answers on This Mac without reading any key.
 
 In `bun run dev` only, the variable `VITE_YUI_ANSWER_TIERS` in the desktop app's
 dotenv file overrides a tier's status for testing (for example `cloud:available`
-or `cloud:available,byok:disabled`); a packaged build ignores it. Development
-note: `cloud:available` enables the Cloud card in Settings and in onboarding, but
-choosing it does nothing until Cloud has a model: the Yui Cloud vendor lists no
-model, so there is nothing to answer with (not verified live).
+or `cloud:available,byok:disabled`); a packaged build ignores it. A `disabled`
+tier's card is not drawn, in Settings or in onboarding; a stored choice on it
+reads as This Mac on Home and runs there. Development note: `cloud:available`
+enables the Cloud card in Settings and in onboarding, but choosing it does
+nothing until Cloud has a model: the Yui Cloud vendor lists no model, so there
+is nothing to answer with (not verified live). A stored `CLOUD` choice also
+blocks any Settings edit that keeps it, such as the recap engine, because
+`settings:update` refuses a coming-soon main selection (ADR-0069); move the tier
+first. Reachable only through the override or a hand-edited file.
 
 :::note[Planned, not built: Yui Cloud]
 Only the hosted Cloud tier is still planned (ADR-0069, spec
@@ -376,18 +379,18 @@ launch; the wizard says so.
 
 ## Data
 
-| Setting                  | Default                                                            | Written by                                                                                                          |
-| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                                      |
-| `theme`                  | `system`                                                           | Settings                                                                                                            |
-| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                                                |
-| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                                              |
-| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                                      |
-| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                                              |
-| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                                         |
-| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                                         |
-| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                                       |
-| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a file from before `answers` existed is migrated losslessly; a stored Cloud choice is kept) |
+| Setting                  | Default                                                            | Written by                                                                                         |
+| ------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                     |
+| `theme`                  | `system`                                                           | Settings                                                                                           |
+| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                               |
+| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                             |
+| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                     |
+| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                             |
+| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                        |
+| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                        |
+| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                      |
+| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a corrupt value falls back to this default; a stored Cloud choice is kept) |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in

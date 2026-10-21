@@ -168,3 +168,38 @@ the main selection (a legacy `local-llama` for both keeps a local `recap`), so a
 key never sends recaps to the cloud vendor. A stored valid `answers.recap` is kept the same way, and
 choosing a recap in Settings stores it as chosen. "Absent means same as answers" holds only when no
 recap was ever stored; a new Own key user's recaps then follow their vendor.
+
+## Amendment (2026-10-21): a legacy file always gets an explicit recap; a stale recap model is corrected, not dropped
+
+The first amendment above kept "absent `recap` means same as answers" for any file that never
+stored a recap. Two cases of that rule sent recaps to a cloud vendor without a choice:
+
+- A legacy file written before `recapReasoningMode` existed (or with an unreadable one) has a
+  cloud `reasoningMode` and no recap, so after migration its recaps followed the vendor. On
+  `main` the field's default was `local-llama`: a recap never spent cloud tokens unless chosen.
+  The migration now gives every legacy file (one with `reasoningMode` or `recapReasoningMode`) an
+  explicit `recap`: the stored one, else `LOCAL` on `localModelId`. Only a first run, with
+  neither field, has no recap.
+- A stored `recap` whose `modelId` was no longer valid (a retired catalog entry, or a local
+  recap left behind when the local model changed in Settings) was dropped on read, unreported,
+  so recaps silently followed the main selection. It is now corrected and reported in
+  `migratedFrom`: a `LOCAL` recap follows `localModelId`, a `BYOK` recap takes the vendor's
+  model. `withLocalModel` in the renderer moves a `LOCAL` recap with the local model, so the
+  stored shape keeps the invariant too.
+
+`describe()` in the migration no longer calls `String()` on an object, so a tampered value such
+as `{"toString": 1}` reports as `object` instead of throwing and resetting every setting.
+
+## Amendment (2026-10-21): decision 7's migration is retired; no one ever had the old shape
+
+Decision 7 ("lossless migration") converted a `settings.json` or a session record written with
+`reasoningMode`, `recapReasoningMode` and `localReasoningModelId` into `answers`. The owner
+decided the same day to drop it: no build with the old shape ever reached a user, and the only
+machine carrying it is the owner's own, where `answers` simply reads as the local default once.
+`packages/domain/src/answering/migration.ts` is now `stored-preferences.ts`
+(`readStoredAnswerPreferences`): the part that remains is not a migration but the read-back of a
+stored `answers` against the registry and the catalog, correcting a stale field on its own and
+reporting it as `settings.answers.corrected`. `SessionSettings` requires `answers`; a session
+record without it is read as having no settings, so its digest resolves on the global
+preferences. The earlier amendment's legacy-recap rule goes with it; "a recap is stored as chosen,
+even when it equals the main choice" and "a stale recap model is corrected, not dropped" stand.

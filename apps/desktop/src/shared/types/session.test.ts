@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_LLM_MODEL_ID } from "../models/llm-catalog";
 import { isSessionSettings, readSessionSettings } from "./session";
 import { isSessionWindowLayout } from "./session-window";
 
+const ANSWERS = {
+  version: 1,
+  tier: "LOCAL",
+  vendor: "LLAMA_CPP",
+  modelId: DEFAULT_LLM_MODEL_ID,
+  localModelId: DEFAULT_LLM_MODEL_ID,
+} as const;
+
 describe("isSessionSettings", () => {
-  it("accepts a complete settings object and rejects a wrong mode", () => {
+  it("accepts a complete settings object and rejects a wrong mode or missing answers", () => {
     expect(
       isSessionSettings({
         audioMode: "both",
         captureDisplayId: null,
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        answers: ANSWERS,
       }),
     ).toBe(true);
     expect(
@@ -17,40 +26,18 @@ describe("isSessionSettings", () => {
         audioMode: "stereo",
         captureDisplayId: null,
         transcriptionMode: "local-parakeet",
+        answers: ANSWERS,
+      }),
+    ).toBe(false);
+    expect(
+      isSessionSettings({
+        audioMode: "both",
+        captureDisplayId: null,
+        transcriptionMode: "local-parakeet",
         reasoningMode: "gemini",
       }),
     ).toBe(false);
     expect(isSessionSettings(null)).toBe(false);
-  });
-
-  // Backwards compatibility: a session stored before `localReasoningModelId`
-  // existed has no such field, and `isSessionSettings` must keep accepting
-  // it — catalog validation for a *present* id belongs at the IPC boundary
-  // (`session.ipc.ts`), not in this type guard.
-  it("accepts a settings object with no localReasoningModelId (pre-existing stored sessions)", () => {
-    expect(
-      isSessionSettings({
-        audioMode: "both",
-        captureDisplayId: null,
-        transcriptionMode: "local-parakeet",
-        reasoningMode: "local-llama",
-      }),
-    ).toBe(true);
-  });
-
-  // This type guard only checks shape (is it a string?), not whether the id
-  // resolves in the catalog — that check is the IPC boundary's job, so an
-  // unknown id still passes here.
-  it("accepts any string localReasoningModelId by shape; catalog validity is checked elsewhere", () => {
-    expect(
-      isSessionSettings({
-        audioMode: "both",
-        captureDisplayId: null,
-        transcriptionMode: "local-parakeet",
-        reasoningMode: "local-llama",
-        localReasoningModelId: "not-a-real-catalog-id",
-      }),
-    ).toBe(true);
   });
 });
 
@@ -66,20 +53,20 @@ describe("readSessionSettings", () => {
         audioMode: "microphone",
         captureDisplayId: null,
         transcriptionMode: "local-whisper",
-        reasoningMode: "local-llama",
+        answers: ANSWERS,
         transcriptionModelId: "large-v3-turbo",
       }),
     ).toEqual({
       audioMode: "microphone",
       captureDisplayId: null,
       transcriptionMode: "local-parakeet",
-      reasoningMode: "local-llama",
+      answers: ANSWERS,
       transcriptionModelId: "large-v3-turbo",
     });
   });
 
   it("still rejects an unknown transcription mode and a malformed record", () => {
-    const base = { audioMode: "both", captureDisplayId: null, reasoningMode: "gemini" };
+    const base = { audioMode: "both", captureDisplayId: null, answers: ANSWERS };
     expect(readSessionSettings({ ...base, transcriptionMode: "nonsense" })).toBeNull();
     expect(readSessionSettings(null)).toBeNull();
   });

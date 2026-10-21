@@ -20,6 +20,6 @@ export type GeminiKeyVerification =
     }
   | {
       ok: false;
-      /** Google's own error text when the call failed, or the app's one-line reason when it never got that far (no key stored). Shown verbatim. */
+      /** The vendor's own error text when the call failed (any key fragment it echoes is redacted by main), or the app's one-line reason when it never got that far (no key stored). Shown as is. */
       message: string;
     };

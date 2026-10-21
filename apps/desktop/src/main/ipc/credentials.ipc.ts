@@ -6,6 +6,7 @@ import type { GeminiKeyVerification } from "@shared/types/credentials";
 import type { CredentialsStore } from "../ai/credentials-store";
 import { createGeminiSdkClient } from "../ai/gemini-sdk-client";
 import type { GeminiSdkClient } from "../ai/gemini-sdk-types";
+import { scrubApiKeys } from "@invisible-assistant/overlay-core/api-key-scrub";
 import { verifyGeminiKeyChain } from "../ai/verify-gemini-key";
 import { verifyAnthropicKeyChain } from "../ai/verify-anthropic-key";
 import { verifyOpenaiKeyChain } from "../ai/verify-openai-key";
@@ -51,7 +52,7 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getGeminiApiKey();
       if (!apiKey) return { ok: false, message: "No Gemini API key is stored on this Mac." };
-      return verifyGeminiKeyChain(createClient(apiKey));
+      return scrubVerification(await verifyGeminiKeyChain(createClient(apiKey)));
     },
   );
 
@@ -71,10 +72,12 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getOpenaiApiKey();
       if (!apiKey) return { ok: false, message: "No OpenAI API key is stored on this Mac." };
-      return verifyOpenaiKeyChain(
-        (model) =>
-          options.createOpenaiAdapter?.(apiKey, model) ??
-          createOpenaiChat(model as Parameters<typeof createOpenaiChat>[0], apiKey),
+      return scrubVerification(
+        await verifyOpenaiKeyChain(
+          (model) =>
+            options.createOpenaiAdapter?.(apiKey, model) ??
+            createOpenaiChat(model as Parameters<typeof createOpenaiChat>[0], apiKey),
+        ),
       );
     },
   );
@@ -95,11 +98,30 @@ export function registerCredentialsIpc(
     async (): Promise<GeminiKeyVerification> => {
       const apiKey = await store.getAnthropicApiKey();
       if (!apiKey) return { ok: false, message: "No Anthropic API key is stored on this Mac." };
-      return verifyAnthropicKeyChain(
-        (model) =>
-          options.createAnthropicAdapter?.(apiKey, model) ??
-          createAnthropicChat(model as Parameters<typeof createAnthropicChat>[0], apiKey),
+      return scrubVerification(
+        await verifyAnthropicKeyChain(
+          (model) =>
+            options.createAnthropicAdapter?.(apiKey, model) ??
+            createAnthropicChat(model as Parameters<typeof createAnthropicChat>[0], apiKey),
+        ),
       );
     },
   );
+}
+
+/**
+ * A vendor's own error text is shown verbatim in Settings, and a rejected
+ * key's 401 can echo part of that key, so every message crossing to the
+ * renderer is scrubbed with the same rule the logs use.
+ */
+function scrubVerification(result: GeminiKeyVerification): GeminiKeyVerification {
+  if (!result.ok) return { ...result, message: scrubApiKeys(result.message) };
+  if (result.warnings === undefined) return result;
+  return {
+    ...result,
+    warnings: result.warnings.map((warning) => ({
+      ...warning,
+      message: scrubApiKeys(warning.message),
+    })),
+  };
 }

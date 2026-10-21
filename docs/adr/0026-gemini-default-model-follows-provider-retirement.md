@@ -10,6 +10,9 @@
 - **Superseded in part by:** ADR-0039 (2026-10-13): the default is `gemini-3.8-flash` again and
   the only fallback is `gemini-3.5-flash-lite`; the chain and default in the amendments below
   describe the history, not the code today.
+- **Amended by:** ADR-0071 (2026-10-21): the effort per request kind comes from the answering
+  registry, so the 2026-10-01 amendment's `medium` for Explain and "provider default" for recaps
+  and digests describe the history, not the code today (see the last Amendment below).
 - **Date:** 2026-09-29 (the `404` on 2026-09-25; the `503`s recorded 2026-09-28 and 2026-09-29)
 - **Amends:** D9, the shipped default-model choice that
   `packages/overlay-core/src/reasoning-selection.ts` cites for
@@ -265,3 +268,17 @@ ADR-0039 moved the default back to `gemini-3.8-flash` and shrank the chain to
 `packages/overlay-core/src/reasoning-selection.ts`. The thinking-knob rule
 (`thinkingLevel` for Gemini 3 models) still holds. The per-model waits and the
 Explain effort are further amended by ADR-0040, which is not implemented.
+
+## Amendment (2026-10-21): the effort per request kind comes from the answering registry (ADR-0071)
+
+The 2026-10-01 amendment above fixed the effort per request kind in code: live Asks `low`,
+Explain `medium`, recaps and digests at the provider default. ADR-0071, shipped in PR #240,
+moved that table into the answering registry (`packages/domain/src/answering/`), and the
+shipped values differ: live Asks still send `low`; **Explain sends `high`**; **recaps and
+digests send `medium`** where they used to send nothing. A local model has no effort option,
+so a local run still sends none. The 2026-10-16 amendment's "further amended by ADR-0040, which
+is not implemented" is outdated for the effort half: ADR-0040's effort decision is what ADR-0071
+implements. Its timing table (the per-model waits) is still not implemented: `firstChunkBudgetMs`
+in `main/ai/chat-provider.ts` only treats `low` specially, so an Explain at `high` gets the same
+20 s per model before the chain moves on as it did at `medium`. Whether `high` makes Gemini miss
+that budget and fall back to the lite model has not been measured.

@@ -245,8 +245,10 @@ There is no "no account" label on any card: every mode has an account
 this build can run it: a stored Cloud choice (kept in `settings.json`, see
 [Settings](/desktop/flow/settings/)) reads as This Mac with the saved local
 model, so merely opening the wizard never overwrites the stored tier and the
-save never carries a choice main would refuse. A first run therefore starts on
-This Mac.
+save never carries a choice main would refuse. A first run starts on the
+stored tier: This Mac on a fresh install, or Own key for a person whose
+pre-registry file carried a cloud `reasoningMode` and who never finished the
+guided setup.
 
 :::note[Planned, not built: Yui Cloud]
 When the hosted model ships, the Cloud card becomes selectable and the wizard
@@ -301,8 +303,9 @@ whatever you choose here."
 
 **"Answers connected"** means: This Mac with a runnable catalog model chosen — the
 download may still be pending — or Own key with a stored key for the selected
-vendor (read live through the credentials API, re-read when the key row saves or
-removes). Cloud can never connect while it is coming soon.
+vendor (read live through the credentials API once, then kept current by the key
+row's own save and remove callbacks). Cloud can never connect while it is coming
+soon.
 
 ## Stage 2 — Get ready: "Get ready for your first call"
 

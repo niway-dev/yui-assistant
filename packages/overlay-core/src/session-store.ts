@@ -73,6 +73,13 @@ export interface SessionMetadata {
   settings?: Record<string, unknown>;
   /** The thread (meeting folder slug) this call belongs to; absent or `null` = "Not in a thread". The single source of membership (ADR-0050). Absent on sessions written before this field existed. */
   meetingSlug?: string | null;
+  /**
+   * `true` when the profile was confidential at session start. The digest
+   * reads it alongside the profile's current flag, so un-marking the profile
+   * later never sends this session's transcript to a cloud vendor (ADR-0019).
+   * Absent on sessions written before this field existed, and when false.
+   */
+  confidential?: boolean;
   digest: SessionDigestState;
 }
 
@@ -132,6 +139,8 @@ export interface CreateSessionInput {
   sessionId?: string;
   /** Opaque per-session settings; the app validates them on read. Absent on sessions written before this field existed. */
   settings?: Record<string, unknown>;
+  /** Recorded as `true` only; see {@link SessionMetadata.confidential}. */
+  confidential?: boolean;
 }
 
 export interface SessionHandle {
@@ -152,6 +161,7 @@ export async function createSession(
     startedAt,
     endedAt: null,
     ...(input.settings ? { settings: input.settings } : {}),
+    ...(input.confidential === true ? { confidential: true } : {}),
     digest: initialDigestState(),
   };
 
