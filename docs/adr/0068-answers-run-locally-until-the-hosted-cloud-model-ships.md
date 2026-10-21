@@ -6,7 +6,7 @@
   running app. **Superseded in part by
   [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (proposed, the same
   day):** the owner did not intend to close the person's own key; BYOK becomes available and only
-  Yui's hosted Cloud stays "Coming soon". Decisions 3–8 survive in the forms ADR-0069 describes.
+  Yui's hosted Cloud stays "Coming soon". Decisions 3–7 survive in the forms ADR-0069 describes.
 - **Date:** 2026-10-21
 - **Suspends:** [ADR-0030](0030-openai-as-a-direct-reasoning-provider.md) and
   [ADR-0031](0031-anthropic-as-a-third-reasoning-provider.md) (OpenAI and Anthropic as selectable
