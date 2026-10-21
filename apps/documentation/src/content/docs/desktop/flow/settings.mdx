@@ -145,10 +145,11 @@ tree draws disabled).
   a select with "This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic
   (cloud)" and a disabled "Cloud — Coming soon". It stores `answers.recap` as chosen,
   even when it equals the main one. **A missing `recap` means "same as
-  answers"** only when none was ever stored: a new Own key user's recaps run on
-  their vendor, while a legacy file with a `recapReasoningMode` keeps it as an
-  explicit `recap` (even a local one equal to the main choice), so a later
-  switch to Own key does not move recaps to the cloud.
+  answers"** only on a first run: a new Own key user's recaps run on their
+  vendor, while a legacy file always gets an explicit `recap` (the stored one,
+  or a local one when `recapReasoningMode` was never written, since local was
+  its default), so an upgrade or a later switch to Own key does not move recaps
+  to the cloud. Changing the local model moves a local recap with it.
 - A lock note under it: "Confidential profiles always answer on This Mac,
   whatever is chosen here."
 - Opening Settings from another screen (`geminiKey`, `openaiKey`,

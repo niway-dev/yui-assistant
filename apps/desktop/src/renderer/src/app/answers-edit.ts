@@ -20,13 +20,15 @@ export function withReasoningMode(
 
 /**
  * The local model changes without moving the tier: `modelId` follows only when
- * the tier is LOCAL (invariant: LOCAL implies `modelId === localModelId`).
+ * the tier is LOCAL (invariant: LOCAL implies `modelId === localModelId`), and
+ * so does a LOCAL recap, which runs on that same model.
  */
 export function withLocalModel(answers: AnswerPreferences, modelId: string): AnswerPreferences {
   return {
     ...answers,
     localModelId: modelId,
     ...(answers.tier === "LOCAL" ? { modelId } : {}),
+    ...(answers.recap?.tier === "LOCAL" ? { recap: { ...answers.recap, modelId } } : {}),
   };
 }
 

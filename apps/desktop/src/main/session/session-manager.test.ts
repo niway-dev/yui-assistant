@@ -306,8 +306,16 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
 
     await resolveProviderForDigest(handle.sessionId, { slug: "interview", confidential: false });
 
-    // The model downloaded before the upgrade is kept whatever the legacy mode was.
-    expect(calls).toEqual([{ ...GEMINI_ANSWERS, localModelId: "qwen3.5-2b-instruct" }]);
+    // The model downloaded before the upgrade is kept whatever the legacy mode
+    // was, and a legacy record gets the explicit local recap the old
+    // recapReasoningMode defaulted to.
+    expect(calls).toEqual([
+      {
+        ...GEMINI_ANSWERS,
+        localModelId: "qwen3.5-2b-instruct",
+        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-2b-instruct" },
+      },
+    ]);
   });
 
   it("buildRecapProviderResolver uses answers.recap when present, else answers — its deps type has no getCurrentSession to call either", async () => {

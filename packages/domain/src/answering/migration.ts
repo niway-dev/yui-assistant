@@ -56,9 +56,21 @@ function expectedModelId(
   return null;
 }
 
-/** Stringified and truncated so a stored blob cannot flood a log line. */
+/**
+ * Stringified and truncated so a stored blob cannot flood a log line. Never
+ * `String(value)` on an object: a tampered file can carry `{"toString": 1}`,
+ * which makes that throw, and one bad field must not reset every setting.
+ */
 function describe(value: unknown): string {
-  return String(value).slice(0, 40);
+  const text =
+    typeof value === "object"
+      ? value === null
+        ? "null"
+        : Array.isArray(value)
+          ? "array"
+          : "object"
+      : String(value);
+  return text.slice(0, 40);
 }
 
 function copyOptions(options: unknown): AnswerPreferences["options"] {
@@ -72,13 +84,40 @@ function copyOptions(options: unknown): AnswerPreferences["options"] {
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/** A stored recap is kept (even when equal to the main selection) only when fully valid; anything else is dropped. */
-function copyRecap(raw: unknown, deps: MigrationDeps): AnswerSelection | undefined {
-  if (!isAnswerSelection(raw)) return undefined;
+interface StoredRecap {
+  recap: AnswerSelection | undefined;
+  reported: string | null;
+}
+
+/**
+ * A stored recap is kept even when equal to the main selection. Its model is
+ * corrected rather than the recap dropped: a dropped recap would silently
+ * follow the main selection, which can be a cloud vendor. A LOCAL recap runs
+ * on `localModelId`, so its `modelId` follows that id (the LOCAL invariant);
+ * a BYOK recap takes the vendor's one model. Only an unrecognisable shape is
+ * dropped, and that is reported.
+ */
+function copyRecap(raw: unknown, localModelId: string, deps: MigrationDeps): StoredRecap {
+  if (raw === undefined) return { recap: undefined, reported: null };
+  if (!isAnswerSelection(raw)) {
+    return { recap: undefined, reported: `answers.recap:${describe(raw)}` };
+  }
   const selection: AnswerSelection = { tier: raw.tier, vendor: raw.vendor, modelId: raw.modelId };
+  if (selection.tier === "LOCAL") {
+    if (selection.modelId === localModelId) return { recap: selection, reported: null };
+    return {
+      recap: { ...selection, modelId: localModelId },
+      reported: `answers.recap.modelId:${describe(raw.modelId)}`,
+    };
+  }
   const rule = expectedModelId(selection, deps);
-  if (rule && !rule.ok) return undefined;
-  return selection;
+  if (rule && !rule.ok) {
+    return {
+      recap: { ...selection, modelId: rule.replacement },
+      reported: `answers.recap.modelId:${describe(raw.modelId)}`,
+    };
+  }
+  return { recap: selection, reported: null };
 }
 
 /** The model downloaded before `answers` existed, kept whatever the legacy mode was. */
@@ -164,9 +203,9 @@ function readAnswers(
   };
   const options = copyOptions(answers.options);
   if (options) preferences.options = options;
-  const recap = copyRecap(answers.recap, deps);
-  if (recap) preferences.recap = recap;
-  return { preferences, reported };
+  const recap = copyRecap(answers.recap, localModelId, deps);
+  if (recap.recap) preferences.recap = recap.recap;
+  return { preferences, reported: reported ?? recap.reported };
 }
 
 /**
@@ -184,18 +223,30 @@ export function migrateAnswerPreferences(
   }
 
   const main = legacySelection(legacy.reasoningMode, legacy, deps);
-  const recap = legacySelection(legacy.recapReasoningMode, legacy, deps);
   const localModelId = legacyLocalModelId(legacy, deps);
   const preferences: AnswerPreferences = main
     ? { version: 1, ...main, localModelId }
     : defaultAnswerPreferences(localModelId);
-  // Kept even when equal to the main selection: a recap never silently follows a later switch.
+  // Kept even when equal to the main selection: a recap never silently follows
+  // a later switch. A legacy file without a readable `recapReasoningMode` gets
+  // an explicit local recap, which was that field's default: a recap never
+  // spent cloud tokens unless chosen, and a cloud main selection must not
+  // change that on upgrade. Only a file with neither field (a first run) has no
+  // recap, so recaps follow the answers.
+  const isLegacyFile =
+    legacy.reasoningMode !== undefined || legacy.recapReasoningMode !== undefined;
+  const legacyRecap = legacySelection(legacy.recapReasoningMode, legacy, deps);
+  const recap =
+    legacyRecap ??
+    (isLegacyFile
+      ? { tier: "LOCAL" as const, vendor: "LLAMA_CPP" as const, modelId: localModelId }
+      : null);
   if (recap) preferences.recap = recap;
 
   let legacyReport: string | null = null;
   if (legacy.reasoningMode !== undefined) {
     legacyReport = `reasoningMode:${describe(legacy.reasoningMode)}`;
-  } else if (legacy.recapReasoningMode !== undefined && !recap) {
+  } else if (legacy.recapReasoningMode !== undefined && legacyRecap === null) {
     legacyReport = `recapReasoningMode:${describe(legacy.recapReasoningMode)}`;
   }
   return { preferences, migratedFrom: stored.reported ?? legacyReport };

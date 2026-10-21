@@ -41,6 +41,7 @@ describe("migrateAnswerPreferences", () => {
         vendor: "LLAMA_CPP",
         modelId: "llama-big",
         localModelId: "llama-big",
+        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "llama-big" },
       },
       migratedFrom: "reasoningMode:local-llama",
     });
@@ -58,8 +59,104 @@ describe("migrateAnswerPreferences", () => {
       vendor,
       modelId: BYOK_MODEL_ID_BY_VENDOR[vendor],
       localModelId: "qwen-default",
+      // The legacy recap default was local: a cloud main selection must not
+      // start spending cloud tokens on recaps because of an upgrade.
+      recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen-default" },
     });
     expect(result.migratedFrom).toBe(`reasoningMode:${mode}`);
+  });
+
+  it("a legacy file whose recapReasoningMode is unreadable gets the explicit local recap, reported", () => {
+    const result = migrateAnswerPreferences(
+      { legacy: { reasoningMode: "gemini", recapReasoningMode: "deepseek" } },
+      deps,
+    );
+    expect(result.preferences.recap).toEqual({
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: "qwen-default",
+    });
+    expect(result.migratedFrom).toBe("reasoningMode:gemini");
+  });
+
+  it("a first run (neither legacy field) has no recap, so recaps follow the answers", () => {
+    expect(migrateAnswerPreferences({ legacy: {} }, deps).preferences.recap).toBeUndefined();
+  });
+
+  it("a LOCAL recap follows localModelId instead of being dropped when its model is stale", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-3.8-flash",
+          localModelId: "llama-big",
+          recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "retired" },
+        },
+      },
+      deps,
+    );
+    expect(result.preferences.recap).toEqual({
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: "llama-big",
+    });
+    expect(result.migratedFrom).toBe("answers.recap.modelId:retired");
+  });
+
+  it("a BYOK recap takes the vendor's model instead of being dropped when its model is stale", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: "llama-big",
+          localModelId: "llama-big",
+          recap: { tier: "BYOK", vendor: "OPENAI", modelId: "gpt-old" },
+        },
+      },
+      deps,
+    );
+    expect(result.preferences.recap).toEqual({
+      tier: "BYOK",
+      vendor: "OPENAI",
+      modelId: BYOK_MODEL_ID_BY_VENDOR.OPENAI,
+    });
+    expect(result.migratedFrom).toBe("answers.recap.modelId:gpt-old");
+  });
+
+  it("an unrecognisable recap is dropped and reported", () => {
+    const result = migrateAnswerPreferences(
+      {
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: "llama-big",
+          localModelId: "llama-big",
+          recap: { tier: "BYOK" },
+        },
+      },
+      deps,
+    );
+    expect(result.preferences.recap).toBeUndefined();
+    expect(result.migratedFrom).toBe("answers.recap:object");
+  });
+
+  it("never throws on a value whose toString is not callable (a tampered file)", () => {
+    const poison = JSON.parse('{"toString": 1}') as unknown;
+    for (const input of [
+      { answers: { version: poison } },
+      { answers: { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId: poison } },
+      { legacy: { reasoningMode: poison } },
+      { legacy: { recapReasoningMode: poison } },
+    ]) {
+      const result = migrateAnswerPreferences(input, deps);
+      expect(result.preferences.tier).toBe("LOCAL");
+      expect(result.migratedFrom).toMatch(/:object$/);
+    }
   });
 
   it("maps recapReasoningMode into recap and keeps it explicit when it equals the main selection", () => {
@@ -311,7 +408,10 @@ describe("migrateAnswerPreferences", () => {
   it("reports an unknown legacy reasoningMode and falls back to the default", () => {
     const result = migrateAnswerPreferences({ legacy: { reasoningMode: "deepseek" } }, deps);
     expect(result).toEqual({
-      preferences: defaultAnswerPreferences("qwen-default"),
+      preferences: {
+        ...defaultAnswerPreferences("qwen-default"),
+        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen-default" },
+      },
       migratedFrom: "reasoningMode:deepseek",
     });
     const recap = migrateAnswerPreferences(
