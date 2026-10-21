@@ -25,6 +25,7 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import {
   digestAwaitsRetry,
+  migrateReasoningMode,
   readSessionSettings,
   type CurrentSession,
   type ReasoningMode,
@@ -299,9 +300,14 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return (async (sessionId, profile) => {
     const sessionSettings = await deps.getSessionSettings(sessionId);
+    const globalMode = deps.getGlobalReasoningMode();
+    // A session recorded on a cloud provider before cloud answers became
+    // "Coming soon" (ADR-0068) is summarised on this Mac: the provider
+    // resolver refuses every cloud mode, so keeping the recorded one would
+    // make "Summarize again" fail for every such session.
     return deps.resolveProviderWithMode(
       profile,
-      sessionSettings?.reasoningMode ?? deps.getGlobalReasoningMode(),
+      migrateReasoningMode(sessionSettings?.reasoningMode ?? globalMode, globalMode).mode,
       sessionSettings?.localReasoningModelId,
     );
   }) as DigestProviderResolver;

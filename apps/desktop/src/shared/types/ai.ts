@@ -1,4 +1,8 @@
-import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import {
+  isReasoningMode,
+  type ReasoningMode,
+  type TranscriptionMode,
+} from "@invisible-assistant/overlay-core/reasoning-selection";
 
 /**
  * Two independent axes (D14): `transcription: 'local-whisper' | 'gemini-live'`
@@ -52,3 +56,41 @@ export function isImplementedTranscriptionMode(mode: string): boolean {
   return (IMPLEMENTED_TRANSCRIPTION_MODES as readonly string[]).includes(mode);
 }
 export type TranscriptionLanguage = typeof TRANSCRIPTION_LANGUAGE;
+
+/**
+ * Whether answers may run in the cloud at all: Yui's hosted Cloud and the
+ * own-key providers (Gemini, OpenAI, Anthropic). `false` until the hosted
+ * cloud model ships (ADR-0068): every surface that chooses where answers run
+ * draws the cloud options disabled with "Coming soon", a stored cloud mode is
+ * read back as `local-llama`, and main refuses a cloud mode at
+ * `settings:update`, at `session:start` and when it resolves a provider.
+ * The cloud adapters in `src/main/ai/` stay, unreached, for the day this flips.
+ */
+export const CLOUD_ANSWERS_AVAILABLE: boolean = false;
+
+/** The reasoning mode every unavailable one is read back as while cloud answers are off. */
+export const LOCAL_REASONING_MODE = "local-llama" satisfies ReasoningMode;
+
+/** Whether a reasoning mode can run in this build: the local one always, a cloud one only once cloud answers ship. */
+export function isAvailableReasoningMode(value: unknown): value is ReasoningMode {
+  return isReasoningMode(value) && (value === LOCAL_REASONING_MODE || CLOUD_ANSWERS_AVAILABLE);
+}
+
+/**
+ * What a stored reasoning mode means now. A cloud mode saved before ADR-0068
+ * becomes `local-llama` instead of the corrupt-value fallback, and the mapping
+ * is returned so a caller can log it, the way `migrateTranscriptionMode` does
+ * for a retired transcription engine. Anything that is not a reasoning mode at
+ * all gets `fallback`.
+ */
+export function migrateReasoningMode(
+  value: unknown,
+  fallback: ReasoningMode,
+): { mode: ReasoningMode; migratedFrom: ReasoningMode | null } {
+  if (isAvailableReasoningMode(value)) return { mode: value, migratedFrom: null };
+  if (isReasoningMode(value)) return { mode: LOCAL_REASONING_MODE, migratedFrom: value };
+  return {
+    mode: isAvailableReasoningMode(fallback) ? fallback : LOCAL_REASONING_MODE,
+    migratedFrom: null,
+  };
+}

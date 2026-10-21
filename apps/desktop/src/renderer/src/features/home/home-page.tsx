@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
+  CLOUD_ANSWERS_AVAILABLE,
   isImplementedTranscriptionMode,
   type AudioMode,
   type CaptureDisplayOption,
@@ -453,6 +454,15 @@ export function HomePage({
               {t("home.changeInSettings")}
             </button>
           </p>
+          {/* Answering on this Mac is the only option while cloud answers are
+              "Coming soon" (ADR-0068), so Home says what it costs. */}
+          {answersLocal && (
+            <p className={styles.footerNote} data-testid="home-local-slow-note">
+              {CLOUD_ANSWERS_AVAILABLE
+                ? t("languageModel.slowNote")
+                : `${t("home.cloudComingSoon")} ${t("languageModel.slowNote")}`}
+            </p>
+          )}
           {answerWarning && (
             <p className={styles.warning} data-testid="home-answer-warning">
               {t(answerWarning.key)}{" "}

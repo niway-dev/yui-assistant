@@ -37,7 +37,7 @@ const DEFAULTS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
   transcriptionMode: "local-parakeet",
-  reasoningMode: "gemini",
+  reasoningMode: "local-llama",
 };
 
 let sessionsRoot: string;
@@ -73,7 +73,7 @@ function makeManager(): SessionManager {
       ok: true,
       port: { sendToProvider: () => (async function* () {})() },
       modelId: "fake",
-      reasoningMode: "gemini",
+      reasoningMode: "local-llama",
     })),
     runDigest: async () => ({ kind: "complete", summary: "x" }),
     defaultSettings: () => DEFAULTS,
@@ -110,7 +110,7 @@ describe("registerSessionIpc", () => {
       audioMode: "both",
       captureDisplayId: null,
       transcriptionMode: "local-parakeet",
-      reasoningMode: "gemini",
+      reasoningMode: "local-llama",
     });
   });
 
@@ -139,6 +139,23 @@ describe("registerSessionIpc", () => {
     await expect(invoke(IPC_CHANNELS.sessionStart, "interview", DEFAULTS)).resolves.toMatchObject({
       sessionId: expect.any(String),
     });
+  });
+
+  /** ADR-0068: cloud answers are "Coming soon", so a cloud mode never reaches a session record. */
+  it("session:start refuses a cloud reasoning mode, and creates nothing", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+
+    for (const reasoningMode of ["gemini", "openai", "anthropic"] as const) {
+      await expect(
+        invoke(IPC_CHANNELS.sessionStart, "interview", { ...DEFAULTS, reasoningMode }),
+      ).rejects.toThrow(new RegExp(`cloud answers \\("${reasoningMode}"\\) are coming soon`));
+    }
+    expect(await invoke(IPC_CHANNELS.sessionGetCurrent)).toBeNull();
+    expect(sentTo.filter((sent) => sent.channel === IPC_CHANNELS.sessionChanged)).toEqual([]);
+
+    await expect(
+      invoke(IPC_CHANNELS.sessionStart, "interview", { ...DEFAULTS, reasoningMode: "local-llama" }),
+    ).resolves.toMatchObject({ sessionId: expect.any(String) });
   });
 
   it("session:close returns instantly (the manager's own digest is fired, not awaited) and reports the closed session id", async () => {

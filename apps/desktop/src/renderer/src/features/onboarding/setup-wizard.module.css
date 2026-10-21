@@ -512,6 +512,12 @@
   background: var(--ov-hover);
 }
 
+/* A card for answers this build cannot give yet (ADR-0068): readable, not choosable. */
+.whereCard[data-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .whereCard:has(input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -563,6 +569,11 @@
 .tag[data-tone="recommended"] {
   background: var(--status-success-quiet);
   color: var(--status-success);
+}
+
+.tag[data-tone="soon"] {
+  background: var(--ov-hover);
+  color: var(--muted-foreground);
 }
 
 .cloudBlock {
