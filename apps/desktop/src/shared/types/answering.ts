@@ -25,9 +25,6 @@ export function devTierOverrides(): TierStatusOverride {
     : {};
 }
 
-/** `devTierOverrides()` as read when this module loaded. */
-export const DEV_TIER_OVERRIDES: TierStatusOverride = devTierOverrides();
-
 /**
  * The one way main and the renderer build the answering tree, so neither can
  * judge a selection against a different set of rules.

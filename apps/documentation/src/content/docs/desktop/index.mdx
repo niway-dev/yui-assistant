@@ -6,8 +6,9 @@ description: What the overlay app is, how a session flows through it, and where 
 `apps/desktop` is the product being built (shipped under the display name Yui,
 ADR-0028): a desktop overlay that listens to a live conversation, keeps a
 transcript, and answers questions about it. Transcription always runs on the
-machine; answers run on this Mac too, until the hosted cloud model ships
-(ADR-0068). The cloud providers are built and kept, but cannot be chosen.
+machine. Answers run where the person chooses: Yui Cloud is "Coming soon" and
+cannot be chosen yet, while This Mac and Own key (Gemini, OpenAI, Anthropic) are
+selectable (ADR-0068, ADR-0069). See [Answering](/features/answering).
 
 It shares no code with the Hono pattern the rest of this site documents. Those
 apps are the template it was scaffolded from. `apps/web` is no longer inert:

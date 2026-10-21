@@ -185,11 +185,12 @@ excludes material from gets no tool.
 3. The profile is read; the provider is resolved — the session's own frozen
    reasoning mode and local model (`buildAskProviderResolver`), the profile's
    `model:` override applied, the confidential gate enforced. A refusal
-   (`refused`) ends the run before any provider is built. While cloud answers
-   are coming soon (ADR-0068) a cloud mode is refused here too, with "Cloud
-   answers are coming soon. For now, answers run on this Mac: choose the local
-   model in Settings.", and no key is read; Settings and `session:start` already
-   keep a cloud mode from reaching a session, so this is the last door.
+   (`refused`) ends the run before any provider is built. There is no
+   cloud-mode refusal here any more: a confidential profile forces This Mac, and
+   a stored Yui Cloud choice resolves to This Mac (its `localModelId`). A
+   non-selectable tier is stopped earlier, when `session:start` refuses it with
+   "session:start refused: \{tier\} is not available right now — answers run on
+   this Mac or with your own key" (not verified live).
 4. The stream runs under two deadlines: first chunk within **20 s** (cloud) or
    **90 s** (local, cold load included), whole answer within **120 s**
    (`main/ai/ask-deadlines.ts`). Text deltas are coalesced every 50 ms; the
@@ -230,7 +231,7 @@ longer available, so this explanation cannot see what the original answer
 saw."), the original answer, and the explain instruction, with the tool results
 the answer used appended. The model comes from the snapshot (so a later profile
 model change cannot narrate an answer it never produced); confidentiality from
-the current profile. Effort `medium`; first chunk within 60 s. Refusals:
+the current profile. Effort `high` (from the registry, ADR-0071); first chunk within 60 s. Refusals:
 "This answer already has an explanation.", "Only a completed answer can be
 explained.", "The original answer's evidence is no longer available."
 

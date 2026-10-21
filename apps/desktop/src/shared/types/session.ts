@@ -112,16 +112,6 @@ export function recordableSessionSettings(settings: SessionSettings): SessionSet
   return recorded;
 }
 
-/**
- * A *stored* session's settings, read back: what `isSessionSettings` accepts,
- * plus a transcription mode retired since the record was written (ADR-0025),
- * normalised through `migrateTranscriptionMode`. `null` for anything else.
- *
- * `isSessionSettings` stays strict because it guards what a renderer may ask
- * a *new* session to use; a record on disk is history, and refusing it as
- * corrupt made the digest fall back to the global reasoning mode instead of
- * the one the session ran with.
- */
 /** A stored session written before `localModelId` existed: its `answers` gets one through the migration. */
 function withLocalModelId(v: Record<string, unknown>): Record<string, unknown> {
   const answers = v["answers"];
@@ -139,6 +129,16 @@ function withLocalModelId(v: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+/**
+ * A *stored* session's settings, read back: what `isSessionSettings` accepts,
+ * plus a transcription mode retired since the record was written (ADR-0025),
+ * normalised through `migrateTranscriptionMode`. `null` for anything else.
+ *
+ * `isSessionSettings` stays strict because it guards what a renderer may ask
+ * a *new* session to use; a record on disk is history, and refusing it as
+ * corrupt made the digest fall back to the global reasoning mode instead of
+ * the one the session ran with.
+ */
 export function readSessionSettings(value: unknown): SessionSettings | null {
   if (typeof value !== "object" || value === null) return null;
   const v = withLocalModelId(value as Record<string, unknown>);
