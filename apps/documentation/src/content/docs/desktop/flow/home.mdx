@@ -21,8 +21,8 @@ visible whenever no session runs and hides when one starts
   "\{version\} · macOS/Windows/Linux".
 
 Navigation is local state (`page`); there are no deep links. Three cross-page
-hand-offs exist: Home → Settings on a named row ("Add a key" opens the
-reasoning group with that provider's key row focused), Home → Profiles with
+hand-offs exist: Home → Settings on a named row ("Add a key" opens Settings ›
+Answers with that provider's key row focused), Home → Profiles with
 and the create form open.
 
 **Window** (`main/windows/main-window.ts`, `registerMainWindow`): minimum
@@ -121,35 +121,36 @@ you ask."
 
 - Facts, read from the stored settings: audio ("Mic + call audio", "Mic only",
   "Call audio only"), the display the session opens on (or "Primary display"),
-  "Answers in cloud · \{provider\} · \{model\}" or "Answers on this Mac ·
-  \{model\}" — the model an Ask will request first — and
+  "Answers in cloud · \{provider\} · \{model\}" (the provider is the stored
+  vendor's name from the answering tree: "Gemini", "OpenAI" or "Anthropic") or
+  "Answers on this Mac · \{model\}" — the model an Ask will request first — and
   the share state: "Hidden from screen share" with a ghost icon, or "Visible in
   screen share" with an eye, in violet, while that mode is on (ADR-0066). The
   same state sits in the main window's top-right chip on every page — see
   [Settings](/desktop/flow/settings/#visible-in-screen-share).
 - "Profile: answers on this Mac" when the selected profile is confidential
-  while the default answers in the cloud (D13); the answers fact then says This
+  while the stored tier is not This Mac (D13); the answers fact then says This
   Mac. A profile's `model:` only picks the model inside the mode that applies
   (ADR-0015 "Model precedence"): a local id selects the local model when answers
   run on this Mac, a `gemini-*`, `gpt-*` or `claude-*` id the cloud model of that
   provider, and any other id is ignored. Home resolves this with the same rules
   main uses (`features/models/answer-model.ts`).
 - "From your defaults. Change in Settings" — the link opens Settings.
-- While answers run on this Mac, a quiet note under it: "Cloud answers are coming
-  soon. Local models answer noticeably slower than cloud ones, and your Mac works
-  harder while they do: it may get warm and the fans may spin up."
-  (`home.cloudComingSoon` and `languageModel.slowNote`). Home has no control for
-  where answers run, so this is where it says the cloud options are coming soon
-  (ADR-0068). A stored cloud default cannot reach Home: main reads it back as
-  `local-llama`, and `session:start` refuses a cloud mode ("cloud answers
-  (\{mode\}) are coming soon — answers run on this Mac for now", shown as main's
-  own message).
+- While answers run on this Mac, a quiet note under it: "Local models answer
+  noticeably slower than cloud ones, and your Mac works harder while they do: it
+  may get warm and the fans may spin up." (`languageModel.slowNote`). Home has no
+  control for where answers run; it reads the stored `answers` (the same
+  `answeringTree` Settings and the wizard draw) and says what the call will use.
+  A stored Cloud choice cannot reach Home as Cloud: it reads as This Mac
+  (`toReasoningMode` in `overlay-core/src/answering-bridge.ts`), and `session:start` refuses a selection the tree does not allow
+  ("session:start refused: \{tier\} is not available right now — answers run on
+  this Mac or with your own key", shown as main's own message).
 - Warnings that do not block Start (the session still transcribes; only the
   asks would fail): "This model is not installed yet; local Asks will fail until
-  it is." with "Change in Settings". The cloud warning, "No Gemini / OpenAI /
-  Anthropic key on this Mac yet." with "Add a key" (opens Settings on that key
-  row), and the "Answers in cloud" fact stay in the code for when cloud answers
-  ship; nothing reaches them before then.
+  it is." with "Change in Settings"; and, when the stored tier is Own key and
+  that vendor has no stored key, "No Gemini key on this Mac yet." / "No OpenAI
+  key on this Mac yet." / "No Anthropic key on this Mac yet." with "Add a key"
+  (opens Settings › Answers on that key row).
 - Under a disabled Start, the reason and a fix: "Checking your setup…",
   "Microphone permission is missing", "Screen & System Audio Recording
   permission is missing", "Transcription model not downloaded", "Transcription
@@ -182,7 +183,8 @@ session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
 1. The Start gate (`startBlockedKey`): both permissions must read `granted`
    (re-read on focus), the transcription checkpoint must be on disk and its
    engine present. Unknown reads as "Checking…", never as ready. Main refuses
-   `gemini-live` too, and an unknown `localReasoningModelId`.
+   `gemini-live` too, an answers selection the tree does not allow, and an
+   unknown `answers.localModelId`.
 2. Quick call: `profiles.create({ name: "Quick call" })`; an existing one
    (`collision`) is exactly what is wanted.
 3. Main creates `sessions/<id>/` with `session.json` holding `profileSlug`,
@@ -215,8 +217,8 @@ Home is hidden then, so this is a guard, not a path.
 | No profiles                               | First-call copy, the how-it-fits strip open, quick call preselected, "Create your first profile" |
 | Readiness unknown                         | "Checking your setup…" under a disabled Start                                                    |
 | Permission or model missing               | The specific reason and "Fix in setup"                                                           |
-| Answers on this Mac                       | "Cloud answers are coming soon." and the slower-and-warmer note under the defaults line          |
-| Key missing for the chosen cloud provider | Once cloud answers ship: footer warning with "Add a key"; Start still enabled                    |
+| Answers on this Mac                       | The slower-and-warmer note under the defaults line                                               |
+| Key missing for the chosen Own key vendor | Footer warning with "Add a key"; Start still enabled                                             |
 | Local model not downloaded                | Footer warning with "Change in Settings"; Start still enabled                                    |
 | Starting                                  | Button reads "Preparing…", disabled                                                              |
 | Start refused by main                     | Main's message in the footer                                                                     |

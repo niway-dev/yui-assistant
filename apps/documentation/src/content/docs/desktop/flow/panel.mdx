@@ -245,8 +245,9 @@ whole run and appends nothing. Success appends one `recap` event (coverage
 start/end, predecessor id, text, model, chunk count); the thread's recap card
 shows its coverage window followed by that model. "Nothing to recap yet."
 or "Nothing new to recap since \{time\}." when there are no new turns. The
-engine is `settings.recapReasoningMode` (default local), never the session's
-Ask mode; a confidential profile forces local.
+engine is `settings.answers.recap` when set, else the answers selection
+(`recapAnswers` in `main/session/session-manager.ts`), never a live session's
+Ask choice; a confidential profile forces local.
 
 ## Ask Yui tab
 

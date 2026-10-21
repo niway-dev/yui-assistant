@@ -4,8 +4,8 @@
   run on local models only and the cloud options show "Coming soon"). Implemented on
   `feat/desktop-cloud-answers-coming-soon`; covered by unit and component tests, not verified in the
   running app. **Superseded in part by
-  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (proposed, the same
-  day):** the owner did not intend to close the person's own key; BYOK becomes available and only
+  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (accepted; implemented
+  on `feat/answering-registry`, 2026-10-21; not verified in the running app):** the owner did not intend to close the person's own key; BYOK becomes available and only
   Yui's hosted Cloud stays "Coming soon". Decisions 3–7 survive in the forms ADR-0069 describes.
 - **Date:** 2026-10-21
 - **Suspends:** [ADR-0030](0030-openai-as-a-direct-reasoning-provider.md) and
@@ -95,3 +95,15 @@ call. People should hear that from the app, not discover it mid-call.
 The hosted cloud model ships. Then `CLOUD_ANSWERS_AVAILABLE` becomes `true` in every build, the onboarding goes
 back to Cloud preselected, the "Coming soon" copy goes, and ADR-0030 and ADR-0031 return to their
 own Status lines.
+
+## Amendment (2026-10-21): implemented in part by ADR-0069
+
+[ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) is implemented on
+`feat/answering-registry`, so this ADR is superseded in part in the code too: decision 1 ("answers run
+on local models only") and the part of decision 2 that closed Own key no longer hold, and
+`CLOUD_ANSWERS_AVAILABLE`, `isAvailableReasoningMode` and `VITE_YUI_CLOUD_ANSWERS` (decisions 1 and 7)
+are replaced by the answering tree and the development override `VITE_YUI_ANSWER_TIERS`. Decision 6's
+Cloud wizard screen is retired: onboarding draws Cloud as a disabled tree card, so the account-status
+panel (`CloudAccountStatus`, with its i18n keys) was deleted; git keeps it. The vendor adapters in
+`apps/desktop/src/main/ai/` stay. What survives is the slow-and-warm note (decision 3), "Coming soon"
+for Cloud, and the refusal in main of a choice the tree does not allow.

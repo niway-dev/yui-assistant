@@ -8,9 +8,10 @@
   only, **not yet exercised against the live Anthropic API**, and prompt caching
   has not been verified live. **Suspended since 2026-10-21 by
   [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md):** the `anthropic`
-  mode cannot be chosen until the hosted cloud model ships; the adapter stays. **Suspension to be
-  lifted by [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (proposed,
-  2026-10-21):** Anthropic becomes a selectable vendor under the BYOK tier once that ADR ships.
+  mode cannot be chosen until the hosted cloud model ships; the adapter stays. **Suspension lifted by
+  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (implemented on
+  `feat/answering-registry`, 2026-10-21; not verified in the running app):** Anthropic is a selectable
+  vendor under the BYOK tier on that branch.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0030's non-goal "Any other provider", and D14's reasoning axis
   (`gemini | openai | local-llama` becomes `gemini | openai | anthropic |

@@ -3,7 +3,9 @@
 - **Status:** proposed (2026-10-21, owner decision; recorded by
   `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
   csdev19/invisible-assistant#235). **Not implemented**; nothing is charged and no gateway exists.
-  Amounts are provisional until the calibration ADR-0053 already planned.
+  Amounts are provisional until the calibration ADR-0053 already planned. As of
+  `feat/answering-registry` (2026-10-21) the registry's model record has the optional
+  `creditWeight` field this ADR names, and no model sets it.
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0053](0053-launch-pricing-and-question-allowance.md) — its unit of
   allowance (500 **questions** a month) and the 30-**question** trial. Its plan price, "Local and

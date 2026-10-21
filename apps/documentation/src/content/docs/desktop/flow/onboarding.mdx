@@ -56,10 +56,10 @@ nobody has run it against a deployed askyui.app (see
 | Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                                                                                 |
 | Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                                                                                |
 | Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                                                                                  |
-| Own key card: provider choice, key stored and tested           | **Disabled, "Coming soon"** (ADR-0068). The code is real (credentials API) and kept for when cloud answers ship, but the card cannot be chosen                                                                                                                                      |
+| Own key card: vendor choice, key stored and tested             | Real (credentials API): the full key row, saved the moment "Save" is pressed. The model is the vendor's one model, shown in a disabled select; the effort selects are disabled "Coming soon"                                                                                        |
 | Welcome and sign-in screen                                     | **Real** (ADR-0059): draws the `account` snapshot main broadcasts, and signing in goes through the browser on askyui.app. There is no simulated account, badge or demo row any more. Checked against a fake web server in the built app; not verified against a deployed askyui.app |
-| Cloud card: the account status                                 | **Disabled, "Coming soon"** (ADR-0068), so the panel is not reachable. Kept in the code: it draws the same snapshot (the real email, and "Cloud trial: not tracked yet")                                                                                                            |
-| Cloud **answers**                                              | **Absent.** The app has no Yui Cloud provider, and the card cannot be chosen until the hosted model ships (ADR-0068)                                                                                                                                                                |
+| Cloud card                                                     | A **disabled** tree card with the tag "Coming soon" (ADR-0069). There is no Cloud panel: the account-status screen was retired (ADR-0068 amendment)                                                                                                                                 |
+| Cloud **answers**                                              | **Absent.** The app has no Yui Cloud model, and the card cannot be chosen until the hosted model ships (ADR-0068, ADR-0069)                                                                                                                                                         |
 | "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                                                                                        |
 | "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                                                                                         |
 | Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                                                                                          |
@@ -182,7 +182,7 @@ running app yet.
 - Three numbered steps. Each shows a label and hint: **Answers** / "Where they
   run"; **Get ready** / "Permissions"; **First conversation** / "Optional". A
   passed step shows a check mark (`aria-label` "Done") only when it is really
-  done: Answers when answers are connected (for Cloud: signed in), Get ready when
+  done: Answers when answers are connected, Get ready when
   both permissions are granted and the transcription model is on disk with its
   engine present. First conversation never shows a check.
 - A step is clickable when it was already reached and, on a first run, only
@@ -212,79 +212,53 @@ Footer buttons by stage and mode:
 | "Create thread"        | Stage 3, enabled only with a non-empty name | Creates the thread now (see Stage 3); becomes a disabled "Thread created"                                                          |
 | "Try a practice call"  | Stage 3                                     | Opens the practice call                                                                                                            |
 
-The footer note under stage 1 reads, for Local (the only card that can be chosen
-while cloud answers are coming soon), "Start the model download, or continue and do
-it later." or "Answers connected. You can change this later." The Cloud and Own key
-notes stay in the code for when those cards come back: for Cloud, "Signed in. Cloud
-answers are simulated in this build; choose Own key for live answers." or, when the
-account's free trial is used up, "This account already used its free trial. Pick
-Local or Own key, or continue with Cloud on askyui.app."; for Own key, "Validate
-the key to continue." or "Answers connected. You can change this later." Under
-stage 2: "All set for a call." or "You can continue while this finishes. Start
-waits for real readiness."
+The footer note under stage 1 reads, for This Mac, "Start the model download, or
+continue and do it later." and, once answers are connected, "Answers connected.
+You can change this later."; for Own key, "Validate the key to continue." until a
+key is stored, then the same "Answers connected." Under stage 2: "All set for a
+call." or "You can continue while this finishes. Start waits for real readiness."
 
 ## Stage 1 — Answers: "Where should answers run?"
 
 Description: "Pick where Yui runs its answers. This only affects answers; change
 it anytime in Settings › Answers." (`answers-step.tsx`, `AnswersStep`).
 
-Three radio cards (`aria-label` "Where should answers run?"), each with an icon,
-a description and a mono footer line. Answers run on this Mac only until the hosted
-cloud model ships (ADR-0068, `CLOUD_ANSWERS_AVAILABLE = false` in
-`shared/types/ai.ts`), so Cloud and Own key are drawn **disabled**: a dimmed card,
-a disabled radio and a grey "Coming soon" tag.
+The same three tier cards Settings › Answers draws (`TierCards`, a radio group
+with `aria-label` "Where answers run"), in tree order, each with a description
+and a mono status line (ADR-0069):
 
-1. **Cloud** — tag "Coming soon" (disabled). "Easiest and best quality.
-   One sign-in, no keys to manage." Footer: "Router managed by Yui · $10/mo
-   after trial".
-2. **Local** — "Answers never leave this Mac. For
-   people who put privacy first." Footer: "Open model sized to your hardware ·
-   free".
-3. **Own key** — tag "Coming soon" (disabled). "Pay your provider directly. For
-   developers and advanced users." Footer: "Anthropic · OpenAI · Gemini".
+1. **Cloud** — tag "Coming soon", **disabled** (dimmed card, disabled radio).
+   "Easiest and best quality. One sign-in, no keys to manage." Status line:
+   "Coming soon".
+2. **This Mac** — "Private. Runs on this Mac." Status line: the local model id.
+3. **Own key** — "Your provider, your bill." Status line: "\{provider\} · key
+   saved" or "\{provider\} · no key yet" (just the provider's name while the key is
+   being read).
 
-Under the cards: "Cloud and Own key are coming soon. Until then, answers run on
-this Mac."
+Under the cards, the disabled tier's own message: "Yui Cloud is coming soon.
+Until then, answers run on this Mac or with your own key."
 
-There is no "no account" label on Local or Own key: every mode has an account
+There is no "no account" label on any card: every mode has an account
 (ADR-0054), and the person is already signed in when this stage opens.
 
-**Local is preselected**, on a first run and on a replay. The draft starts from
-the saved `reasoningMode` only when it is one this build can run; a stored cloud
-mode (main already reads it back as `local-llama`, see
-[Settings](/desktop/flow/settings/)) never reaches the save.
+**The draft starts from the saved choice**, on a first run and on a replay, as
+this build can run it: a stored Cloud choice (kept in `settings.json`, see
+[Settings](/desktop/flow/settings/)) reads as This Mac with the saved local
+model, so merely opening the wizard never overwrites the stored tier and the
+save never carries a choice main would refuse. A first run therefore starts on
+This Mac.
 
-:::note[Planned, not built: cloud answers]
-When the hosted cloud model ships, `CLOUD_ANSWERS_AVAILABLE` flips and the wizard
-goes back to its Onboarding v2 design: Cloud preselected on a first run with the tag
-"Recommended · 30 free questions", and a replay starting from the saved
-`reasoningMode` (`local-llama` → Local, anything else → Own key, because Cloud is
-never saved). The Cloud and Own key panels below are kept in the code, and tested
-with that flag switched on, for that day. Until then nobody can reach them.
+:::note[Planned, not built: Yui Cloud]
+When the hosted model ships, the Cloud card becomes selectable and the wizard
+goes back to its Onboarding v2 design (Cloud preselected on a first run). The old
+account-status panel for Cloud was deleted; git keeps it. With the development
+variable `VITE_YUI_ANSWER_TIERS=cloud:available` the Cloud card is enabled here
+too, but choosing it does nothing until Cloud has a model.
 :::
 
-Under the cards, the panel of the selected card:
+Under the cards, the details of the selected card:
 
-**Cloud — the account status** (not reachable while cloud answers are coming soon) (`cloud-account-status.tsx`). Signing in happened on
-the welcome screen, so this panel only draws the snapshot from `useAccount()`; it has
-no sign-in button.
-
-| `AccountState`                                                               | What the panel shows                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Not loaded yet                                                               | "Checking…" (the wizard's own first read, for a frame)                                                                                                                                                                                                                                                                                           |
-| `signed-in`, cloud `untracked` (the real account today)                      | Initials avatar, the email, "Cloud trial: not tracked yet", a check mark, and the privacy line "Yui picks the model per request. Questions, transcript excerpts, notes and the screenshots you include go to Yui’s provider for that request. Transcription stays on this Mac." No number: no server counts Cloud trial questions yet (ADR-0053) |
-| `signed-in`, cloud `none`/`trial`/`active` (counted; **planned, not built**) | The same, with a badge "Cloud trial" (or "Cloud") and "\{left\} of \{included\} questions left". Nothing in main produces this until the gateway counts questions; the UI is kept and tested for that day                                                                                                                                        |
-| `signed-in`, cloud `trial-used`                                              | "\{email\} · signed in", "This account already used its free trial. Pick how to continue." and three exits: "Continue with Cloud — $10/month" (`openWeb("upgrade-cloud")`), "Use Local", "Use my own key" (the last two select those cards)                                                                                                      |
-
-**Cloud gate and honesty.** Continue is enabled for Cloud only when the account
-is signed in and its trial is not used up. An `untracked` trial counts as usable, and the
-trial-end dialog is never shown for it. Even then, Cloud **answers are
-simulated in this build**: there is no Yui Cloud provider, so choosing Cloud
-saves nothing about it — `reasoningMode` keeps its saved value — and the footer
-note, the readiness row and the Stage 3 warning all say so, suggesting Own key
-for live answers.
-
-**Local — selected:** a "Model" select listing every runnable catalog entry by
+**This Mac — selected:** a "Model" select listing every runnable catalog entry by
 id (`isRunnable`, `shared/models/llm-catalog.ts`), with a line of size and tier
 ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy — for 24 GB or
 more; about twice as slow as Balanced"). The row suggested for this Mac's
@@ -295,36 +269,40 @@ first run starts on the suggested model (2B under 16 GB, 4B from 16 GB; the 9B i
 never suggested); a replay keeps the saved one. When the model is not on disk, the
 shared download panel (`features/models/llm-download-panel.tsx`). If the catalog
 has no runnable entry: "No local language model is available in this build." Then
-"Free. The answer model downloads separately from transcription and
-you can keep going while it does. Buying Pro later means signing in once; the
-licence activates by itself." and "Local models answer noticeably slower than cloud
-ones, and your Mac works harder while they do: it may get warm and the fans may spin
-up." (`languageModel.slowNote`, the same note Home and Settings show).
+"Free. The answer model downloads separately from transcription, and you can keep
+going while it does. Buying Pro later means signing in once; the licence activates
+by itself." and "Local models answer noticeably slower than cloud ones, and your
+Mac works harder while they do: it may get warm and the fans may spin up."
+(`languageModel.slowNote`, the same note Home and Settings show).
 
-**Own key — selected** (not reachable while cloud answers are coming soon): a "Provider and model" select with one row per provider —
-"Claude Sonnet 5.5 · Anthropic", "GPT-6.1 Sol · OpenAI", "Gemini 3.8 Flash ·
-Google" (`CLOUD_PROVIDERS`; the model ids are `DEFAULT_ANTHROPIC_MODEL_ID`,
-`DEFAULT_OPENAI_MODEL_ID`, `DEFAULT_GEMINI_MODEL_ID` from
-`packages/overlay-core/src/reasoning-selection.ts`). Under it, the same API key
-row Settings uses (`features/settings/api-key-row.tsx`) for the chosen provider:
-"Paste your API key", "Save", "Remove", "Test", status "Set"/"Not set",
-"Testing…", "Works · \{model\}". Then the note "Stored encrypted on this Mac. You
-pay \{provider\} directly. Each request sends the question, relevant transcript
-text, your notes and any screenshot you include to \{provider\}. Saved as soon as
-you press Save, not when you finish setup." Switching provider remounts the row
-(draft and test verdict reset). The provider choice is kept apart from the card
-choice, so flipping to another card and back does not forget it.
+**Own key — selected:** a "Provider" select (Gemini, OpenAI, Anthropic), a "Model"
+select that is disabled and holds the vendor's one model (`gemini-3.8-flash`,
+`gpt-6.1-sol` or `claude-sonnet-5-5`), and under them the same API key row
+Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor: "Paste
+your API key", "Save", "Remove", "Test", status "Set"/"Not set", "Testing…",
+"Works · \{model\}". Then the note "Stored encrypted on this Mac. You pay
+\{provider\} directly. Each request sends the question, relevant transcript text,
+your notes and any screenshot you include to \{provider\}. Saved as soon as you
+press Save, not when you finish setup." Switching provider remounts the row (draft
+and test verdict reset). Picking the card keeps the current vendor if it is one;
+otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise
+Gemini.
+
+**Effort fields** (`effort-fields.tsx`), under the details: for Own key, "Short
+answers run at low effort; explanations go up to high. You can change this
+later." and two selects, "Short answers" and "Explanations" (Low, Medium, High),
+both **disabled** with a "Coming soon" tag, showing the registry's low and high.
+For This Mac: "Not adjustable for this model".
 
 Always, under the panel: a lock line "Transcription always runs on this Mac
 (Parakeet). This choice only affects answers, and you can change it later per
 profile or per call." and "Confidential profiles always answer on this Mac,
 whatever you choose here."
 
-**"Answers connected"** means: Local with a runnable catalog model chosen — the
-download may still be pending. Once cloud answers ship, also Cloud with a signed-in
-account whose trial is not used up, and Own key with a stored key for the selected
-provider (read live through the credentials API, re-read when the key row saves or
-removes).
+**"Answers connected"** means: This Mac with a runnable catalog model chosen — the
+download may still be pending — or Own key with a stored key for the selected
+vendor (read live through the credentials API, re-read when the key row saves or
+removes). Cloud can never connect while it is coming soon.
 
 ## Stage 2 — Get ready: "Get ready for your first call"
 
@@ -334,13 +312,13 @@ missing." (`readiness-stage.tsx`, `ReadinessStage`). One list (`aria-label`
 dot (tones: ok, warn, pending, off), a note and optional actions. Every status
 is read live from the OS or main, never from a saved preference.
 
-| Row                         | Status copy                                                                                                                                                                                                                                                                                                                           | Note                                                                                                                                                                                                                                             | Controls                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Microphone**              | "Checking…", "Not allowed yet", "Denied", "Not required on this platform", "Allowed · \{device\}", "Heard you · \{device\}"                                                                                                                                                                                                           | "Your OS default input. Level is checked by listening, not by the device existing." or, when denied, "Yui can’t hear you until it is allowed. Open System Settings › Privacy › Microphone, then come back."                                      | "Allow" and "Open System Settings" while not granted. Once granted: a "Microphone" select ("System default" plus every concrete input) and a 16-bar level meter (`aria-label` "Microphone level"). "Heard you" appears only after the meter saw a level on that device. If the meter cannot open the device: "Yui can’t open this microphone. Pick another one." |
-| **Call audio**              | Same permission words, suffixed with "Screen & System Audio Recording"; when granted, "Allowed · Screen & System Audio Recording"                                                                                                                                                                                                     | "Needed to hear the other side, even if you never take a screenshot. macOS asks you to quit and reopen Yui once." or, when denied, "Without it Yui hears only you. Allow Screen & System Audio Recording for Yui, reopen it, then confirm here." | "Allow" / "Open System Settings" while not granted; a "Listen to" select: "Both" (first, the default), "Microphone only", "System audio only"                                                                                                                                                                                                                    |
-| **Screen context**          | The primary display's name (or "Primary display"); pending until the display list answers; the permission words appended when screen is not granted                                                                                                                                                                                   | "Captured only when you explicitly ask for a screenshot. Selecting a display captures nothing. Change it from the call rail."                                                                                                                    | None — read-only, no setting written                                                                                                                                                                                                                                                                                                                             |
-| **On-device transcription** | "Checking this Mac…", "Not downloaded · \{size\}", "Preparing on-device transcription · \{received\}/\{total\}", "Ready · runs on this Mac", "Downloaded, but the engine is missing from this build"                                                                                                                                  | "One engine, no model to choose. Keep going while it downloads; Start waits for it."                                                                                                                                                             | The shared download panel ("Download", "Cancel", progress, "Retry", checksum failure text) until ready; a "Technical details" disclosure listing Checkpoint `parakeet-tdt-0.6b-v3`, Engine "Parakeet", Size                                                                                                                                                      |
-| **Answers**                 | Cloud: "Checking…", "Cloud · signed in, answers simulated" or "Cloud · not signed in". Own key: "Checking…", "\{provider\} key · saved", "\{provider\} key · not saved". Local: "Answers on this Mac · model ready", "… · downloading \{received\}/\{total\}", "… · not downloaded", "… · model not found". Neither: "Not chosen yet" | Cloud: "No Yui Cloud provider exists in this build, so Cloud answers are simulated. Use Own key for live answers." Own key: the provider's model name. Local: the local model id                                                                 | "Change" → back to stage 1                                                                                                                                                                                                                                                                                                                                       |
+| Row                         | Status copy                                                                                                                                                                                                                                       | Note                                                                                                                                                                                                                                             | Controls                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Microphone**              | "Checking…", "Not allowed yet", "Denied", "Not required on this platform", "Allowed · \{device\}", "Heard you · \{device\}"                                                                                                                       | "Your OS default input. Level is checked by listening, not by the device existing." or, when denied, "Yui can’t hear you until it is allowed. Open System Settings › Privacy › Microphone, then come back."                                      | "Allow" and "Open System Settings" while not granted. Once granted: a "Microphone" select ("System default" plus every concrete input) and a 16-bar level meter (`aria-label` "Microphone level"). "Heard you" appears only after the meter saw a level on that device. If the meter cannot open the device: "Yui can’t open this microphone. Pick another one." |
+| **Call audio**              | Same permission words, suffixed with "Screen & System Audio Recording"; when granted, "Allowed · Screen & System Audio Recording"                                                                                                                 | "Needed to hear the other side, even if you never take a screenshot. macOS asks you to quit and reopen Yui once." or, when denied, "Without it Yui hears only you. Allow Screen & System Audio Recording for Yui, reopen it, then confirm here." | "Allow" / "Open System Settings" while not granted; a "Listen to" select: "Both" (first, the default), "Microphone only", "System audio only"                                                                                                                                                                                                                    |
+| **Screen context**          | The primary display's name (or "Primary display"); pending until the display list answers; the permission words appended when screen is not granted                                                                                               | "Captured only when you explicitly ask for a screenshot. Selecting a display captures nothing. Change it from the call rail."                                                                                                                    | None — read-only, no setting written                                                                                                                                                                                                                                                                                                                             |
+| **On-device transcription** | "Checking this Mac…", "Not downloaded · \{size\}", "Preparing on-device transcription · \{received\}/\{total\}", "Ready · runs on this Mac", "Downloaded, but the engine is missing from this build"                                              | "One engine, no model to choose. Keep going while it downloads; Start waits for it."                                                                                                                                                             | The shared download panel ("Download", "Cancel", progress, "Retry", checksum failure text) until ready; a "Technical details" disclosure listing Checkpoint `parakeet-tdt-0.6b-v3`, Engine "Parakeet", Size                                                                                                                                                      |
+| **Answers**                 | Own key: "Checking…", "\{provider\} key · saved", "\{provider\} key · not saved". This Mac: "Answers on this Mac · model ready", "… · downloading \{received\}/\{total\}", "… · not downloaded", "… · model not found". Neither: "Not chosen yet" | Own key: the vendor's model id. This Mac: the local model id                                                                                                                                                                                     | "Change" → back to stage 1                                                                                                                                                                                                                                                                                                                                       |
 
 Below the list, when Screen & System Audio Recording is **seen turning from not
 granted to granted while the wizard is open**, the relaunch notice appears
@@ -422,10 +400,8 @@ create a thread.
 Below the columns, when a first call would still be blocked, a warning line in
 the order the code checks: "On-device transcription is not ready yet." →
 "Yui needs the Microphone permission to hear you." → "Call audio needs the
-Screen & System Audio Recording permission." → (Cloud chosen, once cloud answers
-ship) "Cloud answers are simulated in this build, so a real call can’t use them
-yet." → "Answers are not
-connected yet."; followed by "Creating the thread works now; the call unlocks
+Screen & System Audio Recording permission." → "Answers are not connected
+yet."; followed by "Creating the thread works now; the call unlocks
 when this is fixed." and a "Fix in Get ready" / "Fix in Answers" button. It
 never disables the stage's own buttons: Home gates Start on the real state.
 
@@ -444,8 +420,8 @@ or transcribed, and no model is called.
 3. After 1.8 s: "Heard. Sending to answers", and under "Heard" the question
    "How would you prevent a payment from being processed twice?".
 4. After 2.4 s an overlay card appears at the top right headed "YUI · ANSWER"
-   with where the answer ran ("CLOUD · TRIAL", "ON THIS MAC", or the Own key
-   provider's name in capitals) and "Thinking…".
+   with where the answer ran (the chosen tier's name, "This Mac", or, for Own
+   key, the vendor's name, such as "Gemini") and "Thinking…".
 5. After 4.2 s the card shows the canned answer ("Use an idempotency key per
    payment attempt and enforce uniqueness when you record it. A retry returns
    the original result instead of charging again."), the card title becomes
@@ -469,13 +445,12 @@ language-model download state (`llmModels.list()`), whether a key is stored
 **Written only when setup finishes** ("Skip, go to Home" / "Go to Home" on the
 practice call), in one `settings:update` through `saveSetupDefaults`
 (`renderer/src/app/settings-store.ts`): `audioMode`, `transcriptionMode` (always
-`local-parakeet`), `reasoningMode`, `localReasoningModelId`,
-`microphoneDeviceId`, and `setupVersion: CURRENT_SETUP_VERSION`. These are
-_defaults for new calls_. `reasoningMode` is `local-llama` while cloud answers are
-coming soon (ADR-0068); once they ship, it is the Own key provider, `local-llama`
-for Local, and the previously saved value for Cloud. The Cloud choice itself is
-not persisted anywhere: there is no settings field for it, so it lives in wizard
-state only. A failed write shows "Your setup could not be saved: \{message\}" on
+`local-parakeet`), `answers`, `microphoneDeviceId`, and
+`setupVersion: CURRENT_SETUP_VERSION`. These are _defaults for new calls_.
+`answers` is the whole `AnswerPreferences` of the draft (This Mac with the local
+model, or Own key with the vendor and its one model); `localModelId` is kept
+whatever the tier. Cloud is never in the draft, so it is never written by the
+wizard. A failed write shows "Your setup could not be saved: \{message\}" on
 the practice screen and keeps the wizard open.
 
 **Written immediately, by their own buttons:** an API key (the moment "Save" is
@@ -492,13 +467,12 @@ previous final step, and Home has nothing to select for a thread.
 | State                      | Trigger                                                                                            |
 | -------------------------- | -------------------------------------------------------------------------------------------------- |
 | Welcome screen             | The account is not signed in (first run, or signed out later); Home and the wizard are not mounted |
-| Stage 1, cloud coming soon | Always, while cloud answers are coming soon (ADR-0068): Cloud and Own key disabled, Local selected |
-| Stage 1, Cloud trial used  | Once cloud answers ship: signed in, but the free trial is used up — Continue disabled              |
-| Stage 1 connected          | A runnable local model chosen (once cloud answers ship, also Cloud signed in or an Own key stored) |
+| Stage 1, Cloud coming soon | Always, while the tree says so (ADR-0069): Cloud disabled, This Mac or Own key selectable          |
+| Stage 1 connected          | A runnable local model chosen, or Own key with a stored key for the vendor                         |
 | Stage 2 pending rows       | A permission not yet answered, a download in progress                                              |
 | Stage 2 all ready          | Both permissions granted, checkpoint on disk, engine present                                       |
 | Stage 2 relaunch notice    | Screen & System Audio Recording turned granted while the wizard was open                           |
-| Stage 3 blocker line       | Any readiness fact still false (or, once cloud answers ship, Cloud chosen: simulated answers)      |
+| Stage 3 blocker line       | Any readiness fact still false                                                                     |
 | Stage 3 thread created     | `meetings.create` succeeded                                                                        |
 | Practice call phases       | idle → playing → heard → thinking → done, on timers                                                |
 | Saving                     | Finish pressed; buttons disabled until the write returns                                           |

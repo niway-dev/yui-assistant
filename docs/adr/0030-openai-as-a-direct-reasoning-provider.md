@@ -4,9 +4,10 @@
   `feat/openai-provider`; not yet exercised against the live OpenAI API. **Suspended since
   2026-10-21 by [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md):** the
   `openai` mode cannot be chosen until the hosted cloud model ships; the adapter stays.
-  **Suspension to be lifted by
-  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (proposed,
-  2026-10-21):** OpenAI becomes a selectable vendor under the BYOK tier once that ADR ships.
+  **Suspension lifted by
+  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (implemented on
+  `feat/answering-registry`, 2026-10-21; not verified in the running app):** OpenAI is a selectable
+  vendor under the BYOK tier on that branch.
 - **Date:** 2026-10-05
 - **Amended by:** the 2026-10-16 amendment below (default model).
 - **Amends:** D14's reasoning axis (`gemini | local-llama` becomes

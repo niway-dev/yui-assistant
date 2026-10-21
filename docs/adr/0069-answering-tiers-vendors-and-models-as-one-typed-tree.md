@@ -1,9 +1,10 @@
 # ADR 0069 — Answering is modelled as tiers, vendors, models and options, derived as one typed tree; BYOK is available
 
-- **Status:** proposed (2026-10-21, owner decision in the design conversation; recorded by
-  `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
-  csdev19/invisible-assistant#235). **Not implemented.** `main` still stores `reasoningMode` and
-  gates every cloud choice on ADR-0068's `CLOUD_ANSWERS_AVAILABLE`.
+- **Status:** accepted; implemented on `feat/answering-registry` (2026-10-21); not verified in the running app. Proposed the same day (owner decision in the design
+  conversation; recorded by `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
+  csdev19/invisible-assistant#235); before this branch `main` stored `reasoningMode` and gated every
+  cloud choice on ADR-0068's `CLOUD_ANSWERS_AVAILABLE`. Amended 2026-10-21: `AnswerPreferences`
+  gained `localModelId` (see Amendment).
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md)
   — its decision 1 ("answers run on local models only") and the part of decision 2 that draws Own key
@@ -147,3 +148,20 @@ slug per driver, and option descriptors (effort, thinking) declared by the model
   with a dated amendment here (expectation, options discarded).
 - The website needs more than tiers from `domain/answering` (for example model names on the pricing
   page): the split between `domain` and `overlay-core` is reviewed.
+
+## Amendment (2026-10-21): `AnswerPreferences` gained `localModelId`
+
+Decisions 6 and 7 describe preferences as `{ version, tier, vendor, modelId, options?, recap? }`.
+Implementing them showed that shape cannot hold the local model once the tier is not `LOCAL`: the
+person's downloaded model was lost by the migration, and a BYOK user with a confidential profile
+(which always answers on this Mac) answered on the catalog default instead of their model. The
+preferences therefore carry one more field, `localModelId`: the local model used whenever answers run
+on this Mac (the `LOCAL` tier, a confidential profile, or the fallback for a coming-soon choice).
+`modelId` stays the chosen vendor's model, and `tier === "LOCAL"` implies
+`modelId === localModelId`. The migration fills it from `localReasoningModelId` (or the catalog
+default), and a stored session `answers` without it is rebuilt through the same function. Nothing else
+in the decisions changes.
+
+Decision 6's "absent `recap` means same as answers" also stands as written. A legacy file whose
+`recapReasoningMode` was local while `reasoningMode` was a cloud mode migrates with an explicit
+`recap`, so existing users keep local recaps; a new Own key user's recaps follow their vendor.
