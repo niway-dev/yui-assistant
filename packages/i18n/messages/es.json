@@ -134,7 +134,6 @@
     "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta."
   },
   "account": {
-    "title": "Cuenta",
     "planTrial": "Prueba de Cloud",
     "planTrialUsed": "Prueba de Cloud agotada",
     "planCloud": "Cloud",
@@ -145,8 +144,7 @@
     "usageBar": "Preguntas restantes",
     "manage": "Administrar en askyui.app",
     "continueCloud": "Continuar con Cloud — $10/mes",
-    "billingNote": "Las facturas, la tarjeta y la cancelación están en askyui.app.",
-    "webNote": "El perfil, las facturas, el método de pago, los dispositivos conectados y la eliminación de la cuenta están en askyui.app/account. La app de escritorio solo muestra lo que necesitas mientras usas Yui.",
+    "webNote": "Las facturas, el método de pago, los dispositivos y la eliminación de la cuenta están en askyui.app/account.",
     "signOut": "Cerrar sesión",
     "signOutTitle": "¿Cerrar sesión de Yui en este Mac?",
     "signOutBody": "Local y BYOC siguen funcionando. El historial y las notas se quedan en este Mac.",

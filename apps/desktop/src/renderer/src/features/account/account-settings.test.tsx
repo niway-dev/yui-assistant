@@ -76,7 +76,9 @@ describe("AccountSettings", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByText(/questions left/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("Invoices, card and cancellation live on askyui.app."),
+      screen.getByText(
+        "Invoices, payment method, devices and account deletion live on askyui.app/account.",
+      ),
     ).toBeInTheDocument();
   });
 

@@ -76,17 +76,19 @@ paste-code path that development builds rely on (the app registers `yui://` only
   screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
   and this section draws nothing until the person is signed in again. The waiting and failure views
   live on that screen.
-- **Signed in:** initials avatar, name, email and a plan label from the plan chosen on askyui.app
-  ("No plan yet", "License", "Cloud trial", "Cloud", and "… · canceled"). Under it, **"Cloud trial: not
+- **Signed in:** one bordered card with the initials avatar, name and email, and the plan as a neutral
+  pill on the right, from the plan chosen on askyui.app ("No plan yet", "License", "Cloud trial",
+  "Cloud", and "… · canceled"). Under a hairline, **"Cloud trial: not
   tracked yet"**: no server counts Cloud trial questions yet (ADR-0053), so the page shows no
   counter and no bar. Counted statuses (a "N of 30 free questions left" bar, "Continue with Cloud —
   $10/month" once the trial is used up) are **planned, not built**: the UI exists and is tested, but
   nothing in main produces those statuses until the gateway exists.
 - **Buttons:** **"See plans on askyui.app"** and **"Manage on askyui.app"** call `account:open-web` with
   a fixed target (`upgrade-cloud` opens `/dashboard/plan`, `manage` opens `/dashboard/billing` on the
-  web origin). The renderer never sends a URL. A note says invoices, card and cancellation live on
-  askyui.app. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
-- **"Sign out"** asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
+  web origin). The renderer never sends a URL. Both carry an arrow-up-right icon; **"Sign out"**
+  sits at the right end of the same row. A footnote under the card says invoices, payment method,
+  devices and account deletion live on askyui.app/account. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
+- **"Sign out"** (a quiet button, last in the button row) asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
   stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
   stays) and deletes the local session.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on

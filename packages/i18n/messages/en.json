@@ -134,7 +134,6 @@
     "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question."
   },
   "account": {
-    "title": "Account",
     "planTrial": "Cloud trial",
     "planTrialUsed": "Cloud trial used",
     "planCloud": "Cloud",
@@ -145,8 +144,7 @@
     "usageBar": "Questions left",
     "manage": "Manage on askyui.app",
     "continueCloud": "Continue with Cloud — $10/month",
-    "billingNote": "Invoices, card and cancellation live on askyui.app.",
-    "webNote": "Profile, invoices, payment method, connected devices and account deletion are on askyui.app/account. The desktop only shows what you need while using Yui.",
+    "webNote": "Invoices, payment method, devices and account deletion live on askyui.app/account.",
     "signOut": "Sign out",
     "signOutTitle": "Sign out of Yui on this Mac?",
     "signOutBody": "Local and BYOC keep working. History and notes stay on this Mac.",
