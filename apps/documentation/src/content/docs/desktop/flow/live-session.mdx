@@ -179,11 +179,16 @@ capture with the session's own settings. An Ask made while paused gets a
 ### The microphone and display menus
 
 `features/rail-popover/*`, window `main/windows/rail-popover-window.ts`,
-placement `main/windows/rail-popover-controller.ts`. The rail is 280 px wide
-and a native menu is not capture-protected, so each menu is a small protected
-window beside the rail (316 px wide, 10 px toward the display interior, top on
-the trigger row, clamped to the work area, shown when its content reports its
-height or after a 120 ms fallback).
+placement `main/windows/rail-popover-controller.ts`. Every popup is drawn inside
+a capture-protected window, never as an OS-native one: the OS paints a native
+menu or `<select>` picker in a window of its own, which the app cannot exclude
+from a screen share. A popup that fits inside the window that owns its trigger
+is plain DOM in that window (Settings' and the setup wizard's selects, see
+`ui/select.tsx`). The rail is 280 px wide and these menus do not fit in it, so
+each is a small protected window beside the rail (316 px wide, 10 px toward the
+display interior, top on the trigger row, clamped to the work area, shown when
+its content reports its height or after a 120 ms fallback). Both use the same
+keyboard list, `ui/listbox.tsx`.
 
 **Microphone menu** — "Microphone · Me" / "Input for your voice": one radio row
 per input (label, and a meta line "Built-in", "Bluetooth", "Continuity" or
