@@ -38,6 +38,11 @@ nobody has run it against a deployed askyui.app (see
   replay opens straight on the wizard: the person is signed in by definition.
 - The widget, the panel and the rail's popover are separate windows and are
   never gated by the account.
+- **Testing a first run again (development).** With the app quit,
+  `bun run reset:onboarding` in `apps/desktop` sets `hasCompletedOnboarding` back to
+  `false` in this Mac's `settings.json` and keeps the previous file as
+  `settings.json.before-reset`. The flag is per Mac, so signing in with another account
+  does not show the wizard again.
 - Whether the setup was ever _saved_ is a separate fact, `settings.setupVersion`
   (`0` = never; `CURRENT_SETUP_VERSION` is `1`). Only finishing the wizard
   writes it. Settings shows "Guided setup — Saved" or "Not finished —
