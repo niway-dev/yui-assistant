@@ -947,7 +947,7 @@
     "recapsEmpty": "No recap yet. Press Recap to summarise the conversation so far.",
     "recapCoverage": "{start}–{end}",
     "recapExpand": "Details",
-    "returnBesideRail": "Return beside rail"
+    "returnBesideRail": "Dock beside the rail"
   },
   "landing": {
     "meta": {

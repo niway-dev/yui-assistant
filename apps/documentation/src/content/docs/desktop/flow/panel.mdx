@@ -14,7 +14,8 @@ session start and toggled from the rail, the `togglePanel` shortcut
 
 - **Header:** a drag grip; four tabs with icons and badges — "Ask Yui" (count
   of answers), "Thread", "Checklist" ("done/total"), "Recaps" (count);
-  "Return beside rail" when the panel was moved by hand; while hidden, the share
+  an icon-only button named "Dock beside the rail" (accessible name, no
+  tooltip) when the panel was moved by hand; while hidden, the share
   indicator chip ("Hidden"; status only, ADR-0066); a collapse button ("Hide
   the panel").
 - **Strip** above the header, only while Yui is visible in screen share, in
@@ -23,8 +24,7 @@ session start and toggled from the rail, the `togglePanel` shortcut
   1 px rule below. No top line: the panel's corners stay rounded on all four
   sides.
 - **Header at narrow widths:** the header is a size container, so nothing
-  overlaps down to the 360 px minimum: below 640 px "Return beside rail"
-  shows only its icon, below 470 px the tabs show only their icons and badges
+  overlaps down to the 360 px minimum: below 470 px the tabs show only their icons and badges
   (the labels stay their accessible names), and the tab strip clips rather
   than spill over the buttons after it.
 - **Material:** ghost glass while hidden (`rgba(13,15,19,.80)`, no blur), solid

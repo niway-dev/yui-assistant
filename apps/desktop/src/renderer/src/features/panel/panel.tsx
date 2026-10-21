@@ -272,15 +272,20 @@ export function Panel(props: PanelProps) {
           })}
         </div>
         {props.moved && (
+          // Icon only at every width, like the collapse button beside it: a
+          // text label read as a fifth tab and crowded "Recaps" in a live test.
+          // No `title`: the OS draws that tooltip as its own popup, which
+          // can sit outside this window and its capture protection, like the
+          // native menus the rail popovers replace.
           <Button
             variant="ghost"
+            iconOnly
             className={`${styles.returnButton} ${styles.noDrag}`}
             data-testid="panel-return-to-rail"
+            aria-label={t("panel.returnBesideRail")}
             onClick={props.onReturnToRail}
           >
-            <ArrowRightToLine size={13} aria-hidden="true" />
-            {/* Visually hidden when the header is narrow; still its name. */}
-            <span className={styles.returnLabel}>{t("panel.returnBesideRail")}</span>
+            <ArrowRightToLine size={15} aria-hidden="true" />
           </Button>
         )}
         {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
