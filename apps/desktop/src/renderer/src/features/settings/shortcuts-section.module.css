@@ -1,0 +1,32 @@
+/*
+ * Shortcuts rows: the accelerator is a keycap chip (mono, 1px border,
+ * secondary surface), followed by a quiet text button. Colours are theme tokens.
+ */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.keycap {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--secondary);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.keycap[data-recording] {
+  border-color: var(--ring);
+  color: var(--ov-t2);
+}
+
+/* A consequence on its own line under the description, not a scare. */
+.warning {
+  display: block;
+  margin-top: 4px;
+  color: var(--ov-warn-text);
+}

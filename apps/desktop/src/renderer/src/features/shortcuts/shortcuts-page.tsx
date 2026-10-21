@@ -1,15 +1,23 @@
+import { useTranslations } from "@invisible-assistant/i18n";
 import { ShortcutsSection } from "@renderer/features/settings/shortcuts-section";
+import settingsStyles from "@renderer/features/settings/settings.module.css";
 
 /**
- * The Shortcuts sidebar page — the same `ShortcutsSection` Settings has
- * always shown, now also reachable on its own (`docs/execution-plan.md`
- * two-surface session flow, Task 8). Settings keeps its own copy too: this
- * task only adds the new entry point, it does not restructure Settings.
- *
- * No `Card` around it: the section renders its own, and once cards carry a
- * visible border the wrapper showed up as a second frame drawn 12px outside
- * the first one.
+ * The Shortcuts sidebar page — the same `ShortcutsSection` Settings shows,
+ * also reachable on its own. The redesigned section no longer carries its own
+ * title (Settings draws that above every section), so this page draws the same
+ * header. The design moves Shortcuts out of the main sidebar; that is a shell
+ * change, not part of the section restyle.
  */
 export function ShortcutsPage() {
-  return <ShortcutsSection />;
+  const t = useTranslations();
+  return (
+    <>
+      <header className={settingsStyles.sectionHeader}>
+        <h1 className={settingsStyles.sectionTitle}>{t("settings.sectionShortcuts")}</h1>
+        <p className={settingsStyles.sectionSubtitle}>{t("settings.sectionShortcutsSubtitle")}</p>
+      </header>
+      <ShortcutsSection />
+    </>
+  );
 }

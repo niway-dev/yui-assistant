@@ -202,14 +202,23 @@ The design's "Spoken language" row is left out: no such setting exists. Parakeet
 detects the language itself and exposes no language argument. Not verified in the
 running app.
 
-### Shortcuts — "Shortcuts" / "Global keyboard shortcuts — they work even while another app has focus."
+### Shortcuts — "Shortcuts" / "Global keys for the moments you can’t click."
 
-`features/settings/shortcuts-section.tsx`. One row per action: label,
-description, the current accelerator, a **"Record"** button ("Press a key
-combination…" while recording; the global registrations are suspended during
-recording and re-applied after), and "Not active — this combination may already
-be used by another app." when registration failed. Rebinding goes through
-`shortcuts:update`, which persists and re-registers every shortcut.
+`features/settings/shortcuts-section.tsx`. One card with a row per real action
+(three, ADR-0049: show or hide the panel, "Assist me", "Assist me with a
+screenshot"): label, description, the current accelerator in a mono keycap chip,
+and a quiet **"Change"** text button. "Change" starts the recorder: the keycap
+reads "Press a key combination…", the button becomes "Cancel", the other rows'
+buttons are disabled, and the global registrations are suspended during
+recording and re-applied after. A row whose registration failed shows "Not
+active — this combination may already be used by another app." under its
+description. Rebinding goes through `shortcuts:update`, which persists and
+re-registers every shortcut. Footnote: "Global: they work while another app has
+focus."
+
+The design’s "Pause or resume" and "Start from Home" rows are left out: no such
+global shortcuts exist (ADR-0049). The button was labelled "Record" before; the
+behaviour is unchanged. Not verified in the running app.
 
 ### Privacy and data
 

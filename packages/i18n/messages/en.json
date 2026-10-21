@@ -244,9 +244,8 @@
     "stripPanel": "Others can see this panel in your share"
   },
   "shortcuts": {
-    "title": "Shortcuts",
-    "description": "Global keyboard shortcuts — they work even while another app has focus.",
-    "record": "Record",
+    "change": "Change",
+    "footnote": "Global: they work while another app has focus.",
     "recording": "Press a key combination…",
     "notRegistered": "Not active — this combination may already be used by another app.",
     "captureScreenshot": {

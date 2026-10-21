@@ -318,6 +318,7 @@ describe("SettingsPage", () => {
     // The test harness seeds "mac" by default (`renderWithProviders`'s own
     // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
     expect(screen.getByText("⌘K")).toBeInTheDocument();
+    expect(screen.getByText("Global: they work while another app has focus.")).toBeInTheDocument();
 
     // Lets the permission-status/displays fetch this page also kicks off
     // settle, so it isn't left pending past the end of this test.

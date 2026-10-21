@@ -244,9 +244,8 @@
     "stripPanel": "Otros pueden ver este panel en tu pantalla compartida"
   },
   "shortcuts": {
-    "title": "Atajos",
-    "description": "Atajos de teclado globales: funcionan incluso cuando otra app tiene el foco.",
-    "record": "Grabar",
+    "change": "Cambiar",
+    "footnote": "Globales: funcionan mientras otra app tiene el foco.",
     "recording": "Presiona una combinación de teclas…",
     "notRegistered": "No activo: es posible que otra app ya use esta combinación.",
     "captureScreenshot": {

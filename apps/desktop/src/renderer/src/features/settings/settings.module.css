@@ -167,23 +167,6 @@
   line-height: 1.4;
 }
 
-.shortcutControls {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  flex-shrink: 0;
-}
-
-/* A key chord is a value: mono, and through the platform adapter — never a
-   hard-coded glyph (doc §9). */
-.accelerator {
-  min-width: 8rem;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ov-t3);
-}
-
 /* The verdict of "Test" under the Gemini key: live green when Google
    accepted the call, the danger hue with Google's own words when it did not. */
 .verifyOk {
