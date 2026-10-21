@@ -17,11 +17,11 @@ export interface AnswerPreferences extends AnswerSelection {
   recap?: AnswerSelection;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isEffortLevel(value: unknown): value is EffortLevel {
+export function isEffortLevel(value: unknown): value is EffortLevel {
   return Object.values(EFFORT_LEVELS).some((level) => level === value);
 }
 
@@ -31,7 +31,7 @@ export function isVendorOfTier(tier: AnswerTier, vendor: AnswerVendor): boolean 
   return info.vendors.includes(vendor);
 }
 
-function isAnswerSelection(value: unknown): value is AnswerSelection {
+export function isAnswerSelection(value: unknown): value is AnswerSelection {
   return (
     isRecord(value) &&
     isAnswerTier(value.tier) &&

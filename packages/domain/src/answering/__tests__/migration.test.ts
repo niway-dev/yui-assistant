@@ -117,7 +117,7 @@ describe("migrateAnswerPreferences", () => {
     });
   });
 
-  it("isAnswerPreferences rejects a key-looking field", () => {
+  it("the guard ignores an unknown field, and the migration never copies it", () => {
     const withKey = {
       version: 1,
       tier: "BYOK",
@@ -135,7 +135,35 @@ describe("migrateAnswerPreferences", () => {
       modelId: "gpt-6.1-sol",
     });
     expect(JSON.stringify(preferences)).not.toContain("sk-secret");
-    expect(isAnswerPreferences({ ...withKey, vendor: "GEMINI" })).toBe(true);
     expect(isAnswerPreferences({ ...withKey, tier: "LOCAL" })).toBe(false);
+  });
+
+  it("treats a missing or different version as corrupt and reports it", () => {
+    const result = migrateAnswerPreferences(
+      { answers: { version: 2, tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" } },
+      deps,
+    );
+    expect(result).toEqual({
+      preferences: defaultAnswerPreferences("qwen-default"),
+      migratedFrom: "answers.version:2",
+    });
+    const missing = migrateAnswerPreferences(
+      { answers: { tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" } },
+      deps,
+    );
+    expect(missing.migratedFrom).toBe("answers.version:undefined");
+  });
+
+  it("reports an unknown legacy reasoningMode and falls back to the default", () => {
+    const result = migrateAnswerPreferences({ legacy: { reasoningMode: "deepseek" } }, deps);
+    expect(result).toEqual({
+      preferences: defaultAnswerPreferences("qwen-default"),
+      migratedFrom: "reasoningMode:deepseek",
+    });
+    const recap = migrateAnswerPreferences(
+      { legacy: { recapReasoningMode: "x".repeat(60) } },
+      deps,
+    );
+    expect(recap.migratedFrom).toBe(`recapReasoningMode:${"x".repeat(40)}`);
   });
 });

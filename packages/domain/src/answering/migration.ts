@@ -1,10 +1,13 @@
 import {
+  ANSWER_PREFERENCES_VERSION,
   defaultAnswerPreferences,
+  isAnswerSelection,
+  isEffortLevel,
+  isRecord,
   isVendorOfTier,
   type AnswerPreferences,
   type AnswerSelection,
 } from "./preferences";
-import { EFFORT_LEVELS, type EffortLevel } from "./options";
 import { BYOK_MODEL_ID_BY_VENDOR } from "./registry";
 import { isAnswerTier } from "./tiers";
 import { isAnswerVendor } from "./vendors";
@@ -31,16 +34,6 @@ export interface MigrationResult {
   migratedFrom: string | null;
 }
 
-type Record_ = Record<string, unknown>;
-
-function isRecord(value: unknown): value is Record_ {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isEffortLevel(value: unknown): value is EffortLevel {
-  return Object.values(EFFORT_LEVELS).some((level) => level === value);
-}
-
 function isByokVendor(vendor: string): vendor is keyof typeof BYOK_MODEL_ID_BY_VENDOR {
   return vendor in BYOK_MODEL_ID_BY_VENDOR;
 }
@@ -63,8 +56,9 @@ function expectedModelId(
   return null;
 }
 
+/** Stringified and truncated so a stored blob cannot flood a log line. */
 function describe(value: unknown): string {
-  return typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+  return String(value).slice(0, 40);
 }
 
 function copyOptions(options: unknown): AnswerPreferences["options"] {
@@ -80,13 +74,8 @@ function copyOptions(options: unknown): AnswerPreferences["options"] {
 
 /** A stored recap is kept only when fully valid; anything else is dropped. */
 function copyRecap(raw: unknown, deps: MigrationDeps): AnswerSelection | undefined {
-  if (!isRecord(raw)) return undefined;
-  const { tier, vendor, modelId } = raw;
-  if (!isAnswerTier(tier) || !isAnswerVendor(vendor) || !isVendorOfTier(tier, vendor)) {
-    return undefined;
-  }
-  if (typeof modelId !== "string" || modelId.length === 0) return undefined;
-  const selection: AnswerSelection = { tier, vendor, modelId };
+  if (!isAnswerSelection(raw)) return undefined;
+  const selection: AnswerSelection = { tier: raw.tier, vendor: raw.vendor, modelId: raw.modelId };
   const rule = expectedModelId(selection, deps);
   if (rule && !rule.ok) return undefined;
   return selection;
@@ -118,7 +107,10 @@ interface StoredAnswers {
 function readAnswers(answers: unknown, deps: MigrationDeps): StoredAnswers {
   if (answers === undefined || answers === null) return { preferences: null, reported: null };
   if (!isRecord(answers))
-    return { preferences: null, reported: `answers.tier:${describe(answers)}` };
+    return { preferences: null, reported: `answers.version:${describe(answers)}` };
+  if (answers.version !== ANSWER_PREFERENCES_VERSION) {
+    return { preferences: null, reported: `answers.version:${describe(answers.version)}` };
+  }
   const { tier, vendor, modelId } = answers;
   if (!isAnswerTier(tier)) return { preferences: null, reported: `answers.tier:${describe(tier)}` };
   if (!isAnswerVendor(vendor) || !isVendorOfTier(tier, vendor)) {
@@ -169,6 +161,11 @@ export function migrateAnswerPreferences(
     : defaultAnswerPreferences(deps.defaultLocalModelId);
   if (recap && !sameSelection(recap, preferences)) preferences.recap = recap;
 
-  const legacyReport = main ? `reasoningMode:${describe(legacy.reasoningMode)}` : null;
+  let legacyReport: string | null = null;
+  if (legacy.reasoningMode !== undefined) {
+    legacyReport = `reasoningMode:${describe(legacy.reasoningMode)}`;
+  } else if (legacy.recapReasoningMode !== undefined && !recap) {
+    legacyReport = `recapReasoningMode:${describe(legacy.recapReasoningMode)}`;
+  }
   return { preferences, migratedFrom: stored.reported ?? legacyReport };
 }
