@@ -43,8 +43,8 @@ here):
 ## Package Import Rules
 
 These apply to `apps/web` / `apps/api` and `packages/domain` / `packages/application`
-(the Hono pattern's Todo example) — `apps/desktop` does not use either package as of Phase 1 (see
-below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped).
+(the Hono pattern's Todo example) — `apps/desktop` does not use `packages/application` and uses
+`packages/domain` only through its `answering` module (see below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped).
 
 - `domain` never imports from `application` or `infra-*`
 - `application` never imports from `infra-*` (uses domain interfaces)
@@ -59,8 +59,9 @@ below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped
 - **No OS-native popups in the renderer.** No `title` attribute tooltips, native `<select>`, `<datalist>`, date/color pickers or native context menus: the OS draws them outside the window's content protection, so they appear in a screen share while Yui stays hidden (confirmed live 2026-10-21). Draw popups inside the window (in-DOM), or in a protected popover window when they must leave the window's bounds (the rail menus). See ADR-0073.
 - `src/main/index.ts` composes one `register*(…)` subsystem function per concern, all called inside
   `app.whenReady()` (`general-knowledge/desktop/main-process-architecture.md`).
-- No `packages/domain` / `packages/application` import (the Todo example these packages backed was
-  removed in Phase 1). This product's own pure domain package is `packages/overlay-core` (Phase 5
+- No `packages/application` import. `packages/domain` is imported **only** through
+  `@invisible-assistant/domain/answering` (types, constants and pure functions; ADR-0069); the Todo
+  example these packages backed was removed in Phase 1. This product's own pure domain package is `packages/overlay-core` (Phase 5
   of `docs/execution-plan.md`, shipped): VAD, event log, profiles, reasoning selection and the
   local model catalog live there.
 - Reusing code from `kaipu-record-monorepo` requires an explicit per-package ADR

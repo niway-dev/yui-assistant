@@ -1,9 +1,16 @@
 # Answering: tiers, vendors, models and effort as one typed tree — design
 
-**Status:** design, not implemented (2026-10-21). `main` still has `reasoningMode`
-(`gemini | openai | anthropic | local-llama`) and ADR-0068's `CLOUD_ANSWERS_AVAILABLE` boolean;
-Settings › Answers draws two cards, onboarding three. Backlog: csdev19/invisible-assistant#235.
-Supersedes in part ADR-0068 and ADR-0053; amends ADR-0040.
+**Status:** shipped on `feat/answering-registry` (2026-10-21), not yet on `main`; not verified in the
+running app. Built: the registry and tree (§3, §4), the stored shape and lossless migration (§5), both
+surfaces and Home's footer (§6), the generated reference page (§8). Not built: Yui Cloud itself (the
+`YUI` vendor has no model), credit metering (§7, ADR-0070, still proposed; `creditWeight` exists in the
+registry and no model sets it), editable effort (the two selects are drawn disabled with "Coming
+soon"), and the rename plan in §9 (its own later PR). One change to §5 as designed: `AnswerPreferences`
+gained `localModelId` (2026-10-21), the local model used whenever answers run on this Mac, with
+`modelId === localModelId` on `LOCAL`; without it a BYOK user with a confidential profile answered on
+the catalog default and the migration lost their downloaded model (see ADR-0069's Amendment). The
+body below stays as designed. Backlog: csdev19/invisible-assistant#235. Supersedes in part ADR-0068
+and ADR-0053; amends ADR-0040.
 
 ## Summary (one minute)
 

@@ -1,8 +1,10 @@
 # ADR 0071 — Effort is a model option, chosen per request kind, and shown as a setting
 
-- **Status:** proposed (2026-10-21, owner decision; recorded by
+- **Status:** accepted; implemented on `feat/answering-registry` (2026-10-21); not verified in the running app. Proposed the same day (owner decision; recorded by
   `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
-  csdev19/invisible-assistant#235). **Not implemented.**
+  csdev19/invisible-assistant#235). Effort now comes from the registry (Explain at `high`); the two
+  effort selects in Settings and onboarding are drawn disabled with "Coming soon", so nothing is
+  editable yet.
 - **Date:** 2026-10-21
 - **Amends:** [ADR-0040](0040-effort-and-time-budgets-per-request-kind.md) decision 1 — the
   **values** per request kind stand (live Ask `low`, Explain `high`, recap and digest `medium`, key

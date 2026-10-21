@@ -23,6 +23,7 @@ export default defineConfig({
     "provider-port": "src/provider-port.ts",
     "stream-deadlines": "src/stream-deadlines.ts",
     "confidential-policy": "src/confidential-policy.ts",
+    "answering-bridge": "src/answering-bridge.ts",
     "reasoning-selection": "src/reasoning-selection.ts",
     "reasoning-session": "src/reasoning-session.ts",
     "profile-notes-tool": "src/profile-notes-tool.ts",

@@ -11,14 +11,14 @@ import {
   llmCatalogEntry,
   SESSION_ENDED_CARD_MS,
   type AppSurface,
-  type ReasoningMode,
+  type AnswerPreferences,
 } from "@shared/types";
 import icon from "../../resources/icon.png?asset";
 import { CredentialsStore } from "./ai/credentials-store";
 import {
   computeLocalReasoningAvailable,
+  localModelIdFor,
   resolveReasoningProvider,
-  resolveSessionOrSettingsModelId,
 } from "./ai/reasoning-provider";
 import { registerDisplayMediaHandler } from "./capture/display-media-handler";
 import {
@@ -304,14 +304,14 @@ async function bootstrap(): Promise<void> {
 
   // `localReasoningAvailable` is computed for real (Phase 11 Task 4) by
   // `computeLocalReasoningAvailable`, judged against the *selected* entry —
-  // `AppSettings.localReasoningModelId`, chosen in Settings' language-model
+  // the LOCAL model in `AppSettings.answers`, chosen in Settings' language-model
   // control (Phase 11 Task 5) exactly the way `transcriptionModelId`
   // already drives the Whisper side: it has been verified AND its weight
   // file sits on disk AND the `llama-server` binary is present. A catalog
   // profile override is checked against its own artifacts, not the default.
   // `reasoning-provider.ts`/`reasoning-session.ts` both take it as a real
   // parameter, so this remains the one place that decides what to pass.
-  // Digest (Phase 9) reuses the same `resolveProviderWithMode` core — see
+  // Digest (Phase 9) reuses the same `resolveProviderWithAnswers` core — see
   // `resolveProviderForDigest` below — so a confidential profile's digest
   // is refused by the identical gate, for the identical reason, with no
   // second check.
@@ -323,16 +323,15 @@ async function bootstrap(): Promise<void> {
   // cheap `stat`-class filesystem checks on the main process thread, not a
   // hazard worth trading away for that.
   //
-  // A Settings change to the default model is picked up this same way, but
-  // only outside a running session (a digest/recap with no session context,
-  // or before any session has started): once a session is running, its own
-  // Home choice is frozen at `session:start` and wins over the Settings
-  // default for every Ask that session makes — see
-  // `resolveSessionOrSettingsModelId` (`reasoning-provider.ts`) below and
-  // ADR-0015 "Model precedence". A Settings change made mid-session is only
-  // picked up by the next session that starts.
+  // A Settings change to the answer preferences is picked up this same way,
+  // but only outside a running session (a digest/recap with no session
+  // context, or before any session has started): once a session is running,
+  // its own Home choice is frozen at `session:start` and wins over the
+  // Settings default for every Ask that session makes (ADR-0015 "Model
+  // precedence"). A Settings change made mid-session is only picked up by the
+  // next session that starts.
   //
-  // I2/N1 (task-5-review.md, task-5-rereview.md): `reasoningMode` is an
+  // I2/N1 (task-5-review.md, task-5-rereview.md): the answer preferences are an
   // explicit parameter here, not something this closure reaches out and
   // grabs — the two call sites below pass genuinely different values, and
   // handing both the *same* closure (which used to read
@@ -343,47 +342,28 @@ async function bootstrap(): Promise<void> {
   // `resolveProviderForAsk`/`resolveProviderForDigest` below for which
   // value each path passes and why.
   const localReasoning = await registerLocalReasoning({ userData });
-  const resolveProviderWithMode = (
+  const resolveProviderWithAnswers = (
     profile: {
       slug: string;
       confidential: boolean;
       model?: string | null;
       notesTool?: boolean;
     },
-    reasoningMode: ReasoningMode,
-    sessionLocalModelId?: string,
+    answers: AnswerPreferences,
   ) => {
-    // Model precedence, layer 2 (ADR-0015 "Model precedence"; layer 1 is the
-    // profile `model:` override, resolved inside `resolveLocalModelId` —
-    // `reasoning-provider.ts`): a session chosen on Home carries its own
-    // model and beats the Settings default. Inside a running session the
-    // session's own choice wins even over a later Settings change — the
-    // Settings default is only ever reached when no session is active
-    // (a digest/recap call with no session context, or before any session
-    // has started).
-    const localModelId = resolveSessionOrSettingsModelId(
-      sessionLocalModelId,
-      settings.get().localReasoningModelId,
-    );
+    // Model precedence, layer 2 (ADR-0015): the caller passes the session's
+    // own `answers` or the Settings ones, and `localModelIdFor` reads the
+    // local model out of whichever it got. Layer 1, the profile `model:`
+    // override, is resolved inside `resolveLocalModelId` (`reasoning-provider.ts`).
+    const localModelId = localModelIdFor(answers);
     return resolveReasoningProvider(profile, {
       credentialsStore,
       profilesRoot,
-      globalReasoningMode: reasoningMode,
+      answers,
       localReasoningAvailable: computeLocalReasoningAvailable(
         userData,
         llmCatalogEntry(profile.model?.trim() ?? "") ?? llmCatalogEntry(localModelId) ?? undefined,
       ),
-      // C1 (final-review.md): the same id `computeLocalReasoningAvailable`
-      // above is judged against, threaded through as its own field so
-      // `resolveLocalModelId` (`reasoning-provider.ts`) can fall back to it
-      // instead of the catalog's first entry — read fresh on every call, the
-      // same "never cached" contract the availability check just above
-      // keeps. Outside a running session, that means a Settings change is
-      // picked up on the very next Ask/digest with no restart needed; inside
-      // a session, `localModelId` above already is that session's own
-      // frozen choice, so this is the session's model winning, not a
-      // Settings change being picked up.
-      localReasoningModelId: localModelId,
       // The request-owned port starts and stops the child lazily (ADR-0014).
       localReasoningBaseUrl: null,
       localReasoningPort: localReasoning.port,
@@ -431,21 +411,21 @@ async function bootstrap(): Promise<void> {
    */
   const resolveProviderForAsk = buildAskProviderResolver({
     getCurrentSession: () => sessionManager.getCurrentSession(),
-    getGlobalReasoningMode: () => settings.get().reasoningMode,
-    resolveProviderWithMode,
+    getGlobalAnswers: () => settings.get().answers,
+    resolveProviderWithAnswers,
   });
   const resolveProviderForDigest = buildDigestProviderResolver({
-    getGlobalReasoningMode: () => settings.get().reasoningMode,
+    getGlobalAnswers: () => settings.get().answers,
     // The digested session's own recorded settings, read by id — never the
     // live session (see `buildDigestProviderResolver`'s own doc comment for
     // the full account of why this, and not `getGlobalReasoningMode` alone,
     // is the actual fix).
     getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
-    resolveProviderWithMode,
+    resolveProviderWithAnswers,
   });
   const resolveProviderForRecap = buildRecapProviderResolver({
-    getRecapReasoningMode: () => settings.get().recapReasoningMode,
-    resolveProviderWithMode,
+    getGlobalAnswers: () => settings.get().answers,
+    resolveProviderWithAnswers,
   });
 
   // docs/execution-plan.md Phase 9: the post-session digest loop
@@ -548,13 +528,13 @@ async function bootstrap(): Promise<void> {
   // with in-app downloads) — `llm-models.ipc.ts`'s own doc comment explains
   // the differences the retired Whisper model IPC used to show. `getLocalReasoningModelId`
   // is read fresh on every call, the same "never cached" contract
-  // `resolveProviderWithMode`'s own `computeLocalReasoningAvailable` call
+  // `resolveProviderWithAnswers`'s own `computeLocalReasoningAvailable` call
   // keeps. `isModelInUse` reads the local reasoning subsystem's own one
   // child slot (`localReasoning.activeModelId()`) so a download can never
   // rewrite a file that subsystem may still have mapped.
   registerLlmModelsIpc({
     userData,
-    getLocalReasoningModelId: () => settings.get().localReasoningModelId,
+    getLocalReasoningModelId: () => localModelIdFor(settings.get().answers),
     broadcast: broadcastToAllWindows,
     isModelInUse: (modelId) => localReasoning.activeModelId() === modelId,
   });

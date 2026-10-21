@@ -17,6 +17,7 @@
   "type": "module",
   "exports": {
     "./accounts": "./src/accounts/index.ts",
+    "./answering": "./src/answering/index.ts",
     "./constants": "./src/constants/index.ts",
     "./repositories": "./src/repositories/index.ts",
     "./schemas": "./src/schemas/index.ts",
@@ -27,6 +28,7 @@
   "publishConfig": {
     "exports": {
       "./accounts": "./dist/accounts.mjs",
+      "./answering": "./dist/answering.mjs",
       "./constants": "./dist/constants.mjs",
       "./repositories": "./dist/repositories.mjs",
       "./schemas": "./dist/schemas.mjs",

@@ -8,9 +8,12 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import { BrowserWindow, ipcMain } from "electron";
 import {
   IPC_CHANNELS,
-  isAvailableReasoningMode,
+  answeringTreeFor,
+  isSelectionAllowed,
   isSessionSettings,
   llmCatalogEntry,
+  recordableSessionSettings,
+  sessionAnswers,
   type CurrentSession,
   type RedigestFailedResult,
   type SessionSummary,
@@ -91,27 +94,27 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       if (rawSettings !== undefined && !isSessionSettings(rawSettings)) {
         throw new Error("session:start expects a SessionSettings object or nothing");
       }
-      // Cloud answers are "Coming soon" (ADR-0068): Home cannot pick one, so a
-      // cloud mode arriving here is refused rather than recorded on a session
-      // whose every Ask would then fail.
-      if (rawSettings !== undefined && !isAvailableReasoningMode(rawSettings.reasoningMode)) {
-        throw new Error(
-          `session:start refused: cloud answers ("${rawSettings.reasoningMode}") are coming soon — answers run on this Mac for now`,
-        );
-      }
-      // Untrusted input, same discipline `llm-models.ipc.ts` documents: an id
-      // that does not resolve through `llmCatalogEntry` must be rejected here
-      // rather than silently falling back to the catalog default while the
-      // stored session record still claims the unknown id (Field 5 review,
-      // 2026-09-21).
-      if (
-        rawSettings !== undefined &&
-        rawSettings.localReasoningModelId !== undefined &&
-        llmCatalogEntry(rawSettings.localReasoningModelId) === null
-      ) {
-        throw new Error(
-          `session:start expects localReasoningModelId to be a known catalog id, got "${rawSettings.localReasoningModelId}"`,
-        );
+      // The answering tree decides (ADR-0069): a tier that is coming soon or
+      // switched off is refused here rather than recorded on a session whose
+      // every Ask would then answer somewhere the person did not choose.
+      // `sessionAnswers` also reads a legacy `reasoningMode`, so an old
+      // renderer's request is judged the same way.
+      if (rawSettings !== undefined) {
+        const answers = sessionAnswers(rawSettings);
+        if (!isSelectionAllowed(answeringTreeFor(answers), answers)) {
+          throw new Error(
+            `session:start refused: ${answers.tier} is not available right now — answers run on this Mac or with your own key`,
+          );
+        }
+        // Untrusted input, same discipline `llm-models.ipc.ts` documents: an id
+        // that does not resolve through `llmCatalogEntry` is rejected rather
+        // than silently falling back to the catalog default while the stored
+        // session record still claims the unknown id.
+        if (llmCatalogEntry(answers.localModelId) === null) {
+          throw new Error(
+            `session:start expects the local model to be a known catalog id, got "${answers.localModelId}"`,
+          );
+        }
       }
       const transcriptionMode =
         rawSettings?.transcriptionMode ?? options.defaultTranscriptionMode?.() ?? null;
@@ -128,7 +131,10 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
       // carries the field because sessions recorded before then have one.
-      const result = await sessionManager.startSession(rawProfileSlug, rawSettings);
+      const result = await sessionManager.startSession(
+        rawProfileSlug,
+        rawSettings === undefined ? undefined : recordableSessionSettings(rawSettings),
+      );
       options.onStarted?.(result.sessionId);
       broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());
       return result;

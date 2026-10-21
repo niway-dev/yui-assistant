@@ -1,8 +1,8 @@
 # ADR 0072 — The answering registry's reference page is generated from the code and checked in `verify`
 
-- **Status:** proposed (2026-10-21, owner decision; recorded by
+- **Status:** accepted; implemented on `feat/answering-registry` (2026-10-21); not verified in the running app. Proposed the same day (owner decision; recorded by
   `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
-  csdev19/invisible-assistant#235). **Not implemented.** Trial: revisit after the third registry
+  csdev19/invisible-assistant#235). Trial: revisit after the third registry
   change or on 2026-12-01, whichever comes first (see Reopen when).
 - **Date:** 2026-10-21
 - **Relates to:** [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (the

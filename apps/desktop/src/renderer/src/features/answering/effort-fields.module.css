@@ -1,0 +1,25 @@
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 220px;
+  font-size: 12px;
+  color: var(--ov-t3);
+}
+
+.label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.soon {
+  font-size: 11px;
+  color: var(--ov-t3);
+}

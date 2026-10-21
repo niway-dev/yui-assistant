@@ -41,9 +41,13 @@ export const TEST_SETTINGS: AppSettings = {
   hasCompletedOnboarding: true,
   setupVersion: 1,
   transcriptionMode: "local-parakeet",
-  reasoningMode: "gemini",
-  localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-  recapReasoningMode: "local-llama",
+  answers: {
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: "gemini-3.8-flash",
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  },
   microphoneDeviceId: null,
 };
 

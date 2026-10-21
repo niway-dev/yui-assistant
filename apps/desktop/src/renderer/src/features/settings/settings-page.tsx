@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type { PermissionStatus, ReasoningMode } from "@shared/types";
+import type { AnswerVendor, PermissionStatus } from "@shared/types";
 import {
   AudioLines,
   CircleUser,
@@ -91,11 +91,11 @@ const LINK_SECTION: Record<SettingsSection, SettingsSectionId> = {
   localModel: "answers",
 };
 
-/** Reasoning modes that cannot answer without a stored key, and which key that is. */
-const KEY_FOR_MODE: Partial<Record<ReasoningMode, KeyedProvider>> = {
-  gemini: "gemini",
-  openai: "openai",
-  anthropic: "anthropic",
+/** Own key vendors, and which stored key each one needs. */
+const KEY_FOR_VENDOR: Partial<Record<AnswerVendor, KeyedProvider>> = {
+  GEMINI: "gemini",
+  OPENAI: "openai",
+  ANTHROPIC: "anthropic",
 };
 
 /** Screen access macOS has not granted (yet): the Audio and screen section needs fixing. */
@@ -137,7 +137,8 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
     setHasKey((current) => ({ ...current, [provider]: stored }));
   }, []);
 
-  const neededKey = KEY_FOR_MODE[settings.reasoningMode];
+  const neededKey =
+    settings.answers.tier === "BYOK" ? KEY_FOR_VENDOR[settings.answers.vendor] : undefined;
   const hints: Partial<Record<SettingsSectionId, NavHint>> = {
     general: captureVisible ? { label: "settings.navHintVisible", tone: "accent" } : undefined,
     answers:

@@ -14,8 +14,8 @@ model.
 
 - Sidebar → "Settings". Shortcuts has no sidebar entry or page of its own: it is
   Settings › Shortcuts only.
-- Home → "Change defaults" (Settings), "Add a key" (once cloud answers ship; Settings › Answers with
-  that provider's key row focused), "Fix in setup" (the wizard).
+- Home → "Change defaults" (Settings), "Add a key" (Settings › Answers with that provider's key row
+  focused), "Fix in setup" (the wizard).
 - The rail's health notice "Open settings" / "Download the model" brings the
   base app forward during a session.
 
@@ -33,7 +33,7 @@ icon, its label and, when something needs attention, a pill:
 | ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                    |
 | "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                         |
-| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the chosen engine is an Own key provider with no stored key; it clears as soon as a key is saved here |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the stored tier is Own key and its vendor has no stored key; it clears as soon as a key is saved here |
 | "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
 | "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
 | "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
@@ -109,64 +109,75 @@ last good snapshot). Not verified against a deployed askyui.app.
 
 ### Answers — "Where answers are generated."
 
-Two engine cards in a radio group ("Answer engine"), then only the chosen
-engine's details, then a card with the recap engine. `REASONING_MODES` has no
-Yui Cloud mode, so there is no Cloud card; the cards are exactly the modes that
-exist.
+`features/settings/answers-section.tsx`. Three cards in a radio group ("Where
+answers run"), drawn by the same `TierCards` the wizard uses from the answering
+tree (ADR-0069), then only the chosen tier's details, then the effort fields,
+then a card with the recap engine. The tiers come in one order everywhere:
+Cloud, This Mac, Own key.
 
-| Card       | Description                  | Stored `settings.reasoningMode`                                                                                                                                                    | Status line                                              |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| "This Mac" | "Private. Runs on this Mac." | `local-llama` (default)                                                                                                                                                            | The selected local model id (`localReasoningModelId`)    |
-| "Own key"  | "Your provider, your bill."  | `gemini`, `openai` or `anthropic`. Picking the card keeps the current provider if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini. | "\{provider\} · key saved" / "\{provider\} · no key yet" |
+| Card       | Description                                                 | Stored `settings.answers`                                                                                                                                                                       | Status line                                              |
+| ---------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| "Cloud"    | "Easiest and best quality. One sign-in, no keys to manage." | Never chosen: the card is disabled with a "Coming soon" tag                                                                                                                                     | "Coming soon"                                            |
+| "This Mac" | "Private. Runs on this Mac."                                | `LOCAL` / `LLAMA_CPP` / the selected catalog model (default)                                                                                                                                    | The selected local model id (`answers.localModelId`)     |
+| "Own key"  | "Your provider, your bill."                                 | `BYOK` plus a vendor: Gemini, OpenAI or Anthropic. Picking the card keeps the current vendor if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini | "\{provider\} · key saved" / "\{provider\} · no key yet" |
 
-Cloud answers are paused until the hosted cloud model ships (ADR-0068,
-`CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`), so today:
+Under the cards, "Yui Cloud is coming soon. Until then, answers run on this Mac
+or with your own key." (the tier's own message, shown once for every tier the
+tree draws disabled).
 
-- The "Own key" card's status line reads "Coming soon". Picking it, or a
-  provider in its panel, opens that panel but never stores a cloud mode;
-  `reasoningMode` stays `local-llama`.
-- Under the cards: "Cloud answers are coming soon. Until then, every answer and
-  recap runs on this Mac."
-- **This Mac** shows the "Language model" list below. **Own key** shows a panel
-  with a "Provider" select (Gemini, OpenAI, Anthropic) and that provider's
-  `ApiKeyRow` with `comingSoon`: a "Coming soon" badge, the hint "Cloud answers
-  are coming soon, so this key is not used yet. A key you already saved stays on
-  this Mac until you remove it.", no key field, no "Save" and no "Test" (a test
-  is a real provider call); "Remove" only when a key is already stored.
+- **This Mac** shows the "Language model" list below.
+- **Own key** shows a panel with a "Provider" select (Gemini, OpenAI,
+  Anthropic), a "Model" select that is disabled and holds the vendor's one model
+  (`gemini-3.8-flash`, `gpt-6.1-sol` or `claude-sonnet-5-5`), and that vendor's
+  `ApiKeyRow` in full: "Paste your API key", "Save", "Remove", "Test" →
+  "Testing…" then "Works · \{model\}" or the provider's friendly error; status
+  "Set" / "Not set"; hint "Stored encrypted on this device. Sent only to
+  Google/OpenAI/Anthropic when you test the key or ask a question." (one
+  provider named per row). Switching provider remounts the row, so the draft and
+  the test verdict reset.
+- **Effort fields** (`effort-fields.tsx`): for Own key, the note "Short answers
+  run at low effort; explanations go up to high. You can change this later."
+  and two selects, "Short answers" and "Explanations" (Low, Medium, High), both
+  **disabled** with a "Coming soon" tag: they show the registry's effort (low and
+  high) but nothing is stored from them yet. For This Mac: "Not adjustable for
+  this model".
 - "Recap engine" ("Manual recaps run on this engine. Local costs no tokens.") is
-  a select with the same four options, the three cloud ones disabled as
-  "Gemini (cloud) — Coming soon" and so on (`settings.recapReasoningMode`,
-  default `local-llama`). It stays an independent select: the design's "Recaps
-  use the same engine" switch cannot map onto it without changing what is
-  stored, because a recap mode can differ from the answer mode.
+  a select with "This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic
+  (cloud)" and a disabled "Cloud — Coming soon". It stores `answers.recap` as chosen,
+  even when it equals the main one. **A missing `recap` means "same as
+  answers"** only when none was ever stored: a new Own key user's recaps run on
+  their vendor, while a legacy file with a `recapReasoningMode` keeps it as an
+  explicit `recap` (even a local one equal to the main choice), so a later
+  switch to Own key does not move recaps to the cloud.
 - A lock note under it: "Confidential profiles always answer on This Mac,
   whatever is chosen here."
 - Opening Settings from another screen (`geminiKey`, `openaiKey`,
-  `anthropicKey`, `localModel`) opens Answers on that provider's panel (or the
+  `anthropicKey`, `localModel`) opens Answers on that vendor's panel (or the
   local list), scrolls to it and, for a key, focuses the field. It never writes
-  `reasoningMode`; the cards keep showing the stored engine. The restyled
-  Answers section is covered by component tests only; not verified in the
-  running app.
+  `answers`; the cards keep showing the stored choice. The section is covered by
+  component tests only; not verified in the running app.
 
-In `bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns
-cloud answers back on for testing; a packaged build ignores it. Main enforces the
-pause too: `settings:update` refuses a cloud `reasoningMode` or
-`recapReasoningMode` ("Invalid value for settings field …"), a cloud value already
-in `settings.json` is read back as `local-llama` (and written so on the next save),
-and resolving a provider for an Ask, recap or digest in a cloud mode refuses with
-"Cloud answers are coming soon. For now, answers run on this Mac: choose the local
-model in Settings." without reading any key. A digest of a session recorded on a
-cloud provider runs on this Mac instead.
+Main enforces the same tree. `settings:update` refuses an `answers` value whose
+tier, vendor or model the tree does not allow ("Invalid value for settings
+field …"), a Cloud choice already in `settings.json` is **kept** and runs on This
+Mac with the stored `localModelId` (it comes back the day Cloud ships), and
+`session:start` refuses a selection the tree does not allow. Resolving a
+provider for an Ask, recap or digest reads the tree's effective choice, so a
+coming-soon choice answers on This Mac without reading any key.
 
-:::note[Planned, not built: cloud answers]
-When the hosted cloud model ships, Own key stores the provider's mode again and
-each key row goes back to its full form: "Paste your API key", "Save", "Remove",
-"Test" → "Testing…" then "Works · \{model\}" or the provider's friendly error;
-status "Set" / "Not set"; a fallback-model warning "\{model\} is busy right now.
-It is only used when the main model fails."; hint "Stored encrypted on this
-device. Sent only to Google/OpenAI/Anthropic when you test the key or ask a
-question." The card's status line goes back to "\{provider\} · key saved" /
-"\{provider\} · no key yet". That code stays and is tested with the flag switched on.
+In `bun run dev` only, the variable `VITE_YUI_ANSWER_TIERS` in the desktop app's
+dotenv file overrides a tier's status for testing (for example `cloud:available`
+or `cloud:available,byok:disabled`); a packaged build ignores it. Development
+note: `cloud:available` enables the Cloud card in Settings and in onboarding, but
+choosing it does nothing until Cloud has a model: the Yui Cloud vendor lists no
+model, so there is nothing to answer with (not verified live).
+
+:::note[Planned, not built: Yui Cloud]
+Only the hosted Cloud tier is still planned (ADR-0069, spec
+`2026-10-21-answering-tiers-vendors-models-design.md`): the Yui vendor with a
+model, an entitlement behind it and credit metering (ADR-0070, proposed). Own key
+and This Mac are shipped. The effort selects above become editable when the
+choice is stored per request kind.
 :::
 
 The **"Language model"** list (`language-model-section.tsx`), with the hint "Answers
@@ -186,8 +197,8 @@ ready: an Ask then gets an honest refusal rather than a greyed option.
 
 The default local model is `qwen3.5-4b-instruct`
 (`DEFAULT_LLM_MODEL_ID`, `shared/models/llm-catalog.ts`); verified entries are
-Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Once cloud answers ship, keys are tested
-with one minimal real call; the key itself never crosses back to the renderer.
+Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real call; the key itself never crosses back to the
+renderer.
 
 ### Audio and screen — "What Yui hears and sees during a call."
 
@@ -365,20 +376,18 @@ launch; the wizard says so.
 
 ## Data
 
-| Setting                  | Default                   | Written by                                                    |
-| ------------------------ | ------------------------- | ------------------------------------------------------------- |
-| `locale`                 | the OS locale, normalised | Settings, tray                                                |
-| `theme`                  | `system`                  | Settings                                                      |
-| `shortcuts`              | per-platform table above  | Settings › Shortcuts                                          |
-| `audioMode`              | `both`                    | Settings, wizard, Home                                        |
-| `captureDisplayId`       | `null` (primary)          | Settings, Home                                                |
-| `microphoneDeviceId`     | `null` (system default)   | wizard                                                        |
-| `hasCompletedOnboarding` | `false`                   | wizard ("Set up later" or any final action)                   |
-| `setupVersion`           | `0`                       | wizard's final actions only                                   |
-| `transcriptionMode`      | `local-parakeet`          | Settings, wizard, Home (a stored `local-whisper` is migrated) |
-| `reasoningMode`          | `local-llama`             | Settings, wizard, Home (a stored cloud mode is migrated)      |
-| `localReasoningModelId`  | `qwen3.5-4b-instruct`     | Settings, wizard, Home                                        |
-| `recapReasoningMode`     | `local-llama`             | Settings (a stored cloud mode is migrated)                    |
+| Setting                  | Default                                                            | Written by                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                                      |
+| `theme`                  | `system`                                                           | Settings                                                                                                            |
+| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                                                |
+| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                                              |
+| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                                      |
+| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                                              |
+| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                                         |
+| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                                         |
+| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                                       |
+| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a file from before `answers` existed is migrated losslessly; a stored Cloud choice is kept) |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in

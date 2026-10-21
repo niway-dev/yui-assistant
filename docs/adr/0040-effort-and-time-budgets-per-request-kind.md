@@ -1,13 +1,15 @@
 # ADR 0040 — Effort and time budgets are set per request kind, and inner budgets always fit inside outer deadlines
 
 - **Status:** proposed; **not implemented** as of 2026-10-16. Recorded by the spec
-  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D3, D4, D5). The code still has
+  `docs/specs/2026-10-13-thinking-models-and-timing.md` (D3, D4, D5). The code then had
   Explain at `reasoningEffort: "medium"` in `apps/desktop/src/main/ai/ask-session.ts`, the
   old constants in `apps/desktop/src/main/ai/ask-deadlines.ts`, and no per-kind table (spec PR 4).
   The numbers are starting values. The spec's live measurement sets the final ones. **Amended by
-  [ADR-0071](0071-effort-is-a-model-option-chosen-per-request-kind.md) (proposed, 2026-10-21):**
-  the per-kind values stand; effort becomes a model option read from the answering registry and two
-  of the values are shown in Settings and onboarding.
+  [ADR-0071](0071-effort-is-a-model-option-chosen-per-request-kind.md) (implemented on
+  `feat/answering-registry`, 2026-10-21; not verified in the running app):** decision 1 (the effort
+  values, Explain at `high`) is implemented by that branch: effort is a model option read from the
+  answering registry, and two of the values are shown, disabled, in Settings and onboarding. The
+  timing table and the deadline invariant are still not implemented.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0026's 2026-10-01 amendment (Explain at `medium`, recaps and digests at the
   provider default) and 2026-10-05 amendment (6 s live / 20 s otherwise per model); ADR-0030 decision 4

@@ -246,6 +246,7 @@ export async function runSessionDigest(
             model: result.modelId,
             systemPrompt: DIGEST_INSTRUCTIONS,
             messages: [{ role: "user", content: `## Transcript\n${transcript}` }],
+            reasoningEffort: result.effortFor?.("digest"),
             traceId: sessionId,
           },
           run.signal,

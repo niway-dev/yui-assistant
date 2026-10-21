@@ -89,7 +89,7 @@ writes to the profile.
   what was said, under "## Agreements", "## Open items", "## Names and roles",
   "## Figures and dates", omit empty sections, 10–15 lines.
 - **Provider:** resolved against **this session's own recorded settings**
-  (`reasoningMode`, `localReasoningModelId` from its `session.json`), never the
+  (`answers` from its `session.json`; a record from before `answers` existed is read through the migration), never the
   live session and never the global default alone
   (`buildDigestProviderResolver`). The profile's `model:` override and the
   confidential gate apply exactly as for an Ask. Deadlines: first word within
@@ -305,8 +305,7 @@ call keeps running on Cloud until it is ended, and the modal shows afterwards, o
   stays closed until the app restarts.
 
 Driven by the simulated account (ADR-0051). Not verified in the running app. While cloud
-answers are coming soon (ADR-0068) nothing counts Cloud questions, so nothing opens this modal;
-if it did, **Use my own key** would land on a "Coming soon" key row.
+answers are coming soon (ADR-0068) nothing counts Cloud questions, so nothing opens this modal.
 
 ## Back to Home
 

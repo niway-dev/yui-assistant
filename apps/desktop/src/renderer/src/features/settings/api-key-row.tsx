@@ -22,12 +22,6 @@ export interface ApiKeyRowProps {
   focus?: boolean;
   /** Told after Save or Remove lands, so a screen gated on a stored key (the setup wizard) re-reads it. */
   onKeyChange?: (hasKey: boolean) => void;
-  /**
-   * Cloud answers are "Coming soon" (ADR-0068): the row says so, offers no
-   * way to paste or test a key (a test is a real provider call), and keeps
-   * Remove for a key saved before, so nobody is stuck with one.
-   */
-  comingSoon?: boolean;
 }
 
 /**
@@ -44,7 +38,6 @@ export function ApiKeyRow({
   hintKey,
   focus = false,
   onKeyChange,
-  comingSoon = false,
 }: ApiKeyRowProps) {
   const t = useTranslations();
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -98,29 +91,6 @@ export function ApiKeyRow({
       }
     }
   };
-
-  if (comingSoon) {
-    return (
-      <div
-        className={styles.panel}
-        ref={rowRef}
-        data-testid={`api-key-row-${id}`}
-        data-coming-soon="true"
-      >
-        <div className={styles.title}>{t(titleKey)}</div>
-        <div className={styles.actions}>
-          <span className={styles.badge}>{t("common.comingSoon")}</span>
-          <span className={styles.spacer} />
-          {hasKey && (
-            <Button type="button" variant="secondary" onClick={() => void clear()}>
-              {t("settings.geminiApiKeyClear")}
-            </Button>
-          )}
-        </div>
-        <p className={styles.note}>{t("settings.apiKeyComingSoonHint")}</p>
-      </div>
-    );
-  }
 
   // The button and status words are provider-neutral, so all three rows share
   // the strings that were first written for the Gemini row.

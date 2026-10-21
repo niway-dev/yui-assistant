@@ -15,11 +15,16 @@ export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
 import { isAudioMode, type AudioMode } from "./capture";
+import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
+import {
+  isAnswerPreferences,
+  migrateAnswerPreferences,
+  type AnswerPreferences,
+} from "@invisible-assistant/domain/answering";
 import {
   isReasoningMode,
   isTranscriptionMode,
   migrateTranscriptionMode,
-  type ReasoningMode,
   type TranscriptionMode,
 } from "./ai";
 import { isRetiredTranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
@@ -29,9 +34,15 @@ export interface SessionSettings {
   audioMode: AudioMode;
   captureDisplayId: string | null;
   transcriptionMode: TranscriptionMode;
-  reasoningMode: ReasoningMode;
-  /** The local language model this session answers with when `reasoningMode` is local. Absent in sessions stored before it existed; the Settings default applies then. */
-  localReasoningModelId?: string;
+  /** Where this session's answers run and with which model (ADR-0069). */
+  answers: AnswerPreferences;
+  /**
+   * Legacy, read only by `sessionAnswers` when a session stored before
+   * `answers` existed lacks it. Never written by a new session.
+   */
+  reasoningMode?: unknown;
+  /** Legacy, same as `reasoningMode`: the local model a pre-registry session answered with. */
+  localReasoningModelId?: unknown;
   /**
    * Which Whisper catalog model this session transcribes with, when
    * `transcriptionMode` is `local-whisper`. Its exact counterpart on the
@@ -51,10 +62,71 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     isAudioMode(v["audioMode"]) &&
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
-    isReasoningMode(v["reasoningMode"]) &&
-    (v["localReasoningModelId"] === undefined || typeof v["localReasoningModelId"] === "string") &&
+    (isAnswerPreferences(v["answers"]) || isReasoningMode(v["reasoningMode"])) &&
     (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
   );
+}
+
+const MIGRATION_DEPS = {
+  defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
+  isLocalModelId: (id: string) => llmCatalogEntry(id) !== null,
+};
+
+/**
+ * The answer preferences a session runs with: its own `answers`, or, for a
+ * session stored before they existed, the migration of its legacy
+ * `reasoningMode` / `localReasoningModelId`.
+ */
+export function sessionAnswers(settings: SessionSettings): AnswerPreferences {
+  if (isAnswerPreferences(settings.answers)) return settings.answers;
+  return migrateAnswerPreferences(
+    {
+      // Also rebuilds a stored `answers` that predates `localModelId`.
+      answers: settings.answers,
+      legacy: {
+        reasoningMode: settings.reasoningMode,
+        localReasoningModelId: settings.localReasoningModelId,
+      },
+    },
+    MIGRATION_DEPS,
+  ).preferences;
+}
+
+/**
+ * What `session:start` records for a requested session: every field copied by
+ * name, `answers` rebuilt field by field through the migration (so an extra key
+ * such as an `apiKey` never reaches `session.json`), and the legacy
+ * `reasoningMode` / `localReasoningModelId` left out.
+ */
+export function recordableSessionSettings(settings: SessionSettings): SessionSettings {
+  const recorded: SessionSettings = {
+    audioMode: settings.audioMode,
+    captureDisplayId: settings.captureDisplayId,
+    transcriptionMode: settings.transcriptionMode,
+    answers: migrateAnswerPreferences({ answers: sessionAnswers(settings) }, MIGRATION_DEPS)
+      .preferences,
+  };
+  if (settings.transcriptionModelId !== undefined) {
+    recorded.transcriptionModelId = settings.transcriptionModelId;
+  }
+  return recorded;
+}
+
+/** A stored session written before `localModelId` existed: its `answers` gets one through the migration. */
+function withLocalModelId(v: Record<string, unknown>): Record<string, unknown> {
+  const answers = v["answers"];
+  if (
+    typeof answers !== "object" ||
+    answers === null ||
+    (answers as Record<string, unknown>)["version"] !== 1 ||
+    (answers as Record<string, unknown>)["localModelId"] !== undefined
+  ) {
+    return v;
+  }
+  return {
+    ...v,
+    answers: migrateAnswerPreferences({ answers, legacy: v }, MIGRATION_DEPS).preferences,
+  };
 }
 
 /**
@@ -69,9 +141,9 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
  */
 export function readSessionSettings(value: unknown): SessionSettings | null {
   if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
+  const v = withLocalModelId(value as Record<string, unknown>);
   const mode = v["transcriptionMode"];
-  if (!isRetiredTranscriptionMode(mode)) return isSessionSettings(value) ? value : null;
+  if (!isRetiredTranscriptionMode(mode)) return isSessionSettings(v) ? v : null;
   const normalised = { ...v, transcriptionMode: migrateTranscriptionMode(mode).mode };
   return isSessionSettings(normalised) ? normalised : null;
 }

@@ -2,18 +2,32 @@ import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
-  CLOUD_ANSWERS_AVAILABLE,
   REASONING_MODES,
-  isAvailableReasoningMode,
   isReasoningMode,
-  type ReasoningMode,
+  toReasoningMode,
+  type AnswerPreferences,
+  type AnswerTier,
+  type AnswerVendor,
+  type ModelNode,
+  type TierNode,
 } from "@shared/types";
+import { withByokVendor, withLocalAnswers, withRecapMode } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
+import { EffortFields } from "@renderer/features/answering/effort-fields";
+import { TierCards } from "@renderer/features/answering/tier-cards";
+import {
+  defaultByokVendor,
+  isByokVendor,
+  KEYED_VENDORS,
+  type AnswersFocus,
+  type ByokVendor,
+  type KeyedProvider,
+} from "@renderer/features/answering/keyed-vendors";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { Select, SelectOption } from "@renderer/ui/select";
-import { ApiKeyRow, type ApiKeyApi } from "./api-key-row";
-import { ANTHROPIC_KEY_API, GEMINI_KEY_API, OPENAI_KEY_API } from "./api-key-apis";
+import { ApiKeyRow } from "./api-key-row";
 import { LanguageModelSection } from "./language-model-section";
-import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
+import { SettingsCard, SettingsRow } from "./settings-primitives";
 import styles from "./answers-section.module.css";
 
 const REASONING_MODE_LABEL = {
@@ -24,32 +38,19 @@ const REASONING_MODE_LABEL = {
 } as const;
 
 /**
- * The recap-engine options. A cloud mode is listed but disabled with "Coming
- * soon" until cloud answers ship (ADR-0068), the same way Light theme and
- * `gemini-live` are drawn. Main refuses one that arrives anyway.
- *
- * A function, not a component: `Select` reads its direct children to draw the
- * list, so the options must be elements it can see, not a component that
- * renders them.
+ * The recap-engine options. A function, not a component: `Select` reads its
+ * direct children to draw the list, so the options must be elements it can
+ * see, not a component that renders them.
  */
 function reasoningModeOptions(t: (key: MessageKey) => string) {
-  return REASONING_MODES.map((mode) => {
-    const available = isAvailableReasoningMode(mode);
-    return (
-      <SelectOption key={mode} value={mode} disabled={!available}>
-        {available
-          ? t(REASONING_MODE_LABEL[mode])
-          : `${t(REASONING_MODE_LABEL[mode])} — ${t("common.comingSoon")}`}
-      </SelectOption>
-    );
-  });
+  return REASONING_MODES.map((mode) => (
+    <SelectOption key={mode} value={mode}>
+      {t(REASONING_MODE_LABEL[mode])}
+    </SelectOption>
+  ));
 }
 
-/** A cloud reasoning provider whose key is kept on this device. */
-export type KeyedProvider = "gemini" | "openai" | "anthropic";
-
-/** A row inside this section another screen can land on. */
-export type AnswersFocus = "geminiKey" | "openaiKey" | "anthropicKey" | "localModel";
+export type { AnswersFocus, KeyedProvider };
 
 export interface AnswersSectionProps {
   /** Scrolled into view and focused once, when a link from another screen named it. */
@@ -58,93 +59,41 @@ export interface AnswersSectionProps {
   onKeyChange?: (provider: KeyedProvider, hasKey: boolean) => void;
 }
 
-/**
- * The key providers, in the order "Own key" falls back to. The product names
- * are proper nouns, not translated copy.
- */
-const KEYED_PROVIDERS: readonly {
-  id: KeyedProvider;
-  name: string;
-  api: ApiKeyApi;
-  titleKey:
-    | "settings.geminiApiKeyTitle"
-    | "settings.openaiApiKeyTitle"
-    | "settings.anthropicApiKeyTitle";
-  hintKey:
-    | "settings.geminiApiKeyHint"
-    | "settings.openaiApiKeyHint"
-    | "settings.anthropicApiKeyHint";
-  focus: AnswersFocus;
-}[] = [
-  {
-    id: "gemini",
-    name: "Gemini",
-    api: GEMINI_KEY_API,
-    titleKey: "settings.geminiApiKeyTitle",
-    hintKey: "settings.geminiApiKeyHint",
-    focus: "geminiKey",
-  },
-  {
-    id: "openai",
-    name: "OpenAI",
-    api: OPENAI_KEY_API,
-    titleKey: "settings.openaiApiKeyTitle",
-    hintKey: "settings.openaiApiKeyHint",
-    focus: "openaiKey",
-  },
-  {
-    id: "anthropic",
-    name: "Anthropic",
-    api: ANTHROPIC_KEY_API,
-    titleKey: "settings.anthropicApiKeyTitle",
-    hintKey: "settings.anthropicApiKeyHint",
-    focus: "anthropicKey",
-  },
-];
-
-function isKeyed(mode: ReasoningMode): mode is KeyedProvider {
-  return mode !== "local-llama";
+/** The panel a link names, else the one that matches the choice already stored. */
+function initialPanel(
+  focus: AnswersFocus | null,
+  answers: AnswerPreferences,
+): { tier: AnswerTier; vendor: ByokVendor } {
+  const vendor = isByokVendor(answers.vendor) ? answers.vendor : "GEMINI";
+  if (focus === "localModel") return { tier: "LOCAL", vendor };
+  const linked = (Object.keys(KEYED_VENDORS) as ByokVendor[]).find(
+    (candidate) => KEYED_VENDORS[candidate].focus === focus,
+  );
+  if (linked !== undefined) return { tier: "BYOK", vendor: linked };
+  return { tier: answers.tier === "BYOK" ? "BYOK" : "LOCAL", vendor };
 }
 
-/**
- * The provider "Own key" lands on: the one already chosen if it is a key
- * provider, else the first that has a key saved, else Gemini (the default).
- */
-export function providerForOwnKey(
-  current: ReasoningMode,
-  hasKey: Partial<Record<KeyedProvider, boolean>>,
-): KeyedProvider {
-  if (isKeyed(current)) return current;
-  return KEYED_PROVIDERS.find((provider) => hasKey[provider.id])?.id ?? "gemini";
-}
-
-/** The panel a link names, else the one that matches the engine already chosen. */
-function initialPanel(focus: AnswersFocus | null, mode: ReasoningMode): ReasoningMode {
-  if (focus === "localModel") return "local-llama";
-  const linked = KEYED_PROVIDERS.find((provider) => provider.focus === focus);
-  return linked?.id ?? mode;
-}
-
-/** Settings › Answers: which engine answers, only that engine's details, and which engine recaps. */
+/** Settings › Answers: where answers run, only that choice's details, and which engine recaps. */
 export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProps) {
   const t = useTranslations();
-  const { settings, setReasoningMode, setRecapReasoningMode } = useSettings();
+  const { settings, setAnswers } = useSettings();
+  const tree = useAnsweringTree();
+  const answers = settings.answers;
+  const recapMode = toReasoningMode(answers.recap ?? answers);
   /** Whether each provider has a stored key; absent until its answer arrives. */
   const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   /**
-   * The engine whose details are open. It follows every choice made here, and
-   * starts on the one a link from another screen named, so a link never writes
-   * a setting by itself.
+   * The tier and vendor whose details are open. They follow every choice made
+   * here, and start on the ones a link from another screen named, so a link
+   * never writes a setting by itself.
    */
-  const [panel, setPanel] = useState<ReasoningMode>(() =>
-    initialPanel(focus, settings.reasoningMode),
-  );
+  const [panel, setPanel] = useState(() => initialPanel(focus, answers));
 
   useEffect(() => {
-    for (const provider of KEYED_PROVIDERS) {
-      void provider.api
+    for (const vendor of Object.values(KEYED_VENDORS)) {
+      void vendor.api
         .hasKey()
-        .then((stored) => setHasKey((current) => ({ ...current, [provider.id]: stored })));
+        .then((stored) => setHasKey((current) => ({ ...current, [vendor.id]: stored })));
     }
   }, []);
 
@@ -156,129 +105,100 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
     [onKeyChange],
   );
 
-  // Until cloud answers ship (ADR-0068), Own key still opens its panel, so a key
-  // saved earlier can be removed, but a cloud mode is never written.
-  const choose = (mode: ReasoningMode): void => {
-    setPanel(mode);
-    if (isAvailableReasoningMode(mode)) void setReasoningMode(mode);
+  const chooseVendor = (vendor: ByokVendor): void => {
+    setPanel({ tier: "BYOK", vendor });
+    void setAnswers(withByokVendor(answers, vendor));
   };
 
-  const ownKeyProvider = providerForOwnKey(settings.reasoningMode, hasKey);
-  const panelProvider = isKeyed(panel)
-    ? KEYED_PROVIDERS.find((provider) => provider.id === panel)!
-    : null;
-  const keyActive = isKeyed(settings.reasoningMode);
-  const activeProvider = KEYED_PROVIDERS.find((provider) => provider.id === ownKeyProvider)!;
+  const chooseTier = (tier: AnswerTier): void => {
+    if (tier === "LOCAL") {
+      setPanel((current) => ({ ...current, tier: "LOCAL" }));
+      void setAnswers(withLocalAnswers(answers, answers.localModelId));
+    } else if (tier === "BYOK") {
+      chooseVendor(defaultByokVendor(answers, hasKey));
+    }
+  };
+
+  const byokTier = tree.tiers.find((tier) => tier.id === "BYOK");
+  const byokVendors = (byokTier?.vendors ?? []).filter((vendor) => isByokVendor(vendor.id));
+  const panelVendor = byokVendors.find((vendor) => vendor.id === panel.vendor);
+  const panelModel: ModelNode | undefined =
+    panelVendor === undefined || panelVendor.models === "catalog"
+      ? undefined
+      : panelVendor.models[0];
+  const keyed = KEYED_VENDORS[panel.vendor];
+  /** The vendor the Own key card speaks about: the stored one, else the one open. */
+  const cardVendor = isByokVendor(answers.vendor) ? answers.vendor : panel.vendor;
+
+  const statusLine = (tier: TierNode): string => {
+    if (tier.id === "LOCAL") return answers.localModelId;
+    if (tier.id === "CLOUD") return t("common.comingSoon");
+    const vendor = byokVendors.find((candidate) => candidate.id === cardVendor);
+    const name = vendor === undefined ? cardVendor : t(vendor.labelKey as MessageKey);
+    const stored = hasKey[KEYED_VENDORS[cardVendor].id];
+    if (stored === undefined) return name;
+    return t(stored ? "answering.keySaved" : "answering.keyMissing", { provider: name });
+  };
 
   return (
     <>
-      {/* docs/execution-plan.md Phase 8; D14: `local-llama` reasoning
-        resolves to a real local provider (Phase 11 —
-        `main/reasoning/local-provider.ts`), and the
-        `<LanguageModelSection>` below is what makes it reachable — but it
-        still refuses with a stated reason until a selected model is both
-        verified and on disk (Task 7, deferred), because the shipped
-        catalog carries no verified entry yet. So this option stays
-        selectable rather than disabled: picking it gets an honest
-        refusal, not silence — the session-start screen's own
-        `local-llama` option (`home-page.tsx`), by contrast, *is* driven
-        by real availability, because starting a session is the one place
-        a silent, certain-to-refuse choice would cost a person an entire
-        call rather than one ask.
+      <TierCards
+        tree={tree}
+        value={answers.tier}
+        onChange={chooseTier}
+        statusLine={statusLine}
+        variant="settings"
+      />
 
-        There is no Yui Cloud card: `REASONING_MODES` has no cloud mode, so
-        the engines drawn are exactly the ones that exist — This Mac
-        (`local-llama`) and Own key (`gemini` | `openai` | `anthropic`). */}
-      <div
-        className={styles.engines}
-        role="radiogroup"
-        aria-label={t("settings.answersEngineLabel")}
-      >
-        <button
-          type="button"
-          role="radio"
-          aria-checked={settings.reasoningMode === "local-llama"}
-          className={styles.engine}
-          data-testid="engine-local-llama"
-          onClick={() => choose("local-llama")}
-        >
-          <div className={styles.engineHead}>
-            <span className={styles.dot} aria-hidden="true" />
-            {t("settings.engineLocalTitle")}
-          </div>
-          <div className={styles.engineDescription}>{t("settings.engineLocalDescription")}</div>
-          <div className={styles.engineStatus}>{settings.localReasoningModelId}</div>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={keyActive}
-          className={styles.engine}
-          data-testid="engine-own-key"
-          onClick={() => choose(ownKeyProvider)}
-        >
-          <div className={styles.engineHead}>
-            <span className={styles.dot} aria-hidden="true" />
-            {t("settings.engineKeyTitle")}
-          </div>
-          <div className={styles.engineDescription}>{t("settings.engineKeyDescription")}</div>
-          <div className={styles.engineStatus}>
-            {!CLOUD_ANSWERS_AVAILABLE
-              ? t("common.comingSoon")
-              : hasKey[activeProvider.id] === undefined
-                ? activeProvider.name
-                : t(
-                    hasKey[activeProvider.id]
-                      ? "settings.engineKeySaved"
-                      : "settings.engineKeyMissing",
-                    {
-                      provider: activeProvider.name,
-                    },
-                  )}
-          </div>
-        </button>
-      </div>
-
-      {!CLOUD_ANSWERS_AVAILABLE && (
-        <div data-testid="settings-cloud-coming-soon">
-          <SettingsFootnote>{t("settings.reasoningCloudComingSoon")}</SettingsFootnote>
-        </div>
-      )}
-
-      {panelProvider === null ? (
+      {panel.tier === "LOCAL" ? (
         <LanguageModelSection focus={focus === "localModel"} />
       ) : (
         <div className={styles.keyPanel} data-testid="own-key-panel">
           <label className={styles.providerField}>
-            {t("settings.keyProviderLabel")}
+            {t("answering.vendorLabel")}
             <Select
-              value={panelProvider.id}
-              aria-label={t("settings.keyProviderLabel")}
+              value={panel.vendor}
+              aria-label={t("answering.vendorLabel")}
               onChange={(event) => {
-                const next = event.target.value;
-                if (isReasoningMode(next)) choose(next);
+                const next = event.target.value as AnswerVendor;
+                if (isByokVendor(next)) chooseVendor(next);
               }}
             >
-              {KEYED_PROVIDERS.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
+              {byokVendors.map((vendor) => (
+                <option key={vendor.id} value={vendor.id}>
+                  {t(vendor.labelKey as MessageKey)}
                 </option>
               ))}
             </Select>
           </label>
+          <label className={styles.providerField}>
+            {t("answering.modelLabel")}
+            <Select
+              value={panelModel?.id ?? ""}
+              aria-label={t("answering.modelLabel")}
+              disabled
+              onChange={() => undefined}
+            >
+              {panelModel !== undefined && <option value={panelModel.id}>{panelModel.id}</option>}
+            </Select>
+          </label>
           {/* Remounting on a provider switch resets the draft and the test verdict. */}
           <ApiKeyRow
-            key={panelProvider.id}
-            id={panelProvider.id}
-            api={panelProvider.api}
-            titleKey={panelProvider.titleKey}
-            hintKey={panelProvider.hintKey}
-            focus={focus === panelProvider.focus}
-            onKeyChange={(stored) => keyChanged(panelProvider.id, stored)}
-            comingSoon={!CLOUD_ANSWERS_AVAILABLE}
+            key={keyed.id}
+            id={keyed.id}
+            api={keyed.api}
+            titleKey={keyed.titleKey}
+            hintKey={keyed.hintKey}
+            focus={focus === keyed.focus}
+            onKeyChange={(stored) => keyChanged(keyed.id, stored)}
           />
         </div>
       )}
+
+      <EffortFields
+        model={panel.tier === "BYOK" ? (panelModel ?? null) : null}
+        value={answers.options}
+      />
 
       <SettingsCard>
         <SettingsRow
@@ -286,14 +206,17 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
           description={t("settings.recapReasoningModeHint")}
           control={
             <Select
-              value={settings.recapReasoningMode}
+              value={recapMode}
               aria-label={t("settings.recapReasoningMode")}
               onChange={(event) => {
                 const next = event.target.value;
-                if (isAvailableReasoningMode(next)) void setRecapReasoningMode(next);
+                if (isReasoningMode(next)) void setAnswers(withRecapMode(answers, next));
               }}
             >
               {reasoningModeOptions(t)}
+              <SelectOption value="cloud" disabled>
+                {`${t("answering.tierCloudTitle")} — ${t("common.comingSoon")}`}
+              </SelectOption>
             </Select>
           }
         />

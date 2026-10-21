@@ -1,85 +1,29 @@
-import { Cpu, KeyRound, Lock, ShieldCheck, type LucideIcon } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
-  CLOUD_ANSWERS_AVAILABLE,
-  DEFAULT_ANTHROPIC_MODEL_ID,
-  DEFAULT_GEMINI_MODEL_ID,
-  DEFAULT_OPENAI_MODEL_ID,
   isRunnable,
-  type AccountSnapshot,
-  type ReasoningMode,
+  type AnswerPreferences,
+  type AnswerTier,
+  type AnswerVendor,
+  type ModelNode,
+  type TierNode,
 } from "@shared/types";
+import { EffortFields } from "@renderer/features/answering/effort-fields";
+import {
+  isByokVendor,
+  KEYED_VENDORS,
+  type ByokVendor,
+} from "@renderer/features/answering/keyed-vendors";
+import { TierCards } from "@renderer/features/answering/tier-cards";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { MemoryFitNote } from "@renderer/features/models/memory-fit-note";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
-import { ApiKeyRow, type ApiKeyApi } from "@renderer/features/settings/api-key-row";
-import {
-  ANTHROPIC_KEY_API,
-  GEMINI_KEY_API,
-  OPENAI_KEY_API,
-} from "@renderer/features/settings/api-key-apis";
+import { ApiKeyRow } from "@renderer/features/settings/api-key-row";
 import { formatModelSize } from "@renderer/features/settings/model-size";
 import { Select } from "@renderer/ui/select";
-import { CloudAccountStatus } from "./cloud-account-status";
 import styles from "./setup-wizard.module.css";
-
-export type CloudMode = Exclude<ReasoningMode, "local-llama">;
-
-interface CloudProvider {
-  mode: CloudMode;
-  /** The product names are proper nouns, not translated copy. */
-  model: string;
-  company: string;
-  /** The id the app actually calls by default; shown so the label cannot drift from it. */
-  modelId: string;
-  keyApi: ApiKeyApi;
-  keyTitle: MessageKey;
-  keyHint: MessageKey;
-  keyRowId: "anthropic" | "openai" | "gemini";
-}
-
-/** Every cloud provider the app supports (ADR-0030, ADR-0031), each with its shipped default model. */
-export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
-  {
-    mode: "anthropic",
-    model: "Claude Sonnet 5.5",
-    company: "Anthropic",
-    modelId: DEFAULT_ANTHROPIC_MODEL_ID,
-    keyApi: ANTHROPIC_KEY_API,
-    keyTitle: "settings.anthropicApiKeyTitle",
-    keyHint: "settings.anthropicApiKeyHint",
-    keyRowId: "anthropic",
-  },
-  {
-    mode: "openai",
-    model: "GPT-6.1 Sol",
-    company: "OpenAI",
-    modelId: DEFAULT_OPENAI_MODEL_ID,
-    keyApi: OPENAI_KEY_API,
-    keyTitle: "settings.openaiApiKeyTitle",
-    keyHint: "settings.openaiApiKeyHint",
-    keyRowId: "openai",
-  },
-  {
-    mode: "gemini",
-    model: "Gemini 3.8 Flash",
-    company: "Google",
-    modelId: DEFAULT_GEMINI_MODEL_ID,
-    keyApi: GEMINI_KEY_API,
-    keyTitle: "settings.geminiApiKeyTitle",
-    keyHint: "settings.geminiApiKeyHint",
-    keyRowId: "gemini",
-  },
-];
-
-export function cloudProvider(mode: CloudMode): CloudProvider {
-  return CLOUD_PROVIDERS.find((provider) => provider.mode === mode)!;
-}
-
-/** Whether the selected provider's key is stored — read live, never from a saved preference. */
-export function cloudHasKey(mode: CloudMode): Promise<boolean> {
-  return cloudProvider(mode).keyApi.hasKey();
-}
 
 const TIER_LABEL = {
   low: "languageModel.tierLow",
@@ -87,135 +31,117 @@ const TIER_LABEL = {
   high: "languageModel.tierHigh",
 } as const;
 
-/** Where answers run, or `null` when none is chosen (a replay never starts there). */
-export type AnswersWhere = "cloud" | "local" | "own-key";
-
 /**
- * Stage 1, Answers (design "Onboarding v2"): three cards, Cloud first and
- * preselected on a first run — once cloud answers ship. Until then
- * (`CLOUD_ANSWERS_AVAILABLE`, ADR-0068) Cloud and Own key are drawn disabled
- * with "Coming soon", and Local is the one choice, preselected. Signing in already happened (the welcome screen,
- * ADR-0054), so Cloud only reads the account snapshot; Local and Own key
- * keep the real flows they always had (the local model download, the
- * provider key stored in the credentials API). There is no Yui Cloud provider
- * in the app yet, so Cloud answers are simulated; the wizard says so in its
- * footer and in the readiness list.
+ * Stage 1, Answers: the same three tier cards Settings draws (`TierCards`),
+ * then the chosen tier's details, then the effort fields. Cloud is drawn
+ * disabled while the tree says it is coming soon; Local and Own key keep the
+ * real flows they always had (the local model download, the provider key
+ * stored through the credentials API). Everything is a draft until setup ends.
  */
 export function AnswersStep({
-  where,
-  ownProvider,
-  localModelId,
-  account,
-  onWhere,
-  onOwnProvider,
+  answers,
+  keySaved,
+  onTier,
+  onVendor,
   onLocalModel,
   onKeyChange,
 }: {
-  where: AnswersWhere | null;
-  ownProvider: CloudMode;
-  localModelId: string;
-  account: AccountSnapshot | null;
-  onWhere: (where: AnswersWhere) => void;
-  onOwnProvider: (mode: CloudMode) => void;
+  answers: AnswerPreferences;
+  /** The chosen Own key vendor's stored key, read live; `null` while it is read. */
+  keySaved: boolean | null;
+  onTier: (tier: AnswerTier) => void;
+  onVendor: (vendor: ByokVendor) => void;
   onLocalModel: (modelId: string) => void;
   /** Told after the key row saves or removes a key, so the wizard re-reads it. */
   onKeyChange: (hasKey: boolean) => void;
 }) {
   const t = useTranslations();
-  const provider = cloudProvider(ownProvider);
+  const tree = useAnsweringTree();
+  const byokVendors = (tree.tiers.find((tier) => tier.id === "BYOK")?.vendors ?? []).filter(
+    (vendor) => isByokVendor(vendor.id),
+  );
+  const vendorId: ByokVendor = isByokVendor(answers.vendor) ? answers.vendor : "GEMINI";
+  const vendor = vendorNode(tree, vendorId);
+  const vendorName = vendor === undefined ? vendorId : t(vendor.labelKey as MessageKey);
+  const model: ModelNode | undefined =
+    vendor === undefined || vendor.models === "catalog" ? undefined : vendor.models[0];
+  const keyed = KEYED_VENDORS[vendorId];
+
+  const statusLine = (tier: TierNode): string => {
+    if (tier.id === "LOCAL") return answers.localModelId;
+    if (tier.id === "CLOUD") return t("common.comingSoon");
+    if (keySaved === null) return vendorName;
+    return t(keySaved ? "answering.keySaved" : "answering.keyMissing", { provider: vendorName });
+  };
 
   return (
     <>
-      <div className={styles.cards} role="radiogroup" aria-label={t("onboarding.answersTitle")}>
-        <WhereCard
-          name="setup-answers"
-          value="cloud"
-          checked={where === "cloud"}
-          icon={ShieldCheck}
-          title={t("onboarding.answersCloudTitle")}
-          body={t("onboarding.answersCloudBody")}
-          foot={t("onboarding.answersCloudFoot")}
-          tag={t(CLOUD_ANSWERS_AVAILABLE ? "onboarding.answersCloudTag" : "common.comingSoon")}
-          tone={CLOUD_ANSWERS_AVAILABLE ? "recommended" : "soon"}
-          disabled={!CLOUD_ANSWERS_AVAILABLE}
-          onSelect={() => onWhere("cloud")}
-        />
-        <WhereCard
-          name="setup-answers"
-          value="local"
-          checked={where === "local"}
-          icon={Cpu}
-          title={t("onboarding.answersLocalTitle")}
-          body={t("onboarding.answersLocalBody")}
-          foot={t("onboarding.answersLocalFoot")}
-          onSelect={() => onWhere("local")}
-        />
-        <WhereCard
-          name="setup-answers"
-          value="own-key"
-          checked={where === "own-key"}
-          icon={KeyRound}
-          title={t("onboarding.answersOwnKeyTitle")}
-          body={t("onboarding.answersOwnKeyBody")}
-          foot={t("onboarding.answersOwnKeyFoot")}
-          tag={CLOUD_ANSWERS_AVAILABLE ? undefined : t("common.comingSoon")}
-          tone={CLOUD_ANSWERS_AVAILABLE ? undefined : "soon"}
-          disabled={!CLOUD_ANSWERS_AVAILABLE}
-          onSelect={() => onWhere("own-key")}
-        />
-      </div>
-      {!CLOUD_ANSWERS_AVAILABLE && (
-        <p className={styles.note}>{t("onboarding.answersCloudComingSoon")}</p>
-      )}
+      <TierCards
+        tree={tree}
+        value={answers.tier}
+        onChange={onTier}
+        statusLine={statusLine}
+        variant="onboarding"
+      />
 
-      {where === "cloud" && (
-        <CloudAccountStatus
-          snapshot={account}
-          onUseLocal={() => onWhere("local")}
-          onUseOwnKey={() => onWhere("own-key")}
-        />
-      )}
-      {where === "local" && (
+      {answers.tier === "LOCAL" && (
         <>
-          <LocalModelPicker localModelId={localModelId} onLocalModel={onLocalModel} />
+          <LocalModelPicker localModelId={answers.localModelId} onLocalModel={onLocalModel} />
           <p className={styles.note}>{t("onboarding.answersLocalNote")}</p>
           <p className={styles.note} data-testid="local-slow-note">
             {t("languageModel.slowNote")}
           </p>
         </>
       )}
-      {where === "own-key" && (
+      {answers.tier === "BYOK" && (
         <>
           <div className={styles.cloudBlock}>
             <label className={styles.field}>
-              <span className={styles.fieldLabel}>{t("onboarding.answersProviderLabel")}</span>
+              <span className={styles.fieldLabel}>{t("answering.vendorLabel")}</span>
               <Select
-                aria-label={t("onboarding.answersProviderLabel")}
-                value={ownProvider}
-                onChange={(event) => onOwnProvider(event.target.value as CloudMode)}
+                aria-label={t("answering.vendorLabel")}
+                value={vendorId}
+                onChange={(event) => {
+                  const next = event.target.value as AnswerVendor;
+                  if (isByokVendor(next)) onVendor(next);
+                }}
               >
-                {CLOUD_PROVIDERS.map((candidate) => (
-                  <option key={candidate.mode} value={candidate.mode}>
-                    {`${candidate.model} · ${candidate.company}`}
+                {byokVendors.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {t(candidate.labelKey as MessageKey)}
                   </option>
                 ))}
               </Select>
             </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>{t("answering.modelLabel")}</span>
+              <Select
+                aria-label={t("answering.modelLabel")}
+                value={model?.id ?? ""}
+                disabled
+                onChange={() => undefined}
+              >
+                {model !== undefined && <option value={model.id}>{model.id}</option>}
+              </Select>
+            </label>
             {/* One row per provider: remounting on a switch resets the draft and the test verdict. */}
             <ApiKeyRow
-              key={provider.mode}
-              id={provider.keyRowId}
-              api={provider.keyApi}
-              titleKey={provider.keyTitle}
-              hintKey={provider.keyHint}
+              key={keyed.id}
+              id={keyed.id}
+              api={keyed.api}
+              titleKey={keyed.titleKey}
+              hintKey={keyed.hintKey}
               onKeyChange={onKeyChange}
             />
           </div>
-          <p className={styles.note}>
-            {t("onboarding.answersKeyNote", { provider: provider.company })}
-          </p>
+          <p className={styles.note}>{t("onboarding.answersKeyNote", { provider: vendorName })}</p>
         </>
       )}
+
+      <EffortFields
+        model={answers.tier === "BYOK" ? (model ?? null) : null}
+        value={answers.options}
+      />
 
       <p className={styles.lockNote}>
         <Lock size={12} aria-hidden="true" />
@@ -223,58 +149,6 @@ export function AnswersStep({
       </p>
       <p className={styles.note}>{t("onboarding.answersConfidential")}</p>
     </>
-  );
-}
-
-function WhereCard({
-  name,
-  value,
-  checked,
-  icon: Icon,
-  title,
-  body,
-  foot,
-  tag,
-  tone,
-  disabled = false,
-  onSelect,
-}: {
-  name: string;
-  value: string;
-  checked: boolean;
-  icon: LucideIcon;
-  title: string;
-  body: string;
-  foot: string;
-  /** Cloud's offer, or "Coming soon" on a card that cannot be chosen yet. Local never has one. */
-  tag?: string;
-  tone?: "recommended" | "soon";
-  /** A card for answers this build cannot give yet (ADR-0068): drawn, never selectable. */
-  disabled?: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <label className={styles.whereCard} data-checked={checked} data-disabled={disabled}>
-      <span className={styles.whereHead}>
-        <input
-          type="radio"
-          name={name}
-          value={value}
-          checked={checked}
-          disabled={disabled}
-          onChange={onSelect}
-        />
-        <Icon size={16} aria-hidden="true" />
-        <span className={styles.whereTitle}>{title}</span>
-      </span>
-      {tag && (
-        <span className={styles.tag} data-tone={tone}>
-          {tag}
-        </span>
-      )}
-      <span className={styles.itemNote}>{body}</span>
-      <span className={styles.footNote}>{foot}</span>
-    </label>
   );
 }
 
@@ -298,9 +172,9 @@ function LocalModelPicker({
   return (
     <div className={styles.cloudBlock} data-testid="setup-local-model">
       <label className={styles.field}>
-        <span className={styles.fieldLabel}>{t("onboarding.answersModelLabel")}</span>
+        <span className={styles.fieldLabel}>{t("answering.modelLabel")}</span>
         <Select
-          aria-label={t("onboarding.answersModelLabel")}
+          aria-label={t("answering.modelLabel")}
           value={current ? localModelId : ""}
           onChange={(event) => onLocalModel(event.target.value)}
         >
@@ -339,9 +213,4 @@ function LocalModelPicker({
       )}
     </div>
   );
-}
-
-/** The company behind a cloud mode, for the readiness row and the key note. */
-export function providerName(mode: CloudMode): string {
-  return cloudProvider(mode).company;
 }

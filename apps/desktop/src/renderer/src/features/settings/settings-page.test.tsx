@@ -4,24 +4,28 @@ import {
   CURRENT_SETUP_VERSION,
   DEFAULT_LLM_MODEL_ID,
   SHORTCUT_DEFINITIONS,
+  selectionFromReasoningMode,
+  toReasoningMode,
+  type AnswerPreferences,
   type AppSettings,
+  type ReasoningMode,
   type SessionSummary,
   type ShortcutSettings,
 } from "@shared/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetCloudAnswers, shipCloudAnswers } from "@renderer/test/cloud-answers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { expectSelectValue, openSelect, selectOption } from "@renderer/test/select";
 import { SettingsPage } from "./settings-page";
 
-// Cloud answers are "Coming soon" (ADR-0068). The key rows and the cloud
-// recap engine stay covered for the day they ship: a test that calls
-// `shipCloudAnswers()` runs as if they had.
-vi.mock("@shared/types", async (importOriginal) =>
-  (await import("@renderer/test/cloud-answers")).withCloudAnswersSwitch(await importOriginal()),
-);
-afterEach(resetCloudAnswers);
+/** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the default catalog model for `local-llama`. */
+function answersFor(mode: ReasoningMode): AnswerPreferences {
+  return {
+    version: 1,
+    ...selectionFromReasoningMode(mode, DEFAULT_LLM_MODEL_ID),
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  };
+}
 
 const SHORTCUTS: ShortcutSettings = Object.fromEntries(
   SHORTCUT_DEFINITIONS.map((definition) => [definition.action, definition.macAccelerator]),
@@ -61,9 +65,7 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     hasCompletedOnboarding: true,
     setupVersion: 1,
     transcriptionMode: "local-parakeet",
-    reasoningMode: "gemini",
-    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-    recapReasoningMode: "local-llama",
+    answers: answersFor("gemini"),
     microphoneDeviceId: null,
     ...patch,
   };
@@ -121,7 +123,6 @@ describe("SettingsPage", () => {
     });
 
     it("opens Answers when a link from another screen names a key row", async () => {
-      shipCloudAnswers();
       Element.prototype.scrollIntoView = vi.fn();
       installFakeApi({ openaiHasKey: false });
       renderWithProviders(
@@ -146,12 +147,11 @@ describe("SettingsPage", () => {
     });
 
     it("marks Answers while the chosen cloud engine has no key, and clears it once one is saved", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "gemini" }),
+        settings({ answers: answersFor("gemini") }),
       );
 
       await waitFor(() => expect(within(navItem("Answers")).getByText("Key")).toBeInTheDocument());
@@ -169,7 +169,7 @@ describe("SettingsPage", () => {
       installFakeApi({ geminiHasKey: false, openaiHasKey: false, anthropicHasKey: false });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
 
       await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument());
@@ -505,7 +505,7 @@ describe("SettingsPage", () => {
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ transcriptionMode: "local-parakeet", reasoningMode: "gemini" }),
+        settings({ transcriptionMode: "local-parakeet", answers: answersFor("gemini") }),
       );
 
       await openSection(user, "Transcription");
@@ -524,7 +524,7 @@ describe("SettingsPage", () => {
       expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
       expect(screen.getByRole("radio", { name: /^This Mac/ })).not.toBeChecked();
       await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
-      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(toReasoningMode(state.settings.answers)).toBe("local-llama");
       expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
       expect(screen.getByTestId("language-model-section")).toBeInTheDocument();
       expect(screen.queryByTestId("own-key-panel")).not.toBeInTheDocument();
@@ -535,56 +535,53 @@ describe("SettingsPage", () => {
       installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "openai" }),
+        settings({ answers: answersFor("openai") }),
       );
       await openSection(user, "Answers");
 
       expect(screen.getByTestId("own-key-panel")).toBeInTheDocument();
-      expectSelectValue(screen.getByLabelText("Provider"), "openai");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
       expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
       expect(screen.queryByTestId("language-model-section")).not.toBeInTheDocument();
     });
 
     it("Own key lands on the first provider with a stored key", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ openaiHasKey: true });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
       await openSection(user, "Answers");
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       // No provider was chosen before, so it lands on the first one with a stored key.
-      expect(state.settings.reasoningMode).toBe("openai");
-      expectSelectValue(screen.getByLabelText("Provider"), "openai");
+      expect(toReasoningMode(state.settings.answers)).toBe("openai");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
     });
 
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
       await openSection(user, "Answers");
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
-      expect(state.settings.reasoningMode).toBe("gemini");
+      expect(toReasoningMode(state.settings.answers)).toBe("gemini");
     });
 
     it("the provider select stores the matching reasoning mode and swaps the key panel", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "gemini" }),
+        settings({ answers: answersFor("gemini") }),
       );
       await openSection(user, "Answers");
 
-      await selectOption(user, screen.getByLabelText("Provider"), "anthropic");
-      expect(state.settings.reasoningMode).toBe("anthropic");
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-gemini")).not.toBeInTheDocument();
       expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
@@ -595,34 +592,32 @@ describe("SettingsPage", () => {
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} focusSection="localModel" />,
-        settings({ reasoningMode: "gemini" }),
+        settings({ answers: answersFor("gemini") }),
       );
 
       expect(screen.getByRole("heading", { level: 1, name: "Answers" })).toBeInTheDocument();
       expect(await screen.findByTestId("language-model-section")).toBeInTheDocument();
       await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
-      expect(state.settings.reasoningMode).toBe("gemini");
+      expect(toReasoningMode(state.settings.answers)).toBe("gemini");
     });
 
     it("opens the panel of the provider a key link names", async () => {
-      shipCloudAnswers();
       Element.prototype.scrollIntoView = vi.fn();
       installFakeApi({ anthropicHasKey: false });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
-        settings({ reasoningMode: "anthropic" }),
+        settings({ answers: answersFor("anthropic") }),
       );
-      expectSelectValue(screen.getByLabelText("Provider"), "anthropic");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
     });
 
     it("says on the Own key card whether the provider's key is saved", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "gemini" }),
+        settings({ answers: answersFor("gemini") }),
       );
       await openSection(user, "Answers");
       const card = screen.getByRole("radio", { name: /^Own key/ });
@@ -642,85 +637,177 @@ describe("SettingsPage", () => {
       );
     });
 
-    it("draws Own key as 'Coming soon' and never stores a cloud engine from it", async () => {
+    it("Own key opens the full form and writes BYOK answers, with no 'Coming soon' on the card or the key row", async () => {
       const user = userEvent.setup();
-      const state = installFakeApi({ settings: { reasoningMode: "local-llama" } });
+      const state = installFakeApi({ settings: { answers: answersFor("local-llama") } });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
 
       await openSection(user, "Answers");
       const ownKey = screen.getByRole("radio", { name: /^Own key/ });
-      expect(ownKey).toHaveTextContent("Coming soon");
-      expect(screen.getByTestId("settings-cloud-coming-soon")).toHaveTextContent(
-        "Cloud answers are coming soon. Until then, every answer and recap runs on this Mac.",
-      );
+      expect(ownKey).not.toHaveTextContent("Coming soon");
 
-      // The panel still opens, so a key saved earlier can be removed.
       await user.click(ownKey);
-      await selectOption(user, screen.getByLabelText("Provider"), "anthropic");
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+      });
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
-      expect(state.settings.reasoningMode).toBe("local-llama");
-      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+      expect(state.settings.answers).toMatchObject({ tier: "BYOK", vendor: "ANTHROPIC" });
+      expect(
+        within(screen.getByTestId("api-key-row-anthropic")).queryByText("Coming soon"),
+      ).toBeNull();
     });
 
-    it("lists every cloud recap engine disabled with 'Coming soon'", async () => {
+    it("Recap engine lists This Mac and the three BYOK vendors, Cloud disabled", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openSection(user, "Answers");
       const select = await openSelect(user, screen.getByLabelText("Recap engine"));
-      expect(select.getByRole("option", { name: "This Mac" })).not.toHaveAttribute("aria-disabled");
-      for (const cloud of ["Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
-        expect(select.getByRole("option", { name: `${cloud} — Coming soon` })).toHaveAttribute(
-          "aria-disabled",
-          "true",
-        );
+      for (const name of ["This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
+        expect(select.getByRole("option", { name })).not.toHaveAttribute("aria-disabled");
       }
+      expect(select.getByRole("option", { name: "Cloud — Coming soon" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
       await user.keyboard("{Escape}");
     });
 
-    it("draws every API key row as 'Coming soon', with no way to paste or test a key", async () => {
+    it("Answers shows three cards; choosing Own key stores tier BYOK with the first vendor's model", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { answers: answersFor("local-llama") } });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("local-llama") }),
+      );
+      await openSection(user, "Answers");
+
+      const group = screen.getByRole("radiogroup", { name: "Where answers run" });
+      expect(within(group).getAllByRole("radio")).toHaveLength(3);
+      expect(screen.getByTestId("tier-cloud")).toBeDisabled();
+      expect(screen.getByTestId("tier-cloud")).toHaveTextContent("Coming soon");
+      expect(screen.getByText(/^Yui Cloud is coming soon/)).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("tier-byok"));
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+      });
+    });
+
+    it("the Provider select switches vendor and the key row shows the full form (field, Save; Test and Remove once saved)", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ openaiHasKey: true, anthropicHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("gemini") }),
+      );
+      await openSection(user, "Answers");
+
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+      });
+      const saved = within(await screen.findByTestId("api-key-row-openai"));
+      expect(await saved.findByRole("button", { name: "Test" })).toBeInTheDocument();
+      expect(saved.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      const empty = within(await screen.findByTestId("api-key-row-anthropic"));
+      expect(await empty.findByPlaceholderText("Paste your API key")).toBeInTheDocument();
+      expect(empty.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    });
+
+    it("the Model select lists the vendor's one model, disabled", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("anthropic") }),
+      );
+      await openSection(user, "Answers");
+
+      const model = screen.getByRole("combobox", { name: "Model" });
+      // Disabled, so its list never opens: the trigger alone shows the one model.
+      expect(model).toBeDisabled();
+      expectSelectValue(model, "claude-sonnet-5-5");
+      expect(model).toHaveTextContent("claude-sonnet-5-5");
+    });
+
+    it("the effort fields are shown under the cards", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("gemini") }),
+      );
+      await openSection(user, "Answers");
+
+      const fields = within(screen.getByTestId("effort-fields"));
+      expectSelectValue(fields.getByRole("combobox", { name: "Short answers" }), "low");
+      expectSelectValue(fields.getByRole("combobox", { name: "Explanations" }), "high");
+    });
+
+    it("says the effort is not adjustable while answers run on this Mac", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("local-llama") }),
+      );
+      await openSection(user, "Answers");
+      expect(screen.getByTestId("effort-fields")).toHaveTextContent(
+        "Not adjustable for this model",
+      );
+    });
+
+    it("marks Answers with Key while BYOK is chosen and the vendor has no key", async () => {
+      installFakeApi({ openaiHasKey: false });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("openai") }),
+      );
+      await waitFor(() =>
+        expect(
+          within(within(sectionNav()).getByRole("button", { name: /^Answers/ })).getByText("Key"),
+        ).toBeInTheDocument(),
+      );
+    });
+
+    it("draws every API key row as the full form: a place to paste a key, and Save", async () => {
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false, openaiHasKey: false, anthropicHasKey: false });
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
 
       await openSection(user, "Answers");
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       for (const id of ["gemini", "openai", "anthropic"]) {
-        await selectOption(user, screen.getByLabelText("Provider"), id);
+        await selectOption(
+          user,
+          screen.getByRole("combobox", { name: "Provider" }),
+          id.toUpperCase(),
+        );
         const row = within(screen.getByTestId(`api-key-row-${id}`));
-        expect(row.getByText("Coming soon")).toBeInTheDocument();
-        expect(row.getByText(/so this key is not used yet/)).toBeInTheDocument();
-        expect(row.queryByRole("textbox")).toBeNull();
-        expect(row.queryByPlaceholderText("Paste your API key")).toBeNull();
-        expect(row.queryByRole("button")).toBeNull();
+        expect(row.queryByText("Coming soon")).toBeNull();
+        expect(row.getByPlaceholderText("Paste your API key")).toBeInTheDocument();
+        expect(row.getByRole("button", { name: "Save" })).toBeInTheDocument();
       }
-    });
-
-    it("keeps Remove for a key saved before cloud answers were paused, and never offers Test", async () => {
-      const user = userEvent.setup();
-      const state = installFakeApi({ geminiHasKey: true });
-      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
-
-      await openSection(user, "Answers");
-      const row = within(geminiRow());
-      await user.click(await row.findByRole("button", { name: "Remove" }));
-
-      expect(row.queryByRole("button", { name: "Test" })).toBeNull();
-      await waitFor(() => expect(state.geminiHasKey).toBe(false));
-      expect(row.queryByRole("button", { name: "Remove" })).toBeNull();
     });
 
     it("says local answers are slower and make the Mac work harder, in the language-model section", async () => {
       const user = userEvent.setup();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ reasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
 
       await openSection(user, "Answers");
@@ -730,12 +817,11 @@ describe("SettingsPage", () => {
     });
 
     it("shows the persisted recap engine and persists a change to it through the bridge", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ recapReasoningMode: "local-llama" }),
+        settings({ answers: answersFor("local-llama") }),
       );
 
       await openSection(user, "Answers");
@@ -743,11 +829,14 @@ describe("SettingsPage", () => {
       expectSelectValue(screen.getByLabelText("Recap engine"), "local-llama");
 
       await selectOption(user, screen.getByLabelText("Recap engine"), "gemini");
-      expect(state.settings.recapReasoningMode).toBe("gemini");
+      expect(state.settings.answers.recap).toEqual({
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+      });
     });
 
     it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Set'", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -763,7 +852,6 @@ describe("SettingsPage", () => {
     });
 
     it("shows 'Set' with a key already configured, and Remove clears it", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -778,7 +866,6 @@ describe("SettingsPage", () => {
     });
 
     it("Test makes one real call and says which model answered", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -790,7 +877,6 @@ describe("SettingsPage", () => {
     });
 
     it("Test passes the key and warns, without failing it, when only a fallback model is busy", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         geminiHasKey: true,
@@ -817,7 +903,6 @@ describe("SettingsPage", () => {
     });
 
     it("Test shows Google's own refusal, verbatim, when the key is not accepted", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({
         geminiHasKey: true,
@@ -837,7 +922,6 @@ describe("SettingsPage", () => {
     });
 
     it("discards a pending verdict after replacing the key", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       let resolve!: (result: { ok: true; model: string }) => void;
@@ -859,7 +943,6 @@ describe("SettingsPage", () => {
     });
 
     it("shows IPC failures and allows retrying", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: true });
       vi.spyOn(window.api.credentials, "geminiVerifyKey").mockRejectedValueOnce(
@@ -873,7 +956,6 @@ describe("SettingsPage", () => {
     });
 
     it("there is no Test without a key — nothing to test", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -884,7 +966,6 @@ describe("SettingsPage", () => {
     });
 
     it("lands on the key row, input focused, when opened for it from another screen", async () => {
-      shipCloudAnswers();
       const scrollIntoView = vi.fn();
       Element.prototype.scrollIntoView = scrollIntoView;
       installFakeApi({ geminiHasKey: false });
@@ -898,7 +979,6 @@ describe("SettingsPage", () => {
     });
 
     it("has its own Anthropic key row that saves, tests and lands focused (ADR-0031)", async () => {
-      shipCloudAnswers();
       const user = userEvent.setup();
       Element.prototype.scrollIntoView = vi.fn();
       const state = installFakeApi({ anthropicHasKey: false });

@@ -170,6 +170,7 @@ export async function* runRecap(
       model: result.modelId,
       systemPrompt: RECAP_INSTRUCTIONS,
       messages: [{ role: "user", content: recapUserContent(running, renderChunk(chunks[i]!)) }],
+      reasoningEffort: result.effortFor?.("recap"),
       traceId: recapId,
     };
 
