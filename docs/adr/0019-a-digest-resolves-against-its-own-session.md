@@ -174,3 +174,10 @@ Two gaps the review of PR #240 found in "resolves against the session it is summ
   answers were paused, ADR-0068), so the digest does the same: `digestAnswers` projects a legacy
   record to `LOCAL` on its recorded local model. A session recorded with `answers` keeps digesting
   on them, including a BYOK vendor.
+
+## Amendment (2026-10-21, later the same day): the legacy-record rule above is gone with the shape
+
+ADR-0069's migration from `reasoningMode` was retired before any user had it (see that ADR's
+last amendment), so `digestAnswers` and the "a legacy record digests locally" rule no longer
+exist. A session record without `answers` reads as having no settings and digests on the global
+preferences. The session's own `confidential` mark stands.

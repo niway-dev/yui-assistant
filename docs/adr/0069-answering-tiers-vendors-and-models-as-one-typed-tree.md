@@ -189,3 +189,17 @@ stored a recap. Two cases of that rule sent recaps to a cloud vendor without a c
 
 `describe()` in the migration no longer calls `String()` on an object, so a tampered value such
 as `{"toString": 1}` reports as `object` instead of throwing and resetting every setting.
+
+## Amendment (2026-10-21): decision 7's migration is retired; no one ever had the old shape
+
+Decision 7 ("lossless migration") converted a `settings.json` or a session record written with
+`reasoningMode`, `recapReasoningMode` and `localReasoningModelId` into `answers`. The owner
+decided the same day to drop it: no build with the old shape ever reached a user, and the only
+machine carrying it is the owner's own, where `answers` simply reads as the local default once.
+`packages/domain/src/answering/migration.ts` is now `stored-preferences.ts`
+(`readStoredAnswerPreferences`): the part that remains is not a migration but the read-back of a
+stored `answers` against the registry and the catalog, correcting a stale field on its own and
+reporting it as `settings.answers.corrected`. `SessionSettings` requires `answers`; a session
+record without it is read as having no settings, so its digest resolves on the global
+preferences. The earlier amendment's legacy-recap rule goes with it; "a recap is stored as chosen,
+even when it equals the main choice" and "a stale recap model is corrected, not dropped" stand.

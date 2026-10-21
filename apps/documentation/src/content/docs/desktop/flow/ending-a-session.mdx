@@ -90,10 +90,8 @@ writes to the profile.
   "## Figures and dates", omit empty sections, 10–15 lines.
 - **Provider:** resolved against **this session's own recorded settings**
   (`answers` from its `session.json`), never the live session and never the
-  global default alone (`buildDigestProviderResolver`). A record from before
-  `answers` existed digests **on this Mac**, on its recorded local model: its
-  Asks ran there while cloud answers were paused, and a vendor key may never
-  have been added. The profile's `model:` override and the confidential gate
+  global default alone (`buildDigestProviderResolver`). The profile's `model:`
+  override and the confidential gate
   apply exactly as for an Ask; the gate also reads the session's own
   `confidential` mark, written at start, so un-marking the profile later never
   sends a recorded transcript to a vendor. Effort `medium` (from the registry,

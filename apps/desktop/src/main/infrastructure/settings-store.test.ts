@@ -354,37 +354,6 @@ describe("SettingsStore", () => {
       });
     });
 
-    it("reads a pre-registry settings.json (reasoningMode gemini, recapReasoningMode local-llama, localReasoningModelId X) as BYOK/GEMINI with recap LOCAL/X, and writes answers on the next save", () => {
-      writeFileSync(
-        filePath,
-        JSON.stringify({
-          theme: "dark",
-          reasoningMode: "gemini",
-          recapReasoningMode: "local-llama",
-          localReasoningModelId: OTHER_LLM_MODEL_ID,
-        }),
-      );
-
-      const expected = {
-        version: 1,
-        tier: "BYOK",
-        vendor: "GEMINI",
-        modelId: "gemini-3.8-flash",
-        localModelId: OTHER_LLM_MODEL_ID,
-        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: OTHER_LLM_MODEL_ID },
-      };
-      const s = store();
-      expect(s.get().answers).toEqual(expected);
-
-      s.update({ audioMode: "microphone" });
-
-      const written = JSON.parse(readFileSync(filePath, "utf8"));
-      expect(written).toMatchObject({ answers: expected, theme: "dark", audioMode: "microphone" });
-      expect(written).not.toHaveProperty("reasoningMode");
-      expect(written).not.toHaveProperty("recapReasoningMode");
-      expect(written).not.toHaveProperty("localReasoningModelId");
-    });
-
     it("keeps a stored CLOUD/YUI choice (does not rewrite it to LOCAL)", () => {
       const cloud = {
         version: 1,
@@ -425,17 +394,17 @@ describe("SettingsStore", () => {
       });
       afterEach(() => clearSinks());
 
-      it("logs settings.answers.migrated with what it converted, and nothing for a current file", () => {
-        writeFileSync(filePath, JSON.stringify({ reasoningMode: "openai" }));
+      it("logs settings.answers.corrected with what it replaced, and nothing for a current file", () => {
+        writeFileSync(filePath, JSON.stringify({ answers: { ...LOCAL_OTHER, modelId: "gone" } }));
         store();
-        const migrated = records.filter((r) => r.event === "settings.answers.migrated");
-        expect(migrated).toHaveLength(1);
-        expect(migrated[0]?.fields).toMatchObject({ migratedFrom: "reasoningMode:openai" });
+        const corrected = records.filter((r) => r.event === "settings.answers.corrected");
+        expect(corrected).toHaveLength(1);
+        expect(corrected[0]?.fields).toMatchObject({ corrected: "answers.modelId:gone" });
 
         records.length = 0;
         writeFileSync(filePath, JSON.stringify({ answers: LOCAL_OTHER }));
         store();
-        expect(records.filter((r) => r.event === "settings.answers.migrated")).toHaveLength(0);
+        expect(records.filter((r) => r.event === "settings.answers.corrected")).toHaveLength(0);
       });
     });
   });

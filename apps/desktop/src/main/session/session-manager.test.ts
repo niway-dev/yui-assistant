@@ -129,21 +129,6 @@ describe("resolveEffectiveAnswers (I2, task-5-review.md)", () => {
   it("falls back to the global preference when no session is active", () => {
     expect(resolveEffectiveAnswers(null, GEMINI_ANSWERS)).toEqual(GEMINI_ANSWERS);
   });
-
-  it("reads a live session recorded before answers existed through its legacy reasoningMode", () => {
-    const legacy: SessionSettings = {
-      audioMode: "both",
-      captureDisplayId: null,
-      transcriptionMode: "local-parakeet",
-      reasoningMode: "openai",
-    } as SessionSettings;
-    expect(
-      resolveEffectiveAnswers(
-        { sessionId: "s1", profileSlug: "acme", startedAt: 0, settings: legacy },
-        localAnswers(DEFAULT_LLM_MODEL_ID),
-      ),
-    ).toMatchObject({ tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" });
-  });
 });
 
 describe("recapAnswers", () => {
@@ -187,21 +172,6 @@ describe("readStoredSessionSettings", () => {
     expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
       transcriptionMode: "local-parakeet",
       answers: localAnswers("qwen3.5-4b-instruct"),
-    });
-  });
-
-  it("accepts a session recorded before answers existed, keeping its legacy reasoningMode", async () => {
-    const handle = await createSession(sessionsRoot, {
-      profileSlug: "interview",
-      settings: {
-        audioMode: "both",
-        captureDisplayId: null,
-        transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
-      },
-    });
-    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
-      reasoningMode: "gemini",
     });
   });
 
@@ -280,42 +250,6 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     });
 
     expect(calls).toEqual([localAnswers(DEFAULT_LLM_MODEL_ID)]);
-  });
-
-  it("a session recorded with legacy reasoningMode gemini digests on this Mac: its Asks ran there while cloud answers were paused", async () => {
-    const handle = await createSession(sessionsRoot, {
-      profileSlug: "interview",
-      settings: {
-        audioMode: "both",
-        captureDisplayId: null,
-        transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
-        localReasoningModelId: "qwen3.5-2b-instruct",
-      },
-    });
-    const calls: AnswerPreferences[] = [];
-    const resolveProviderForDigest = buildDigestProviderResolver({
-      // The global preference is local, so a digest that ignored the recorded
-      // session would resolve on LOCAL and fail this test.
-      getGlobalAnswers: () => localAnswers(DEFAULT_LLM_MODEL_ID),
-      getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
-      resolveProviderWithAnswers: async (_profile, answers) => {
-        calls.push(answers);
-        return OK_RESULT;
-      },
-    });
-
-    await resolveProviderForDigest(handle.sessionId, { slug: "interview", confidential: false });
-
-    // The model downloaded before the upgrade is kept whatever the legacy mode
-    // was; the digest runs on it rather than on a vendor key the person may
-    // never have added (the ADR-0019 class of failure).
-    expect(calls).toEqual([
-      {
-        ...localAnswers("qwen3.5-2b-instruct"),
-        recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-2b-instruct" },
-      },
-    ]);
   });
 
   it("buildRecapProviderResolver uses answers.recap when present, else answers — its deps type has no getCurrentSession to call either", async () => {

@@ -84,9 +84,9 @@ export const SAFE_STRING_KEYS: ReadonlySet<string> = new Set([
   "traceId",
   // How a run that fell back ended (`provider.answered_by`): `done` or `error`.
   "outcome",
-  // What `settings.answers.migrated` converted, e.g. `reasoningMode:gemini`:
-  // a field name and a value cut to 40 characters by the domain migration.
-  "migratedFrom",
+  // What `settings.answers.corrected` replaced, e.g. `answers.modelId:gpt-old`:
+  // a field name and a value cut to 40 characters by the domain reader.
+  "corrected",
 ]);
 
 function redactPath(value: string, homeDir: string): string {

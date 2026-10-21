@@ -25,7 +25,6 @@ import {
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
-  digestAnswers,
   digestAwaitsRetry,
   readSessionSettings,
   sessionAnswers,
@@ -56,9 +55,8 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
 
 /**
  * Which answer preferences a *live Ask* should resolve against: the *current*
- * session's own frozen `answers` when one is active (its legacy
- * `reasoningMode` read through `sessionAnswers` when it predates them), the
- * global `AppSettings.answers` otherwise. `buildAskProviderResolver` below is
+ * session's own frozen `answers` when one is active, the global
+ * `AppSettings.answers` otherwise. `buildAskProviderResolver` below is
  * the one real caller, a pure function so the choice is unit-testable without
  * a whole `SessionManager`.
  *
@@ -223,8 +221,7 @@ export function buildAskProviderResolver(
 
 /**
  * The digest path's own resolver: the *digested session's own* recorded
- * `settings.answers` (or, for a session older than that field, its legacy
- * `reasoningMode`) — read fresh,
+ * `settings.answers` — read fresh,
  * by the explicit `sessionId` this function is called with, via
  * `deps.getSessionSettings`; falls back to `deps.getGlobalAnswers()`
  * only when that session has no recorded settings at all (a session
@@ -282,12 +279,11 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return (async (sessionId, profile) => {
     const sessionSettings = await deps.getSessionSettings(sessionId);
-    // `digestAnswers` reads a session recorded before `answers` existed as a
-    // local run, which is what its Asks were. Whether a recorded choice can
-    // run now is the answering tree's call, made when the provider is resolved.
+    // Whether the recorded choice can run now is the answering tree's call,
+    // made when the provider is resolved.
     return deps.resolveProviderWithAnswers(
       profile,
-      sessionSettings ? digestAnswers(sessionSettings) : deps.getGlobalAnswers(),
+      sessionSettings ? sessionAnswers(sessionSettings) : deps.getGlobalAnswers(),
     );
   }) as DigestProviderResolver;
 }

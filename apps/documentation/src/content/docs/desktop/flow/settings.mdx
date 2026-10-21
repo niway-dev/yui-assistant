@@ -145,11 +145,8 @@ tree draws disabled).
   a select with "This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic
   (cloud)" and a disabled "Cloud — Coming soon". It stores `answers.recap` as chosen,
   even when it equals the main one. **A missing `recap` means "same as
-  answers"** only on a first run: a new Own key user's recaps run on their
-  vendor, while a legacy file always gets an explicit `recap` (the stored one,
-  or a local one when `recapReasoningMode` was never written, since local was
-  its default), so an upgrade or a later switch to Own key does not move recaps
-  to the cloud. Changing the local model moves a local recap with it.
+  answers"**: a new Own key user's recaps run on their vendor until they choose
+  a recap engine here. Changing the local model moves a local recap with it.
 - A lock note under it: "Confidential profiles always answer on This Mac,
   whatever is chosen here."
 - Opening Settings from another screen (`geminiKey`, `openaiKey`,
@@ -382,18 +379,18 @@ launch; the wizard says so.
 
 ## Data
 
-| Setting                  | Default                                                            | Written by                                                                                                          |
-| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                                      |
-| `theme`                  | `system`                                                           | Settings                                                                                                            |
-| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                                                |
-| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                                              |
-| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                                      |
-| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                                              |
-| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                                         |
-| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                                         |
-| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                                       |
-| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a file from before `answers` existed is migrated losslessly; a stored Cloud choice is kept) |
+| Setting                  | Default                                                            | Written by                                                                                         |
+| ------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                     |
+| `theme`                  | `system`                                                           | Settings                                                                                           |
+| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                               |
+| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                             |
+| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                     |
+| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                             |
+| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                        |
+| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                        |
+| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                      |
+| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a corrupt value falls back to this default; a stored Cloud choice is kept) |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in

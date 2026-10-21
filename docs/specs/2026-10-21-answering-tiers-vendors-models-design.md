@@ -9,7 +9,9 @@ soon"), and the rename plan in §9 (its own later PR). One change to §5 as desi
 gained `localModelId` (2026-10-21), the local model used whenever answers run on this Mac, with
 `modelId === localModelId` on `LOCAL`; without it a BYOK user with a confidential profile answered on
 the catalog default and the migration lost their downloaded model (see ADR-0069's Amendment). The
-body below stays as designed. Backlog: csdev19/invisible-assistant#235. Supersedes in part ADR-0068
+body below stays as designed. Decision 7's lossless migration (§5) was retired the same day it
+shipped: no user ever had the old shape (ADR-0069's last amendment). Backlog:
+csdev19/invisible-assistant#235. Supersedes in part ADR-0068
 and ADR-0053; amends ADR-0040.
 
 ## Summary (one minute)
