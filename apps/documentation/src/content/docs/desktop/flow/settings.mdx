@@ -153,23 +153,29 @@ The default local model is `qwen3.5-4b-instruct`
 Qwen3.5 2B / 4B / 9B and Phi-3.5 mini. Keys are tested with one minimal real
 call; the key itself never crosses back to the renderer.
 
-### Audio and screen — "Live capture", then "Permissions"
+### Audio and screen — "What Yui hears and sees during a call."
 
-| Row               | Hint                                                                                                  | Control                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| "Audio mode"      | "Which channel(s) to capture. This is a preference only — it never implies a permission was granted." | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both") |
-| "Capture display" | "Chosen here, never asked again when a session starts."                                               | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary)  |
+One card with three rows, each with an icon tile. The macOS permission status
+is read once on mount and shown inline after the title: a green dot and
+"Allowed" when granted, otherwise an amber dot and macOS's own word ("Denied",
+"Not requested yet"; "Not required on this platform" is neutral).
 
-The saved microphone (`settings.microphoneDeviceId`) is set only in the wizard's
-Get ready stage; Settings has no row for it.
+| Row          | Description                                                                                                                                                                                                             | Control                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Microphone" | "Your voice. Yui reads macOS for the permission; it is not a switch here." Status: microphone permission.                                                                                                               | "Open System Settings" while "Denied" or "Not requested yet"; no device select                                                                                       |
+| "Audio mode" | "What the other side says, from your Mac's output. A preference only — it never implies a permission was granted." No status.                                                                                           | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both")                                                                        |
+| "Screen"     | "Used only when you capture. Chosen here, never asked again when a session starts." Status: screen permission. When not granted: "Needed for screenshots and call audio. Allow it in System Settings, then reopen Yui." | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary); "Open System Settings" beside it while "Denied" or "Not requested yet" |
 
-Below it, in the same section, the **"Permissions"** card: "The real, current OS status — not just
-whether it's enabled here."
+"Open System Settings" calls `permissions.openSystemSettings(kind)`, the same
+bridge call the wizard uses. The saved microphone (`settings.microphoneDeviceId`)
+is set only in the wizard's Get ready stage: Settings has no setter for it, so
+the Microphone row has no device select. Call audio has no status because the
+app reads only two permissions, Microphone and Screen & System Audio Recording.
+Requesting (Allow) lives in the wizard and in the rail's health action.
 
-Two read-only rows, "Microphone" and "Screen & System Audio Recording", each
-"Granted", "Denied", "Not requested yet" or "Not required on this platform",
-read once on mount. Requesting lives in the wizard (Allow / Open System
-Settings) and in the rail's health action.
+Footnote: "Status comes from macOS, not from a switch here." The design's second
+sentence about the rail is left out: the code does not show that the rail
+ignores the capture display. Not verified in the running app.
 
 ### Transcription — "Transcription mode" / "How speech becomes text during a session."
 

@@ -27,6 +27,8 @@ interface SettingsRowProps {
   description?: ReactNode;
   /** Drawn on the right, vertically centred: a switch, a select, a button. */
   control?: ReactNode;
+  /** Drawn before the text: an icon tile. */
+  leading?: ReactNode;
   "data-testid"?: string;
 }
 
@@ -35,10 +37,12 @@ export function SettingsRow({
   title,
   description,
   control,
+  leading,
   "data-testid": testId,
 }: SettingsRowProps) {
   return (
     <div className={styles.row} data-testid={testId}>
+      {leading}
       <div className={styles.rowText}>
         <div className={styles.rowTitle}>{title}</div>
         {description && <div className={styles.rowDescription}>{description}</div>}

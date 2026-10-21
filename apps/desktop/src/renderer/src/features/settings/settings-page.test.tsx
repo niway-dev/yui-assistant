@@ -322,7 +322,7 @@ describe("SettingsPage", () => {
     // Lets the permission-status/displays fetch this page also kicks off
     // settle, so it isn't left pending past the end of this test.
     await openSection(user, "Audio and screen");
-    await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2));
   });
 
   it("shows a warning next to a binding that failed to register", async () => {
@@ -415,7 +415,7 @@ describe("SettingsPage", () => {
 
       expect(screen.getByLabelText("Capture display")).toHaveValue("");
 
-      await waitFor(() => expect(screen.getAllByText("Granted")).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2));
     });
   });
 
@@ -732,15 +732,54 @@ describe("SettingsPage", () => {
     });
   });
 
-  describe("permissions section", () => {
-    it("shows the real, current status for every permission kind", async () => {
+  describe("audio and screen permissions", () => {
+    it("shows the real macOS status on the microphone and screen rows", async () => {
       const user = userEvent.setup();
       installFakeApi({ permissionStatus: { microphone: "denied", screen: "granted" } });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openSection(user, "Audio and screen");
-      await waitFor(() => expect(screen.getByText("Denied")).toBeInTheDocument());
-      expect(screen.getByText("Granted")).toBeInTheDocument();
+      const mic = screen.getByTestId("settings-audio-microphone");
+      const display = screen.getByTestId("settings-audio-screen");
+      await waitFor(() => expect(within(mic).getByText("Denied")).toBeInTheDocument());
+      expect(within(display).getByText("Allowed")).toBeInTheDocument();
+      // Call audio has no OS status of its own, so it shows none.
+      const call = screen.getByTestId("settings-audio-call");
+      expect(within(call).queryByText("Allowed")).not.toBeInTheDocument();
+      expect(within(call).queryByText("Denied")).not.toBeInTheDocument();
+    });
+
+    it("offers Open System Settings only for a permission macOS has not granted", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        permissionStatus: { microphone: "granted", screen: "not-determined" },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Audio and screen");
+      const display = screen.getByTestId("settings-audio-screen");
+      await user.click(
+        await within(display).findByRole("button", { name: "Open System Settings" }),
+      );
+
+      expect(state.openSettingsCalls.screen).toBe(1);
+      expect(
+        within(screen.getByTestId("settings-audio-microphone")).queryByRole("button", {
+          name: "Open System Settings",
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("explains that status comes from macOS and never claims the rail follows the display", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+
+      await openSection(user, "Audio and screen");
+
+      expect(
+        screen.getByText("Status comes from macOS, not from a switch here."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/rail/i)).not.toBeInTheDocument();
     });
 
     it("calls onReplayOnboarding when Run setup again is clicked, from the General section", async () => {
