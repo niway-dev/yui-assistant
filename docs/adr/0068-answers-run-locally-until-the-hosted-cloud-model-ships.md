@@ -89,7 +89,6 @@ call. People should hear that from the app, not discover it mid-call.
 
 ## Reopen when
 
-The hosted cloud model ships. Then `CLOUD_ANSWERS_AVAILABLE` becomes `true`, the onboarding goes
+The hosted cloud model ships. Then `CLOUD_ANSWERS_AVAILABLE` becomes `true` in every build, the onboarding goes
 back to Cloud preselected, the "Coming soon" copy goes, and ADR-0030 and ADR-0031 return to their
-own Status lines. Also reopen if developers need cloud answers in a development build before that
-(see Non-goals).
+own Status lines.
