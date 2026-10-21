@@ -42,7 +42,7 @@
     "env:pull": "bun scripts/env-pull.ts",
     "adr:list": "bun scripts/adr-list.ts",
     "docs:answering": "bun scripts/answering-registry-doc.ts",
-    "lint": "oxlint --deny-warnings",
+    "lint": "oxlint --deny-warnings && bun scripts/check-no-native-title.ts",
     "format": "oxfmt --write .",
     "format:tracked": "git ls-files | grep -E '\\.(ts|tsx|js|jsx|json|jsonc|md|mdx)$' | xargs oxfmt --write",
     "check": "bun run lint && bun run format",

@@ -3,6 +3,7 @@ import { answeringTreeFor, type AnswerPreferences, type ModelNode } from "@share
 import { beforeEach, describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import { expectSelectValue } from "@renderer/test/select";
 import { EffortFields } from "./effort-fields";
 
 const PREFERENCES: AnswerPreferences = {
@@ -32,12 +33,9 @@ describe("EffortFields", () => {
     const explanations = screen.getByRole("combobox", { name: "Explanations" });
     expect(short).toBeDisabled();
     expect(explanations).toBeDisabled();
-    expect(short).toHaveValue("low");
-    expect(explanations).toHaveValue("high");
-    for (const select of [short, explanations]) {
-      const options = Array.from(select.querySelectorAll("option")).map((o) => o.value);
-      expect(options).toEqual(byokModel().options[0]!.choices);
-    }
+    // A disabled select never opens its list, so only the chosen value is visible.
+    expectSelectValue(short, "low");
+    expectSelectValue(explanations, "high");
     expect(screen.getAllByText("Coming soon").length).toBeGreaterThan(0);
   });
 

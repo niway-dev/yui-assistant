@@ -3,7 +3,11 @@ import styles from "./button.module.css";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "screen";
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+/**
+ * No `title`: the OS draws native tooltips outside the window's content
+ * protection, so they show up in a screen share (CLAUDE.md, ADR-0073).
+ */
+interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   variant?: Variant;
   /** Square padding, for a button whose content is a single glyph. */
   iconOnly?: boolean;

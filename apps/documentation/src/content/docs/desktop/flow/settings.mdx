@@ -52,6 +52,14 @@ listed below (General's first row is its own highlighted card). Not verified in 
 | "Click-through"           | "Mouse clicks pass through the window to whatever is behind it. While it is on, the switch itself stops responding to clicks; the setting is not saved, so it resets when the app restarts."                                                                                                                                                                            | Switch (live window state, not persisted)                                                                                                                                                                                                                                              |
 | "Guided setup"            | "Saved" or "Not finished — your permissions may be set, but transcript and answer defaults were never reviewed."; "Reopens the guided setup with your current defaults filled in. Nothing changes until you save."                                                                                                                                                      | "Run setup again" → the wizard in replay mode                                                                                                                                                                                                                                          |
 
+Every "Select" in Settings is a list drawn inside the window (`ui/select.tsx`), never the
+operating system's picker, so it stays out of a screen share together with the window. It opens
+with a click, Enter, Space or the arrow keys; inside the list the arrows, Home/End and PageUp/
+PageDown move, typing a letter jumps to the matching option, Enter or Space chooses, and Esc
+closes without changing. A disabled option (for example "Light — Not available") cannot be
+chosen. The list flips above the control or scrolls when there is no room below. Not verified
+live in a screen share yet.
+
 Below it, the **"Updates"** card (`features/updates/updates-section.tsx`, ADR-0061): "Yui updates
 itself in the background. Use this to look now." One row, "Installed version", shows the version
 and, after a completed check, "checked just now" / "checked \{minutes\} min ago" / "checked
@@ -277,8 +285,9 @@ The mode that lifts content protection from every Yui window at once
 (ADR-0066, amending ADR-0008). It is off on every launch and never stored.
 
 **Changed here only.** The General card's switch is the one control (ADR-0066);
-every indicator elsewhere is status only, and its tooltip says "Change it in
-Settings." Home's Start asks before a call starts while it is on (see
+every indicator elsewhere is status only, and its accessible description says
+"Change it in Settings." (There is no hover tooltip: the OS draws those into a
+screen share, ADR-0073.) Home's Start asks before a call starts while it is on (see
 [Home](/desktop/flow/home/#starting-a-session)).
 
 **Where it is shown.** The share indicator

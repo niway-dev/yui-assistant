@@ -29,10 +29,10 @@ function AnswerMarkdownImpl({ text, className }: { text: string; className?: str
         components={{
           // Links open nowhere: this renderer has no browser to navigate and
           // no business following a model-supplied URL. The text stays
-          // readable, and the address is visible on hover for anyone who
-          // wants to copy it out.
+          // readable. The address rides along as the accessible description
+          // (never a native tooltip: the OS draws those into screen shares).
           a: ({ children, href }) => (
-            <span className={styles.link} title={href}>
+            <span className={styles.link} aria-description={href}>
               {children}
             </span>
           ),

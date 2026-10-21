@@ -378,7 +378,7 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={assistMe}
-          title={t("ask.assistMeTitle")}
+          aria-description={t("ask.assistMeTitle")}
         >
           <Sparkles size={14} aria-hidden="true" />
           {t("ask.assistMe")}
@@ -388,7 +388,7 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={analyzeScreen}
-          title={t("ask.analyzeScreenTitle")}
+          aria-description={t("ask.analyzeScreenTitle")}
         >
           <Camera size={14} aria-hidden="true" />
           {t("ask.analyzeScreen")}
@@ -403,7 +403,6 @@ export function AskPanel({
             recap.state.status === "context-incomplete"
           }
           onClick={recap.generate}
-          title={t("ask.recap")}
         >
           <ListChecks size={14} aria-hidden="true" />
           {t("ask.recap")}
@@ -413,7 +412,8 @@ export function AskPanel({
         {answerModel && (
           <span
             className={styles.modelChip}
-            title={t(
+            role="note"
+            aria-description={t(
               answerModel.where === "local" ? "ask.modelChipLocalTitle" : "ask.modelChipCloudTitle",
             )}
             data-testid="ask-model-chip"
@@ -448,7 +448,6 @@ export function AskPanel({
           variant="ghost"
           iconOnly
           aria-label={t("panel.saveScreenshot")}
-          title={t("panel.saveScreenshot")}
           disabled={isDisabled}
           onClick={saveScreenshot}
         >

@@ -9,7 +9,6 @@ import {
   type AnswerTier,
   type AnswerVendor,
   type ModelNode,
-  type ReasoningMode,
   type TierNode,
 } from "@shared/types";
 import { withByokVendor, withLocalAnswers, withRecapMode } from "@renderer/app/answers-edit";
@@ -25,7 +24,7 @@ import {
   type KeyedProvider,
 } from "@renderer/features/answering/keyed-vendors";
 import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
-import { Select } from "@renderer/ui/select";
+import { Select, SelectOption } from "@renderer/ui/select";
 import { ApiKeyRow } from "./api-key-row";
 import { LanguageModelSection } from "./language-model-section";
 import { SettingsCard, SettingsRow } from "./settings-primitives";
@@ -38,9 +37,17 @@ const REASONING_MODE_LABEL = {
   "local-llama": "settings.reasoningModeLocalLlama",
 } as const;
 
-function ReasoningModeOption({ mode }: { mode: ReasoningMode }) {
-  const t = useTranslations();
-  return <option value={mode}>{t(REASONING_MODE_LABEL[mode])}</option>;
+/**
+ * The recap-engine options. A function, not a component: `Select` reads its
+ * direct children to draw the list, so the options must be elements it can
+ * see, not a component that renders them.
+ */
+function reasoningModeOptions(t: (key: MessageKey) => string) {
+  return REASONING_MODES.map((mode) => (
+    <SelectOption key={mode} value={mode}>
+      {t(REASONING_MODE_LABEL[mode])}
+    </SelectOption>
+  ));
 }
 
 export type { AnswersFocus, KeyedProvider };
@@ -206,12 +213,10 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
                 if (isReasoningMode(next)) void setAnswers(withRecapMode(answers, next));
               }}
             >
-              {REASONING_MODES.map((mode) => (
-                <ReasoningModeOption key={mode} mode={mode} />
-              ))}
-              <option value="cloud" disabled>
+              {reasoningModeOptions(t)}
+              <SelectOption value="cloud" disabled>
                 {`${t("answering.tierCloudTitle")} — ${t("common.comingSoon")}`}
-              </option>
+              </SelectOption>
             </Select>
           }
         />

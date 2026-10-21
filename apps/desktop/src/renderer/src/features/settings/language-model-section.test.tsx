@@ -174,7 +174,7 @@ describe("LanguageModelSection", () => {
     expect(await screen.findByText(/^Needs .* free$/)).toBeInTheDocument();
     const downloadButton = screen.getByRole("button", { name: "Download" });
     expect(downloadButton).toBeDisabled();
-    expect(downloadButton).toHaveAttribute("title", expect.stringContaining("Needs"));
+    expect(downloadButton).toHaveAttribute("aria-description", expect.stringContaining("Needs"));
   });
 
   it("downloads a model on Download, and refreshes to on-disk once the call resolves", async () => {

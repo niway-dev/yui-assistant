@@ -2,7 +2,7 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import { Check, Info } from "lucide-react";
 import { resolutionClass } from "@shared/rail-popover";
 import type { RailPopoverDisplayState } from "@shared/types";
-import { Listbox } from "./listbox";
+import { Listbox } from "@renderer/ui/listbox";
 import { thumbSize } from "./thumb-size";
 import styles from "./rail-popover.module.css";
 

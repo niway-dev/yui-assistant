@@ -182,7 +182,6 @@ function SessionStatus({
       data-testid="widget-status"
       data-status={kind}
       aria-label={ariaLabel}
-      title={ariaLabel}
       onClick={() => {
         if (!panelVisible) onOpenPanel();
       }}
@@ -214,13 +213,11 @@ const SLIM_GLYPH: Partial<Record<SessionStatusKind, LucideIcon>> = {
 
 function SlimStatus({
   kind,
-  label,
   ariaLabel,
   panelVisible,
   onOpenPanel,
 }: {
   kind: SessionStatusKind;
-  label: string;
   ariaLabel: string;
   panelVisible: boolean;
   onOpenPanel(): void;
@@ -233,7 +230,6 @@ function SlimStatus({
       data-testid="widget-status"
       data-status={kind}
       aria-label={ariaLabel}
-      title={label}
       onClick={() => {
         if (!panelVisible) onOpenPanel();
       }}
@@ -265,7 +261,7 @@ function Elapsed({
 }
 
 /** A rail button: plain element, fully styled here, so nothing about it depends on another stylesheet's order. */
-function RailButton({ className, ...props }: ComponentProps<"button">) {
+function RailButton({ className, ...props }: Omit<ComponentProps<"button">, "title">) {
   return (
     <button
       type="button"
@@ -292,7 +288,6 @@ function PauseControl({
       // the brand fill, so the state cannot be mistaken for a glitch.
       className={[styles.squareButton, paused && styles.resumeButton].filter(Boolean).join(" ")}
       aria-label={label}
-      title={label}
       onClick={paused ? onResume : onPause}
     >
       {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
@@ -322,7 +317,6 @@ function StopControl({
       <RailButton
         className={[styles.slimToggle, styles.endOutline].join(" ")}
         aria-label={label}
-        title={label}
         onClick={onStop}
       >
         <PhoneOff size={14} aria-hidden="true" />
@@ -333,7 +327,6 @@ function StopControl({
     <RailButton
       className={[styles.endSessionButton, styles.endOutline].join(" ")}
       aria-label={label}
-      title={label}
       onClick={onStop}
     >
       <PhoneOff size={14} aria-hidden="true" />
@@ -425,7 +418,8 @@ function ClickThroughChip({ on }: { on: boolean }) {
       className={styles.chip}
       data-testid="widget-click-through"
       data-click-through={on ? "on" : "off"}
-      title={on ? t("widget.chipClickThroughTitle") : t("widget.chipClicksTitle")}
+      role="note"
+      aria-description={on ? t("widget.chipClickThroughTitle") : t("widget.chipClicksTitle")}
     >
       <MousePointer2 size={12} aria-hidden="true" />
       {on ? t("widget.chipClickThrough") : t("widget.chipClicks")}
@@ -705,7 +699,6 @@ export function Widget(props: WidgetProps) {
           <DragHandle horizontal />
           <SlimStatus
             kind={statusKind}
-            label={statusLabel}
             ariaLabel={statusAriaLabel}
             panelVisible={props.panelVisible}
             onOpenPanel={props.onTogglePanel}
@@ -725,7 +718,6 @@ export function Widget(props: WidgetProps) {
             className={styles.slimChecklist}
             data-active={props.checklistActive || undefined}
             aria-label={t("widget.checklistOpen")}
-            title={t("widget.checklist")}
             onClick={props.onShowChecklist}
           >
             <ListChecks size={14} aria-hidden="true" />
@@ -733,8 +725,7 @@ export function Widget(props: WidgetProps) {
           </RailButton>
           <RailButton
             className={styles.slimAsk}
-            aria-label={askLabel}
-            title={`${askLabel} ${props.askShortcut}`}
+            aria-label={`${askLabel} ${props.askShortcut}`}
             onClick={props.onAsk}
           >
             <Sparkles size={16} aria-hidden="true" />
@@ -742,8 +733,7 @@ export function Widget(props: WidgetProps) {
           <RailButton
             className={styles.slimToggle}
             data-active={props.panelVisible || undefined}
-            aria-label={panelLabel}
-            title={panelTip}
+            aria-label={panelTip}
             onClick={props.onTogglePanel}
           >
             <PanelIcon size={15} aria-hidden="true" />
@@ -752,7 +742,6 @@ export function Widget(props: WidgetProps) {
             className={styles.slimToggle}
             aria-label={t("widget.expand")}
             aria-expanded={false}
-            title={t("widget.expand")}
             onClick={props.onToggleState}
           >
             <SlimIcon size={15} aria-hidden="true" />
@@ -821,11 +810,7 @@ export function Widget(props: WidgetProps) {
             </p>
           )}
           {answerModel && (
-            <p
-              className={styles.answerModel}
-              title={answerModel.modelId}
-              data-testid="widget-answer-model"
-            >
+            <p className={styles.answerModel} data-testid="widget-answer-model">
               {t(
                 answerModel.where === "local"
                   ? "widget.answerModelLocal"
@@ -838,7 +823,6 @@ export function Widget(props: WidgetProps) {
         <RailButton
           className={styles.smallSquare}
           aria-label={t("widget.openProfile")}
-          title={t("widget.openProfile")}
           onClick={props.onOpenProfile}
         >
           <ArrowUpRight size={14} aria-hidden="true" />
@@ -890,8 +874,7 @@ export function Widget(props: WidgetProps) {
       <div className={styles.footer}>
         <RailButton
           className={styles.askButton}
-          aria-label={askLabel}
-          title={`${askLabel} ${props.askShortcut}`}
+          aria-label={`${askLabel} ${props.askShortcut}`}
           onClick={props.onAsk}
         >
           <Sparkles size={15} aria-hidden="true" />
@@ -910,8 +893,7 @@ export function Widget(props: WidgetProps) {
           <RailButton
             className={styles.bottomSquare}
             data-active={props.panelVisible || undefined}
-            aria-label={panelLabel}
-            title={panelTip}
+            aria-label={panelTip}
             onClick={props.onTogglePanel}
           >
             <PanelIcon size={15} aria-hidden="true" />
@@ -920,7 +902,6 @@ export function Widget(props: WidgetProps) {
             className={styles.bottomSquare}
             aria-label={t("widget.collapse")}
             aria-expanded
-            title={t("widget.collapse")}
             onClick={props.onToggleState}
           >
             <SlimToggleIcon size={15} aria-hidden="true" />

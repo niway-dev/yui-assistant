@@ -48,7 +48,8 @@ export function EffortFields({ model, value, onChange }: EffortFieldsProps) {
           </span>
           <Select
             aria-label={t(labelKey)}
-            value={effortFor(preferences, kind, model)}
+            // Always set once the descriptor has choices; `""` only guards the type.
+            value={effortFor(preferences, kind, model) ?? ""}
             disabled={onChange === undefined}
             onChange={(event) => {
               const effort = event.target.value as EffortLevel;

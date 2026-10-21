@@ -15,6 +15,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
+import { expectSelectValue, openSelect, selectOption } from "@renderer/test/select";
 import { SettingsPage } from "./settings-page";
 
 /** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the default catalog model for `local-llama`. */
@@ -245,8 +246,8 @@ describe("SettingsPage", () => {
       settings({ locale: "es", theme: "dark" }),
     );
 
-    expect(screen.getByLabelText("Idioma")).toHaveValue("es");
-    expect(screen.getByLabelText("Tema")).toHaveValue("dark");
+    expectSelectValue(screen.getByLabelText("Idioma"), "es");
+    expectSelectValue(screen.getByLabelText("Tema"), "dark");
   });
 
   /**
@@ -257,7 +258,7 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    await user.selectOptions(screen.getByLabelText("Language"), "es");
+    await selectOption(user, screen.getByLabelText("Language"), "es");
 
     expect(await screen.findByLabelText("Idioma")).toBeInTheDocument();
   });
@@ -267,7 +268,7 @@ describe("SettingsPage", () => {
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
-    await user.selectOptions(screen.getByLabelText("Theme"), "dark");
+    await selectOption(user, screen.getByLabelText("Theme"), "dark");
 
     expect(state.settings.theme).toBe("dark");
   });
@@ -414,9 +415,9 @@ describe("SettingsPage", () => {
 
       await openSection(user, "Audio and screen");
 
-      expect(screen.getByLabelText("Audio mode")).toHaveValue("system");
+      expectSelectValue(screen.getByLabelText("Audio mode"), "system");
 
-      await user.selectOptions(screen.getByLabelText("Audio mode"), "microphone");
+      await selectOption(user, screen.getByLabelText("Audio mode"), "microphone");
 
       expect(state.settings.audioMode).toBe("microphone");
     });
@@ -452,9 +453,9 @@ describe("SettingsPage", () => {
       await openSection(user, "Audio and screen");
 
       const select = await screen.findByLabelText("Capture display");
-      await waitFor(() => expect(screen.getByText("Display 2 (2560×1440)")).toBeInTheDocument());
-
-      await user.selectOptions(select, "2");
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getByText("Display 2 (2560×1440)")).toBeInTheDocument());
+      await user.click(list.getByRole("option", { name: "Display 2 (2560×1440)" }));
 
       expect(state.settings.captureDisplayId).toBe("2");
     });
@@ -468,7 +469,7 @@ describe("SettingsPage", () => {
 
       await openSection(user, "Audio and screen");
 
-      expect(screen.getByLabelText("Capture display")).toHaveValue("");
+      expectSelectValue(screen.getByLabelText("Capture display"), "");
 
       await waitFor(() => expect(screen.getAllByText("Allowed")).toHaveLength(2));
     });
@@ -484,11 +485,16 @@ describe("SettingsPage", () => {
       );
 
       await openSection(user, "Transcription");
-      expect(screen.getByLabelText("Transcription mode")).toHaveValue("gemini-live");
-      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
-      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
-
-      await user.selectOptions(screen.getByLabelText("Transcription mode"), "local-parakeet");
+      expectSelectValue(screen.getByLabelText("Transcription mode"), "gemini-live");
+      const modes = await openSelect(user, screen.getByLabelText("Transcription mode"));
+      expect(modes.getByRole("option", { name: "Gemini Live (not built yet)" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(modes.getByRole("option", { name: "Local model (Parakeet)" })).not.toHaveAttribute(
+        "aria-disabled",
+      );
+      await user.click(modes.getByRole("option", { name: "Local model (Parakeet)" }));
       expect(state.settings.transcriptionMode).toBe("local-parakeet");
       // Once it runs again the row goes away, as in the design.
       expect(screen.queryByLabelText("Transcription mode")).not.toBeInTheDocument();
@@ -534,7 +540,7 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
 
       expect(screen.getByTestId("own-key-panel")).toBeInTheDocument();
-      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("OPENAI");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
       expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
       expect(screen.queryByTestId("language-model-section")).not.toBeInTheDocument();
     });
@@ -550,7 +556,7 @@ describe("SettingsPage", () => {
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       // No provider was chosen before, so it lands on the first one with a stored key.
       expect(toReasoningMode(state.settings.answers)).toBe("openai");
-      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("OPENAI");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
     });
 
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
@@ -574,7 +580,7 @@ describe("SettingsPage", () => {
       );
       await openSection(user, "Answers");
 
-      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-gemini")).not.toBeInTheDocument();
@@ -602,7 +608,7 @@ describe("SettingsPage", () => {
         <SettingsPage onReplayOnboarding={vi.fn()} focusSection="anthropicKey" />,
         settings({ answers: answersFor("anthropic") }),
       );
-      expect(screen.getByRole("combobox", { name: "Provider" })).toHaveValue("ANTHROPIC");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       await waitFor(() => expect(screen.getByLabelText("Anthropic API key")).toHaveFocus());
     });
 
@@ -649,7 +655,7 @@ describe("SettingsPage", () => {
         vendor: "GEMINI",
         modelId: "gemini-3.8-flash",
       });
-      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       expect(screen.getByTestId("api-key-row-anthropic")).toBeInTheDocument();
       expect(state.settings.answers).toMatchObject({ tier: "BYOK", vendor: "ANTHROPIC" });
       expect(
@@ -662,11 +668,15 @@ describe("SettingsPage", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openSection(user, "Answers");
-      const select = within(screen.getByLabelText("Recap engine"));
+      const select = await openSelect(user, screen.getByLabelText("Recap engine"));
       for (const name of ["This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
-        expect(select.getByRole("option", { name })).toBeEnabled();
+        expect(select.getByRole("option", { name })).not.toHaveAttribute("aria-disabled");
       }
-      expect(select.getByRole("option", { name: "Cloud — Coming soon" })).toBeDisabled();
+      expect(select.getByRole("option", { name: "Cloud — Coming soon" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await user.keyboard("{Escape}");
     });
 
     it("Answers shows three cards; choosing Own key stores tier BYOK with the first vendor's model", async () => {
@@ -701,7 +711,7 @@ describe("SettingsPage", () => {
       );
       await openSection(user, "Answers");
 
-      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
       expect(state.settings.answers).toMatchObject({
         tier: "BYOK",
         vendor: "OPENAI",
@@ -711,7 +721,7 @@ describe("SettingsPage", () => {
       expect(await saved.findByRole("button", { name: "Test" })).toBeInTheDocument();
       expect(saved.getByRole("button", { name: "Remove" })).toBeInTheDocument();
 
-      await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       const empty = within(await screen.findByTestId("api-key-row-anthropic"));
       expect(await empty.findByPlaceholderText("Paste your API key")).toBeInTheDocument();
       expect(empty.getByRole("button", { name: "Save" })).toBeInTheDocument();
@@ -726,9 +736,10 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
 
       const model = screen.getByRole("combobox", { name: "Model" });
+      // Disabled, so its list never opens: the trigger alone shows the one model.
       expect(model).toBeDisabled();
-      expect(within(model).getAllByRole("option")).toHaveLength(1);
-      expect(model).toHaveValue("claude-sonnet-5-5");
+      expectSelectValue(model, "claude-sonnet-5-5");
+      expect(model).toHaveTextContent("claude-sonnet-5-5");
     });
 
     it("the effort fields are shown under the cards", async () => {
@@ -740,8 +751,8 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
 
       const fields = within(screen.getByTestId("effort-fields"));
-      expect(fields.getByRole("combobox", { name: "Short answers" })).toHaveValue("low");
-      expect(fields.getByRole("combobox", { name: "Explanations" })).toHaveValue("high");
+      expectSelectValue(fields.getByRole("combobox", { name: "Short answers" }), "low");
+      expectSelectValue(fields.getByRole("combobox", { name: "Explanations" }), "high");
     });
 
     it("says the effort is not adjustable while answers run on this Mac", async () => {
@@ -780,7 +791,8 @@ describe("SettingsPage", () => {
       await openSection(user, "Answers");
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       for (const id of ["gemini", "openai", "anthropic"]) {
-        await user.selectOptions(
+        await selectOption(
+          user,
           screen.getByRole("combobox", { name: "Provider" }),
           id.toUpperCase(),
         );
@@ -814,9 +826,9 @@ describe("SettingsPage", () => {
 
       await openSection(user, "Answers");
 
-      expect(screen.getByLabelText("Recap engine")).toHaveValue("local-llama");
+      expectSelectValue(screen.getByLabelText("Recap engine"), "local-llama");
 
-      await user.selectOptions(screen.getByLabelText("Recap engine"), "gemini");
+      await selectOption(user, screen.getByLabelText("Recap engine"), "gemini");
       expect(state.settings.answers.recap).toEqual({
         tier: "BYOK",
         vendor: "GEMINI",
