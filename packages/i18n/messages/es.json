@@ -116,10 +116,7 @@
     "confidentialLocalNote": "Los perfiles confidenciales siempre responden en esta Mac, sin importar lo que elijas aquí.",
     "dataStoredTitle": "Guardado en este Mac",
     "dataStoredDescription": "Las llamadas, los perfiles, los ajustes y los modelos descargados se guardan en la carpeta de datos de Yui en este Mac.",
-    "transcriptionSectionTitle": "Modo de transcripción",
-    "transcriptionSectionHint": "Cómo la voz se convierte en texto durante una sesión.",
-    "transcriptionMode": "Transcripción",
-    "transcriptionModeHint": "El modelo local se ejecuta en este equipo. Gemini Live está planeado, aún no existe.",
+    "transcriptionMode": "Modo de transcripción",
     "transcriptionModeLocalParakeet": "Modelo local (Parakeet)",
     "transcriptionModeGeminiLive": "Gemini Live (aún no implementado)",
     "reasoningModeGemini": "Gemini (nube)",
@@ -142,7 +139,9 @@
     "openaiApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a OpenAI al probar la clave o hacer una pregunta.",
     "reasoningModeAnthropic": "Anthropic (nube)",
     "anthropicApiKeyTitle": "Clave de API de Anthropic",
-    "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta."
+    "anthropicApiKeyHint": "Se guarda cifrada en este dispositivo. Solo se envía a Anthropic al probar la clave o hacer una pregunta.",
+    "transcriptionModeNotBuilt": "El modo guardado aún no existe. Cambia al modelo local para transcribir.",
+    "transcriptionFootnote": "La transcripción siempre se ejecuta en este Mac, sea cual sea el modo de respuesta. No hay nada que elegir."
   },
   "account": {
     "planTrial": "Prueba de Cloud",
@@ -201,16 +200,15 @@
     "retry": "Reintentar"
   },
   "transcriptionEngine": {
-    "title": "Motor de transcripción",
-    "hint": "Con qué motor local empiezan las sesiones nuevas. En el Home puedes cambiarlo solo para una sesión.",
-    "nextSession": "Las sesiones nuevas empiezan con: {engine}",
-    "select": "Usar {engine} en las sesiones nuevas",
     "parakeet": "Parakeet",
-    "localModel": "Modelo local ({engine})",
-    "notInstalled": "Todavía no está en esta máquina; descarga el modelo abajo.",
     "allLanguages": "99 idiomas",
     "languages": "solo {languages}",
-    "languageCount": "{count} idiomas"
+    "languageCount": "{count} idiomas",
+    "ready": "En este Mac · listo",
+    "notDownloaded": "En este Mac · sin descargar",
+    "downloading": "En este Mac · descargando",
+    "engineMissing": "Falta el motor",
+    "checking": "Comprobando…"
   },
   "languageModel": {
     "title": "Modelo de lenguaje",

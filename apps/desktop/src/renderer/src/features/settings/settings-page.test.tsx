@@ -420,6 +420,25 @@ describe("SettingsPage", () => {
   });
 
   describe("reasoning and transcription (Phase 8; D14's two independent axes)", () => {
+    it("keeps a way out of a stored mode that does not run", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ transcriptionMode: "gemini-live" }),
+      );
+
+      await openSection(user, "Transcription");
+      expect(screen.getByLabelText("Transcription mode")).toHaveValue("gemini-live");
+      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
+      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
+
+      await user.selectOptions(screen.getByLabelText("Transcription mode"), "local-parakeet");
+      expect(state.settings.transcriptionMode).toBe("local-parakeet");
+      // Once it runs again the row goes away, as in the design.
+      expect(screen.queryByLabelText("Transcription mode")).not.toBeInTheDocument();
+    });
+
     it("shows the persisted modes and persists a change to each through the bridge", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();
@@ -429,11 +448,15 @@ describe("SettingsPage", () => {
       );
 
       await openSection(user, "Transcription");
-      expect(screen.getByLabelText("Transcription")).toHaveValue("local-parakeet");
-      // Listed, named for what it is, and not selectable (owner decision
-      // 2026-10-13): nothing implements it.
-      expect(screen.getByRole("option", { name: "Local model (Parakeet)" })).toBeEnabled();
-      expect(screen.getByRole("option", { name: "Gemini Live (not built yet)" })).toBeDisabled();
+      // One engine, nothing to choose: no mode select while the stored mode runs.
+      expect(screen.queryByLabelText("Transcription mode")).not.toBeInTheDocument();
+      expect(await screen.findByText("On this Mac · ready")).toBeInTheDocument();
+      expect(screen.getByText("parakeet-tdt-0.6b-v3 · 639 MB · 25 languages")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Transcription always runs on this Mac, whichever answer mode you use. There is nothing to choose.",
+        ),
+      ).toBeInTheDocument();
       expect(state.settings.transcriptionMode).toBe("local-parakeet");
 
       await openSection(user, "Answers");

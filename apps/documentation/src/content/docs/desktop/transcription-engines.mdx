@@ -50,15 +50,19 @@ Weights are downloaded inside the app and checksum-verified; the engine binary
 ships inside the signed app (ADR-0024) or, in development, comes from
 `bun run setup:local` ([Setting up a machine](/desktop/setting-up-a-machine)).
 
-**Settings, Transcription group.** `TranscriptionEngineSection`
-(`renderer/src/features/settings/transcription-engine-section.tsx`) lists the
-available engine as "Local model (Parakeet)" with its size and language
-coverage. While the checkpoint is missing, the option is disabled and a download
-panel sits right under it with size, progress and cancel
-(`features/models/llm-download-panel.tsx`). When the engine binary itself is
-missing, the panel says so instead of offering a download that could not help.
-This section is not disabled during a session, because the running session
-captured its engine at start and cannot be changed underneath.
+**Settings, Transcription.** One card with a single row, `TranscriptionEngineRow`
+(`renderer/src/features/settings/transcription-engine-section.tsx`): "Parakeet",
+the checkpoint id, size and language coverage from the catalog, and a pill with
+the engine's state ("On this Mac · ready", "… · downloading", "… · not
+downloaded", "Engine missing", "Checking…" while the list loads). While the
+checkpoint is missing, the download panel sits in the row with size, progress and
+cancel (`features/models/llm-download-panel.tsx`). When the engine binary itself
+is missing, the panel says so instead of offering a download that could not help.
+There is no engine picker and no spoken-language setting. The row is not
+disabled during a session, because the running session captured its engine at
+start and cannot be changed underneath. See
+[Settings](/desktop/flow/settings) for the mode row shown only for a stored
+`gemini-live`. Not verified in the running app.
 
 **Home** shows the same choice as a select for the session about to start, with
 the same download panel, and refuses to start while the checkpoint is missing.

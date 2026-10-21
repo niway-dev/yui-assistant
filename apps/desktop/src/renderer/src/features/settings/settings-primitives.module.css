@@ -107,6 +107,14 @@
   color: var(--share-visible-text);
 }
 
+.pill[data-tone="ok"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--status-live-quiet);
+  color: var(--status-live-soft);
+}
+
 .pill[data-tone="warn"] {
   background: var(--ov-warn-quiet);
   color: var(--ov-warn-text);

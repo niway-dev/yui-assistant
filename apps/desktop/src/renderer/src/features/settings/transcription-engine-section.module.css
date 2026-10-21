@@ -1,0 +1,23 @@
+/*
+ * The Parakeet row: a 32px icon tile before the text, the catalog facts in
+ * the monospace meta line, and the download panel under them when the model
+ * is not on disk. Colours are theme tokens.
+ */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ov-quiet);
+  color: var(--ov-t2);
+}
+
+.meta {
+  font-family: var(--font-mono);
+}
+
+.panel {
+  margin-top: 8px;
+}

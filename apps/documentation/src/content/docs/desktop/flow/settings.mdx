@@ -177,21 +177,30 @@ Footnote: "Status comes from macOS, not from a switch here." The design's second
 sentence about the rail is left out: the code does not show that the rail
 ignores the capture display. Not verified in the running app.
 
-### Transcription — "Transcription mode" / "How speech becomes text during a session."
+### Transcription — "Transcription" / "How speech becomes text."
 
-| Row             | Hint                                                                           | Control                                                                    |
-| --------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| "Transcription" | "The local model runs on this machine. Gemini Live is planned, not built yet." | Select: "Local model (Parakeet)", "Gemini Live (not built yet)" (disabled) |
+`transcription-section.tsx` and `transcription-engine-section.tsx`. One card:
 
-Then the **"Transcription engine"** section (`transcription-engine-section.tsx`):
-"Which local engine new sessions start with. Home can override it for one
-session.", "New sessions start with: \{engine\}", the Parakeet row with language
-coverage ("25 languages"), "Not on this machine yet — download the model
-below." when the checkpoint is missing, and the shared download panel
-("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} · \{free\}
-free", "The download did not match its checksum and was discarded.",
-"Downloads pause while a session is running.", "The local engine is missing.
-Run bun run setup:local from the repository root to install it.").
+| Row                           | Shows                                                                                                                     | Control                                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Parakeet" (audio-lines tile) | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages") | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads |
+
+While the checkpoint is not on disk, the shared download panel sits under the
+meta line ("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} ·
+\{free\} free", the checksum and engine-missing messages, "Retry" after an
+error). Footnote: "Transcription always runs on this Mac, whichever answer mode
+you use. There is nothing to choose."
+
+The mode select is gone, with one exception: **"Transcription mode"** appears
+above the Parakeet row only while the stored `transcriptionMode` is not an
+implemented one (a stored `gemini-live`, which settings validation accepts and a
+session start refuses). It reads "The saved mode is not built yet. Switch to the
+local model to transcribe." and offers "Local model (Parakeet)" and "Gemini Live
+(not built yet)" (disabled). Once `local-parakeet` is stored the row disappears.
+
+The design's "Spoken language" row is left out: no such setting exists. Parakeet
+detects the language itself and exposes no language argument. Not verified in the
+running app.
 
 ### Shortcuts — "Shortcuts" / "Global keyboard shortcuts — they work even while another app has focus."
 

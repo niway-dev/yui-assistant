@@ -116,10 +116,7 @@
     "confidentialLocalNote": "Confidential profiles always answer on This Mac, whatever is chosen here.",
     "dataStoredTitle": "Stored on this Mac",
     "dataStoredDescription": "Calls, profiles, settings and downloaded models are kept in Yui’s app data folder on this Mac.",
-    "transcriptionSectionTitle": "Transcription mode",
-    "transcriptionSectionHint": "How speech becomes text during a session.",
-    "transcriptionMode": "Transcription",
-    "transcriptionModeHint": "The local model runs on this machine. Gemini Live is planned, not built yet.",
+    "transcriptionMode": "Transcription mode",
     "transcriptionModeLocalParakeet": "Local model (Parakeet)",
     "transcriptionModeGeminiLive": "Gemini Live (not built yet)",
     "reasoningModeGemini": "Gemini (cloud)",
@@ -142,7 +139,9 @@
     "openaiApiKeyHint": "Stored encrypted on this device. Sent only to OpenAI when you test the key or ask a question.",
     "reasoningModeAnthropic": "Anthropic (cloud)",
     "anthropicApiKeyTitle": "Anthropic API key",
-    "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question."
+    "anthropicApiKeyHint": "Stored encrypted on this device. Sent only to Anthropic when you test the key or ask a question.",
+    "transcriptionModeNotBuilt": "The saved mode is not built yet. Switch to the local model to transcribe.",
+    "transcriptionFootnote": "Transcription always runs on this Mac, whichever answer mode you use. There is nothing to choose."
   },
   "account": {
     "planTrial": "Cloud trial",
@@ -201,16 +200,15 @@
     "retry": "Retry"
   },
   "transcriptionEngine": {
-    "title": "Transcription engine",
-    "hint": "Which local engine new sessions start with. Home can override it for one session.",
-    "nextSession": "New sessions start with: {engine}",
-    "select": "Use {engine} for new sessions",
     "parakeet": "Parakeet",
-    "localModel": "Local model ({engine})",
-    "notInstalled": "Not on this machine yet — download the model below.",
     "allLanguages": "99 languages",
     "languages": "{languages} only",
-    "languageCount": "{count} languages"
+    "languageCount": "{count} languages",
+    "ready": "On this Mac · ready",
+    "notDownloaded": "On this Mac · not downloaded",
+    "downloading": "On this Mac · downloading",
+    "engineMissing": "Engine missing",
+    "checking": "Checking…"
   },
   "languageModel": {
     "title": "Language model",
