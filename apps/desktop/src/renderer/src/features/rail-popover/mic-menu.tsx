@@ -3,7 +3,7 @@ import { Settings2, Volume2 } from "lucide-react";
 import { LevelBars } from "@renderer/features/capture/level-bars";
 import { inferMicMeta, type MicMeta } from "@shared/rail-popover";
 import type { RailPopoverMicContent } from "@shared/types";
-import { Listbox } from "./listbox";
+import { Listbox } from "@renderer/ui/listbox";
 import styles from "./rail-popover.module.css";
 
 const META_KEY = {
