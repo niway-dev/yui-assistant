@@ -58,12 +58,10 @@ below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped
   `general-knowledge/desktop/ipc-contract.md`).
 - `src/main/index.ts` composes one `register*(…)` subsystem function per concern, all called inside
   `app.whenReady()` (`general-knowledge/desktop/main-process-architecture.md`).
-- No `packages/application` import, ever (services and repositories belong to the web product). No
-  `packages/domain` import today either; ADR-0069 (proposed) opens exactly one module,
-  `@invisible-assistant/domain/answering` — types, constants and pure functions — once it ships.
-  This product's own pure domain package is `packages/overlay-core` (Phase 5 of
-  `docs/execution-plan.md`, shipped): VAD, event log, profiles, reasoning selection and the local
-  model catalog live there.
+- No `packages/domain` / `packages/application` import (the Todo example these packages backed was
+  removed in Phase 1). This product's own pure domain package is `packages/overlay-core` (Phase 5
+  of `docs/execution-plan.md`, shipped): VAD, event log, profiles, reasoning selection and the
+  local model catalog live there.
 - Reusing code from `kaipu-record-monorepo` requires an explicit per-package ADR
   (`docs/adr/0005-kaipu-reuse-approval.md` is the only one that exists so far, scoped to exactly two
   subsystems) — do not copy from it, or from `cheating-daddy-cris`, without checking
