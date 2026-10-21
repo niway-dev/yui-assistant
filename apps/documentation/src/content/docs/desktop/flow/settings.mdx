@@ -116,7 +116,9 @@ Run bun run setup:local from the repository root to install it.").
 
 Under the selects: "Cloud answers are coming soon. Until then, every answer and
 recap runs on this Mac." Cloud answers are paused until the hosted cloud model
-ships (ADR-0068, `CLOUD_ANSWERS_AVAILABLE = false` in `shared/types/ai.ts`). Main
+ships (ADR-0068, `CLOUD_ANSWERS_AVAILABLE` in `shared/types/ai.ts`). In
+`bun run dev` only, `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` turns them back
+on for testing; a packaged build ignores it. Main
 enforces it too: `settings:update` refuses a cloud `reasoningMode` or
 `recapReasoningMode` ("Invalid value for settings field …"), a cloud value already
 in `settings.json` is read back as `local-llama` (and written so on the next save),

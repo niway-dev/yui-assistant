@@ -29,7 +29,7 @@ call. People should hear that from the app, not discover it mid-call.
 ## Decision
 
 1. **Answers run on local models only** until the hosted cloud model ships. One constant,
-   `CLOUD_ANSWERS_AVAILABLE = false` in `apps/desktop/src/shared/types/ai.ts`, decides it, with
+   `CLOUD_ANSWERS_AVAILABLE` in `apps/desktop/src/shared/types/ai.ts` (`false` outside decision 7), decides it, with
    `isAvailableReasoningMode` (`local-llama` always, a cloud mode only when the constant is `true`).
 2. **Every place that chooses where answers run draws the cloud options disabled with
    "Coming soon"**: the onboarding Cloud and Own key cards, the Settings "Reasoning" and
@@ -51,6 +51,10 @@ call. People should hear that from the app, not discover it mid-call.
 6. **The cloud code stays.** The provider adapters in `apps/desktop/src/main/ai/`, the Cloud and
    Own key screens and their tests remain; the tests run with the constant switched on through a
    test-only mock (`apps/desktop/src/renderer/src/test/cloud-answers.ts`).
+7. **Developers can turn cloud answers back on, in development only** (owner decision,
+   2026-10-21): `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env` makes the constant `true` when
+   `import.meta.env.DEV` is `true`, which it never is in a packaged build. `VITE_` is the prefix
+   electron-vite exposes to main and the renderer alike, so both read one value.
 
 ## Alternatives rejected
 
@@ -81,8 +85,6 @@ call. People should hear that from the app, not discover it mid-call.
 
 - Transcription: Gemini Live is a separate, already "not built" option, untouched.
 - Building the hosted cloud provider, or deciding its model or price.
-- A developer escape hatch (an environment variable that re-enables cloud answers). Not built;
-  left as an open question for the owner.
 - Changing which local model is suggested or the default (ADR-0060, ADR-0015).
 
 ## Reopen when

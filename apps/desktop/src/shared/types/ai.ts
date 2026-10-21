@@ -65,8 +65,15 @@ export type TranscriptionLanguage = typeof TRANSCRIPTION_LANGUAGE;
  * read back as `local-llama`, and main refuses a cloud mode at
  * `settings:update`, at `session:start` and when it resolves a provider.
  * The cloud adapters in `src/main/ai/` stay, unreached, for the day this flips.
+ *
+ * Development escape hatch: `VITE_YUI_CLOUD_ANSWERS=on` in `apps/desktop/.env`
+ * turns cloud answers back on in `bun run dev` only. `import.meta.env.DEV` is
+ * `false` in every packaged build, so a release can never ship with it on.
+ * `VITE_` is the one prefix electron-vite exposes to main and the renderer
+ * alike, so both sides read the same value.
  */
-export const CLOUD_ANSWERS_AVAILABLE: boolean = false;
+export const CLOUD_ANSWERS_AVAILABLE: boolean =
+  import.meta.env.DEV === true && import.meta.env.VITE_YUI_CLOUD_ANSWERS === "on";
 
 /** The reasoning mode every unavailable one is read back as while cloud answers are off. */
 export const LOCAL_REASONING_MODE = "local-llama" satisfies ReasoningMode;
