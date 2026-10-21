@@ -106,7 +106,8 @@ writes to the profile.
   grow without bound. Then
   `digest.status: "complete"` with `completedAt`.
 - **Attempts:** the counter is incremented before the provider call. A genuine
-  failure leaves `pending` with `lastError` below the cap and flips to terminal
+  failure leaves `pending` with `lastError` (the vendor's text, any key fragment
+  redacted) below the cap and flips to terminal
   `failed` at **3** attempts. A **refusal** (confidential profile with no local
   model) is terminal `refused` at once and never auto-retries — it would refuse
   identically every time. A cancel because the app quit **refunds** the attempt

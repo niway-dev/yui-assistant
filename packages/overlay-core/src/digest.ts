@@ -41,6 +41,7 @@
  */
 
 import { RevisionMismatchError } from "./atomic-file";
+import { scrubApiKeys } from "./api-key-scrub";
 import { readHistory, readProfileDocument, writeHistory } from "./profile";
 import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
 import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
@@ -210,7 +211,7 @@ export async function runSessionDigest(
   } catch (error) {
     // A resolver that throws is a genuine failure of this attempt: record it
     // rather than leaving `pending` with no error behind.
-    const message = error instanceof Error ? error.message : String(error);
+    const message = scrubApiKeys(error instanceof Error ? error.message : String(error));
     await recordAttemptFailure(deps, sessionId, message);
     return { kind: "error", message };
   }
@@ -270,14 +271,14 @@ export async function runSessionDigest(
       throw new Error("digest: the model returned an empty summary.");
     }
   } catch (error) {
+    // A vendor's text can echo part of a rejected key; it is recorded on
+    // `session.json` and shown in History, so it is scrubbed first.
     const message =
       error instanceof ProviderCancelledError
         ? timedOut !== null
           ? DIGEST_TIMEOUT_MESSAGE
           : DIGEST_CANCELLED_MESSAGE
-        : error instanceof Error
-          ? error.message
-          : String(error);
+        : scrubApiKeys(error instanceof Error ? error.message : String(error));
     // A caller's abort (app quit) is not a failure of the digest: give the
     // attempt back instead of spending one of D24's three.
     if (error instanceof ProviderCancelledError && timedOut === null) {

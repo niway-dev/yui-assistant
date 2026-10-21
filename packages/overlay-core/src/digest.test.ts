@@ -323,6 +323,27 @@ describe("runSessionDigest", () => {
     expect(resolveProvider).toHaveBeenCalledTimes(DIGEST_MAX_ATTEMPTS);
   });
 
+  it("scrubs a key fragment out of a vendor's error before recording it on the session", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const sessionId = await makeClosedSession(profile.slug);
+    const outcome = await runSessionDigest(sessionId, {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: async () => ({
+        ok: true,
+        port: erroringPort("401 Incorrect API key provided: sk-proj-AbC_dEf-123456789xyzXYZ."),
+        modelId: "fake-model",
+        reasoningMode: "openai",
+      }),
+    });
+    expect(outcome).toEqual({
+      kind: "error",
+      message: "401 Incorrect API key provided: [redacted].",
+    });
+    const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+    expect(metadata?.digest.lastError).toBe("401 Incorrect API key provided: [redacted].");
+  });
+
   // History's "Retry summary" (ADR-0019's follow-up) relies on one rule:
   // `pending` with a recorded `lastError` means "a previous attempt failed
   // and nothing is running", `pending` with none means "in flight". A retry

@@ -10,19 +10,15 @@
  * under a name in `SAFE_STRING_KEYS`; every other string becomes its length.
  */
 import { basename } from "node:path";
+import { scrubApiKeys } from "@invisible-assistant/overlay-core/api-key-scrub";
 import type { LogFields } from "@shared/types/log";
 
 export const MAX_FIELD_CHARS = 200;
 export const MAX_MESSAGE_CHARS = 300;
 export const MAX_STACK_CHARS = 4_000;
 
-/** Google API keys are `AIza` + 35 URL-safe characters. */
-// Google (`AIza…`), OpenAI (`sk-…`, including `sk-proj-…`) and Anthropic
-// (`sk-ant-api03-…`, ADR-0031) API keys. A provider error can echo part of the
-// key it rejected, so the provider's raw message is not safe to log without
-// this. Anthropic's keys need no pattern of their own: `-` and `_` are in the
-// class, so the `sk-` branch takes the whole key, not just its prefix.
-const API_KEY = /AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}/g;
+// The API key pattern lives in overlay-core (`api-key-scrub.ts`) so the digest
+// record and the key Test result scrub with the same rule as the logs.
 
 /**
  * The structural vocabulary this app logs. A string value is kept verbatim
@@ -102,7 +98,7 @@ function escapeRegExp(value: string): string {
 }
 
 function scrub(value: string, homeDir: string): string {
-  const withoutKeys = value.replace(API_KEY, "[redacted]");
+  const withoutKeys = scrubApiKeys(value);
   return withoutKeys.replace(new RegExp(`${escapeRegExp(homeDir)}[^\\s"']*`, "g"), (match) =>
     basename(match),
   );
@@ -152,7 +148,7 @@ export function redactFields(
 
     // 3. An allowlisted key keeps its text, scrubbed and capped.
     if (SAFE_STRING_KEYS.has(key)) {
-      let next = redactPath(value.replace(API_KEY, "[redacted]"), homeDir);
+      let next = redactPath(scrubApiKeys(value), homeDir);
       if (next.length > MAX_FIELD_CHARS) {
         next = `${next.slice(0, MAX_FIELD_CHARS)}…`;
         out[`${key}_truncated`] = true;
