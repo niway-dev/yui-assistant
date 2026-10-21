@@ -3,7 +3,7 @@
  * renderer. The OS draws native tooltips as its own popup, outside the
  * window's content protection, so they appear in a screen share while Yui
  * stays hidden (confirmed live 2026-10-21; CLAUDE.md "No OS-native popups in
- * the renderer", ADR-0069). Component props named `title` (`<Card title>`) are
+ * the renderer", ADR-0073). Component props named `title` (`<Card title>`) are
  * fine; wrappers that spread onto a DOM element omit `title` at the type level.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -57,7 +57,7 @@ if (import.meta.main) {
     console.error(
       "\nNative `title` tooltips are forbidden in the renderer: the OS draws them outside " +
         "content protection, so they leak into screen share. Use aria-label / aria-description, " +
-        "or draw the popup in-DOM. See CLAUDE.md (No OS-native popups in the renderer) and ADR-0069.",
+        "or draw the popup in-DOM. See CLAUDE.md (No OS-native popups in the renderer) and ADR-0073.",
     );
     process.exit(1);
   }

@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "screen";
 
 /**
  * No `title`: the OS draws native tooltips outside the window's content
- * protection, so they show up in a screen share (CLAUDE.md, ADR-0069).
+ * protection, so they show up in a screen share (CLAUDE.md, ADR-0073).
  */
 interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   variant?: Variant;

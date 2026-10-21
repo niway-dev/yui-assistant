@@ -189,4 +189,4 @@ removed. The owner recorded a real screen share on macOS 26 from a second Mac an
 (the HTML `title` attribute) appeared in it: the OS draws them as its own popup, outside the
 window's content protection. The label and detail now ride on the indicator's accessible name and
 description (`aria-label`, `aria-description`) instead. See
-[ADR 0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) and the rule in `CLAUDE.md`.
+[ADR 0073](0073-no-native-popups-in-the-renderer.md) (in PR #234) and the rule in `CLAUDE.md`.
