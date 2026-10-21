@@ -296,6 +296,22 @@ describe("durationMs validation", () => {
   });
 });
 
+describe("ask model validation", () => {
+  it("accepts a string requestedModelId on an ask and rejects other types", () => {
+    const ask = { t: 1, kind: "ask", question: "q", answer: "a" };
+    expect(
+      isValidSessionEvent({
+        ...ask,
+        modelId: "gemini-3.5-flash-lite",
+        requestedModelId: "gemini-3.8-flash",
+      }),
+    ).toBe(true);
+    // `modelId` is not checked: an old log with an odd value keeps its row.
+    expect(isValidSessionEvent({ ...ask, modelId: null })).toBe(true);
+    expect(isValidSessionEvent({ ...ask, requestedModelId: null })).toBe(false);
+  });
+});
+
 describe("explanation event validation", () => {
   it("accepts a well-formed explanation event and rejects a malformed one", () => {
     expect(

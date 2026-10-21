@@ -43,7 +43,7 @@ test("a confidential profile gets a real local answer through the built app with
       (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
     await page.waitForLoadState("domcontentloaded");
     await page.waitForFunction(() => !!(window as unknown as { api: DesktopApi }).api);
-    const answer = await page.evaluate(async () => {
+    const answer = await page.evaluate(async (localModelId) => {
       const api = (window as unknown as { api: DesktopApi }).api;
       if (await api.credentials.geminiHasKey())
         throw new Error("The isolated test must have no cloud key");
@@ -58,7 +58,16 @@ test("a confidential profile gets a real local answer through the built app with
         audioMode: "system",
         captureDisplayId: null,
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        // The local tier: session:start refuses a tier that is coming soon.
+        // The confidential profile still forces this Mac on its own; that rule
+        // is unit-tested in overlay-core.
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId: localModelId,
+          localModelId,
+        },
       });
       return await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -90,7 +99,7 @@ test("a confidential profile gets a real local answer through the built app with
             reject(error);
           });
       });
-    });
+    }, DEFAULT_LLM_MODEL_ID);
     expect(answer.trim().length).toBeGreaterThan(0);
     await expect
       .poll(() => existsSync(join(userData, "runtimes", "llama-server.json")))

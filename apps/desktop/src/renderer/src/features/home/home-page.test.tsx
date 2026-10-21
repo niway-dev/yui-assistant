@@ -1,8 +1,17 @@
+import { DEFAULT_LLM_MODEL_ID, LLM_CATALOG } from "@shared/types";
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import { llmCatalogEntry, type AppSettings, type ModelEntry } from "@shared/types";
+import {
+  llmCatalogEntry,
+  selectionFromReasoningMode,
+  type AnswerPreferences,
+  type AppSettings,
+  type ModelEntry,
+  type ReasoningMode,
+} from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HomePage, type HomePageProps } from "./home-page";
@@ -17,6 +26,15 @@ function requireLlm(id: string): ModelEntry {
   const entry = llmCatalogEntry(id);
   if (!entry) throw new Error(`home-page.test.tsx: catalog is missing "${id}"`);
   return entry;
+}
+
+/** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
+function answersFor(mode: ReasoningMode): AnswerPreferences {
+  return {
+    version: 1,
+    ...selectionFromReasoningMode(mode, DEFAULT_LLM_MODEL_ID),
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  };
 }
 
 const PRIMARY = {
@@ -67,6 +85,8 @@ function renderHome(
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+const SLOW_NOTE = messages.en.languageModel.slowNote;
 
 describe("HomePage", () => {
   it("asks who the call is with, with New and Start, and no capture or engine controls", async () => {
@@ -193,10 +213,29 @@ describe("HomePage", () => {
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
-      expect(screen.getByText(`Answers in cloud · ${t.answerGemini}`)).toBeInTheDocument();
+      expect(
+        screen.getByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
+      ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.changeInSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+
+    it("next to answers on this Mac, says what local costs", async () => {
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("local-llama") } });
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByTestId("home-local-slow-note")).toHaveTextContent(SLOW_NOTE);
+      expect(screen.getByTestId("home-local-slow-note")).not.toHaveTextContent(/coming soon/i);
+    });
+
+    it("says nothing about local speed while a call would answer in the cloud", async () => {
+      installFakeApi({ geminiHasKey: true });
+      renderHome();
+
+      await screen.findByText(t.fromDefaults);
+      expect(screen.queryByTestId("home-local-slow-note")).not.toBeInTheDocument();
     });
 
     it("says a confidential profile keeps answers on this Mac against a cloud default", async () => {
@@ -207,12 +246,58 @@ describe("HomePage", () => {
       expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
     });
 
+    it("keeps a cloud default in the cloud when the profile only names a local model", async () => {
+      // Main resolves it so: a profile's model picks the model inside the mode
+      // that applies, and only `confidential` forces this Mac (ADR-0015).
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call", model: LLM_CATALOG.models[0]!.id }],
+      });
+      renderHome();
+
+      expect(
+        await screen.findByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
+    });
+
+    it("the footer names Answers in cloud · Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
+      installFakeApi({ anthropicHasKey: true });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(
+        await screen.findByText("Answers in cloud · Anthropic · claude-sonnet-5-5"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/coming soon/i)).toBeNull();
+    });
+
+    it("warns 'No Anthropic key on this Mac yet' before Start when BYOK/ANTHROPIC has no key", async () => {
+      installFakeApi({ anthropicHasKey: false });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(await screen.findByText(t.answerNoAnthropicKey)).toBeInTheDocument();
+      expect(t.answerNoAnthropicKey).toMatch(/No Anthropic key on this Mac yet/);
+      expect(screen.getByTestId("home-answer-warning")).toBeInTheDocument();
+    });
+
+    it("a confidential profile forces the footer to this Mac", async () => {
+      installFakeApi({
+        anthropicHasKey: false,
+        profiles: [{ name: "Acme — renewal call", confidential: true }],
+      });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
+
+      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByText(t.profileAnswersLocal)).toBeInTheDocument();
+      expect(screen.queryByText(/Answers in cloud/)).toBeNull();
+      expect(screen.queryByText(t.answerNoAnthropicKey)).toBeNull();
+    });
+
     it("points a missing OpenAI key at its own Settings row", async () => {
       const user = userEvent.setup();
       installFakeApi({ openaiHasKey: false });
       const { onOpenSettings } = renderHome(
         {},
-        { settings: { ...DEFAULT_SETTINGS, reasoningMode: "openai" } },
+        { settings: { ...DEFAULT_SETTINGS, answers: answersFor("openai") } },
       );
 
       expect(await screen.findByText(t.answerNoOpenaiKey)).toBeInTheDocument();
@@ -251,8 +336,7 @@ describe("HomePage", () => {
           audioMode: DEFAULT_SETTINGS.audioMode,
           captureDisplayId: "7",
           transcriptionMode: "local-parakeet",
-          reasoningMode: "gemini",
-          localReasoningModelId: DEFAULT_SETTINGS.localReasoningModelId,
+          answers: DEFAULT_SETTINGS.answers,
         },
       }),
     );
@@ -391,7 +475,7 @@ describe("HomePage", () => {
   });
 
   describe("the local model", () => {
-    const LOCAL_SETTINGS: AppSettings = { ...DEFAULT_SETTINGS, reasoningMode: "local-llama" };
+    const LOCAL_SETTINGS: AppSettings = { ...DEFAULT_SETTINGS, answers: answersFor("local-llama") };
 
     // P2-c (review): the seeded default is not installed. The note says so —
     // the same pattern as the "no Gemini key" note — and Start stays
@@ -401,7 +485,7 @@ describe("HomePage", () => {
       installFakeApi({
         profiles: [{ name: "Acme — renewal call" }],
         llmModels: [
-          { entry: requireLlm(LOCAL_SETTINGS.localReasoningModelId), onDisk: false, ready: false },
+          { entry: requireLlm(LOCAL_SETTINGS.answers.modelId), onDisk: false, ready: false },
         ],
       });
       renderHome({}, { settings: LOCAL_SETTINGS });

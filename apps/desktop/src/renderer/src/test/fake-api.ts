@@ -148,7 +148,13 @@ const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
   transcriptionMode: "local-parakeet",
-  reasoningMode: "gemini",
+  answers: {
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: "gemini-3.8-flash",
+    localModelId: DEFAULT_LLM_MODEL_ID,
+  },
 };
 
 /** `CurrentSession.startedAt` for every seeded/started fake session — fixed and arbitrary, just far enough in the past to read as "real" in a widget timer. */
@@ -554,13 +560,13 @@ export function installFakeApi(
       hasCompletedOnboarding: true,
       setupVersion: 1,
       transcriptionMode: "local-parakeet",
-      reasoningMode: "gemini",
-      // Mirrors `DEFAULT_WHISPER_MODEL_ID` (`src/main/transcription/runtime-locator.ts`) —
-      // hardcoded rather than imported, like every other default on this
-      // object: that module is main-only and `tsconfig.web.json` never
-      // includes `src/main`.
-      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-      recapReasoningMode: "local-llama",
+      answers: {
+        version: 1,
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+        localModelId: DEFAULT_LLM_MODEL_ID,
+      },
       microphoneDeviceId: null,
       ...initial.settings,
     } as AppSettings,

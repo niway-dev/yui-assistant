@@ -44,13 +44,13 @@ describe("ShareVisibilityIndicator", () => {
     expect(screen.getByTestId("share-visibility")).toHaveAttribute("role", "status");
   });
 
-  it("corner: says the full state and points to Settings in its tooltip", () => {
+  it("corner: says the full state and points to Settings in its description", () => {
     installFakeApi();
     renderWithProviders(<ShareVisibilityIndicator variant="corner" />);
     const indicator = screen.getByTestId("share-visibility");
     expect(indicator).toHaveTextContent(share.hidden);
-    expect(indicator.getAttribute("title")).toContain(share.hiddenDetail);
-    expect(indicator.getAttribute("title")).toContain(share.changeInSettings);
+    expect(indicator.getAttribute("aria-description")).toContain(share.hiddenDetail);
+    expect(indicator.getAttribute("aria-description")).toContain(share.changeInSettings);
   });
 
   it("says visible, with the reason, where this system cannot hide the app", () => {
@@ -62,7 +62,7 @@ describe("ShareVisibilityIndicator", () => {
 
     const indicator = screen.getByTestId("share-visibility");
     expect(indicator).toHaveAttribute("data-share", "visible");
-    expect(indicator.getAttribute("title")).toContain(share.cannotHideDetail);
+    expect(indicator.getAttribute("aria-description")).toContain(share.cannotHideDetail);
   });
 });
 

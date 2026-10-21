@@ -1,3 +1,4 @@
+import { DEFAULT_GEMINI_MODEL_ID } from "@invisible-assistant/overlay-core/reasoning-selection";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -24,6 +25,11 @@ vi.mock("@shared/rail-swap", async (importOriginal) => {
 /** `renderWithProviders` always renders in `en` — read the copy through the same
  * catalog the component does, so a wording change cannot leave a stale test passing. */
 const t = messages.en.widget;
+
+/** Ask and the panel toggle carry their shortcut after the name (no native tooltip holds it). */
+function withShortcut(name: string): (accessibleName: string) => boolean {
+  return (accessibleName) => accessibleName === name || accessibleName.startsWith(`${name} `);
+}
 const share = messages.en.shareVisibility;
 
 /** `deriveProfileSlug("Acme — renewal call")` — the fake seeds profiles by name only. */
@@ -87,7 +93,13 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
         audioMode,
         captureDisplayId: DISPLAY.id,
         transcriptionMode: "local-parakeet",
-        reasoningMode: "gemini",
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "GEMINI",
+          modelId: "gemini-3.8-flash",
+          localModelId: "qwen3.5-4b-instruct",
+        },
       },
     },
   });
@@ -125,8 +137,10 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
-    expect(screen.getByRole("button", { name: t.askAboutTheCall })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: withShortcut(t.hidePanel) })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.expand })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.endSession })).toBeInTheDocument();
   });
@@ -153,13 +167,14 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("—");
   });
 
-  it("names the status in the glyph's own tooltip, since there is no room for a label", async () => {
+  it("names the status in the glyph's own accessible name, since there is no room for a label", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "collapsed", paused: true }));
 
     const glyph = screen.getByTestId("widget-status");
     expect(glyph).toHaveAttribute("data-status", "paused");
-    expect(glyph).toHaveAttribute("title", t.paused);
+    expect(glyph).toHaveAttribute("aria-label", expect.stringContaining(t.paused));
+    expect(glyph).not.toHaveAttribute("title");
   });
 
   it("always shows the share state at the top of the stack: Hidden, then Visible", async () => {
@@ -182,8 +197,8 @@ describe("Widget — slim", () => {
     await renderWidget(props);
 
     await user.click(screen.getByRole("button", { name: t.checklistOpen }));
-    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
-    await user.click(screen.getByRole("button", { name: t.hidePanel }));
+    await user.click(screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }));
+    await user.click(screen.getByRole("button", { name: withShortcut(t.hidePanel) }));
     await user.click(screen.getByRole("button", { name: t.expand }));
 
     expect(props.onShowChecklist).toHaveBeenCalledTimes(1);
@@ -208,6 +223,45 @@ describe("Widget — expanded", () => {
     expect(await screen.findByText("Acme — renewal call")).toBeInTheDocument();
     expect(await screen.findByText("2 documents · 2 items")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.openProfile })).toBeInTheDocument();
+  });
+
+  it("names the model this session's Asks request first", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(await screen.findByTestId("widget-answer-model")).toHaveTextContent(
+      `Answers · ${DEFAULT_GEMINI_MODEL_ID}`,
+    );
+  });
+
+  it("waits for the profile, then names this Mac for a confidential one", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme — renewal call", confidential: true }],
+      currentSession: {
+        sessionId: "s1",
+        profileSlug: PROFILE_SLUG,
+        settings: {
+          audioMode: "both",
+          captureDisplayId: DISPLAY.id,
+          transcriptionMode: "local-parakeet",
+          answers: {
+            version: 1,
+            tier: "BYOK",
+            vendor: "GEMINI",
+            modelId: "gemini-3.8-flash",
+            localModelId: "qwen3.5-4b-instruct",
+          },
+        },
+      },
+    });
+    renderWithProviders(<Widget {...widgetProps()} />);
+    // Before the profile snapshot lands there is no model to show: guessing
+    // without it would read "Answers · gemini-…" for a confidential profile.
+    expect(screen.queryByText(/^Answers · /)).toBeNull();
+
+    expect(await screen.findByTestId("widget-answer-model")).toHaveTextContent(
+      /^Answers on this Mac · /,
+    );
   });
 
   it("shows the elapsed time in the header", async () => {
@@ -252,20 +306,19 @@ describe("Widget — expanded", () => {
     await renderWidget(widgetProps());
 
     expect(screen.getByRole("button", { name: t.capture })).toBeInTheDocument();
-    const ask = screen.getByRole("button", { name: t.askAboutTheCall });
+    const ask = screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) });
     expect(within(ask).getByText("Ctrl/⌘ + ⇧ + A")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: t.hidePanel })).toHaveAttribute(
-      "title",
-      "Hide the panel Ctrl/⌘ + \\",
-    );
+    expect(screen.getByRole("button", { name: "Hide the panel Ctrl/⌘ + \\" })).toBeInTheDocument();
   });
 
   it("offers Show the panel while the panel is hidden", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ panelVisible: false }));
 
-    expect(screen.getByRole("button", { name: t.showPanel })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: t.hidePanel })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: withShortcut(t.showPanel) })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: withShortcut(t.hidePanel) }),
+    ).not.toBeInTheDocument();
   });
 
   it("collapses to slim from its own button", async () => {
@@ -284,7 +337,7 @@ describe("Widget — expanded", () => {
     await renderWidget(widgetProps({ side: "left" }));
 
     expect(screen.getByTestId("widget")).toHaveAttribute("data-side", "left");
-    expect(screen.getByRole("button", { name: t.hidePanel })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: withShortcut(t.hidePanel) })).toBeInTheDocument();
   });
 });
 
@@ -341,7 +394,7 @@ describe("Widget — Ask", () => {
     const props = widgetProps();
     await renderWidget(props);
 
-    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
+    await user.click(screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }));
 
     expect(props.onAsk).toHaveBeenCalledTimes(1);
   });
@@ -428,9 +481,9 @@ describe("Widget — callbacks", () => {
     await user.click(screen.getByRole("button", { name: t.endConfirmAction }));
     await user.click(await screen.findByRole("button", { name: t.openProfile }));
     await user.click(screen.getByRole("button", { name: t.capture }));
-    await user.click(screen.getByRole("button", { name: t.hidePanel }));
+    await user.click(screen.getByRole("button", { name: withShortcut(t.hidePanel) }));
     await user.click(screen.getByRole("button", { name: t.collapse }));
-    await user.click(screen.getByRole("button", { name: t.askAboutTheCall }));
+    await user.click(screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }));
     await user.click(screen.getByTestId("widget-checklist"));
 
     expect(props.onPause).toHaveBeenCalledTimes(1);
@@ -778,7 +831,7 @@ describe("Widget — End asks first", () => {
       await renderWidget(widgetProps());
       return { user };
     })();
-    const ask = screen.getByRole("button", { name: t.askAboutTheCall });
+    const ask = screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) });
     const end = screen.getByRole("button", { name: t.endSession });
     expect(ask.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(end).toHaveTextContent(t.endSession);
@@ -1003,7 +1056,13 @@ describe("Widget — selector rows and their popover", () => {
           audioMode: "both",
           captureDisplayId: DISPLAY.id,
           transcriptionMode: "local-parakeet",
-          reasoningMode: "gemini",
+          answers: {
+            version: 1,
+            tier: "BYOK",
+            vendor: "GEMINI",
+            modelId: "gemini-3.8-flash",
+            localModelId: "qwen3.5-4b-instruct",
+          },
         },
       },
     });

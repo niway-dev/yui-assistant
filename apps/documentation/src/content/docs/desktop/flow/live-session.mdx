@@ -40,7 +40,7 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
    it never hides it.
 2. **Controls row:** while hidden, the share indicator — a status chip, not a
-   control, "Hidden" (ghost, quiet); its tooltip says "Hidden from screen
+   control, "Hidden" (ghost, quiet); its accessible description says "Hidden from screen
    share", what that means, and "Change it in Settings." While visible the
    chip steps aside: the strip across the top says it instead. Then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
@@ -50,7 +50,14 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    `recovering` (below), and while paused "Paused at \{time\}. Nothing is being
    captured."
 4. **Profile:** the profile's name (the slug until the snapshot lands),
-   "\{documents\} documents · \{items\} items", and an arrow "Open profile".
+   "\{documents\} documents · \{items\} items", the model this session's Asks
+   request first — "Answers · \{model\}" or "Answers on this Mac · \{model\}" —
+   and an arrow "Open profile". The model is resolved from the session's own
+   frozen settings and the profile by the same rules main uses
+   (`features/models/answer-model.ts`): only a confidential profile forces this
+   Mac, and a profile's `model:` applies only inside its own provider. It is the
+   _requested_ model; a fallback can still answer, and the panel says so on that
+   answer.
 5. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
    whose state is `active`, `available`, `denied` or `unavailable`
    (`features/capture/meter.tsx`).
@@ -77,7 +84,7 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
 status only) → horizontal grip →
 the status as one glyph (radio icon, pause, or a warning triangle for degraded,
-down, recovering, failed, stopped; the label is in its tooltip) → the timer →
+down, recovering, failed, stopped; the label is its accessible name, with no hover tooltip) → the timer →
 two 3-bar mini meters (ME, CALL) → divider → Checklist (icon and count, or "—")
 → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
 End on the slim rail expands the rail and opens the confirmation; "Keep going"
@@ -88,20 +95,20 @@ returns it to slim.
 `features/widget/session-status.ts`, `deriveSessionStatusKind`. One state at
 a time, highest priority first:
 
-| Kind           | Label                                                                                             | When                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `saving`       | "Saving the last words…"                                                                          | End pressed; capture flushed, main transcribing the tail                 |
-| `down`         | "Not transcribing"                                                                                | Health `down`                                                            |
-| `failed`       | "Something failed"                                                                                | The last Ask ended in error                                              |
-| `thinking`     | "Thinking…"                                                                                       | An Ask is streaming                                                      |
-| `recovering`   | "Reconnecting…"                                                                                   | Health `recovering`                                                      |
-| `transcribing` | "Transcribing…" (tooltip "Transcribing \{count\} segments — Stop waits up to 3 seconds for them") | Segments queued or in flight                                             |
-| `degraded`     | "Missed some audio", or "Mic disconnected" / "Call audio disconnected" when an input was lost     | Health `degraded`                                                        |
-| `ready`        | "Answer ready"                                                                                    | An Ask finished while the panel was hidden; sticky until the panel shows |
-| `paused`       | "Paused"                                                                                          | Pause pressed, or health `paused`                                        |
-| `stopped`      | "Not listening"                                                                                   | Health `stopped` (before main's first report, or no run)                 |
-| `starting`     | "Starting transcription…"                                                                         | Health `starting`                                                        |
-| `listening`    | "Listening"                                                                                       | Health `live` and nothing else going on                                  |
+| Kind           | Label                                                                                                     | When                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `saving`       | "Saving the last words…"                                                                                  | End pressed; capture flushed, main transcribing the tail                 |
+| `down`         | "Not transcribing"                                                                                        | Health `down`                                                            |
+| `failed`       | "Something failed"                                                                                        | The last Ask ended in error                                              |
+| `thinking`     | "Thinking…"                                                                                               | An Ask is streaming                                                      |
+| `recovering`   | "Reconnecting…"                                                                                           | Health `recovering`                                                      |
+| `transcribing` | "Transcribing…" (accessible name "Transcribing \{count\} segments — Stop waits up to 3 seconds for them") | Segments queued or in flight                                             |
+| `degraded`     | "Missed some audio", or "Mic disconnected" / "Call audio disconnected" when an input was lost             | Health `degraded`                                                        |
+| `ready`        | "Answer ready"                                                                                            | An Ask finished while the panel was hidden; sticky until the panel shows |
+| `paused`       | "Paused"                                                                                                  | Pause pressed, or health `paused`                                        |
+| `stopped`      | "Not listening"                                                                                           | Health `stopped` (before main's first report, or no run)                 |
+| `starting`     | "Starting transcription…"                                                                                 | Health `starting`                                                        |
+| `listening`    | "Listening"                                                                                               | Health `live` and nothing else going on                                  |
 
 Working states (transcribing, thinking, saving) are held at least 1.6 s
 (`STATUS_HOLD_MS`, `use-held-status-kind.ts`) so the face completes a motion
@@ -172,11 +179,16 @@ capture with the session's own settings. An Ask made while paused gets a
 ### The microphone and display menus
 
 `features/rail-popover/*`, window `main/windows/rail-popover-window.ts`,
-placement `main/windows/rail-popover-controller.ts`. The rail is 280 px wide
-and a native menu is not capture-protected, so each menu is a small protected
-window beside the rail (316 px wide, 10 px toward the display interior, top on
-the trigger row, clamped to the work area, shown when its content reports its
-height or after a 120 ms fallback).
+placement `main/windows/rail-popover-controller.ts`. Every popup is drawn inside
+a capture-protected window, never as an OS-native one: the OS paints a native
+menu or `<select>` picker in a window of its own, which the app cannot exclude
+from a screen share. A popup that fits inside the window that owns its trigger
+is plain DOM in that window (Settings' and the setup wizard's selects, see
+`ui/select.tsx`). The rail is 280 px wide and these menus do not fit in it, so
+each is a small protected window beside the rail (316 px wide, 10 px toward the
+display interior, top on the trigger row, clamped to the work area, shown when
+its content reports its height or after a 120 ms fallback). Both use the same
+keyboard list, `ui/listbox.tsx`.
 
 **Microphone menu** — "Microphone · Me" / "Input for your voice": one radio row
 per input (label, and a meta line "Built-in", "Bluetooth", "Continuity" or

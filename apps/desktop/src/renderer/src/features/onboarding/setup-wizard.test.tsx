@@ -4,15 +4,17 @@ import userEvent from "@testing-library/user-event";
 import {
   CURRENT_SETUP_VERSION,
   type AccountSnapshot,
-  DEFAULT_ANTHROPIC_MODEL_ID,
-  DEFAULT_GEMINI_MODEL_ID,
-  DEFAULT_OPENAI_MODEL_ID,
+  BYOK_MODEL_ID_BY_VENDOR,
+  DEFAULT_LLM_MODEL_ID,
   llmCatalogEntry,
+  selectionFromReasoningMode,
+  type AnswerPreferences,
+  type ReasoningMode,
 } from "@shared/types";
 import { installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
+import { expectSelectValue, openSelect, selectOption } from "@renderer/test/select";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOUD_PROVIDERS } from "./answers-step";
 import { SETUP_STAGES, SetupWizard } from "./setup-wizard";
 import { PRACTICE_TIMING } from "./practice-call";
 
@@ -32,6 +34,14 @@ vi.mock("@renderer/features/capture/use-mic-level", () => ({
     return micLevel.value;
   },
 }));
+
+/** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
+function answersFor(
+  mode: ReasoningMode,
+  localModelId: string = DEFAULT_LLM_MODEL_ID,
+): AnswerPreferences {
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId), localModelId };
+}
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -56,7 +66,13 @@ function installFakeApi(initial: Parameters<typeof installBaseFakeApi>[0] = {}) 
   return installBaseFakeApi({ account: SIGNED_IN_TRIAL, ...initial });
 }
 
-const FRESH = { ...DEFAULT_SETTINGS, hasCompletedOnboarding: false, setupVersion: 0 };
+/** A fresh install: nothing chosen yet, so answers sit on the default (LOCAL, This Mac). */
+const FRESH = {
+  ...DEFAULT_SETTINGS,
+  hasCompletedOnboarding: false,
+  setupVersion: 0,
+  answers: answersFor("local-llama"),
+};
 
 /** The stage the wizard is on, by its `aria-current` rail entry. */
 function currentStage(): string {
@@ -72,12 +88,7 @@ function continueButton(): HTMLElement {
 
 /** Stage 1 on a first run: Local with the catalog's default model, which needs no key. */
 async function chooseThisMac(user: User): Promise<void> {
-  await user.click(screen.getByRole("radio", { name: /^Local/ }));
-}
-
-/** Stage 1 on Cloud: the account snapshot has to arrive before Continue opens. */
-async function waitForCloudReady(): Promise<void> {
-  await waitFor(() => expect(continueButton()).toBeEnabled());
+  await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
 }
 
 /** From a fresh first run to the given stage, through stage 1 on This Mac. */
@@ -135,99 +146,150 @@ describe("SetupWizard", () => {
   });
 
   describe("Stage 1, Answers", () => {
-    it("offers Cloud (preselected and recommended), Local and Own key in the design's order", () => {
+    it("a first run opens Answers on This Mac with Cloud disabled and Own key enabled", () => {
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
       const radios = screen.getAllByRole("radio");
       expect(radios).toHaveLength(3);
-      expect(radios[0]).toHaveAccessibleName(/Cloud.*Recommended · 30 free questions/);
-      expect(radios[1]).toHaveAccessibleName(/Local.*never leave this Mac/);
-      expect(radios[2]).toHaveAccessibleName(/Own key.*Pay your provider directly/);
-      // Every mode has an account now (ADR-0054), so no card claims otherwise.
-      for (const radio of radios) expect(radio).not.toHaveAccessibleName(/no account/i);
-      expect(radios[0]).toBeChecked();
-      expect(screen.getByText(/^Transcription always runs on this Mac/)).toBeVisible();
+      expect(radios[0]).toHaveAccessibleName(/^Cloud.*Coming soon/);
+      expect(radios[0]).toBeDisabled();
+      expect(radios[0]).not.toHaveAccessibleName(/Recommended/);
+      expect(radios[1]).toHaveAccessibleName(/^This Mac/);
+      expect(radios[1]).toBeEnabled();
+      expect(radios[1]).toBeChecked();
+      expect(radios[2]).toHaveAccessibleName(/^Own key/);
+      expect(radios[2]).not.toHaveAccessibleName(/Coming soon/);
+      expect(radios[2]).toBeEnabled();
+      expect(radios[2]).not.toBeChecked();
+      expect(screen.getByText(/Yui Cloud is coming soon/)).toBeVisible();
+      expect(screen.queryByRole("combobox", { name: "Provider" })).toBeNull();
     });
 
-    it("Cloud reads the account: no sign-in inside the card, 'not tracked yet' instead of a counter", async () => {
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await waitForCloudReady();
-
-      const status = screen.getByTestId("cloud-account-status");
-      expect(within(status).getByText("diego@nw.pe")).toBeVisible();
-      expect(within(status).getByText("Cloud trial: not tracked yet")).toBeVisible();
-      expect(within(status).queryByText(/questions left/)).toBeNull();
-      // An untracked trial is usable: Cloud answers are simulated anyway, so Stage 1 can go on.
-      expect(continueButton()).toBeEnabled();
-      expect(screen.queryByRole("button", { name: /Sign in|Continue in your browser/ })).toBeNull();
-      expect(screen.queryByTestId("sign-in-panel")).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/Cloud answers are simulated in this build; choose Own key/),
-      ).toBeInTheDocument();
-    });
-
-    it("Cloud with the trial already used keeps Continue off and points to Local or Own key", async () => {
+    it("clicking the coming-soon Cloud card selects nothing", async () => {
       const user = userEvent.setup();
-      installFakeApi({
-        // A counted account, which nothing produces until the gateway counts questions.
-        account: {
-          canKeepSignIn: true,
-          state: {
-            status: "signed-in",
-            user: { email: "diego@nw.pe", name: null },
-            entitlements: {
-              plan: { kind: "cloud", status: "trial", trialEndsAt: null },
-              cloud: {
-                status: "trial-used",
-                questionsLeft: 0,
-                questionsIncluded: 30,
-                renewsAt: null,
-              },
-            },
-          },
-        },
-      });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
-      const status = await screen.findByTestId("cloud-account-status");
-      await within(status).findByText(/already used its free trial/);
-      expect(continueButton()).toBeDisabled();
-      expect(
-        screen.getByText(/Pick Local or Own key, or continue with Cloud on askyui\.app/),
-      ).toBeVisible();
-      await user.click(screen.getByRole("button", { name: "Use Local" }));
-      expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
+      await user.click(screen.getByRole("radio", { name: /^Cloud/ }));
+
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
     });
 
-    it("choosing Cloud never changes the saved reasoning provider", async () => {
+    it("the effort fields appear under the cards with low/high", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      expect(screen.getByText("Not adjustable for this model")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+
+      const fields = screen.getByTestId("effort-fields");
+      expectSelectValue(within(fields).getByRole("combobox", { name: "Short answers" }), "low");
+      expectSelectValue(within(fields).getByRole("combobox", { name: "Explanations" }), "high");
+      expect(screen.queryByText("Not adjustable for this model")).toBeNull();
+    });
+
+    it("choosing Own key, Anthropic and saving writes answers BYOK/ANTHROPIC/claude-sonnet-5-5", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, setupVersion: 0, reasoningMode: "openai" },
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        anthropicHasKey: true,
       });
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
-        ...FRESH,
-        reasoningMode: "openai",
-      });
-      await waitForCloudReady();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+      const model = screen.getByRole("combobox", { name: "Model" });
+      expect(model).toBeDisabled();
+      expectSelectValue(model, "claude-sonnet-5-5");
+
+      await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
       await user.click(continueButton());
       await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
-      expect(state.settings.reasoningMode).toBe("openai");
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "ANTHROPIC",
+        modelId: "claude-sonnet-5-5",
+        localModelId: DEFAULT_LLM_MODEL_ID,
+      });
+    });
+
+    it("Own key opens the full key form and saves BYOK answers", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+        anthropicHasKey: false,
+        openaiHasKey: true,
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      // Own key opens on the first provider with a stored key.
+      expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
+      expect(screen.queryByTestId("api-key-row-gemini")).toBeNull();
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
+
+      await waitFor(() => expect(continueButton()).toBeEnabled());
+      await user.click(continueButton());
+      await user.click(continueButton());
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+      });
+    });
+
+    it("says local answers are slower and make the Mac work harder", () => {
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+
+      expect(screen.getByTestId("local-slow-note")).toHaveTextContent(
+        "Local models answer noticeably slower than cloud ones, and your Mac works harder while they do: it may get warm and the fans may spin up.",
+      );
+    });
+
+    it("a first run starts on the saved tier and saves it unchanged", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, answers: answersFor("gemini") },
+        geminiHasKey: true,
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
+        ...FRESH,
+        answers: answersFor("gemini"),
+      });
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      await waitFor(() => expect(continueButton()).toBeEnabled());
+      await user.click(continueButton());
+      await user.click(continueButton());
+      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
+
+      await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
+      expect(state.settings.answers).toMatchObject({
+        tier: "BYOK",
+        vendor: "GEMINI",
+        modelId: "gemini-3.8-flash",
+      });
     });
 
     it("Own key enables Continue only once the selected provider's key is saved", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("anthropic") },
         anthropicHasKey: false,
         openaiHasKey: false,
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
 
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
@@ -245,10 +307,7 @@ describe("SetupWizard", () => {
       expect(screen.getByText("Answers connected. You can change this later.")).toBeInTheDocument();
 
       // Another provider has no key: the gate is per provider, read live.
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: "Provider and model" }),
-        "openai",
-      );
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
       await waitFor(() => expect(continueButton()).toBeDisabled());
     });
 
@@ -271,7 +330,7 @@ describe("SetupWizard", () => {
     it("Local shows the local model choice with its size and memory note", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "local-llama" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("local-llama") },
         llmModels: [
           { entry: llmCatalogEntry("qwen3.5-4b-instruct")!, onDisk: true, ready: true },
           { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: false, ready: false },
@@ -281,8 +340,9 @@ describe("SetupWizard", () => {
       await chooseThisMac(user);
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
-      await user.selectOptions(select, "qwen3.5-9b-instruct");
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(2));
+      await user.click(list.getByRole("option", { name: /qwen3\.5-9b-instruct/ }));
 
       expect(screen.getByText(/Heavy — for 24 GB or more/)).toBeInTheDocument();
       expect(screen.getByText(/5\.7 GB/)).toBeInTheDocument();
@@ -322,14 +382,16 @@ describe("SetupWizard", () => {
       await chooseThisMac(user);
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(select).toHaveValue("qwen3.5-2b-instruct"));
+      await waitFor(() => expectSelectValue(select, "qwen3.5-2b-instruct"));
+      const list = await openSelect(user, select);
       expect(
-        screen.getByRole("option", { name: "qwen3.5-2b-instruct (suggested)" }),
+        list.getByRole("option", { name: "qwen3.5-2b-instruct (suggested)" }),
       ).toBeInTheDocument();
+      await user.keyboard("{Escape}");
       expect(screen.getByText("Suggested for this Mac's 8 GB")).toBeInTheDocument();
 
       // A model made for more memory than this Mac has says so, and stays selectable.
-      await user.selectOptions(select, "qwen3.5-9b-instruct");
+      await selectOption(user, select, "qwen3.5-9b-instruct");
       expect(screen.getByText("Made for 24 GB or more; this Mac has 8 GB")).toBeInTheDocument();
     });
 
@@ -337,8 +399,7 @@ describe("SetupWizard", () => {
       installFakeApi({
         settings: {
           hasCompletedOnboarding: true,
-          reasoningMode: "local-llama",
-          localReasoningModelId: "qwen3.5-9b-instruct",
+          answers: answersFor("local-llama", "qwen3.5-9b-instruct"),
         },
         llmModels: [
           { entry: llmCatalogEntry("qwen3.5-9b-instruct")!, onDisk: true, ready: true },
@@ -352,13 +413,13 @@ describe("SetupWizard", () => {
       });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "qwen3.5-9b-instruct",
+        answers: answersFor("local-llama", "qwen3.5-9b-instruct"),
       });
 
       const select = await screen.findByRole("combobox", { name: "Model" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
-      expect(select).toHaveValue("qwen3.5-9b-instruct");
+      const list = await openSelect(userEvent.setup(), select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(2));
+      expectSelectValue(select, "qwen3.5-9b-instruct");
     });
 
     it("Own key covers every provider with its shipped default model", async () => {
@@ -367,28 +428,28 @@ describe("SetupWizard", () => {
 
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
-      const select = screen.getByRole("combobox", { name: "Provider and model" });
-      expect(
-        within(select)
-          .getAllByRole("option")
-          .map((option) => option.textContent),
-      ).toEqual([
-        "Claude Sonnet 5.5 · Anthropic",
-        "GPT-6.1 Sol · OpenAI",
-        "Gemini 3.8 Flash · Google",
+      const select = screen.getByRole("combobox", { name: "Provider" });
+      const list = await openSelect(user, select);
+      expect(list.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "Gemini",
+        "OpenAI",
+        "Anthropic",
       ]);
-      expect(CLOUD_PROVIDERS.map((provider) => provider.modelId)).toEqual([
-        DEFAULT_ANTHROPIC_MODEL_ID,
-        DEFAULT_OPENAI_MODEL_ID,
-        DEFAULT_GEMINI_MODEL_ID,
-      ]);
+      await user.keyboard("{Escape}");
+      for (const vendor of ["GEMINI", "OPENAI", "ANTHROPIC"] as const) {
+        await selectOption(user, select, vendor);
+        expectSelectValue(
+          screen.getByRole("combobox", { name: "Model" }),
+          BYOK_MODEL_ID_BY_VENDOR[vendor],
+        );
+      }
     });
 
     it("shows one key row for the selected provider and swaps it on a switch", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
 
@@ -398,10 +459,7 @@ describe("SetupWizard", () => {
         screen.getByText(/Stored encrypted on this Mac\. You pay Anthropic directly/),
       ).toBeVisible();
 
-      await user.selectOptions(
-        screen.getByRole("combobox", { name: "Provider and model" }),
-        "openai",
-      );
+      await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
 
       expect(screen.getByTestId("api-key-row-openai")).toBeInTheDocument();
       expect(screen.queryByTestId("api-key-row-anthropic")).not.toBeInTheDocument();
@@ -508,16 +566,17 @@ describe("SetupWizard", () => {
       await reach(user, "ready");
 
       const select = await screen.findByRole("combobox", { name: "Microphone" });
-      await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(3));
-      expect(
-        within(select)
-          .getAllByRole("option")
-          .map((option) => option.textContent),
-      ).toEqual(["System default", "MacBook Pro Microphone", "Shure MV7"]);
+      const list = await openSelect(user, select);
+      await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(3));
+      expect(list.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
+        "MacBook Pro Microphone",
+        "Shure MV7",
+      ]);
 
-      await user.selectOptions(select, "usb-mic-1");
+      await user.click(list.getByRole("option", { name: "Shure MV7" }));
 
-      expect(select).toHaveValue("usb-mic-1");
+      expectSelectValue(select, "usb-mic-1");
       expect(state.settings.microphoneDeviceId).toBeNull();
       expect(screen.getByTestId("setup-ready-microphone")).toHaveTextContent("Allowed · Shure MV7");
       expect(screen.getByRole("meter", { name: "Microphone level" })).toBeInTheDocument();
@@ -547,7 +606,7 @@ describe("SetupWizard", () => {
 
       const select = await screen.findByRole("combobox", { name: "Microphone" });
       expect(select).toBeEnabled();
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "system");
       expect(select).toBeDisabled();
     });
 
@@ -611,12 +670,11 @@ describe("SetupWizard", () => {
     it("says the saved local model is missing once the model list answers without it", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { reasoningMode: "local-llama", localReasoningModelId: "no-such-model" },
+        settings: { answers: answersFor("local-llama", "no-such-model") },
       });
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "no-such-model",
+        answers: answersFor("local-llama", "no-such-model"),
       });
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
 
@@ -636,7 +694,7 @@ describe("SetupWizard", () => {
 
       // Any re-render reads the new level; changing Listen to is one.
       micLevel.value = { level: 0.4, status: "listening" };
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "microphone");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "microphone");
 
       await waitFor(() => expect(mic).toHaveTextContent("Heard you · System default"));
     });
@@ -651,9 +709,9 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
 
       const listen = screen.getByRole("combobox", { name: "Listen to" });
-      expect(listen).toHaveValue("microphone");
-      await user.selectOptions(listen, "both");
-      expect(listen).toHaveValue("both");
+      expectSelectValue(listen, "microphone");
+      await selectOption(user, listen, "both");
+      expectSelectValue(listen, "both");
       expect(state.settings.audioMode).toBe("microphone");
     });
 
@@ -711,12 +769,12 @@ describe("SetupWizard", () => {
     it("reports answers from the live key state, and Change goes back to Access", async () => {
       const user = userEvent.setup();
       installFakeApi({
-        settings: { hasCompletedOnboarding: false, reasoningMode: "anthropic" },
+        settings: { hasCompletedOnboarding: false, answers: answersFor("anthropic") },
         anthropicHasKey: true,
       });
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, {
         ...FRESH,
-        reasoningMode: "anthropic",
+        answers: answersFor("anthropic"),
       });
       await user.click(screen.getByRole("radio", { name: /^Own key/ }));
       await waitFor(() => expect(continueButton()).toBeEnabled());
@@ -745,17 +803,6 @@ describe("SetupWizard", () => {
           "Answers on this Mac · not downloaded",
         ),
       );
-    });
-
-    it("reports Cloud answers as simulated, never as live", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await waitForCloudReady();
-      await user.click(continueButton());
-
-      const answers = screen.getByTestId("setup-ready-answers");
-      expect(answers).toHaveTextContent("Cloud · signed in, answers simulated");
-      expect(answers).toHaveTextContent("No Yui Cloud provider exists in this build");
     });
   });
 
@@ -885,19 +932,6 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(screen.getByTestId("setup-style-card")).toBeInTheDocument());
       expect(screen.queryByTestId("setup-first-call-blocker")).not.toBeInTheDocument();
     });
-
-    it("tells a Cloud choice that its answers are simulated, pointing at Answers", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
-      await waitForCloudReady();
-      await user.click(continueButton());
-      await user.click(continueButton());
-
-      const blocker = await screen.findByTestId("setup-first-call-blocker");
-      expect(blocker).toHaveTextContent("Cloud answers are simulated in this build");
-      await user.click(within(blocker).getByRole("button", { name: "Fix in Answers" }));
-      expect(currentStage()).toContain("Answers");
-    });
   });
 
   describe("Practice call and finishing", () => {
@@ -919,7 +953,7 @@ describe("SetupWizard", () => {
       expect(update).toHaveBeenCalledTimes(1);
       expect(state.settings.setupVersion).toBe(CURRENT_SETUP_VERSION);
       expect(state.settings.hasCompletedOnboarding).toBe(true);
-      expect(state.settings.reasoningMode).toBe("local-llama");
+      expect(state.settings.answers).toMatchObject({ tier: "LOCAL", vendor: "LLAMA_CPP" });
     });
 
     it("plays the scripted call to the canned answer, then Go to Home finishes", async () => {
@@ -1003,13 +1037,13 @@ describe("SetupWizard", () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
         ...DEFAULT_SETTINGS,
-        reasoningMode: "local-llama",
+        answers: answersFor("local-llama"),
       });
 
       const nav = screen.getByRole("navigation", { name: "Setup stages" });
       expect(nav).toHaveTextContent("Setup again");
       expect(nav).toHaveTextContent("Your current settings stay until you finish.");
-      expect(screen.getByRole("radio", { name: /^Local/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
       expect(screen.queryByRole("button", { name: "Set up later" })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: /First conversation/ }));
@@ -1024,11 +1058,11 @@ describe("SetupWizard", () => {
       renderWithProviders(<SetupWizard mode="replay" onClose={onClose} />);
 
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
-      await user.selectOptions(screen.getByRole("combobox", { name: "Listen to" }), "system");
+      await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "system");
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
       expect(currentStage()).toContain("First conversation");
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
-      expect(screen.getByRole("combobox", { name: "Listen to" })).toHaveValue("both");
+      expectSelectValue(screen.getByRole("combobox", { name: "Listen to" }), "both");
 
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -1036,6 +1070,29 @@ describe("SetupWizard", () => {
       expect(update).not.toHaveBeenCalled();
       expect(state.settings.audioMode).toBe("both");
       expect(state.settings.hasCompletedOnboarding).toBe(true);
+    });
+
+    it("a replay starts on the saved tier (BYOK) and Keep as is restores it", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        settings: { answers: answersFor("anthropic") },
+        anthropicHasKey: true,
+      });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        answers: answersFor("anthropic"),
+      });
+
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+
+      await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
+      expect(screen.getByRole("radio", { name: /^This Mac/ })).toBeChecked();
+      await user.click(screen.getByRole("button", { name: "Keep as is" }));
+      await user.click(screen.getByRole("button", { name: /Answers/ }));
+
+      expect(screen.getByRole("radio", { name: /^Own key/ })).toBeChecked();
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
     });
 
     it("Keep as is passes Access even when the saved provider has no key", async () => {
@@ -1060,7 +1117,7 @@ describe("SetupWizard", () => {
       await chooseThisMac(user);
 
       expect(screen.getByText(/^Free\. The answer model downloads separately/)).toBeInTheDocument();
-      expect(screen.queryByLabelText("Provider and model")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Provider")).not.toBeInTheDocument();
     });
 
     it("draws the Yui mascot in its light tone, not pink on a pink tile", () => {

@@ -1,8 +1,11 @@
 /**
- * Build-time variables electron-vite exposes to the main process (only the
- * `MAIN_VITE_` prefix; see `.env.example`).
+ * Build-time variables electron-vite exposes to the main process (`MAIN_VITE_`
+ * for main alone, `VITE_` for main and the renderer; see `.env.example`).
  */
 interface ImportMetaEnv {
+  readonly DEV: boolean;
+  /** Dev-only tier status override, for example `cloud:available,byok:disabled`. */
+  readonly VITE_YUI_ANSWER_TIERS?: string;
   /** The web origin the account adapter talks to; unset means the development default, or none when packaged. */
   readonly MAIN_VITE_WEB_URL?: string;
 }

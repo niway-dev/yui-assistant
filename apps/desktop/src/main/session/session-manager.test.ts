@@ -15,7 +15,12 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { createSession } from "@invisible-assistant/overlay-core/session-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings, CurrentSession, SessionSettings } from "@shared/types";
+import type {
+  AnswerPreferences,
+  AppSettings,
+  CurrentSession,
+  SessionSettings,
+} from "@shared/types";
 import { DEFAULT_LLM_MODEL_ID, digestAwaitsRetry } from "@shared/types";
 import {
   buildAskProviderResolver,
@@ -23,16 +28,29 @@ import {
   buildRecapProviderResolver,
   fakeDigestProviderResolver,
   readStoredSessionSettings,
-  resolveEffectiveReasoningMode,
+  recapAnswers,
+  resolveEffectiveAnswers,
   sessionSettingsFrom,
   SessionManager,
 } from "./session-manager";
+
+const GEMINI_ANSWERS: AnswerPreferences = {
+  version: 1,
+  tier: "BYOK",
+  vendor: "GEMINI",
+  modelId: "gemini-3.8-flash",
+  localModelId: DEFAULT_LLM_MODEL_ID,
+};
+
+function localAnswers(modelId: string): AnswerPreferences {
+  return { version: 1, tier: "LOCAL", vendor: "LLAMA_CPP", modelId, localModelId: modelId };
+}
 
 const DEFAULTS: SessionSettings = {
   audioMode: "both",
   captureDisplayId: null,
   transcriptionMode: "local-parakeet",
-  reasoningMode: "gemini",
+  answers: GEMINI_ANSWERS,
 };
 
 let sessionsRoot: string;
@@ -66,9 +84,7 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     hasCompletedOnboarding: true,
     setupVersion: 1,
     transcriptionMode: "local-parakeet",
-    reasoningMode: "gemini",
-    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-    recapReasoningMode: "local-llama",
+    answers: GEMINI_ANSWERS,
     microphoneDeviceId: null,
     ...overrides,
   };
@@ -79,42 +95,71 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
 // would silently un-freeze it (every Ask would fall back to whatever
 // Settings says instead of the session's own choice).
 describe("sessionSettingsFrom", () => {
-  it("copies both model ids along with the other frozen fields", () => {
-    const settings = appSettings({
-      reasoningMode: "local-llama",
-      localReasoningModelId: "qwen3.5-9b-instruct",
-    });
+  it("copies the answers, recap included, along with the other frozen fields", () => {
+    const answers: AnswerPreferences = {
+      ...localAnswers("qwen3.5-9b-instruct"),
+      recap: { tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" },
+    };
 
-    expect(sessionSettingsFrom(settings)).toEqual({
+    expect(sessionSettingsFrom(appSettings({ answers }))).toEqual({
       audioMode: "both",
       captureDisplayId: null,
       transcriptionMode: "local-parakeet",
-      // The transcription axis freezes its model the same way the reasoning
-      // axis does (ADR-0017): a session that started on turbo keeps turbo.
-      reasoningMode: "local-llama",
-      localReasoningModelId: "qwen3.5-9b-instruct",
+      answers,
     });
   });
 });
 
-describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
-  function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
+describe("resolveEffectiveAnswers (I2, task-5-review.md)", () => {
+  function currentSession(answers: AnswerPreferences): CurrentSession {
     return {
       sessionId: "s1",
       profileSlug: "acme",
       startedAt: 0,
-      settings: { ...DEFAULTS, reasoningMode },
+      settings: { ...DEFAULTS, answers },
     };
   }
 
-  it("prefers the live session's own reasoning mode over the global preference", () => {
-    expect(resolveEffectiveReasoningMode(currentSession("local-llama"), "gemini")).toBe(
-      "local-llama",
-    );
+  it("prefers the live session's own answers over the global preference", () => {
+    const own = localAnswers("qwen3.5-9b-instruct");
+    expect(resolveEffectiveAnswers(currentSession(own), GEMINI_ANSWERS)).toEqual(own);
   });
 
   it("falls back to the global preference when no session is active", () => {
-    expect(resolveEffectiveReasoningMode(null, "local-llama")).toBe("local-llama");
+    expect(resolveEffectiveAnswers(null, GEMINI_ANSWERS)).toEqual(GEMINI_ANSWERS);
+  });
+
+  it("reads a live session recorded before answers existed through its legacy reasoningMode", () => {
+    const legacy: SessionSettings = {
+      audioMode: "both",
+      captureDisplayId: null,
+      transcriptionMode: "local-parakeet",
+      reasoningMode: "openai",
+    } as SessionSettings;
+    expect(
+      resolveEffectiveAnswers(
+        { sessionId: "s1", profileSlug: "acme", startedAt: 0, settings: legacy },
+        localAnswers(DEFAULT_LLM_MODEL_ID),
+      ),
+    ).toMatchObject({ tier: "BYOK", vendor: "OPENAI", modelId: "gpt-6.1-sol" });
+  });
+});
+
+describe("recapAnswers", () => {
+  it("recap uses answers.recap when present, else answers", () => {
+    const withRecap: AnswerPreferences = {
+      ...GEMINI_ANSWERS,
+      options: { shortAnswer: { effort: "low" } },
+      recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-4b-instruct" },
+    };
+
+    expect(recapAnswers(withRecap)).toMatchObject({
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: "qwen3.5-4b-instruct",
+      options: { shortAnswer: { effort: "low" } },
+    });
+    expect(recapAnswers(GEMINI_ANSWERS)).toEqual(GEMINI_ANSWERS);
   });
 });
 
@@ -123,32 +168,39 @@ describe("resolveEffectiveReasoningMode (I2, task-5-review.md)", () => {
 // SessionManager (real `session.json`, never a mocked filesystem).
 describe("readStoredSessionSettings", () => {
   it("returns a real session's own recorded settings", async () => {
+    const settings = { ...DEFAULTS, answers: localAnswers("qwen3.5-4b-instruct") };
+    const handle = await createSession(sessionsRoot, { profileSlug: "interview", settings });
+
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toEqual(settings);
+  });
+
+  it("reads a pre-ADR-0025 session's own answers through its retired transcription mode", async () => {
     const handle = await createSession(sessionsRoot, {
       profileSlug: "interview",
       settings: {
         ...DEFAULTS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "qwen3.5-4b-instruct",
+        transcriptionMode: "local-whisper",
+        answers: localAnswers("qwen3.5-4b-instruct"),
       },
-    });
-
-    const settings = await readStoredSessionSettings(sessionsRoot, handle.sessionId);
-
-    expect(settings).toEqual({
-      ...DEFAULTS,
-      reasoningMode: "local-llama",
-      localReasoningModelId: "qwen3.5-4b-instruct",
-    });
-  });
-
-  it("reads a pre-ADR-0025 session's own reasoning mode through its retired transcription mode", async () => {
-    const handle = await createSession(sessionsRoot, {
-      profileSlug: "interview",
-      settings: { ...DEFAULTS, transcriptionMode: "local-whisper", reasoningMode: "local-llama" },
     });
     expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
       transcriptionMode: "local-parakeet",
-      reasoningMode: "local-llama",
+      answers: localAnswers("qwen3.5-4b-instruct"),
+    });
+  });
+
+  it("accepts a session recorded before answers existed, keeping its legacy reasoningMode", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: {
+        audioMode: "both",
+        captureDisplayId: null,
+        transcriptionMode: "local-parakeet",
+        reasoningMode: "gemini",
+      },
+    });
+    expect(await readStoredSessionSettings(sessionsRoot, handle.sessionId)).toMatchObject({
+      reasoningMode: "gemini",
     });
   });
 
@@ -171,58 +223,52 @@ describe("readStoredSessionSettings", () => {
 });
 
 describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rereview.md; New 1, task-5-rereview-2.md)", () => {
-  function currentSession(reasoningMode: SessionSettings["reasoningMode"]): CurrentSession {
+  function currentSession(answers: AnswerPreferences): CurrentSession {
     return {
       sessionId: "session-b",
       profileSlug: "session-b-profile",
       startedAt: 0,
-      settings: { ...DEFAULTS, reasoningMode },
+      settings: { ...DEFAULTS, answers },
     };
   }
 
   // The bug this closes, proven from real session.json files on disk: every
-  // digest resolved against `AppSettings.reasoningMode` (the global
-  // default) regardless of what the digested session itself ran with — a
-  // session recorded `reasoningMode: "local-llama"` still had its digest
-  // fail for a missing Gemini key on a machine with no cloud credentials at
-  // all. `buildDigestProviderResolver`'s `deps` type still has no
-  // `getCurrentSession` to call (N1 stays fixed — see the tests below), but
-  // it now takes the `sessionId` being digested and reads *that* session's
-  // own recorded settings via `getSessionSettings`, which is the actual fix.
-  it("buildDigestProviderResolver resolves against the digested session's own recorded reasoning mode, not the global default", async () => {
-    const calls: SessionSettings["reasoningMode"][] = [];
+  // digest resolved against the global default regardless of what the digested
+  // session itself ran with — a session recorded on the local model still had
+  // its digest fail for a missing Gemini key on a machine with no cloud
+  // credentials at all. `buildDigestProviderResolver`'s `deps` type still has
+  // no `getCurrentSession` to call (N1 stays fixed — see the tests below), but
+  // it takes the `sessionId` being digested and reads *that* session's own
+  // recorded settings via `getSessionSettings`, which is the actual fix.
+  it("buildDigestProviderResolver resolves against the digested session's own recorded answers, not the global default", async () => {
+    const calls: AnswerPreferences[] = [];
     const resolveProviderForDigest = buildDigestProviderResolver({
-      getGlobalReasoningMode: () => "gemini",
+      getGlobalAnswers: () => GEMINI_ANSWERS,
       getSessionSettings: async (sessionId) => {
         expect(sessionId).toBe("session-a");
-        return {
-          ...DEFAULTS,
-          reasoningMode: "local-llama",
-          localReasoningModelId: "qwen3.5-4b-instruct",
-        };
+        return { ...DEFAULTS, answers: localAnswers("qwen3.5-4b-instruct") };
       },
-      resolveProviderWithMode: async (_profile, reasoningMode, localReasoningModelId) => {
-        calls.push(reasoningMode);
-        expect(localReasoningModelId).toBe("qwen3.5-4b-instruct");
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
         return OK_RESULT;
       },
     });
 
     await resolveProviderForDigest("session-a", { slug: "session-a-profile", confidential: false });
 
-    expect(calls).toEqual(["local-llama"]);
+    expect(calls).toEqual([localAnswers("qwen3.5-4b-instruct")]);
   });
 
   it("buildDigestProviderResolver falls back to the global default when the stored session has no recorded settings (pre-field session, or a corrupt record)", async () => {
-    const calls: SessionSettings["reasoningMode"][] = [];
+    const calls: AnswerPreferences[] = [];
     const resolveProviderForDigest = buildDigestProviderResolver({
-      getGlobalReasoningMode: () => "local-llama",
+      getGlobalAnswers: () => localAnswers(DEFAULT_LLM_MODEL_ID),
       // `null` stands in for both a session written before `settings`
       // existed and a record `isSessionSettings` rejects — `readStoredSessionSettings`
       // (the real dependency this fakes) collapses both to `null`.
       getSessionSettings: async () => null,
-      resolveProviderWithMode: async (_profile, reasoningMode) => {
-        calls.push(reasoningMode);
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
         return OK_RESULT;
       },
     });
@@ -232,55 +278,70 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
       confidential: false,
     });
 
-    expect(calls).toEqual(["local-llama"]);
+    expect(calls).toEqual([localAnswers(DEFAULT_LLM_MODEL_ID)]);
   });
 
-  it("buildRecapProviderResolver resolves against the recap reasoning mode alone — its deps type has no getCurrentSession to call either", async () => {
-    const calls: SessionSettings["reasoningMode"][] = [];
+  it("a session recorded with legacy reasoningMode gemini digests on BYOK/GEMINI after the upgrade", async () => {
+    const handle = await createSession(sessionsRoot, {
+      profileSlug: "interview",
+      settings: {
+        audioMode: "both",
+        captureDisplayId: null,
+        transcriptionMode: "local-parakeet",
+        reasoningMode: "gemini",
+        localReasoningModelId: "qwen3.5-2b-instruct",
+      },
+    });
+    const calls: AnswerPreferences[] = [];
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      // The global preference is local, so a digest that ignored the recorded
+      // session would resolve on LOCAL and fail this test.
+      getGlobalAnswers: () => localAnswers(DEFAULT_LLM_MODEL_ID),
+      getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForDigest(handle.sessionId, { slug: "interview", confidential: false });
+
+    // The model downloaded before the upgrade is kept whatever the legacy mode was.
+    expect(calls).toEqual([{ ...GEMINI_ANSWERS, localModelId: "qwen3.5-2b-instruct" }]);
+  });
+
+  it("buildRecapProviderResolver uses answers.recap when present, else answers — its deps type has no getCurrentSession to call either", async () => {
+    const calls: AnswerPreferences[] = [];
+    let global: AnswerPreferences = {
+      ...GEMINI_ANSWERS,
+      recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-4b-instruct" },
+    };
     const resolveProviderForRecap = buildRecapProviderResolver({
-      getRecapReasoningMode: () => "local-llama",
-      resolveProviderWithMode: async (_profile, reasoningMode) => {
-        calls.push(reasoningMode);
+      getGlobalAnswers: () => global,
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
         return OK_RESULT;
       },
     });
 
     await resolveProviderForRecap({ slug: "session-a-profile", confidential: false });
+    global = GEMINI_ANSWERS;
+    await resolveProviderForRecap({ slug: "session-a-profile", confidential: false });
 
-    expect(calls).toEqual(["local-llama"]);
+    expect(calls.map(({ tier, vendor, modelId }) => ({ tier, vendor, modelId }))).toEqual([
+      { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen3.5-4b-instruct" },
+      { tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+    ]);
   });
 
-  it("buildAskProviderResolver still prefers the live session's own mode — round 1's fix, unregressed", async () => {
-    const calls: SessionSettings["reasoningMode"][] = [];
-    const resolveProviderForAsk = buildAskProviderResolver({
-      getCurrentSession: () => currentSession("local-llama"),
-      getGlobalReasoningMode: () => "gemini",
-      resolveProviderWithMode: async (_profile, reasoningMode) => {
-        calls.push(reasoningMode);
-        return OK_RESULT;
-      },
-    });
-
-    await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
-
-    expect(calls).toEqual(["local-llama"]);
-  });
-
-  it("buildAskProviderResolver passes the live session's own local model, and none without a session", async () => {
-    const models: Array<string | undefined> = [];
-    let session: CurrentSession | null = {
-      ...currentSession("local-llama"),
-      settings: {
-        ...DEFAULTS,
-        reasoningMode: "local-llama",
-        localReasoningModelId: "qwen3.5-2b-instruct",
-      },
-    };
+  it("buildAskProviderResolver still prefers the live session's own answers, and the global ones without a session — round 1's fix, unregressed", async () => {
+    const calls: AnswerPreferences[] = [];
+    let session: CurrentSession | null = currentSession(localAnswers("qwen3.5-2b-instruct"));
     const resolveProviderForAsk = buildAskProviderResolver({
       getCurrentSession: () => session,
-      getGlobalReasoningMode: () => "gemini",
-      resolveProviderWithMode: async (_profile, _mode, localReasoningModelId) => {
-        models.push(localReasoningModelId);
+      getGlobalAnswers: () => GEMINI_ANSWERS,
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
         return OK_RESULT;
       },
     });
@@ -289,29 +350,26 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     session = null;
     await resolveProviderForAsk({ slug: "session-b-profile", confidential: false });
 
-    // Without a session, the composition root falls back to the Settings default.
-    expect(models).toEqual(["qwen3.5-2b-instruct", undefined]);
+    expect(calls).toEqual([localAnswers("qwen3.5-2b-instruct"), GEMINI_ANSWERS]);
   });
 
   /**
    * Reproduces the re-reviewer's own probe against a real `SessionManager`,
    * updated for the digest-own-settings fix: session A starts and closes
-   * with its own recorded `reasoningMode: "local-llama"` (its automatic
-   * digest completes), session B then starts and becomes the live session
-   * with a *different* `reasoningMode` ("gemini" — also the global
-   * preference, so it doubles as "the wrong answer" for either failure
-   * mode below), and A's digest is manually retried (`generateDigest`,
-   * History's "Generate summary") while B is live. The correct resolution
-   * is A's own recorded mode, "local-llama" — a resolver that (incorrectly)
-   * read the live session, or one that (incorrectly, the pre-this-task bug)
-   * fell back to the global default, would both produce "gemini" here and
-   * this test would catch either. `getSessionSettings` is wired to the real
-   * `readStoredSessionSettings`, reading A's actual `session.json` off
-   * `sessionsRoot` — not a fake — so this is a genuine end-to-end proof, not
-   * just of the resolver's own unit tests above.
+   * with its own recorded local answers (its automatic digest completes),
+   * session B then starts and becomes the live session with *different*
+   * answers (BYOK/GEMINI, also the global preference, so it doubles as "the
+   * wrong answer" for either failure mode below), and A's digest is manually
+   * retried (`generateDigest`, History's "Generate summary") while B is live.
+   * The correct resolution is A's own recorded answers — a resolver that
+   * (incorrectly) read the live session, or one that (incorrectly, the
+   * pre-this-task bug) fell back to the global default, would both produce
+   * BYOK/GEMINI here and this test would catch either. `getSessionSettings`
+   * is wired to the real `readStoredSessionSettings`, reading A's actual
+   * `session.json` off `sessionsRoot` — not a fake.
    */
-  it("a manual digest retry for session A, while session B is live with a different mode, resolves against A's OWN recorded mode — never B's live mode, and never the global default either", async () => {
-    const calls: SessionSettings["reasoningMode"][] = [];
+  it("a manual digest retry for session A, while session B is live with different answers, resolves against A's OWN recorded answers — never B's live answers, and never the global default either", async () => {
+    const calls: AnswerPreferences[] = [];
     let manager!: SessionManager;
     let onFinished: (() => void) | null = null;
     const nextDigestFinished = (): Promise<void> =>
@@ -321,15 +379,14 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
 
     // No `getCurrentSession` here at all — `manager` is in scope (used
     // below, to start/close sessions), but `buildDigestProviderResolver`'s
-    // own parameter type has no field that could read it, unlike round 2's
-    // shared-`deps` factory this replaces (New 1, task-5-rereview-2.md).
-    // `getSessionSettings` only ever reads the *named* `sessionId` it is
-    // called with — never "whichever session happens to be live."
+    // own parameter type has no field that could read it (New 1,
+    // task-5-rereview-2.md). `getSessionSettings` only ever reads the *named*
+    // `sessionId` it is called with — never "whichever session is live."
     const resolveProviderForDigest = buildDigestProviderResolver({
-      getGlobalReasoningMode: () => "gemini",
+      getGlobalAnswers: () => GEMINI_ANSWERS,
       getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
-      resolveProviderWithMode: async (_profile, reasoningMode) => {
-        calls.push(reasoningMode);
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
         return OK_RESULT;
       },
     });
@@ -353,23 +410,52 @@ describe("buildAskProviderResolver / buildDigestProviderResolver (N1, task-5-rer
     let digestFinished = nextDigestFinished();
     const { sessionId: sessionAId } = await manager.startSession("session-a-profile", {
       ...DEFAULTS,
-      reasoningMode: "local-llama",
+      answers: localAnswers("qwen3.5-2b-instruct"),
     });
     await manager.closeSession();
     await digestFinished; // session A's own automatic digest, triggered by closeSession
     calls.length = 0; // not what this test is about — only the manual retry below is
 
-    // Session B is now live, with its own reasoningMode ("gemini") —
-    // deliberately different from A's own ("local-llama"), and deliberately
-    // the same as the global default, so a resolver that fell back to
-    // either wrong source would produce the same wrong answer.
-    await manager.startSession("session-b-profile", { ...DEFAULTS, reasoningMode: "gemini" });
+    // Session B is now live, with its own answers — deliberately different
+    // from A's, and deliberately the same as the global default, so a
+    // resolver that fell back to either wrong source would produce the same
+    // wrong answer.
+    await manager.startSession("session-b-profile", {
+      ...DEFAULTS,
+      answers: { ...GEMINI_ANSWERS, vendor: "OPENAI", modelId: "gpt-6.1-sol" },
+    });
 
     digestFinished = nextDigestFinished();
     await manager.generateDigest(sessionAId);
     await digestFinished;
 
-    expect(calls).toEqual(["local-llama"]);
+    expect(calls).toEqual([localAnswers("qwen3.5-2b-instruct")]);
+  });
+
+  // ADR-0069: whether a recorded choice can run now is the answering tree's
+  // call, made when the provider is resolved — the digest resolver passes the
+  // recorded choice through untouched, a stored CLOUD/YUI one included.
+  it("buildDigestProviderResolver passes a session recorded on CLOUD/YUI through for the tree to resolve", async () => {
+    const cloud: AnswerPreferences = {
+      version: 1,
+      tier: "CLOUD",
+      vendor: "YUI",
+      modelId: "yui-cloud",
+      localModelId: DEFAULT_LLM_MODEL_ID,
+    };
+    const calls: AnswerPreferences[] = [];
+    const resolveProviderForDigest = buildDigestProviderResolver({
+      getGlobalAnswers: () => localAnswers(DEFAULT_LLM_MODEL_ID),
+      getSessionSettings: async () => ({ ...DEFAULTS, answers: cloud }),
+      resolveProviderWithAnswers: async (_profile, answers) => {
+        calls.push(answers);
+        return OK_RESULT;
+      },
+    });
+
+    await resolveProviderForDigest("session-cloud", { slug: "p", confidential: false });
+
+    expect(calls).toEqual([cloud]);
   });
 });
 

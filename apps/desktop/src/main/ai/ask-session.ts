@@ -373,8 +373,7 @@ export async function* runAsk(
     model: result.modelId,
     systemPrompt: assembled.stablePrefix,
     messages: [{ role: "user", content }],
-    // A live answer: the first word has to land within seconds of asking.
-    reasoningEffort: "low",
+    reasoningEffort: result.effortFor?.("shortAnswer"),
     traceId: askId,
   };
 
@@ -578,6 +577,9 @@ export async function* runAsk(
         sources,
         ...(evidenceRef ? { evidenceRef } : {}),
         modelId: answeredBy,
+        // Only when the chain fell back, so the panel can say which model was
+        // asked for and which one answered (ADR-0034).
+        ...(answeredBy !== result.modelId ? { requestedModelId: result.modelId } : {}),
         ...(providerDone.finishReason === "length" ? { finishReason: "length" as const } : {}),
       });
     } catch (error) {
@@ -718,8 +720,7 @@ async function* runExplain(
         content: `${actionQuestion(EXPLAIN_INSTRUCTION, request.question)}${toolSection}`,
       },
     ],
-    // Asked for after the answer, to go deeper: depth over speed.
-    reasoningEffort: "medium",
+    reasoningEffort: result.effortFor?.("explanation"),
     traceId: explanationId,
   };
 

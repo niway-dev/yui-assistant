@@ -13,19 +13,25 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  DEFAULT_LLM_MODEL_ID,
   isImplementedTranscriptionMode,
-  llmCatalogEntry,
   type AudioMode,
   type CaptureDisplayOption,
-  type ReasoningMode,
   QUICK_CALL_NAME,
   QUICK_CALL_SLUG,
+  sessionAnswers,
   transcriptionOptionFor,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { VisibleStartDialog } from "@renderer/features/share-visibility/visible-start-dialog";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import {
+  isByokVendor,
+  KEYED_VENDORS,
+  type KeyedProvider,
+} from "@renderer/features/answering/keyed-vendors";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
+import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
+import { resolveAnswerModel } from "@renderer/features/models/answer-model";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
@@ -59,12 +65,6 @@ const AUDIO_SUMMARY_KEYS = {
   both: "home.audioSummaryBoth",
 } as const satisfies Record<AudioMode, MessageKey>;
 
-const CLOUD_PROVIDER_KEYS = {
-  gemini: "home.answerGemini",
-  openai: "home.answerOpenai",
-  anthropic: "home.answerAnthropic",
-} as const satisfies Record<Exclude<ReasoningMode, "local-llama">, MessageKey>;
-
 /** The three ideas Home rests on, in the order a person meets them. */
 const HOW_STEPS = [
   { icon: FolderOpen, title: "home.howProfileTitle", body: "home.howProfileBody" },
@@ -94,6 +94,7 @@ export function HomePage({
   onOpenSetup,
 }: HomePageProps) {
   const t = useTranslations();
+  const answeringTree = useAnsweringTree();
   const locale = useLocale();
   const {
     profiles,
@@ -138,7 +139,7 @@ export function HomePage({
 
   const { models: localModels } = useLlmDownloads();
   const { installed: engineInstalled, modelFor: transcriptionModelFor } = useTranscriptionEngines();
-  const [hasKey, setHasKey] = useState<Partial<Record<ReasoningMode, boolean>>>({});
+  const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   useEffect(() => {
     void Promise.all([
       window.api.credentials.geminiHasKey(),
@@ -193,21 +194,25 @@ export function HomePage({
   const effectiveDisplayId = draft.settings.captureDisplayId ?? primaryDisplay?.id ?? "";
   const effectiveDisplay = displays.find((display) => display.id === effectiveDisplayId);
 
-  // Where answers will really run for this call. A confidential profile, or
-  // one that names a local model, keeps answers on this Mac whatever the
-  // default says (D13, ADR-0015 "Model precedence") — the footer says so.
-  const profileLocalModel = selectedProfile?.model ? llmCatalogEntry(selectedProfile.model) : null;
-  const profileForcesLocal = !!selectedProfile?.confidential || profileLocalModel !== null;
-  const answersLocal = draft.settings.reasoningMode === "local-llama" || profileForcesLocal;
-  const localModelId =
-    profileLocalModel?.id ?? draft.settings.localReasoningModelId ?? DEFAULT_LLM_MODEL_ID;
-  const answersSummary = answersLocal
-    ? t("home.answersOnThisMac", { model: localModelId })
-    : t("home.answersInCloud", {
-        provider: t(
-          CLOUD_PROVIDER_KEYS[draft.settings.reasoningMode as keyof typeof CLOUD_PROVIDER_KEYS],
-        ),
-      });
+  // Where answers will really run for this call, and with which model, by the
+  // rules main resolves an Ask with: only a confidential profile forces this
+  // Mac (D13); a profile's `model:` picks the model inside that mode (ADR-0015
+  // "Model precedence"). The footer names the model the Ask will request first.
+  const answers = sessionAnswers(draft.settings);
+  const answerModel = resolveAnswerModel({ answers, profile: selectedProfile });
+  const answersLocal = answerModel.where === "local";
+  const profileForcesLocal = answersLocal && answers.tier !== "LOCAL";
+  const localModelId = answerModel.modelId;
+  const answersSummary =
+    answerModel.where === "local"
+      ? t("home.answersOnThisMac", { model: answerModel.modelId })
+      : t("home.answersInCloud", {
+          provider: t(
+            (vendorNode(answeringTree, answers.vendor)?.labelKey ??
+              "answering.tierByokTitle") as MessageKey,
+          ),
+          model: answerModel.modelId,
+        });
 
   // A missing key or a local model that is not on disk does not stop a call
   // (it still transcribes), but every Ask would fail — say it before Start.
@@ -219,10 +224,11 @@ export function HomePage({
       const state = localModels.find((model) => model.entry.id === localModelId);
       return state && !state.ready ? { key: "home.answerModelNotInstalled" } : null;
     }
-    const mode = draft.settings.reasoningMode;
-    if (hasKey[mode] !== false) return null;
-    if (mode === "openai") return { key: "home.answerNoOpenaiKey", section: "openaiKey" };
-    if (mode === "anthropic") return { key: "home.answerNoAnthropicKey", section: "anthropicKey" };
+    const vendor = answers.vendor;
+    if (!isByokVendor(vendor) || hasKey[KEYED_VENDORS[vendor].id] !== false) return null;
+    if (vendor === "OPENAI") return { key: "home.answerNoOpenaiKey", section: "openaiKey" };
+    if (vendor === "ANTHROPIC")
+      return { key: "home.answerNoAnthropicKey", section: "anthropicKey" };
     return { key: "home.answerNoKey", section: "geminiKey" };
   })();
 
@@ -353,7 +359,6 @@ export function HomePage({
           className={styles.helpButton}
           aria-expanded={howOpen}
           aria-label={t("home.howTitle")}
-          title={t("home.howTitle")}
           onClick={() => setShowHow(!howOpen)}
         >
           <CircleHelp className={styles.icon} aria-hidden="true" />
@@ -426,7 +431,7 @@ export function HomePage({
               <Sparkles className={styles.icon} aria-hidden="true" />
               {answersSummary}
             </span>
-            {profileForcesLocal && draft.settings.reasoningMode !== "local-llama" && (
+            {profileForcesLocal && (
               <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
             )}
             {/* Whether the call will be visible in a screen share (ADR-0066),
@@ -450,6 +455,12 @@ export function HomePage({
               {t("home.changeInSettings")}
             </button>
           </p>
+          {/* Answering on this Mac is honest about its cost. */}
+          {answersLocal && (
+            <p className={styles.footerNote} data-testid="home-local-slow-note">
+              {t("languageModel.slowNote")}
+            </p>
+          )}
           {answerWarning && (
             <p className={styles.warning} data-testid="home-answer-warning">
               {t(answerWarning.key)}{" "}

@@ -172,6 +172,22 @@ function AskBubbleImpl({
           {row.finishReason === "length" && (
             <p className={styles.outcomeStage}>{t("thread.answerCutOff")}</p>
           )}
+          {/* The model that actually answered, from the saved event — after a
+              fallback (ADR-0034) that is not the one that was requested. */}
+          {row.modelId && (
+            <p
+              className={styles.answerModel}
+              data-fallback={row.requestedModelId ? "true" : undefined}
+              data-testid="ask-answer-model"
+            >
+              {row.requestedModelId
+                ? t("thread.answeredByFallback", {
+                    model: row.modelId,
+                    requested: row.requestedModelId,
+                  })
+                : t("thread.answeredBy", { model: row.modelId })}
+            </p>
+          )}
           {unsaved && <p className={styles.outcomeStage}>{t("thread.answerNotSaved")}</p>}
           {/* Stop while the answer is still streaming: only the live pending
               row is given `onCancel` (`thread-tab.tsx`). */}
@@ -284,6 +300,8 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.row.askId === next.row.askId &&
     prev.row.outcome === next.row.outcome &&
     prev.row.finishReason === next.row.finishReason &&
+    prev.row.modelId === next.row.modelId &&
+    prev.row.requestedModelId === next.row.requestedModelId &&
     prev.unsaved === next.unsaved &&
     prev.onExplain === next.onExplain &&
     prev.pendingExplanation === next.pendingExplanation &&

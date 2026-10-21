@@ -1,0 +1,63 @@
+/*
+ * Audio and screen rows: a 32px icon tile before the text, and the macOS
+ * permission status inline after the title. Colours are theme tokens.
+ */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--ov-quiet);
+  color: var(--ov-t2);
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ov-t3);
+}
+
+.status[data-tone="ok"] {
+  color: var(--status-live-soft);
+}
+
+.status[data-tone="warn"] {
+  color: var(--ov-warn-text);
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ov-t3);
+}
+
+.status[data-tone="ok"] .dot {
+  background: var(--status-live);
+}
+
+.status[data-tone="warn"] .dot {
+  background: var(--status-warn);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.select {
+  width: 230px;
+}

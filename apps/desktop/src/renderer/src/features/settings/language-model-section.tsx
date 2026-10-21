@@ -1,13 +1,14 @@
+import { useEffect, useRef } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { isRunnable, type LlmModelState } from "@shared/types";
+import { localModelOf, withLocalModel } from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
 import { LlmDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { MemoryFitNote } from "@renderer/features/models/memory-fit-note";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useSession } from "@renderer/features/session/session-context";
-import { Card } from "@renderer/ui/card";
 import { formatModelSize } from "./model-size";
-import styles from "./catalog-row.module.css";
+import styles from "./language-model-section.module.css";
 
 /**
  * The language-model control (`task-5-brief.md`),
@@ -33,10 +34,9 @@ import styles from "./catalog-row.module.css";
  * `model-section.tsx`'s row (`Delete` included), there is still no delete
  * here: no product rule has asked for one yet.
  *
- * Selection here writes `AppSettings.localReasoningModelId` — the exact
- * the one
- * `reasoning-provider.ts`'s `computeLocalReasoningAvailable` judges (see
- * that function's own doc comment). Selecting an unverified entry is not
+ * Selection here writes `AppSettings.answers` on the LOCAL tier with that
+ * model: the one `reasoning-provider.ts`'s `computeLocalReasoningAvailable`
+ * judges (see that function's own doc comment). Selecting an unverified entry is not
  * offered: unlike a Whisper row (always verified, so "not on disk yet" is
  * the only ordinary state), an unverified LLM entry cannot run at all, so
  * there is nothing a selection of it could honestly mean yet — the whole
@@ -53,22 +53,33 @@ import styles from "./catalog-row.module.css";
  * its children, outside anything a testid placed only inside the card body
  * would catch.
  */
-export function LanguageModelSection() {
+export function LanguageModelSection({ focus = false }: { focus?: boolean }) {
   const t = useTranslations();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) rootRef.current?.scrollIntoView({ block: "center" });
+  }, [focus]);
   const { currentSession } = useSession();
-  const { settings, setLocalReasoningModelId } = useSettings();
+  const { settings, setAnswers } = useSettings();
+  const selectedModelId = localModelOf(settings.answers);
   const { models, pendingIds, errors, download, cancel } = useLlmDownloads();
   const blockedBySession = currentSession !== null;
 
   const select = (modelId: string): void => {
-    void setLocalReasoningModelId(modelId);
+    void setAnswers(withLocalModel(settings.answers, modelId));
   };
 
   return (
-    <div data-testid="language-model-section">
-      <Card title={t("languageModel.title")} description={t("languageModel.hint")}>
+    <div data-testid="language-model-section" ref={rootRef}>
+      <div className={styles.card}>
+        <div className={styles.header}>{t("languageModel.title")}</div>
         <p className={styles.nextSession}>
-          {t("languageModel.nextSession", { model: settings.localReasoningModelId })}
+          {t("languageModel.nextSession", { model: selectedModelId })}
+        </p>
+        {/* Honest about the cost of answering on this Mac (ADR-0068): it is the
+            only engine while cloud answers are "Coming soon". */}
+        <p className={styles.meta} data-testid="local-slow-note">
+          {t("languageModel.slowNote")}
         </p>
         {blockedBySession && (
           <p className={styles.warning} role="alert">
@@ -80,7 +91,7 @@ export function LanguageModelSection() {
             <LanguageModelRow
               key={model.entry.id}
               model={model}
-              selected={settings.localReasoningModelId === model.entry.id}
+              selected={selectedModelId === model.entry.id}
               disabled={blockedBySession}
               onSelect={() => select(model.entry.id)}
               downloadPending={pendingIds.has(model.entry.id)}
@@ -90,7 +101,8 @@ export function LanguageModelSection() {
             />
           ))}
         </div>
-      </Card>
+        <p className={styles.footnote}>{t("languageModel.hint")}</p>
+      </div>
     </div>
   );
 }
@@ -131,48 +143,47 @@ function LanguageModelRow({
 
   return (
     <div className={styles.row} data-testid={`language-model-row-${entry.id}`}>
+      <input
+        type="radio"
+        name="local-reasoning-model"
+        className={styles.radio}
+        checked={selected}
+        disabled={rowDisabled}
+        onChange={onSelect}
+        aria-label={t("languageModel.select", { model: entry.id })}
+      />
       <div className={styles.content}>
-        <input
-          type="radio"
-          name="local-reasoning-model"
-          className={styles.select}
-          checked={selected}
-          disabled={rowDisabled}
-          onChange={onSelect}
-          aria-label={t("languageModel.select", { model: entry.id })}
+        <div className={styles.name}>{entry.id}</div>
+        {entry.tier && <p className={styles.meta}>{t(TIER_LABEL_KEYS[entry.tier])}</p>}
+        <MemoryFitNote model={model} className={styles.meta} />
+        {isRunnable(entry) && (
+          <p className={`${styles.meta} ${styles.mono}`}>{formatModelSize(entry.bytes)}</p>
+        )}
+        <p className={styles.meta}>
+          {entry.languages.includes("*")
+            ? t("languageModel.multilingual")
+            : t("languageModel.languages", { languages: entry.languages.join(", ") })}
+        </p>
+        {!isRunnable(entry) && <p className={styles.unverified}>{t("languageModel.unverified")}</p>}
+        {/* Roadmap §1: nothing to show for an unverified entry (nothing to
+            check a transfer against) or one already on disk with the
+            engine present — `LlmDownloadPanel` itself decides, so this
+            renders unconditionally rather than duplicating that logic
+            here. `showSize={false}`: the size line above already states it. */}
+        <LlmDownloadPanel
+          model={model}
+          pending={downloadPending}
+          error={downloadError}
+          onDownload={onDownload}
+          onCancel={onCancelDownload}
+          showSize={false}
         />
-        <div>
-          <div className={styles.label}>{entry.id}</div>
-          {entry.tier && <p className={styles.meta}>{t(TIER_LABEL_KEYS[entry.tier])}</p>}
-          <MemoryFitNote model={model} className={styles.meta} />
-          {isRunnable(entry) && <p className={styles.meta}>{formatModelSize(entry.bytes)}</p>}
-          <p className={styles.meta}>
-            {entry.languages.includes("*")
-              ? t("languageModel.multilingual")
-              : t("languageModel.languages", { languages: entry.languages.join(", ") })}
-          </p>
-          {isRunnable(entry) ? (
-            <p className={styles.status}>
-              {onDisk ? t("languageModel.onDisk") : t("languageModel.notDownloaded")}
-            </p>
-          ) : (
-            <p className={styles.unverified}>{t("languageModel.unverified")}</p>
-          )}
-          {/* Roadmap §1: nothing to show for an unverified entry (nothing to
-              check a transfer against) or one already on disk with the
-              engine present — `LlmDownloadPanel` itself decides, so this
-              renders unconditionally rather than duplicating that logic
-              here. `showSize={false}`: the size line above already states it. */}
-          <LlmDownloadPanel
-            model={model}
-            pending={downloadPending}
-            error={downloadError}
-            onDownload={onDownload}
-            onCancel={onCancelDownload}
-            showSize={false}
-          />
-        </div>
       </div>
+      {isRunnable(entry) && (
+        <span className={styles.status} data-ready={onDisk}>
+          {onDisk ? t("languageModel.onDisk") : t("languageModel.notDownloaded")}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,12 +1,12 @@
+import { AudioLines, Lock } from "lucide-react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { transcriptionOptionFor, transcriptionOptionsByAvailability } from "@shared/types";
-import { useSettings } from "@renderer/app/settings-store";
+import { transcriptionOptionFor } from "@shared/types";
 import { ModelDownloadPanel } from "@renderer/features/models/llm-download-panel";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
-import { Card } from "@renderer/ui/card";
 import { describeCoverage, type CoverageKeys } from "./language-coverage";
 import { formatModelSize } from "./model-size";
-import styles from "./catalog-row.module.css";
+import styles from "./transcription-engine-section.module.css";
+import { SettingsRow, StatusPill } from "./settings-primitives";
 
 /** This section's wording for the phrase `describeCoverage` builds. */
 const ENGINE_COVERAGE_KEYS: CoverageKeys = {
@@ -16,32 +16,31 @@ const ENGINE_COVERAGE_KEYS: CoverageKeys = {
 };
 
 /**
- * Which local engine a *new* session starts with (ADR-0017) — the default
- * Home inherits and may override for one session, exactly the relationship
- * `LanguageModelSection` has with Home's Answers control.
+ * The one local transcription engine, as a row of the Transcription card
+ * (ADR-0025: Parakeet is the only engine, so there is nothing to choose and
+ * no radio). It states real facts only: the checkpoint id, its size and its
+ * language coverage come from the shared catalog, and the pill reads the
+ * engine's state from the same hook Home uses, so the two never disagree.
  *
- * Unlike the model sections next to it, this one is never disabled during a
- * session: the running session captured its engine at `start()` and cannot be
- * changed underneath, so editing the default mid-call is harmless and the
- * "new sessions" wording already says when it applies.
+ * States, from `useTranscriptionEngines`:
+ * - list still loading (`installed === null`): "Checking…" — unknown is not
+ *   "missing";
+ * - installed: green "On this Mac · ready";
+ * - downloading (`model.progress`): "On this Mac · downloading", with the
+ *   shared panel's progress and Cancel;
+ * - weights missing: "not downloaded", with the panel's Download / Retry and
+ *   any download error (ADR-0024: weights are downloaded in-app);
+ * - engine binary missing: "Engine missing", and the panel says so rather
+ *   than offering a download that could not help.
  *
- * An engine that is not installed is shown and disabled rather than hidden,
- * with the download for its model right under it (ADR-0024: weights are
- * downloaded in-app). When the engine binary itself is missing, the panel
- * says so instead of offering a download that could not help.
+ * Never a claim that one engine is better; with one engine there is nothing
+ * to compare.
  *
- * Never a claim that one engine is better. Both notes are catalog facts:
- * language coverage, and that one is faster *on this machine*, which is a
- * measurement this repository actually holds
- * (`docs/learning/2026-09-22-streaming-stt-spike.md`).
+ * The row is also the one used to leave the stored `gemini-live` value (see
+ * `TranscriptionSection`), so it never disables itself on that account.
  */
-const ENGINE_LABELS = {
-  "local-parakeet": "transcriptionEngine.parakeet",
-} as const;
-
-export function TranscriptionEngineSection() {
+export function TranscriptionEngineRow() {
   const t = useTranslations();
-  const { settings, setTranscriptionMode } = useSettings();
   const {
     installed: engineInstalled,
     modelFor,
@@ -51,71 +50,59 @@ export function TranscriptionEngineSection() {
     cancel,
   } = useTranscriptionEngines();
 
-  const selected = transcriptionOptionFor(settings.transcriptionMode, undefined);
+  // The catalog's only engine, whatever mode is stored.
+  const parakeet = transcriptionOptionFor("local-parakeet", undefined);
+  if (!parakeet) return null;
+
+  const installed = engineInstalled(parakeet.mode);
+  const model = modelFor(parakeet.mode);
+
+  const pill =
+    installed === null ? (
+      <StatusPill>{t("transcriptionEngine.checking")}</StatusPill>
+    ) : installed ? (
+      <StatusPill tone="ok">
+        <Lock size={11} aria-hidden="true" />
+        {t("transcriptionEngine.ready")}
+      </StatusPill>
+    ) : model?.progress ? (
+      <StatusPill>{t("transcriptionEngine.downloading")}</StatusPill>
+    ) : model && !model.engineReady ? (
+      <StatusPill tone="warn">{t("transcriptionEngine.engineMissing")}</StatusPill>
+    ) : (
+      <StatusPill tone="warn">{t("transcriptionEngine.notDownloaded")}</StatusPill>
+    );
 
   return (
-    <div data-testid="transcription-engine-section">
-      <Card title={t("transcriptionEngine.title")} description={t("transcriptionEngine.hint")}>
-        <p className={styles.nextSession}>
-          {t("transcriptionEngine.nextSession", {
-            engine: selected
-              ? t("transcriptionEngine.localModel", {
-                  engine: t(ENGINE_LABELS[selected.mode as keyof typeof ENGINE_LABELS]),
-                })
-              : settings.transcriptionMode,
-          })}
-        </p>
-        <div role="radiogroup" aria-label={t("transcriptionEngine.title")}>
-          {/* Same order as Home's own list: an engine that cannot run here
-              still appears, saying so, but never first (ADR-0018). */}
-          {transcriptionOptionsByAvailability(engineInstalled).map((option) => {
-            // "Local model (Parakeet)" — the checkpoint is a detail, shown in
-            // the meta line below rather than in the name of the choice.
-            const label = t("transcriptionEngine.localModel", {
-              engine: t(ENGINE_LABELS[option.mode as keyof typeof ENGINE_LABELS]),
-            });
-            // `null` while the list loads: unknown is not "missing", and
-            // greying out a working engine for a moment reads as a bug.
-            const installed = engineInstalled(option.mode);
-            const model = modelFor(option.mode);
-            return (
-              <div className={styles.row} key={option.value}>
-                <div className={styles.content}>
-                  <input
-                    type="radio"
-                    name="transcription-engine"
-                    className={styles.select}
-                    checked={selected?.value === option.value}
-                    disabled={installed === false}
-                    onChange={() => void setTranscriptionMode(option.mode)}
-                    aria-label={t("transcriptionEngine.select", { engine: label })}
-                  />
-                  <div>
-                    <div className={styles.label}>{label}</div>
-                    {/* Catalog facts, in the same order Home states them. */}
-                    <p className={styles.meta}>
-                      {`${option.label} · ${formatModelSize(option.bytes)} · ${describeCoverage(option, t, ENGINE_COVERAGE_KEYS)}`}
-                    </p>
-                    {installed === false && (
-                      <p className={styles.unverified}>{t("transcriptionEngine.notInstalled")}</p>
-                    )}
-                    {installed === false && model && (
-                      <ModelDownloadPanel
-                        model={model}
-                        pending={downloadPending}
-                        error={downloadError}
-                        onDownload={() => download(model.id)}
-                        onCancel={() => cancel(model.id)}
-                        showSize={false}
-                      />
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
-    </div>
+    <SettingsRow
+      data-testid="transcription-engine-section"
+      leading={
+        <span className={styles.tile} aria-hidden="true">
+          <AudioLines size={15} />
+        </span>
+      }
+      title={t("transcriptionEngine.parakeet")}
+      description={
+        <>
+          <div className={styles.meta}>
+            {/* Catalog facts, in the same order Home states them. */}
+            {`${parakeet.label} · ${formatModelSize(parakeet.bytes)} · ${describeCoverage(parakeet, t, ENGINE_COVERAGE_KEYS)}`}
+          </div>
+          {installed === false && model && (
+            <div className={styles.panel}>
+              <ModelDownloadPanel
+                model={model}
+                pending={downloadPending}
+                error={downloadError}
+                onDownload={() => download(model.id)}
+                onCancel={() => cancel(model.id)}
+                showSize={false}
+              />
+            </div>
+          )}
+        </>
+      }
+      control={pill}
+    />
   );
 }

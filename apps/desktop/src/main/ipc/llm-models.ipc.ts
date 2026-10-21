@@ -28,7 +28,7 @@ import {
 export interface RegisterLlmModelsIpcOptions {
   /** `app.getPath("userData")` — the root every fixed-layout helper (`llamaModelPath`, `computeLocalReasoningAvailable`) resolves against. */
   userData: string;
-  /** `AppSettings.localReasoningModelId`, read fresh on every `available()` call — never cached, matching `index.ts`'s own `resolveProvider` closure. */
+  /** The LOCAL model in `AppSettings.answers`, read fresh on every `available()` call — never cached, matching `index.ts`'s own `resolveProvider` closure. */
   getLocalReasoningModelId: () => string;
   /** Injected so tests never depend on real weight files / a real `llama-server` binary on disk. Defaults to the real `reasoning-provider.ts` function. */
   computeLocalReasoningAvailable?: typeof computeLocalReasoningAvailable;

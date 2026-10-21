@@ -154,7 +154,7 @@ export function llmModelDownloadUrl(entry: Extract<ModelEntry, { verified: true 
 
 /**
  * The catalog's own first entry — the shipped default for
- * `AppSettings.localReasoningModelId`, mirroring `DEFAULT_WHISPER_MODEL_ID`
+ * the LOCAL model in `AppSettings.answers`, mirroring `DEFAULT_WHISPER_MODEL_ID`
  * (`src/main/transcription/runtime-locator.ts`). Read once at module load,
  * like `LLM_CATALOG` itself; `assertCatalog` above already guarantees
  * `models` is non-empty, so this never falls through to the throw in

@@ -18,7 +18,7 @@ describe("ShortcutsSection recording flow", () => {
     const state = installFakeApi();
     renderWithProviders(<ShortcutsSection />);
 
-    await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Change" })[0]!);
     expect(state.suspendCalls).toBe(1);
     expect(state.resumeCalls).toBe(0);
 
@@ -34,7 +34,7 @@ describe("ShortcutsSection recording flow", () => {
     renderWithProviders(<ShortcutsSection />);
     const original = state.shortcuts.togglePanel;
 
-    await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Change" })[0]!);
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
@@ -47,7 +47,7 @@ describe("ShortcutsSection recording flow", () => {
     renderWithProviders(<ShortcutsSection />);
     const original = state.shortcuts.togglePanel;
 
-    await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Change" })[0]!);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
@@ -60,7 +60,7 @@ describe("ShortcutsSection recording flow", () => {
     renderWithProviders(<ShortcutsSection />);
     const original = state.shortcuts.togglePanel;
 
-    await user.click(screen.getAllByRole("button", { name: "Record" })[0]!);
+    await user.click(screen.getAllByRole("button", { name: "Change" })[0]!);
     fireEvent.keyDown(document, { key: "a", code: "KeyA" });
 
     await waitFor(() => expect(state.resumeCalls).toBe(1));
@@ -73,12 +73,24 @@ describe("ShortcutsSection recording flow", () => {
     installFakeApi();
     renderWithProviders(<ShortcutsSection />);
 
-    const recordButtons = screen.getAllByRole("button", { name: "Record" });
+    const recordButtons = screen.getAllByRole("button", { name: "Change" });
     await user.click(recordButtons[0]!);
 
-    for (const button of screen.getAllByRole("button", { name: "Record" })) {
+    for (const button of screen.getAllByRole("button", { name: "Change" })) {
       expect(button).toBeDisabled();
     }
+  });
+
+  it("draws one row per shortcut with a keycap and the global footnote", () => {
+    installFakeApi();
+    renderWithProviders(<ShortcutsSection />);
+
+    expect(screen.getByTestId("settings-shortcuts-card")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-shortcut-togglePanel")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-shortcut-askAboutTheCall")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-shortcut-captureScreenshot")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Change" })).toHaveLength(3);
+    expect(screen.getByText("Global: they work while another app has focus.")).toBeInTheDocument();
   });
 
   it("shows a warning next to a binding whose status reads unregistered", () => {

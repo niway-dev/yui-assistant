@@ -23,6 +23,9 @@ function RecapCardImpl({ row }: { row: RecapThreadRow }) {
           start: formatClock(row.coverageStartMs),
           end: formatClock(row.coverageEndMs),
         })}
+        {/* The model that wrote it: recaps run on their own engine
+            (`answers.recap`), not the session's Ask model. */}
+        <span data-testid="recap-model"> · {row.modelId}</span>
       </p>
     </div>
   );

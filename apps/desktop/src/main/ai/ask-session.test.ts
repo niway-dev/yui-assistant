@@ -18,6 +18,13 @@ import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/r
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import type { CaptureCutoff } from "@shared/types/transcription";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ANSWER_MODEL_INFO,
+  BYOK_MODEL_ID_BY_VENDOR,
+  effortFor,
+  type AnswerPreferences,
+  type RequestKind,
+} from "@shared/types";
 import type { LogRecord } from "@shared/types/log";
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import {
@@ -36,6 +43,17 @@ import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "
 import { EMPTY_ANSWER_MESSAGE } from "./chat-provider";
 import { ASK_NO_TERMINAL_MESSAGE, ASK_TIMEOUT_MESSAGE } from "./ask-deadlines";
 import { readEvidence, writeEvidence } from "./evidence-store";
+
+/** What the real resolver attaches for BYOK/GEMINI: the registry's effort for a request kind. */
+const BYOK_GEMINI_PREFERENCES: AnswerPreferences = {
+  version: 1,
+  tier: "BYOK",
+  vendor: "GEMINI",
+  modelId: BYOK_MODEL_ID_BY_VENDOR.GEMINI,
+  localModelId: "local-model",
+};
+const byokGeminiEffort = (kind: RequestKind) =>
+  effortFor(BYOK_GEMINI_PREFERENCES, kind, ANSWER_MODEL_INFO[BYOK_MODEL_ID_BY_VENDOR.GEMINI]);
 
 /** Deadlines short enough to fire within a test's lifetime with no real sleep. */
 const TEST_DEADLINES = { firstChunkMs: 5, overallMs: 5 };
@@ -288,6 +306,55 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         question: null,
         answer: "Nobody has asked you anything yet in this call.",
       }),
+    );
+  });
+
+  it.each([
+    ["the requested model answered", "gemini-3.8-flash", undefined],
+    ["a fallback answered", "gemini-3.5-flash-lite", "gemini-3.8-flash"],
+  ])("records which model answered when %s", async (_case, answeredBy, requested) => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const eventLog = fakeEventLog();
+    const port: ProviderPort = {
+      sendToProvider: () =>
+        (async function* () {
+          yield {
+            type: "done" as const,
+            model: answeredBy,
+            text: "ok",
+            finishReason: "stop" as const,
+          };
+        })(),
+    };
+    const resolveProvider = vi.fn(
+      async (): Promise<ReasoningSessionResult> => ({
+        ok: true,
+        port,
+        modelId: "gemini-3.8-flash",
+        reasoningMode: "gemini",
+      }),
+    );
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "hi" },
+        {
+          profilesRoot,
+          eventLog,
+          resolveProvider: fakeAskProviderResolver(resolveProvider),
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => profilesRoot,
+        },
+        ASK_ID,
+        unaborted(),
+      ),
+    );
+
+    const [saved] = await eventLog.readAll();
+    expect(saved).toMatchObject({ kind: "ask", modelId: answeredBy });
+    expect(saved && "requestedModelId" in saved ? saved.requestedModelId : undefined).toBe(
+      requested,
     );
   });
 
@@ -1030,6 +1097,7 @@ describe("runAsk explain", () => {
       port,
       modelId: "m2",
       reasoningMode: "gemini" as const,
+      effortFor: byokGeminiEffort,
     }));
 
     const events = await drain(
@@ -1059,7 +1127,7 @@ describe("runAsk explain", () => {
     expect(seen!.messages[2]!.content).toContain(EXPLAIN_INSTRUCTION);
     expect(seen!.messages[2]!.content).toContain('searchProfileNotes({"query":"q"})');
     // Depth over speed: an explanation is asked for after the answer.
-    expect(seen!.reasoningEffort).toBe("medium");
+    expect(seen!.reasoningEffort).toBe("high");
     const appended = eventLog.append.mock.calls.at(-1)![0];
     expect(appended).toMatchObject({
       kind: "explanation",
@@ -1586,7 +1654,9 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
   };
 
   /** A provider that answers immediately and keeps the request it was handed. */
-  function recordingProvider(): {
+  function recordingProvider(
+    effort: (kind: RequestKind) => "low" | "medium" | "high" | undefined = byokGeminiEffort,
+  ): {
     resolveProvider: AskProviderResolver;
     transcript: () => string;
     request: () => ProviderRequest | undefined;
@@ -1612,6 +1682,7 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
         port,
         modelId: "gemini-2.5-flash",
         reasoningMode: "gemini",
+        effortFor: effort,
       })),
       transcript: () => {
         const content = captured?.messages[0]?.content;
@@ -1644,6 +1715,29 @@ describe("runAsk with a capture cutoff (spec §7: a fixed barrier, a bounded wai
     );
 
     expect(provider.request()?.reasoningEffort).toBe("low");
+  });
+
+  it("sends no reasoningEffort when the resolver has no effort for the model (a local model)", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const provider = recordingProvider(() => undefined);
+
+    await drain(
+      runAsk(
+        { profileSlug: profile.slug, question: "How do you fetch in React?" },
+        {
+          profilesRoot,
+          eventLog: fakeEventLog(),
+          resolveProvider: provider.resolveProvider,
+          readScreenshotAsDataUrl: vi.fn(),
+          getLocale: () => "en",
+          getSessionDir: () => null,
+        },
+        "ask-local",
+        unaborted(),
+      ),
+    );
+
+    expect(provider.request()?.reasoningEffort).toBeUndefined();
   });
 
   it("prepares the context before reading events, and excludes what was spoken after the cutoff", async () => {

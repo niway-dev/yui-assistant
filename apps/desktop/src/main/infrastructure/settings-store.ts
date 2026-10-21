@@ -3,13 +3,13 @@ import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
   DEFAULT_LLM_MODEL_ID,
-  DEFAULT_REASONING_MODE,
   DEFAULT_TRANSCRIPTION_MODE,
   isAliasDeviceId,
   isAudioMode,
-  isReasoningMode,
   isSetupVersion,
   isThemePreference,
+  defaultAnswerPreferences,
+  migrateAnswerPreferences,
   migrateTranscriptionMode,
   llmCatalogEntry,
   RETIRED_DEFAULT_SHORTCUTS,
@@ -17,6 +17,7 @@ import {
   type AppSettings,
   type ShortcutSettings,
 } from "@shared/types";
+import { log } from "../observability/log";
 
 /**
  * The app's persisted preferences, as a small JSON file.
@@ -49,9 +50,7 @@ export class SettingsStore {
       hasCompletedOnboarding: false,
       setupVersion: 0,
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
-      reasoningMode: DEFAULT_REASONING_MODE,
-      localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-      recapReasoningMode: "local-llama",
+      answers: defaultAnswerPreferences(DEFAULT_LLM_MODEL_ID),
       microphoneDeviceId: null,
     };
     this.cache = this.read();
@@ -117,30 +116,32 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     // the moment another mode is added, which is exactly when a silent
     // fallback would start losing a person's choice.
     transcriptionMode: migrateTranscriptionMode(value.transcriptionMode).mode,
-    reasoningMode: isReasoningMode(value.reasoningMode)
-      ? value.reasoningMode
-      : defaults.reasoningMode,
-    // Validated against the catalog, not a closed enum: a stored id that is
-    // not an `llmCatalogEntry` falls back rather than reaching a path built
-    // instead: a stored id that is not an `llmCatalogEntry` (verified or
-    // not — see that field's own doc comment) falls back rather than
-    // reaching `resolveLocalModelId` with something nothing on disk can
-    // ever match.
-    localReasoningModelId:
-      typeof value.localReasoningModelId === "string" &&
-      llmCatalogEntry(value.localReasoningModelId) !== null
-        ? value.localReasoningModelId
-        : defaults.localReasoningModelId,
-    // Same rule as reasoningMode above, mirrored for the recap engine.
-    recapReasoningMode: isReasoningMode(value.recapReasoningMode)
-      ? value.recapReasoningMode
-      : defaults.recapReasoningMode,
+    // `answers` replaced `reasoningMode`, `localReasoningModelId` and
+    // `recapReasoningMode` (ADR-0069). A file written before then is converted
+    // losslessly, a missing or corrupt value reads as the local default, and a
+    // stored CLOUD/YUI choice is kept as is: it is refused only when something
+    // tries to use it, so it comes back the day the hosted model ships.
+    answers: sanitizeAnswers(value),
     // A concrete device id or nothing; an alias would follow the OS default.
     microphoneDeviceId:
       typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)
         ? value.microphoneDeviceId
         : defaults.microphoneDeviceId,
   };
+}
+
+function sanitizeAnswers(value: Record<string, unknown>): AppSettings["answers"] {
+  const { preferences, migratedFrom } = migrateAnswerPreferences(
+    { answers: value.answers, legacy: value },
+    {
+      defaultLocalModelId: DEFAULT_LLM_MODEL_ID,
+      isLocalModelId: (id) => llmCatalogEntry(id) !== null,
+    },
+  );
+  // Runs on every read and every write, but only a file that still carries the
+  // old fields (or a bad value) reports: the next save writes `answers`.
+  if (migratedFrom !== null) log("info", "settings.answers.migrated", { migratedFrom });
+  return preferences;
 }
 
 /**

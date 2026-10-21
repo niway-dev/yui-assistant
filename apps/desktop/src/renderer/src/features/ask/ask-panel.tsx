@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { BookOpenText, Camera, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
+import { BookOpenText, Camera, Cpu, ImagePlus, ListChecks, PenLine, Sparkles } from "lucide-react";
+import { useSessionAnswerModel } from "@renderer/features/models/use-session-answer-model";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
@@ -121,6 +122,7 @@ export function AskPanel({
   const { currentSession } = useSession();
   const { state, ask, resolvePending, cancel } = useAsk();
   const recap = useRecap();
+  const answerModel = useSessionAnswerModel();
   const [question, setQuestion] = useState("");
   // What the in-flight ask asked, kept so the thread can show it while the
   // answer streams. An object rather than a bare string because `null` is a
@@ -376,7 +378,7 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={assistMe}
-          title={t("ask.assistMeTitle")}
+          aria-description={t("ask.assistMeTitle")}
         >
           <Sparkles size={14} aria-hidden="true" />
           {t("ask.assistMe")}
@@ -386,7 +388,7 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={analyzeScreen}
-          title={t("ask.analyzeScreenTitle")}
+          aria-description={t("ask.analyzeScreenTitle")}
         >
           <Camera size={14} aria-hidden="true" />
           {t("ask.analyzeScreen")}
@@ -401,11 +403,25 @@ export function AskPanel({
             recap.state.status === "context-incomplete"
           }
           onClick={recap.generate}
-          title={t("ask.recap")}
         >
           <ListChecks size={14} aria-hidden="true" />
           {t("ask.recap")}
         </Button>
+        {/* Which model the next Ask requests first; the answer itself says
+            which one replied, fallback included (ADR-0034). */}
+        {answerModel && (
+          <span
+            className={styles.modelChip}
+            role="note"
+            aria-description={t(
+              answerModel.where === "local" ? "ask.modelChipLocalTitle" : "ask.modelChipCloudTitle",
+            )}
+            data-testid="ask-model-chip"
+          >
+            <Cpu size={12} aria-hidden="true" />
+            {t("ask.modelChip", { model: answerModel.modelId })}
+          </span>
+        )}
       </div>
       <div className={styles.row}>
         <PenLine className={styles.pen} aria-hidden="true" />
@@ -432,7 +448,6 @@ export function AskPanel({
           variant="ghost"
           iconOnly
           aria-label={t("panel.saveScreenshot")}
-          title={t("panel.saveScreenshot")}
           disabled={isDisabled}
           onClick={saveScreenshot}
         >

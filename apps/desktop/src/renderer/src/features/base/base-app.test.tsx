@@ -55,7 +55,8 @@ describe("BaseApp", () => {
 
     expect(navItemFor("Home")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Shortcuts" })).toBeInTheDocument();
+    // Shortcuts lives in Settings, not in the sidebar.
+    expect(screen.queryByRole("button", { name: "Shortcuts" })).not.toBeInTheDocument();
     // The brand row shows Yui, idle, in place of the old plain dot mark.
     expect(
       screen.getByRole("navigation").querySelector('svg[data-state="idle"]'),
@@ -64,17 +65,6 @@ describe("BaseApp", () => {
     expect(await screen.findByText("2")).toBeInTheDocument();
     expect(navItemFor("Profiles")).toHaveTextContent("2");
     expect(navItemFor("History")).toHaveTextContent("3");
-  });
-
-  it("clicking Shortcuts renders the shortcuts section's heading", async () => {
-    const user = userEvent.setup();
-    installFakeApi();
-    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
-
-    await user.click(navItemFor("Shortcuts"));
-
-    expect(await screen.findByRole("heading", { name: "Shortcuts" })).toBeInTheDocument();
-    expect(navItemFor("Shortcuts")).toHaveAttribute("aria-current", "page");
   });
 
   it("the footer shows the granted permission summary and the version line, read once", async () => {

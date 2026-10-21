@@ -10,9 +10,9 @@ import {
 import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
 import { formatAccelerator, recordedHotkeyToAccelerator } from "./shortcut-accelerator";
-import styles from "./settings.module.css";
+import styles from "./shortcuts-section.module.css";
+import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
 
 /**
  * One shared `useHotkeyRecorder` for the whole section, not one per row.
@@ -72,21 +72,25 @@ export function ShortcutsSection() {
   };
 
   return (
-    <Card title={t("shortcuts.title")} description={t("shortcuts.description")}>
-      {SHORTCUT_DEFINITIONS.map((definition: ShortcutDefinition) => (
-        <ShortcutRow
-          key={definition.action}
-          definition={definition}
-          accelerator={shortcuts[definition.action]}
-          platform={platform}
-          registered={status[definition.action]}
-          isRecording={recordingAction === definition.action}
-          recordingDisabled={recordingAction !== null && recordingAction !== definition.action}
-          onStartRecording={() => startRecording(definition.action)}
-          onCancelRecording={() => recorder.cancelRecording()}
-        />
-      ))}
-    </Card>
+    <>
+      <SettingsCard data-testid="settings-shortcuts-card">
+        {SHORTCUT_DEFINITIONS.map((definition: ShortcutDefinition) => (
+          <ShortcutRow
+            key={definition.action}
+            definition={definition}
+            accelerator={shortcuts[definition.action]}
+            platform={platform}
+            registered={status[definition.action]}
+            isRecording={recordingAction === definition.action}
+            recordingDisabled={recordingAction !== null && recordingAction !== definition.action}
+            onStartRecording={() => startRecording(definition.action)}
+            onCancelRecording={() => recorder.cancelRecording()}
+          />
+        ))}
+      </SettingsCard>
+      {/* True because every accelerator here goes through `globalShortcut.register` in main (ADR-0049). */}
+      <SettingsFootnote>{t("shortcuts.footnote")}</SettingsFootnote>
+    </>
   );
 }
 
@@ -114,28 +118,40 @@ function ShortcutRow({
   const t = useTranslations();
 
   return (
-    <div className={styles.row}>
-      <div>
-        <div className={styles.label}>{t(definition.label)}</div>
-        <p className={styles.hint}>{t(definition.description)}</p>
-        {!registered && (
-          <p className={styles.warning} role="alert">
-            {t("shortcuts.notRegistered")}
-          </p>
-        )}
-      </div>
-      <div className={styles.shortcutControls}>
-        <span className={styles.accelerator}>
-          {isRecording ? t("shortcuts.recording") : formatAccelerator(accelerator, platform)}
-        </span>
-        {isRecording ? (
-          <Button onClick={onCancelRecording}>{t("common.cancel")}</Button>
-        ) : (
-          <Button onClick={onStartRecording} disabled={recordingDisabled}>
-            {t("shortcuts.record")}
-          </Button>
-        )}
-      </div>
-    </div>
+    <SettingsRow
+      data-testid={`settings-shortcut-${definition.action}`}
+      title={t(definition.label)}
+      description={
+        <>
+          {t(definition.description)}
+          {!registered && (
+            <span className={styles.warning} role="alert">
+              {t("shortcuts.notRegistered")}
+            </span>
+          )}
+        </>
+      }
+      control={
+        <div className={styles.controls}>
+          <kbd className={styles.keycap} data-recording={isRecording || undefined}>
+            {isRecording ? t("shortcuts.recording") : formatAccelerator(accelerator, platform)}
+          </kbd>
+          {isRecording ? (
+            <Button type="button" variant="ghost" onClick={onCancelRecording}>
+              {t("common.cancel")}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onStartRecording}
+              disabled={recordingDisabled}
+            >
+              {t("shortcuts.change")}
+            </Button>
+          )}
+        </div>
+      }
+    />
   );
 }

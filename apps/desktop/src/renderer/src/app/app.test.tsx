@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DEFAULT_LLM_MODEL_ID, type AccountSnapshot, type AppSettings } from "@shared/types";
+import { type AccountSnapshot, type AppSettings } from "@shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_VALID_CODE, installFakeApi as installBaseFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -71,9 +71,13 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     hasCompletedOnboarding: true,
     setupVersion: 1,
     transcriptionMode: "local-parakeet",
-    reasoningMode: "gemini",
-    localReasoningModelId: DEFAULT_LLM_MODEL_ID,
-    recapReasoningMode: "local-llama",
+    answers: {
+      version: 1,
+      tier: "BYOK",
+      vendor: "GEMINI",
+      modelId: "gemini-3.8-flash",
+      localModelId: "qwen3.5-4b-instruct",
+    },
     microphoneDeviceId: null,
     ...patch,
   };

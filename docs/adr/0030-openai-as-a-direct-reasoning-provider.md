@@ -1,7 +1,13 @@
 # ADR 0030 — OpenAI is a second cloud reasoning provider, called directly
 
 - **Status:** accepted by the product owner (2026-10-05). Implemented on branch
-  `feat/openai-provider`; not yet exercised against the live OpenAI API.
+  `feat/openai-provider`; not yet exercised against the live OpenAI API. **Suspended since
+  2026-10-21 by [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md):** the
+  `openai` mode cannot be chosen until the hosted cloud model ships; the adapter stays.
+  **Suspension lifted by
+  [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (implemented on
+  `feat/answering-registry`, 2026-10-21; not verified in the running app):** OpenAI is a selectable
+  vendor under the BYOK tier on that branch.
 - **Date:** 2026-10-05
 - **Amended by:** the 2026-10-16 amendment below (default model).
 - **Amends:** D14's reasoning axis (`gemini | local-llama` becomes
@@ -85,3 +91,12 @@ with `gpt-6-luna` still the fallback: `DEFAULT_OPENAI_MODEL_ID` and
 `OPENAI_FALLBACK_MODEL_IDS` in `packages/overlay-core/src/reasoning-selection.ts`.
 The rest of the decision is unchanged. A live Test of `gpt-6.1-sol` has not been
 run.
+
+## Amendment (2026-10-21): suspended until the hosted cloud model ships
+
+[ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md) closes every cloud
+reasoning mode, `openai` included, until the hosted cloud model ships. Settings lists "OpenAI
+(cloud) — Coming soon" disabled, the OpenAI key row has no key field and no Test, a stored `openai`
+mode is read back as `local-llama`, and main refuses the mode at `settings:update`, `session:start`
+and provider resolution. The adapter, its default model and its tests are unchanged and unreached.
+The decision above returns when ADR-0068 is reopened.

@@ -6,7 +6,9 @@ description: What the overlay app is, how a session flows through it, and where 
 `apps/desktop` is the product being built (shipped under the display name Yui,
 ADR-0028): a desktop overlay that listens to a live conversation, keeps a
 transcript, and answers questions about it. Transcription always runs on the
-machine; answers run locally or with a cloud provider the person chose.
+machine. Answers run where the person chooses: Yui Cloud is "Coming soon" and
+cannot be chosen yet, while This Mac and Own key (Gemini, OpenAI, Anthropic) are
+selectable (ADR-0068, ADR-0069). See [Answering](/features/answering).
 
 It shares no code with the Hono pattern the rest of this site documents. Those
 apps are the template it was scaffolded from. `apps/web` is no longer inert:
@@ -18,11 +20,12 @@ For the journey a person takes, from first launch to the end of a session, read
 
 ## What runs where
 
-| Concern       | Engine                                                          | Weights                                         |
-| ------------- | --------------------------------------------------------------- | ----------------------------------------------- |
-| Transcription | sherpa-onnx `v1.13.8` offline websocket server, a child process | Parakeet TDT 0.6B v3 int8, 670 MB, 25 languages |
-| Local answers | llama.cpp `b10865` (`llama-server`), a child process            | Qwen3.5 2B / 4B / 9B or Phi-3.5 mini, Q4_K_M    |
-| Cloud answers | Gemini, OpenAI or Anthropic, with the person's own API key      | none                                            |
+| Concern           | Engine                                                                  | Weights                                         |
+| ----------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| Transcription     | sherpa-onnx `v1.13.8` offline websocket server, a child process         | Parakeet TDT 0.6B v3 int8, 670 MB, 25 languages |
+| Local answers     | llama.cpp `b10865` (`llama-server`), a child process                    | Qwen3.5 2B / 4B / 9B or Phi-3.5 mini, Q4_K_M    |
+| Own-key answers   | Gemini, OpenAI or Anthropic over the network, with the person's own key | none                                            |
+| Yui Cloud answers | Yui's hosted model — "Coming soon", not selectable                      | none                                            |
 
 Sources: `apps/desktop/src/main/transcription/sherpa-process.ts`,
 `apps/desktop/src/main/transcription/runtime-locator.ts`,
@@ -31,10 +34,18 @@ Sources: `apps/desktop/src/main/transcription/sherpa-process.ts`,
 - **Transcription has one engine** (ADR-0025). The second value on the
   transcription axis, `gemini-live`, is listed but not built: Home shows it
   disabled and main refuses it.
-- **Answers have four modes**: `gemini`, `openai`, `anthropic` and
-  `local-llama` (`packages/overlay-core/src/reasoning-selection.ts`; ADR-0030,
-  ADR-0031). The mode the person chose is the only provider called; there is no
-  fallback from one provider to another (ADR-0038). The default is `local-llama`.
+- **Answers are chosen on four axes**: tier (`CLOUD`, `LOCAL`, `BYOK`), vendor, model
+  and model options such as effort, stored as one `answers` object in the settings
+  (`packages/domain/src/answering/`; ADR-0069, ADR-0071, ADR-0030, ADR-0031).
+  The vendor the person chose is the only provider called; there is no fallback
+  from one provider to another (ADR-0038). The default is This Mac (`LOCAL` /
+  `LLAMA_CPP` / the catalog default). **Own key (`BYOK`) and This Mac are
+  selectable; Yui Cloud is "Coming soon"** (`CLOUD` is `coming-soon` in the
+  registry): every screen draws it disabled, a stored Cloud choice is kept but
+  runs on This Mac, and main refuses it at `settings:update` and `session:start`.
+  The full table is generated in `docs/reference/answering-registry.md`. Local
+  models are noticeably slower than the cloud ones and work the Mac harder, and
+  the app says so where answers are chosen.
 - **Engines ship inside the signed app, weights do not** (ADR-0024). The app
   looks for its bundled `engines/` directory first and falls back to
   `userData/runtimes/` for development installs. Weights are downloaded into

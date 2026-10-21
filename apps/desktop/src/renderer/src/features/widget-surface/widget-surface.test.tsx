@@ -48,7 +48,10 @@ async function renderSurface(
 }
 
 function widgetButton(name: string): HTMLElement {
-  return within(screen.getByTestId("widget")).getByRole("button", { name });
+  // Ask and the panel toggle carry their shortcut after the name.
+  return within(screen.getByTestId("widget")).getByRole("button", {
+    name: (accessibleName) => accessibleName === name || accessibleName.startsWith(`${name} `),
+  });
 }
 
 /**
@@ -206,7 +209,7 @@ describe("WidgetSurface", () => {
 
     // The test harness seeds "mac" by default (`renderWithProviders`'s own
     // doc comment) — no separator, and CommandOrControl reads as ⌘ alone.
-    expect(widgetButton(t.hidePanel)).toHaveAttribute("title", "Hide the panel ⌘\\");
+    expect(widgetButton("Hide the panel ⌘\\")).toBeInTheDocument();
   });
 
   it("shows the bound askAboutTheCall accelerator on Ask, not the mock's", async () => {

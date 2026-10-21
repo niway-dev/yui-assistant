@@ -143,7 +143,13 @@ export type {
   AskStreamEvent,
   ProviderStreamEvent,
 } from "./ask";
-export { digestAwaitsRetry, isSessionSettings, readSessionSettings } from "./session";
+export {
+  digestAwaitsRetry,
+  isSessionSettings,
+  readSessionSettings,
+  recordableSessionSettings,
+  sessionAnswers,
+} from "./session";
 export type {
   CurrentSession,
   DigestRunOutcome,
@@ -223,3 +229,4 @@ export type {
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
 export * from "./main-window-mode";
+export * from "./answering";

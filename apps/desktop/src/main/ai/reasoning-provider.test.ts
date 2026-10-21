@@ -13,6 +13,12 @@ import { dirname, join } from "node:path";
 import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogRecord } from "@shared/types/log";
+import {
+  BYOK_MODEL_ID_BY_VENDOR,
+  selectionFromReasoningMode,
+  type AnswerPreferences,
+  type ReasoningMode,
+} from "@shared/types";
 import { LLM_CATALOG, type ModelEntry } from "@shared/models/llm-catalog";
 import { clearSinks, registerSink, setLogLevel } from "../observability/log";
 import { createGeminiSdkClient } from "./gemini-sdk-client";
@@ -22,8 +28,8 @@ import { createLocalProvider } from "../reasoning/local-provider";
 import { llamaBinaryPath, llamaModelPath } from "../transcription/runtime-locator";
 import {
   computeLocalReasoningAvailable,
+  localModelIdFor,
   resolveReasoningProvider,
-  resolveSessionOrSettingsModelId,
 } from "./reasoning-provider";
 import type { CredentialsStore } from "./credentials-store";
 
@@ -60,6 +66,11 @@ vi.mock("../reasoning/local-provider", () => ({
   })),
 }));
 
+/** Answer preferences for a legacy mode: BYOK for a cloud one, LOCAL on the given catalog id for `local-llama`. */
+function answersFor(mode: ReasoningMode, localModelId: string): AnswerPreferences {
+  return { version: 1, ...selectionFromReasoningMode(mode, localModelId), localModelId };
+}
+
 function fakeCredentialsStore(
   apiKey: string | null,
   openaiApiKey: string | null = null,
@@ -91,10 +102,9 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
       {
         credentialsStore: fakeCredentialsStore("a-real-looking-but-fake-key"),
         profilesRoot: "/does/not/matter",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -111,10 +121,9 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
       {
         credentialsStore: fakeCredentialsStore("a-real-looking-but-fake-key"),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -133,10 +142,9 @@ describe("resolveReasoningProvider — the confidential hard stop, at the real a
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -172,11 +180,10 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", "phi-3.5-mini-instruct"),
         localReasoningAvailable: true,
         localReasoningBaseUrl: null,
         localReasoningPort: port,
-        localReasoningModelId: "phi-3.5-mini-instruct",
       },
     );
     expect(result).toMatchObject({ ok: true, port, reasoningMode: "local-llama" });
@@ -190,10 +197,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore("unused"),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -211,10 +217,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(overridden.ok).toBe(true);
@@ -226,10 +231,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(defaulted.ok).toBe(true);
@@ -241,8 +245,8 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
     expect(defaulted.modelId).toBe(firstCatalogEntry.id);
   });
 
-  // C1 (final-review.md): before `ResolveReasoningProviderDeps.localReasoningModelId`
-  // existed, `resolveLocalModelId`'s only fallback was the catalog's first
+  // C1 (final-review.md): before the selection reached this function
+  // through `answers`, `resolveLocalModelId`'s only fallback was the catalog's first
   // entry, with no way to see what a person had actually selected in
   // Settings — so selecting and downloading the catalog's *second* entry
   // would report `localReasoningAvailable: true` about that entry while
@@ -250,7 +254,7 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   // directly, at the seam where the two used to diverge: no profile
   // override, a *non-default* selection, and the resolved modelId follows
   // the selection rather than the catalog's own ordering.
-  it("uses the selected entry (ResolveReasoningProviderDeps.localReasoningModelId) as the fallback when the profile carries no override — not the catalog's first entry", async () => {
+  it("uses the selected entry (the LOCAL selection in `answers`) as the fallback when the profile carries no override — not the catalog's first entry", async () => {
     const firstCatalogEntry = LLM_CATALOG.models[0];
     const secondCatalogEntry = LLM_CATALOG.models[1];
     if (!firstCatalogEntry || !secondCatalogEntry) {
@@ -264,10 +268,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("local-llama", secondCatalogEntry.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: secondCatalogEntry.id,
       },
     );
 
@@ -288,10 +291,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(true);
@@ -317,10 +319,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", firstCatalogEntry.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: firstCatalogEntry.id,
       },
     );
 
@@ -340,10 +341,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     await resolveReasoningProvider(
@@ -351,10 +351,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -362,24 +361,35 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
   });
 
   // ADR-0015 "Model precedence": profile `model:` override (D12) beats the
-  // session's own Home choice, which beats the Settings default. The three
-  // tests below pin each layer of that chain independently, at the two
-  // places it is decided: `resolveSessionOrSettingsModelId` (layer
-  // session-vs-settings, called by `index.ts`'s `resolveProviderWithMode`
-  // before this function ever runs) and `resolveLocalModelId` (layer
-  // profile-vs-selection, exercised through `resolveReasoningProvider`'s own
-  // `modelId`, since it is not itself exported).
+  // session's own Home choice, which beats the Settings default. The caller
+  // passes the session's `answers` or the Settings ones, so the last two layers
+  // meet in `localModelIdFor`; the first is `resolveLocalModelId`, exercised
+  // through `resolveReasoningProvider`'s own `modelId` since it is not exported.
   describe("model precedence — profile override > session choice > Settings default", () => {
-    it("resolveSessionOrSettingsModelId: the session's own choice wins over the Settings default", () => {
-      expect(resolveSessionOrSettingsModelId("qwen3.5-2b-instruct", "qwen3.5-9b-instruct")).toBe(
+    it("localModelIdFor: the stored localModelId, whatever the tier", () => {
+      expect(localModelIdFor(answersFor("local-llama", "qwen3.5-2b-instruct"))).toBe(
+        "qwen3.5-2b-instruct",
+      );
+      expect(localModelIdFor(answersFor("gemini", "qwen3.5-2b-instruct"))).toBe(
         "qwen3.5-2b-instruct",
       );
     });
 
-    it("resolveSessionOrSettingsModelId: the Settings default applies when no session id is given (no session active)", () => {
-      expect(resolveSessionOrSettingsModelId(undefined, "qwen3.5-9b-instruct")).toBe(
-        "qwen3.5-9b-instruct",
+    it("a confidential profile of a BYOK user answers on the stored localModelId, not the catalog default", async () => {
+      const stored = "qwen3.5-2b-instruct";
+      expect(stored).not.toBe(LLM_CATALOG.models[0]!.id);
+      const result = await resolveReasoningProvider(
+        { slug: "interview", confidential: true, model: null },
+        {
+          credentialsStore: fakeCredentialsStore("gemini-key"),
+          profilesRoot: "/profiles",
+          answers: answersFor("gemini", stored),
+          localReasoningAvailable: true,
+          localReasoningBaseUrl: "http://127.0.0.1:9999",
+        },
       );
+      expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama", modelId: stored });
+      expect(createGeminiProvider).not.toHaveBeenCalled();
     });
 
     it("a profile's local model: override wins over the session's own choice", async () => {
@@ -388,13 +398,10 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         {
           credentialsStore: fakeCredentialsStore(null),
           profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
+          answers: answersFor("local-llama", "qwen3.5-2b-instruct"),
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
-          // Stands in for the session's own choice, as threaded by
-          // index.ts's resolveProviderWithMode via
-          // resolveSessionOrSettingsModelId above.
-          localReasoningModelId: "qwen3.5-2b-instruct",
+          // `answers` stands in for the session's own choice.
         },
       );
       expect(result.ok).toBe(true);
@@ -408,10 +415,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         {
           credentialsStore: fakeCredentialsStore(null),
           profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
+          answers: answersFor("local-llama", "qwen3.5-2b-instruct"),
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
-          localReasoningModelId: "qwen3.5-2b-instruct",
         },
       );
       expect(result.ok).toBe(true);
@@ -426,13 +432,12 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
         {
           credentialsStore: fakeCredentialsStore(null),
           profilesRoot: "/profiles",
-          globalReasoningMode: "gemini",
+          answers: answersFor("local-llama", "qwen3.5-9b-instruct"),
           localReasoningAvailable: true,
           localReasoningBaseUrl: "http://127.0.0.1:9999",
           // The session's choice, deliberately NOT the catalog's first
           // entry — otherwise this could not distinguish "falls back to the
           // session's choice" from "falls back to the catalog default".
-          localReasoningModelId: "qwen3.5-9b-instruct",
         },
       );
       expect(result.ok).toBe(true);
@@ -448,10 +453,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore("unused"),
         profilesRoot: "/profiles",
-        globalReasoningMode: "local-llama",
+        answers: answersFor("local-llama", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(true);
@@ -465,12 +469,11 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         // Explicitly null: local reasoning is "available" in the sense of
         // the catalog/binary, but nothing is actually listening yet.
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(false);
@@ -486,10 +489,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(result.ok).toBe(false);
@@ -509,10 +511,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "local-llama",
+        answers: answersFor("local-llama", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(noModel.ok).toBe(false);
@@ -523,10 +524,9 @@ describe("resolveReasoningProvider — routes to the local ProviderPort when the
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "local-llama",
+        answers: answersFor("local-llama", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
     expect(noServer.ok).toBe(false);
@@ -643,10 +643,9 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
         // the missing-credential path silently absorbing it either way.
         credentialsStore: fakeCredentialsStore("a-real-looking-but-fake-key"),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: computeLocalReasoningAvailable(userData, VERIFIED_TEST_ENTRY),
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -669,10 +668,9 @@ describe("resolveReasoningProvider — a confidential profile gated by real, com
       {
         credentialsStore: fakeCredentialsStore(null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "gemini",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: computeLocalReasoningAvailable(userData),
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -695,10 +693,9 @@ describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, "sk-test-openai-key-123456"),
         profilesRoot: "/profiles",
-        globalReasoningMode: "openai",
+        answers: answersFor("openai", "qwen"),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: "qwen",
       },
     );
 
@@ -711,10 +708,9 @@ describe("resolveReasoningProvider — openai mode (ADR-0030)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "openai",
+        answers: answersFor("openai", "qwen"),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: "qwen",
       },
     );
     if (!result.ok) throw new Error("expected a port");
@@ -745,10 +741,9 @@ describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
         profilesRoot: "/profiles",
-        globalReasoningMode: "anthropic",
+        answers: answersFor("anthropic", "qwen"),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: "qwen",
       },
     );
 
@@ -772,10 +767,9 @@ describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, null, null),
         profilesRoot: "/profiles",
-        globalReasoningMode: "anthropic",
+        answers: answersFor("anthropic", "qwen"),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: "qwen",
       },
     );
     if (!result.ok) throw new Error("expected a port");
@@ -803,10 +797,9 @@ describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
         profilesRoot: "/profiles",
-        globalReasoningMode: "anthropic",
+        answers: answersFor("anthropic", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: false,
         localReasoningBaseUrl: null,
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
@@ -822,15 +815,147 @@ describe("resolveReasoningProvider — anthropic mode (ADR-0031)", () => {
       {
         credentialsStore: fakeCredentialsStore(null, null, ANTHROPIC_KEY),
         profilesRoot: "/profiles",
-        globalReasoningMode: "anthropic",
+        answers: answersFor("anthropic", LLM_CATALOG.models[0]!.id),
         localReasoningAvailable: true,
         localReasoningBaseUrl: "http://127.0.0.1:9999",
-        localReasoningModelId: LLM_CATALOG.models[0]!.id,
       },
     );
 
     expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
     expect(createLocalProvider).toHaveBeenCalledWith("http://127.0.0.1:9999");
     expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveReasoningProvider — the answering tree decides what answers (ADR-0069)", () => {
+  const cloudYui: AnswerPreferences = {
+    version: 1,
+    tier: "CLOUD",
+    vendor: "YUI",
+    modelId: "yui-cloud",
+    localModelId: LLM_CATALOG.models[0]!.id,
+  };
+
+  it("a stored CLOUD/YUI choice resolves to the local port with the default model", async () => {
+    const credentialsStore = fakeCredentialsStore("gemini-key", "sk-openai", "sk-ant-key");
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore,
+        profilesRoot: "/profiles",
+        answers: cloudYui,
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:9999",
+      },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      reasoningMode: "local-llama",
+      modelId: LLM_CATALOG.models[0]!.id,
+    });
+    expect(createLocalProvider).toHaveBeenCalledTimes(1);
+    expect(createGeminiProvider).not.toHaveBeenCalled();
+    expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+
+  it("BYOK/ANTHROPIC resolves to the Anthropic port with claude-sonnet-5-5", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: false, model: null },
+      {
+        credentialsStore: fakeCredentialsStore(null, null, "sk-ant-key"),
+        profilesRoot: "/profiles",
+        answers: {
+          version: 1,
+          tier: "BYOK",
+          vendor: "ANTHROPIC",
+          modelId: "claude-sonnet-5-5",
+          localModelId: LLM_CATALOG.models[0]!.id,
+        },
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: null,
+      },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      reasoningMode: "anthropic",
+      modelId: "claude-sonnet-5-5",
+    });
+    expect(createAnthropicProvider).toHaveBeenCalledTimes(1);
+    expect(createLocalProvider).not.toHaveBeenCalled();
+  });
+
+  it("a confidential profile with BYOK preferences builds the local port and never a vendor port", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "interview", confidential: true, model: null },
+      {
+        credentialsStore: fakeCredentialsStore("gemini-key", "sk-openai", "sk-ant-key"),
+        profilesRoot: "/profiles",
+        answers: answersFor("gemini", LLM_CATALOG.models[0]!.id),
+        localReasoningAvailable: true,
+        localReasoningBaseUrl: "http://127.0.0.1:1",
+      },
+    );
+
+    expect(result).toMatchObject({ ok: true, reasoningMode: "local-llama" });
+    expect(createLocalProvider).toHaveBeenCalledTimes(1);
+    expect(createGeminiSdkClient).not.toHaveBeenCalled();
+    expect(createGeminiProvider).not.toHaveBeenCalled();
+    expect(createAnthropicProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveReasoningProvider — effort per request kind comes from the answering registry", () => {
+  const deps = (answers: AnswerPreferences) => ({
+    credentialsStore: fakeCredentialsStore("key"),
+    profilesRoot: "/profiles",
+    answers,
+    localReasoningAvailable: true,
+    localReasoningBaseUrl: "http://127.0.0.1:9999",
+  });
+  const byok = (): AnswerPreferences => ({
+    version: 1,
+    tier: "BYOK",
+    vendor: "GEMINI",
+    modelId: BYOK_MODEL_ID_BY_VENDOR.GEMINI,
+    localModelId: LLM_CATALOG.models[0]!.id,
+  });
+
+  it("a live Ask on BYOK/GEMINI is low, Explain high, recap and digest medium, key test low", async () => {
+    const result = await resolveReasoningProvider({ slug: "p", confidential: false }, deps(byok()));
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("shortAnswer")).toBe("low");
+    expect(result.effortFor?.("explanation")).toBe("high");
+    expect(result.effortFor?.("recap")).toBe("medium");
+    expect(result.effortFor?.("digest")).toBe("medium");
+    expect(result.effortFor?.("keyTest")).toBe("low");
+  });
+
+  it("a local model has no effort for any kind", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "p", confidential: false },
+      deps(answersFor("local-llama", LLM_CATALOG.models[0]!.id)),
+    );
+    if (!result.ok) throw new Error("unreachable");
+    for (const kind of ["shortAnswer", "explanation", "recap", "digest", "keyTest"] as const) {
+      expect(result.effortFor?.(kind)).toBeUndefined();
+    }
+  });
+
+  it("a confidential profile kept on this Mac has no effort even when a BYOK model is chosen", async () => {
+    const result = await resolveReasoningProvider({ slug: "p", confidential: true }, deps(byok()));
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("explanation")).toBeUndefined();
+  });
+
+  it("a stored options.explanation.effort of medium is honoured when the model lists it", async () => {
+    const result = await resolveReasoningProvider(
+      { slug: "p", confidential: false },
+      deps({ ...byok(), options: { explanation: { effort: "medium" } } }),
+    );
+    if (!result.ok) throw new Error("unreachable");
+    expect(result.effortFor?.("explanation")).toBe("medium");
+    expect(result.effortFor?.("shortAnswer")).toBe("low");
   });
 });

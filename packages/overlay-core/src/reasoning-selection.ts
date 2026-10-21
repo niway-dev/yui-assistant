@@ -101,7 +101,9 @@ export const DEFAULT_TRANSCRIPTION_MODE: TranscriptionMode = "local-parakeet";
  * installs. A default should name the thing the product is set up to do.
  *
  * `gemini` remains a first-class choice; it is simply no longer what someone
- * who has chosen nothing gets.
+ * who has chosen nothing gets. The desktop app's answering tree (ADR-0069)
+ * decides which tiers can run; this package still models all four modes,
+ * because stored sessions carry them.
  */
 export const DEFAULT_REASONING_MODE: ReasoningMode = "local-llama";
 

@@ -485,58 +485,6 @@
 
 /* ---- Stage 1: answers ---- */
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-.whereCard {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 1rem;
-  border: 1px solid var(--ov-line);
-  border-radius: var(--radius-card);
-  background: var(--ov-plane);
-  cursor: pointer;
-}
-
-.whereCard input {
-  accent-color: var(--ov-accent);
-}
-
-.whereCard[data-checked="true"] {
-  border-color: var(--border-strong);
-  background: var(--ov-hover);
-}
-
-.whereCard:has(input:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.whereHead {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.whereTitle {
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
-/* The design's third line: where the cost or the provider list shows. */
-.footNote {
-  margin-top: auto;
-  color: var(--text-tertiary);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  line-height: 1.45;
-}
-
 .lockNote {
   display: flex;
   align-items: flex-start;
@@ -550,18 +498,6 @@
 .lockNote svg {
   flex: none;
   margin-top: 0.1875rem;
-  color: var(--status-success);
-}
-
-.tag {
-  padding: 0.125rem 0.5rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-
-.tag[data-tone="recommended"] {
-  background: var(--status-success-quiet);
   color: var(--status-success);
 }
 

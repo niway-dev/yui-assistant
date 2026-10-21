@@ -26,8 +26,9 @@ import {
 import {
   digestAwaitsRetry,
   readSessionSettings,
+  sessionAnswers,
+  type AnswerPreferences,
   type CurrentSession,
-  type ReasoningMode,
   type SessionSettings,
 } from "@shared/types";
 import type { AppSettings } from "@shared/types/settings";
@@ -44,8 +45,7 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     audioMode: settings.audioMode,
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
-    reasoningMode: settings.reasoningMode,
-    localReasoningModelId: settings.localReasoningModelId,
+    answers: settings.answers,
     // No `transcriptionModelId`: the only engine ships one checkpoint
     // (ADR-0022/0025), so a new session has nothing to record. The field
     // stays on `SessionSettings` for records written before that.
@@ -53,54 +53,37 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
 }
 
 /**
- * Which reasoning-mode preference a *live Ask* should resolve against: the
- * *current* session's own frozen `SessionSettings.reasoningMode` when one
- * is active, `globalMode` (`AppSettings.reasoningMode`) otherwise.
- * `buildAskProviderResolver` below is the one real caller — pulled out as a
- * pure function so the choice itself is unit-testable without standing up
- * a whole `SessionManager`/Electron composition.
+ * Which answer preferences a *live Ask* should resolve against: the *current*
+ * session's own frozen `answers` when one is active (its legacy
+ * `reasoningMode` read through `sessionAnswers` when it predates them), the
+ * global `AppSettings.answers` otherwise. `buildAskProviderResolver` below is
+ * the one real caller, a pure function so the choice is unit-testable without
+ * a whole `SessionManager`.
  *
- * Closes I2 (`task-5-review.md`):
- * Home's own copy promises "these are this session's settings — change
- * them here and they hold for this call only," and before this, reasoning
- * mode was the one exception — the session's own choice was persisted
- * (`sessionSettingsFrom` above, `session-manager.ts`'s `startSession`) but
- * never read back, so picking "Local model" on Home changed nothing about
- * what actually answered.
+ * Home promises "these are this session's settings: change them here and they
+ * hold for this call only", so a session's own choice must win over a later
+ * Settings change (I2, `task-5-review.md`).
  *
- * **The post-session digest never calls this function — it cannot,
- * structurally.** An earlier version of this fix had `index.ts` hand *one*
- * shared closure to both the Ask path and the digest, this function's
- * `currentSession` read at call time inside it — which meant a digest
- * resolved against whatever session happened to be live *when the digest
- * itself ran*, not the digested session's own choice and not the global
- * preference either (N1, `task-5-rereview.md`: reachable through History's
- * manual "Generate summary" retry, or the `closeSession` → un-awaited
- * `runDigestDetached` race). A later round found that splitting the
- * *behaviour* into `resolveProviderForAsk`/`resolveProviderForDigest`
- * still left both closing over one shared `deps` object — `getCurrentSession`
- * stayed in the digest builder's lexical scope even though its body never
- * called it, so a one-line edit inside that builder could silently
- * reintroduce N1 (`task-5-rereview-2.md`, New 1). `buildDigestProviderResolver`
- * below takes a `deps` type with no `getCurrentSession` field on it at
- * all — not omitted from what its body happens to call, omitted from what
- * it could type-check calling. See that function's own comment.
- *
- * That round stopped one step short, though: "no `getCurrentSession`" rules
- * out the *live* session, but the version that shipped then resolved every
- * digest against `deps.getGlobalReasoningMode()` alone regardless of what
- * the digested session itself ran with — so a session recorded
- * `reasoningMode: "local-llama"` still had its digest fail for a missing
- * Gemini key on a machine with no cloud credentials configured at all. See
- * `buildDigestProviderResolver`'s own updated comment for the actual fix:
- * the digested session's own recorded settings, read by id, not the live
- * session and not the global default either.
+ * **The post-session digest never calls this function, structurally.** Its
+ * resolver is built from `buildDigestProviderResolver` below, whose `deps` has
+ * no `getCurrentSession` field at all: a digest for session A cannot resolve
+ * against whichever session happens to be live when it runs (N1, New 1 of the
+ * earlier re-reviews). It reads the digested session's own recorded answers
+ * by id instead.
  */
-export function resolveEffectiveReasoningMode(
+export function resolveEffectiveAnswers(
   currentSession: CurrentSession | null,
-  globalMode: ReasoningMode,
-): ReasoningMode {
-  return currentSession?.settings.reasoningMode ?? globalMode;
+  globalAnswers: AnswerPreferences,
+): AnswerPreferences {
+  return currentSession ? sessionAnswers(currentSession.settings) : globalAnswers;
+}
+
+/**
+ * The preferences a recap resolves against: `answers.recap` laid over the main
+ * selection when present, else `answers` itself. Options stay the main ones.
+ */
+export function recapAnswers(answers: AnswerPreferences): AnswerPreferences {
+  return answers.recap === undefined ? answers : { ...answers, ...answers.recap };
 }
 
 /** A profile as `resolveReasoningProvider` (`reasoning-provider.ts`) needs it — duplicated here rather than imported, to keep this file free of a main-only module. */
@@ -112,14 +95,12 @@ export interface ReasoningProviderProfile {
   notesTool?: boolean;
 }
 
-/** What both resolver builders below share: the core call, taking `reasoningMode` as an explicit argument rather than deriving it themselves. */
+/** What both resolver builders below share: the core call, taking the answer preferences as an explicit argument rather than deriving it themselves. */
 interface ReasoningProviderResolverDeps {
-  getGlobalReasoningMode: () => ReasoningMode;
-  resolveProviderWithMode: (
+  getGlobalAnswers: () => AnswerPreferences;
+  resolveProviderWithAnswers: (
     profile: ReasoningProviderProfile,
-    reasoningMode: ReasoningMode,
-    /** The session's own local model; the Settings default when absent. */
-    localReasoningModelId?: string,
+    answers: AnswerPreferences,
   ) => Promise<ReasoningSessionResult>;
 }
 
@@ -180,7 +161,7 @@ export type DigestProviderResolver = ((
  * {@link DigestProviderResolver}: `buildRecapProviderResolver`'s `deps` type
  * below has no `getCurrentSession` field either, for the exact same reason
  * `buildDigestProviderResolver`'s doc comment gives — a recap run must
- * resolve against `settings.recapReasoningMode`, never whatever session
+ * resolve against `settings.answers.recap`, never whatever session
  * happens to be live when the run executes.
  */
 export type RecapProviderResolver = ((
@@ -221,7 +202,7 @@ export function fakeRecapProviderResolver(
 }
 
 /**
- * The Ask path's own resolver: `resolveEffectiveReasoningMode(getCurrentSession(), …)`
+ * The Ask path's own resolver: `resolveEffectiveAnswers(getCurrentSession(), …)`
  * — the live session's own choice, falling back to the global preference.
  * This is round 1's fix (I2, `task-5-review.md`) and must keep working
  * exactly as before. `index.ts`'s `bootstrap()` is the one real caller.
@@ -231,19 +212,19 @@ export function buildAskProviderResolver(
 ): AskProviderResolver {
   return ((profile) => {
     const currentSession = deps.getCurrentSession();
-    return deps.resolveProviderWithMode(
+    return deps.resolveProviderWithAnswers(
       profile,
-      resolveEffectiveReasoningMode(currentSession, deps.getGlobalReasoningMode()),
-      currentSession?.settings.localReasoningModelId,
+      resolveEffectiveAnswers(currentSession, deps.getGlobalAnswers()),
     );
   }) as AskProviderResolver;
 }
 
 /**
  * The digest path's own resolver: the *digested session's own* recorded
- * `settings.reasoningMode`/`settings.localReasoningModelId` — read fresh,
+ * `settings.answers` (or, for a session older than that field, its legacy
+ * `reasoningMode`) — read fresh,
  * by the explicit `sessionId` this function is called with, via
- * `deps.getSessionSettings`; falls back to `deps.getGlobalReasoningMode()`
+ * `deps.getSessionSettings`; falls back to `deps.getGlobalAnswers()`
  * only when that session has no recorded settings at all (a session
  * written before the field existed, or a corrupt record `isSessionSettings`
  * rejects). This function's own `deps` parameter still has no
@@ -260,16 +241,16 @@ export function buildAskProviderResolver(
  * write, so a digest for session A cannot resolve against whatever session
  * happens to be live when that digest actually runs (a manual "Generate
  * summary" retry during another session, or the `closeSession` →
- * un-awaited `runDigestDetached` race — see `resolveEffectiveReasoningMode`'s
+ * un-awaited `runDigestDetached` race — see `resolveEffectiveAnswers`'s
  * own doc comment for both).
  *
  * **That round fixed N1 for real, but stopped one step short of the actual
  * bug.** "No `getCurrentSession`" only rules out the *live* session — it
  * does not by itself say which session's settings a digest *should* read,
- * and the version that shipped then read `deps.getGlobalReasoningMode()`
+ * and the version that shipped then read the global answers
  * alone, unconditionally. Every digest resolved against the `AppSettings`
  * default regardless of what the digested session itself ran with — so a
- * session recorded `reasoningMode: "local-llama"` still had its digest
+ * session recorded on the local model still had its digest
  * fail for a missing Gemini key on a machine with no cloud credentials
  * configured at all (proven from real `session.json` files on disk: 15 of
  * 15 stored sessions failed exactly this way). The right source was never
@@ -299,10 +280,12 @@ export function buildDigestProviderResolver(
 ): DigestProviderResolver {
   return (async (sessionId, profile) => {
     const sessionSettings = await deps.getSessionSettings(sessionId);
-    return deps.resolveProviderWithMode(
+    // `sessionAnswers` also reads a session recorded before `answers` existed
+    // through its legacy `reasoningMode`. Whether the recorded choice can run
+    // now is the answering tree's call, made when the provider is resolved.
+    return deps.resolveProviderWithAnswers(
       profile,
-      sessionSettings?.reasoningMode ?? deps.getGlobalReasoningMode(),
-      sessionSettings?.localReasoningModelId,
+      sessionSettings ? sessionAnswers(sessionSettings) : deps.getGlobalAnswers(),
     );
   }) as DigestProviderResolver;
 }
@@ -328,18 +311,21 @@ export async function readStoredSessionSettings(
 }
 
 /**
- * The recap job's own resolver: `deps.getRecapReasoningMode()`
- * (`settings.recapReasoningMode`), and nothing else — mirrors
+ * The recap job's own resolver: `recapAnswers(deps.getGlobalAnswers())`
+ * (`settings.answers.recap` over `settings.answers`), and nothing else — mirrors
  * {@link buildDigestProviderResolver} exactly, including that its own `deps`
  * parameter type has no `getCurrentSession` field to call. `index.ts`'s
  * `bootstrap()` is the one real caller.
  */
 export function buildRecapProviderResolver(deps: {
-  getRecapReasoningMode: () => ReasoningMode;
-  resolveProviderWithMode: ReasoningProviderResolverDeps["resolveProviderWithMode"];
+  getGlobalAnswers: () => AnswerPreferences;
+  resolveProviderWithAnswers: ReasoningProviderResolverDeps["resolveProviderWithAnswers"];
 }): RecapProviderResolver {
   return ((profile) =>
-    deps.resolveProviderWithMode(profile, deps.getRecapReasoningMode())) as RecapProviderResolver;
+    deps.resolveProviderWithAnswers(
+      profile,
+      recapAnswers(deps.getGlobalAnswers()),
+    )) as RecapProviderResolver;
 }
 
 export interface SessionEventLog {

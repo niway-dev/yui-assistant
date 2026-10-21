@@ -25,7 +25,7 @@ export type ShareVisibilityVariant = "corner" | "pill" | "slim" | "line";
  * only from `useCaptureVisibility`, which only ever holds what main reported.
  *
  * Status only, by the owner's decision: the mode changes in Settings alone,
- * so no indicator is a control. Its tooltip says where to change it.
+ * so no indicator is a control. Its description says where to change it.
  */
 export function ShareVisibilityIndicator({ variant }: { variant: ShareVisibilityVariant }) {
   const t = useTranslations();
@@ -55,7 +55,7 @@ export function ShareVisibilityIndicator({ variant }: { variant: ShareVisibility
       data-testid="share-visibility"
       role="status"
       aria-label={variant === "corner" || variant === "line" ? undefined : label}
-      title={`${label}. ${detail}`}
+      aria-description={`${label}. ${detail}`}
     >
       <Icon size={variant === "slim" ? 14 : 12} aria-hidden="true" />
       <span>{text}</span>

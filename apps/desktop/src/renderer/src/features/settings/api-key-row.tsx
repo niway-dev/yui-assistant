@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import type { GeminiKeyVerification } from "@shared/types";
 import { Button } from "@renderer/ui/button";
-import styles from "./settings.module.css";
+import styles from "./api-key-row.module.css";
 
 /** The four narrow questions the renderer may ask about one stored key; the key itself never crosses back. */
 export interface ApiKeyApi {
@@ -92,47 +92,42 @@ export function ApiKeyRow({
     }
   };
 
-  // The button and status words are provider-neutral, so both rows share the
-  // strings that were first written for the Gemini row.
+  // The button and status words are provider-neutral, so all three rows share
+  // the strings that were first written for the Gemini row.
+  const badge: { state: "set" | "none" | "testing" | "works" | "loading"; text: string } =
+    verification === "testing"
+      ? { state: "testing", text: t("settings.geminiApiKeyTesting") }
+      : verification?.ok
+        ? { state: "works", text: t("settings.geminiApiKeyWorks", { model: verification.model }) }
+        : hasKey === null
+          ? { state: "loading", text: "…" }
+          : hasKey
+            ? { state: "set", text: t("settings.geminiApiKeySet") }
+            : { state: "none", text: t("settings.geminiApiKeyNotSet") };
+
   return (
-    <div
-      className={`${styles.row} ${styles.keyRow}`}
-      ref={rowRef}
-      data-testid={`api-key-row-${id}`}
-    >
-      <div>
-        <div className={styles.label}>{t(titleKey)}</div>
-        <p className={styles.hint}>{t(hintKey)}</p>
-        {verification === "testing" ? (
-          <p className={styles.hint} role="status">
-            {t("settings.geminiApiKeyTesting")}
-          </p>
-        ) : verification?.ok ? (
-          <>
-            <p className={styles.verifyOk} role="status">
-              {t("settings.geminiApiKeyWorks", { model: verification.model })}
-            </p>
-            {/* A failing fallback does not fail the key: it is used only when the main model fails. */}
-            {verification.warnings?.map((warning) => (
-              <p key={warning.model} className={styles.hint} role="status" title={warning.message}>
-                {t("settings.geminiApiKeyFallbackWarning", { model: warning.model })}
-              </p>
-            ))}
-          </>
-        ) : verification ? (
-          <p className={styles.verifyError} role="alert">
-            {verification.message}
-          </p>
-        ) : null}
-      </div>
-      <div className={styles.keyControls}>
-        <span className={styles.accelerator}>
-          {hasKey === null
-            ? "…"
-            : hasKey
-              ? t("settings.geminiApiKeySet")
-              : t("settings.geminiApiKeyNotSet")}
+    <div className={styles.panel} ref={rowRef} data-testid={`api-key-row-${id}`}>
+      <div className={styles.title}>{t(titleKey)}</div>
+      {!hasKey && hasKey !== null && (
+        <div className={styles.field}>
+          <input
+            ref={inputRef}
+            type="password"
+            className={styles.input}
+            autoComplete="off"
+            spellCheck={false}
+            value={draft}
+            placeholder={t("settings.geminiApiKeyPlaceholder")}
+            aria-label={t(titleKey)}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </div>
+      )}
+      <div className={styles.actions}>
+        <span className={styles.badge} data-state={badge.state} role="status">
+          {badge.text}
         </span>
+        <span className={styles.spacer} />
         {hasKey ? (
           <>
             <Button
@@ -147,30 +142,36 @@ export function ApiKeyRow({
               {t("settings.geminiApiKeyClear")}
             </Button>
           </>
-        ) : (
-          <>
-            <input
-              ref={inputRef}
-              type="password"
-              className={styles.keyInput}
-              autoComplete="off"
-              spellCheck={false}
-              value={draft}
-              placeholder={t("settings.geminiApiKeyPlaceholder")}
-              aria-label={t(titleKey)}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={draft.trim().length === 0}
-              onClick={() => void save()}
-            >
-              {t("settings.geminiApiKeySave")}
-            </Button>
-          </>
-        )}
+        ) : hasKey === false ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={draft.trim().length === 0}
+            onClick={() => void save()}
+          >
+            {t("settings.geminiApiKeySave")}
+          </Button>
+        ) : null}
       </div>
+      {/* A failing fallback does not fail the key: it is used only when the main model fails. */}
+      {verification && verification !== "testing" && verification.ok
+        ? verification.warnings?.map((warning) => (
+            <p
+              key={warning.model}
+              className={styles.note}
+              role="status"
+              aria-description={warning.message}
+            >
+              {t("settings.geminiApiKeyFallbackWarning", { model: warning.model })}
+            </p>
+          ))
+        : null}
+      {verification && verification !== "testing" && !verification.ok && (
+        <p className={styles.error} role="alert">
+          {verification.message}
+        </p>
+      )}
+      <p className={styles.note}>{t(hintKey)}</p>
     </div>
   );
 }
