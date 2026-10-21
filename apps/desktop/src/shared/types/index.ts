@@ -128,10 +128,6 @@ export {
   REASONING_MODES,
   IMPLEMENTED_TRANSCRIPTION_MODES,
   isImplementedTranscriptionMode,
-  CLOUD_ANSWERS_AVAILABLE,
-  LOCAL_REASONING_MODE,
-  isAvailableReasoningMode,
-  migrateReasoningMode,
   TRANSCRIPTION_LANGUAGE,
   TRANSCRIPTION_MODES,
 } from "./ai";
