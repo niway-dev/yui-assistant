@@ -58,22 +58,31 @@ slug per driver, and option descriptors (effort, thinking) declared by the model
    no enumerated matrix of combinations.
 4. **Three statuses.** `available`: drawn, selectable, accepted by main. `coming-soon`: drawn disabled
    with its message, refused by main with the same message. `disabled`: not drawn, refused by main, a
-   stored value migrated to the tier's default. A `disabled` vendor is simply absent from the tree,
-   so BYOK may list vendors Cloud does not.
+   stored value migrated to the tier's default. A stored choice that points at a `coming-soon` node
+   is **kept** in `AnswerPreferences` (it was valid when made, or will be) but **resolves to `LOCAL`
+   with the default catalog model** for every request until the node is `available`; the surfaces
+   draw the stored choice disabled with its message, so the person sees what they chose and why it
+   does not run. A `disabled` vendor is simply absent from the tree, so BYOK may list vendors Cloud
+   does not.
 5. **Where it lives.** Types, constants, guards, the derivation and the migration are pure and go to
    `packages/domain/src/answering/`, because tiers are vocabulary the website shares (pricing,
    ADR-0053). `overlay-core` keeps the local model catalog (a download manifest), the resolution of a
    selection to a vendor port, the model chains and the timing table. The desktop imports
    `@invisible-assistant/domain/answering` only — never `packages/application`. `CLAUDE.md`'s import
    rule is amended accordingly.
-6. **The stored shape is `AnswerPreferences { version, tier, vendor, modelId, options? }`:**
-   serializable, versioned, never carrying a key, a token or free text, so it can later sync to the
-   account. Keys stay in `credentials.json`. A session copies it at start, as `SessionSettings`
-   does today, and a digest resolves against its own copy (ADR-0019).
+6. **The stored shape is
+   `AnswerPreferences { version, tier, vendor, modelId, options?, recap? }`,** where `recap` is a
+   `{ tier, vendor, modelId }` of its own (recaps may run elsewhere than answers, ADR-0019; absent
+   means "same as answers"): serializable, versioned, never carrying a key, a token or free text, so
+   it can later sync to the account. Keys stay in `credentials.json`. A session copies it at start,
+   as `SessionSettings` does today, and a digest resolves against its own copy (ADR-0019).
 7. **Lossless migration.** `local-llama` → `LOCAL` / `LLAMA_CPP` / `localReasoningModelId`;
    `gemini`, `openai`, `anthropic` → `BYOK` / that vendor / its default model; absent or corrupt →
-   `LOCAL` with the default catalog model. Sessions stored in the old shape are read through the same
-   function. A BYOK choice without a stored key is kept, with the "Key" hint, as today.
+   `LOCAL` with the default catalog model; `recapReasoningMode` → the same mapping into `recap`. A
+   value that maps onto a `coming-soon` node follows decision 4 (kept, resolves to `LOCAL`); one
+   that maps onto a `disabled` node becomes the tier's default. Sessions stored in the old shape are
+   read through the same function. A BYOK choice without a stored key is kept, with the "Key"
+   hint, as today.
 8. **Main enforces the tree at every door** (`settings:update`, `session:start`, provider
    resolution), as ADR-0068 decision 4 did for the boolean. A confidential profile still forces
    `LOCAL`.

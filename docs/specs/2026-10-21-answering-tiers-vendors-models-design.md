@@ -184,11 +184,11 @@ in packaging.
 
 ## 4. Statuses and the development override
 
-| Status        | Drawn                            | Selectable | Main                          | Stored value                                      |
-| ------------- | -------------------------------- | ---------- | ----------------------------- | ------------------------------------------------- |
-| `available`   | yes                              | yes        | accepts                       | kept                                              |
-| `coming-soon` | yes, disabled, with `messageKey` | no         | refuses with the same message | kept if it was valid before; shown as the message |
-| `disabled`    | no                               | no         | refuses                       | migrated to the tier's default                    |
+| Status        | Drawn                            | Selectable | Main                          | Stored value                                                                                 |
+| ------------- | -------------------------------- | ---------- | ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `available`   | yes                              | yes        | accepts                       | kept                                                                                         |
+| `coming-soon` | yes, disabled, with `messageKey` | no         | refuses with the same message | kept; resolves to `LOCAL` / default model until `available`; drawn disabled with the message |
+| `disabled`    | no                               | no         | refuses                       | migrated to the tier's default                                                               |
 
 `VITE_YUI_ANSWER_TIERS=cloud:available` (DEV only, `import.meta.env.DEV`) overrides a tier's
 status and marks it `decidedBy: "dev-override"`. It replaces `VITE_YUI_CLOUD_ANSWERS`. With BYOK
@@ -205,21 +205,25 @@ interface AnswerPreferences {
   modelId: string;
   /** Effective options per request kind; absent means the model's default. */
   options?: { shortAnswer?: ModelOptions; explanation?: ModelOptions };
+  /** Where recaps run (ADR-0019 keeps it independent); absent means "same as answers". */
+  recap?: { tier: AnswerTier; vendor: AnswerVendor; modelId: string };
 }
 ```
 
 Stored in `settings.json` as `answers` (replacing `reasoningMode`, `localReasoningModelId` and
-`recapReasoningMode`'s vendor half) and copied into each session at start, as `SessionSettings`
-already does. Never contains a key, a token or free text.
+`recapReasoningMode`) and copied into each session at start, as `SessionSettings` already does.
+Never contains a key, a token or free text.
 
 Migration (`migrateAnswerPreferences`, in `domain`, pure, returns the mapping for the log):
 
-| Stored before                   | Becomes                                                 |
-| ------------------------------- | ------------------------------------------------------- |
-| absent / corrupt                | `LOCAL` / `LLAMA_CPP` / `DEFAULT_LLM_MODEL_ID`          |
-| `local-llama`                   | `LOCAL` / `LLAMA_CPP` / `localReasoningModelId`         |
-| `gemini`, `openai`, `anthropic` | `BYOK` / that vendor / its default model                |
-| `recapReasoningMode`            | the same mapping, kept as a separate `recap` preference |
+| Stored before                   | Becomes                                                          |
+| ------------------------------- | ---------------------------------------------------------------- |
+| absent / corrupt                | `LOCAL` / `LLAMA_CPP` / `DEFAULT_LLM_MODEL_ID`                   |
+| `local-llama`                   | `LOCAL` / `LLAMA_CPP` / `localReasoningModelId`                  |
+| `gemini`, `openai`, `anthropic` | `BYOK` / that vendor / its default model                         |
+| `recapReasoningMode`            | the same mapping, into `recap`                                   |
+| a value on a `coming-soon` node | kept; resolves to `LOCAL` / default model until `available` (§4) |
+| a value on a `disabled` node    | the tier's default                                               |
 
 Sessions stored with the old shape are read through the same function at load (ADR-0019 keeps the
 digest on its own session's choice). The ADR-0068 build already rewrote cloud choices to
