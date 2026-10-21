@@ -122,6 +122,11 @@ Controls:
   asked, from the conversation and your profile. No screenshot is taken."),
   **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
   first to add intent."), **"Recap"**.
+- At the end of that row, the model chip **"Model · \{model\}"**: the model the
+  next Ask requests first, from the session's settings and profile
+  (`features/models/use-session-answer-model.ts`, the same resolver as the rail).
+  Its tooltip says whether that model runs on this Mac or in the cloud, and that
+  recaps use their own model, shown on each recap.
 - The input, placeholder "Ask about the call, your notes, or the screen";
   disabled while a run is in flight or no session is current.
 - "Save a screenshot to the thread" (icon): a manual `screen` event that

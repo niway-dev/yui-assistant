@@ -55,7 +55,7 @@ import { useShownRailState } from "./use-shown-rail-state";
 import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
-import { resolveAnswerModel } from "@renderer/features/models/answer-model";
+import { useSessionAnswerModel } from "@renderer/features/models/use-session-answer-model";
 import { useProfileSummary } from "./use-profile-summary";
 import { RailSelectors } from "./rail-selectors";
 import styles from "./widget.module.css";
@@ -621,16 +621,9 @@ export function Widget(props: WidgetProps) {
   const { currentSession } = useSession();
   const { captureState, micLevel, systemLevel } = useCapture();
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
-  // The model this session's Asks request first, from its own frozen settings
-  // and the profile — the same rules main resolves with. Each answer in the
-  // panel names the model that actually answered (ADR-0034 fallback).
-  const answerModel = currentSession
-    ? resolveAnswerModel({
-        reasoningMode: currentSession.settings.reasoningMode,
-        localReasoningModelId: currentSession.settings.localReasoningModelId,
-        profile: summary,
-      })
-    : null;
+  // The model this session's Asks request first. Each answer in the panel
+  // names the model that actually answered (ADR-0034 fallback).
+  const answerModel = useSessionAnswerModel();
 
   // End asks first: the button only opens the block, the block's own button
   // runs the end flow. Closed again whenever the session is over.
