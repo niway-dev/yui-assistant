@@ -951,9 +951,11 @@ describe("TranscriptionService queue and events", () => {
     expect(appended).toEqual([]);
   });
 
-  it("treats three consecutive transcription failures as a dead child and restarts it", async () => {
+  it("treats three consecutive transcription failures as a dead child and schedules a restart", async () => {
     const c = controlledPort();
-    const s = service({ restartBackoffMs: [5, 5, 5] }, c.port);
+    // The assertions read the recovering window before the restart, so the backoff must not
+    // elapse during the flushes below; a few milliseconds did on a slow CI runner.
+    const s = service({ restartBackoffMs: [60_000, 60_000, 60_000] }, c.port);
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
@@ -970,6 +972,7 @@ describe("TranscriptionService queue and events", () => {
     expect(first.killed || first.stopped).toBe(true);
     // Accepted while recovering: the queue covers the backoff.
     expect(s.submit(segment({ engineRunId: run, sequence: 9 })).accepted).toBe(true);
+    await s.stop();
   });
 });
 
