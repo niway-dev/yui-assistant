@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/csdev19/invisible-assistant/compare/web-api-v0.2.0...web-api-v0.3.0) (2026-10-22)
+
+
+### Miscellaneous Chores
+
+* **web-api:** Synchronize web-api versions
+
 ## [0.2.0](https://github.com/csdev19/invisible-assistant/compare/web-api-v0.1.0...web-api-v0.2.0) (2026-10-20)
 
 
