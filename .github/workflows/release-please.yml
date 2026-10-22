@@ -1,12 +1,14 @@
 name: release-please
 
-# Two release units, decided in ADR 0057:
+# Three release units (ADR 0057, split by ADR 0077), each with its own release PR,
+# version and tag:
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,
 #   notarises and uploads to R2.
-# - `web-api` (apps/web + apps/api, versions linked): one release PR,
-#   tags `web-api-v<version>` and `api-v<version>`; deploy-web-api.yml deploys the API
-#   Worker, then the web Worker on askyui.app.
+# - `api` (apps/api): tag `api-v<version>`; deploy-api.yml deploys the API Worker.
+# - `web` (apps/web): tag `web-v<version>`; deploy-web.yml deploys the web Worker on
+#   askyui.app. The web Worker binds to `yui-api`, so a web release that needs a new
+#   API endpoint is merged after the api release that adds it has deployed.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
 # workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
@@ -50,8 +52,10 @@ jobs:
     outputs:
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
-      web_api_created: ${{ steps.release.outputs['apps/web--release_created'] }}
-      web_api_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
+      api_created: ${{ steps.release.outputs['apps/api--release_created'] }}
+      api_tag: ${{ steps.release.outputs['apps/api--tag_name'] }}
+      web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
+      web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -69,12 +73,25 @@ jobs:
     permissions:
       contents: write
 
-  deploy-web-api:
+  deploy-api:
     needs: [release-please]
-    if: ${{ needs.release-please.outputs.web_api_created == 'true' }}
-    uses: ./.github/workflows/deploy-web-api.yml
+    if: ${{ needs.release-please.outputs.api_created == 'true' }}
+    uses: ./.github/workflows/deploy-api.yml
     with:
-      tag: ${{ needs.release-please.outputs.web_api_tag }}
+      tag: ${{ needs.release-please.outputs.api_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+
+  # When both units release in the same run, the web deploy waits for the API one,
+  # because the web Worker binds to yui-api. `always()` keeps a web-only release from
+  # being skipped just because deploy-api was.
+  deploy-web:
+    needs: [release-please, deploy-api]
+    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      tag: ${{ needs.release-please.outputs.web_tag }}
     secrets: inherit
     permissions:
       contents: read

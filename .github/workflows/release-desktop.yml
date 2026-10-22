@@ -60,15 +60,11 @@ jobs:
   # that ships. This job does.
   #
   # Scoped to this release unit (ADR 0077, which replaces ADR 0021's single
-  # `verify`): the repo-wide checks and the desktop app with the packages it uses.
-  # The web and API suites never run here.
+  # `verify`): the repo-wide checks, then the desktop app with the packages it uses.
+  # One job, so dependencies are installed once; the web and API suites never run here.
   verify:
-    name: Verify the release SHA (${{ matrix.target }})
+    name: Verify the release SHA
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [shared, desktop]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -97,7 +93,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify
-        run: bun run verify:${{ matrix.target }}
+        run: bun run verify:shared && bun run verify:desktop
 
   release-mac:
     name: Build, sign & notarize (macOS)

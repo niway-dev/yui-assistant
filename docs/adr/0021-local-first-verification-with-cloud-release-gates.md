@@ -5,7 +5,7 @@
   el patrón"). PRs #70-#73 are merged to `main`; see "Implementation" for the per-PR mapping.
 - **Amended by:** [ADR 0057](0057-release-units-desktop-and-web-api.md) — decisions 5 and 6
   (the candidate tier and its required check) are superseded; decision 1 stays.
-  [ADR 0077](0077-verification-scoped-per-app.md) — decision 2 (one `verify` for everything) and
+  [ADR 0077](0077-three-release-units-each-verified-for-itself.md) — decision 2 (one `verify` for everything) and
   the pre-push half of decision 3 are superseded: verification is scoped per app and per change.
 - **Date:** 2026-09-24
 - **Extends:** [ADR 0020](./0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md), which tiered the

@@ -39,43 +39,43 @@ break updates but cannot ship an unsigned app.
 | --------------------- | ----------------------------------------------------------- | ------------------------ | ------------ |
 | `yui-api`             | The API Worker (`apps/api`)                                 | `apps/api/.env`          | dev, prod    |
 | `yui-api-db`          | Root `db:*` scripts and `seed:dev-account`                  | `packages/infra-db/.env` | dev, prod    |
-| `yui-api-deploy`      | `deploy-web-api.yml`, deploying the API Worker              | —                        | prod         |
+| `yui-api-deploy`      | `deploy-api.yml`, deploying the API Worker                  | —                        | prod         |
 | `yui-web`             | The web Worker and its build (`apps/web`)                   | `apps/web/.env`          | dev, prod    |
-| `yui-web-deploy`      | `deploy-web-api.yml`, deploying the web Worker              | —                        | prod         |
+| `yui-web-deploy`      | `deploy-web.yml`, deploying the web Worker                  | —                        | prod         |
 | `yui-desktop`         | The packaged desktop build                                  | —                        | prod         |
 | `yui-desktop-sign`    | Signing and notarization in `release-desktop.yml`           | —                        | prod         |
 | `yui-desktop-publish` | The upload to the R2 update bucket in `release-desktop.yml` | —                        | prod         |
 
 ## Every variable
 
-| Variable                      | Folder        | Tags                                                      | Required                            | Production value today                 |
-| ----------------------------- | ------------- | --------------------------------------------------------- | ----------------------------------- | -------------------------------------- |
-| `CORS_ORIGIN`                 | `/public`     | `yui-api`                                                 | Yes                                 | GitHub variable, `deploy-web-api.yml`  |
-| `BETTER_AUTH_URL`             | `/public`     | `yui-api`                                                 | In production                       | GitHub variable, `deploy-web-api.yml`  |
-| `AUTH_EMAIL_FROM`             | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
-| `GOOGLE_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
-| `GITHUB_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_ID`     |
-| `APPLE_CLIENT_ID`             | `/public`     | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
-| `APPLE_APP_BUNDLE_IDENTIFIER` | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-web-api.yml`  |
-| `VITE_SERVER_URL`             | `/public`     | `yui-web`                                                 | Yes                                 | GitHub variable, `deploy-web-api.yml`  |
-| `MAIN_VITE_WEB_URL`           | `/public`     | `yui-desktop`                                             | In a packaged build                 | GitHub variable, `release-desktop.yml` |
-| `R2_UPDATES_BUCKET`           | `/public`     | `yui-desktop-publish`                                     | In a release                        | GitHub variable, `release-desktop.yml` |
-| `CLOUDFLARE_ACCOUNT_ID`       | `/public`     | `yui-api-deploy`, `yui-web-deploy`, `yui-desktop-publish` | In a release                        | GitHub secret, both release workflows  |
-| `DATABASE_URL`                | `/database`   | `yui-api`, `yui-api-db`                                   | Yes                                 | GitHub secret, `deploy-web-api.yml`    |
-| `DATABASE_URL_DIRECT`         | `/database`   | `yui-api-db`                                              | No (falls back to `DATABASE_URL`)   | Not in CI; schema pushes run by hand   |
-| `BETTER_AUTH_SECRET`          | `/auth`       | `yui-api`                                                 | Yes                                 | GitHub secret, `deploy-web-api.yml`    |
-| `GOOGLE_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
-| `GITHUB_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_SECRET` |
-| `APPLE_CLIENT_SECRET`         | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-web-api.yml`    |
-| `RESEND_API_KEY`              | `/email`      | `yui-api`                                                 | No (the link prints to the console) | GitHub secret, `deploy-web-api.yml`    |
-| `CLOUDFLARE_API_TOKEN`        | `/cloudflare` | `yui-api-deploy`, `yui-web-deploy`                        | In a release                        | GitHub secret, `deploy-web-api.yml`    |
-| `R2_ACCESS_KEY_ID`            | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `R2_SECRET_ACCESS_KEY`        | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `CSC_LINK`                    | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `CSC_KEY_PASSWORD`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `APPLE_API_KEY`               | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `APPLE_API_KEY_ID`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
-| `APPLE_API_ISSUER`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`   |
+| Variable                      | Folder        | Tags                                                      | Required                            | Production value today                            |
+| ----------------------------- | ------------- | --------------------------------------------------------- | ----------------------------------- | ------------------------------------------------- |
+| `CORS_ORIGIN`                 | `/public`     | `yui-api`                                                 | Yes                                 | GitHub variable, `deploy-api.yml`                 |
+| `BETTER_AUTH_URL`             | `/public`     | `yui-api`                                                 | In production                       | GitHub variable, `deploy-api.yml`                 |
+| `AUTH_EMAIL_FROM`             | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-api.yml`                 |
+| `GOOGLE_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-api.yml`                 |
+| `GITHUB_CLIENT_ID`            | `/public`     | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_ID`                |
+| `APPLE_CLIENT_ID`             | `/public`     | `yui-api`                                                 | No                                  | GitHub secret, `deploy-api.yml`                   |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | `/public`     | `yui-api`                                                 | No                                  | GitHub variable, `deploy-api.yml`                 |
+| `VITE_SERVER_URL`             | `/public`     | `yui-web`                                                 | Yes                                 | GitHub variable, `deploy-web.yml`                 |
+| `MAIN_VITE_WEB_URL`           | `/public`     | `yui-desktop`                                             | In a packaged build                 | GitHub variable, `release-desktop.yml`            |
+| `R2_UPDATES_BUCKET`           | `/public`     | `yui-desktop-publish`                                     | In a release                        | GitHub variable, `release-desktop.yml`            |
+| `CLOUDFLARE_ACCOUNT_ID`       | `/public`     | `yui-api-deploy`, `yui-web-deploy`, `yui-desktop-publish` | In a release                        | GitHub secret, both release workflows             |
+| `DATABASE_URL`                | `/database`   | `yui-api`, `yui-api-db`                                   | Yes                                 | GitHub secret, `deploy-api.yml`                   |
+| `DATABASE_URL_DIRECT`         | `/database`   | `yui-api-db`                                              | No (falls back to `DATABASE_URL`)   | Not in CI; schema pushes run by hand              |
+| `BETTER_AUTH_SECRET`          | `/auth`       | `yui-api`                                                 | Yes                                 | GitHub secret, `deploy-api.yml`                   |
+| `GOOGLE_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-api.yml`                   |
+| `GITHUB_CLIENT_SECRET`        | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret `GH_OAUTH_CLIENT_SECRET`            |
+| `APPLE_CLIENT_SECRET`         | `/auth`       | `yui-api`                                                 | No                                  | GitHub secret, `deploy-api.yml`                   |
+| `RESEND_API_KEY`              | `/email`      | `yui-api`                                                 | No (the link prints to the console) | GitHub secret, `deploy-api.yml`                   |
+| `CLOUDFLARE_API_TOKEN`        | `/cloudflare` | `yui-api-deploy`, `yui-web-deploy`                        | In a release                        | GitHub secret, `deploy-api.yml`, `deploy-web.yml` |
+| `R2_ACCESS_KEY_ID`            | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `R2_SECRET_ACCESS_KEY`        | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `CSC_LINK`                    | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `CSC_KEY_PASSWORD`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `APPLE_API_KEY`               | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `APPLE_API_KEY_ID`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`              |
+| `APPLE_API_ISSUER`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`              |
 
 "Required" follows the schemas in `packages/infra-env/src/` for the apps, and the workflows'
 own checks for releases.

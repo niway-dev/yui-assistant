@@ -24,7 +24,7 @@ name: PR Validation
 # Where that coverage went instead:
 #   - iteration: `pre-push` runs `bun run verify:changed` (ADR 0077) for free;
 #   - the SHA that ships: the `verify` job that `release-desktop.yml` and
-#     `deploy-web-api.yml` sit behind via `needs:`. (The release-candidate tier
+#     `deploy-api.yml` / `deploy-web.yml` sit behind via `needs:`. (The release-candidate tier
 #     that also ran here was retired on 2026-10-19, ADR 0057.)
 #
 # WHEN TO DISPATCH THIS BY HAND (the risky-change list in ADR 0021): before

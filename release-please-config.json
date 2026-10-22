@@ -11,7 +11,7 @@
       "changelog-path": "CHANGELOG.md"
     },
     "apps/web": {
-      "component": "web-api",
+      "component": "web",
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     },
@@ -20,12 +20,5 @@
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     }
-  },
-  "plugins": [
-    {
-      "type": "linked-versions",
-      "groupName": "web-api",
-      "components": ["web-api", "api"]
-    }
-  ]
+  }
 }

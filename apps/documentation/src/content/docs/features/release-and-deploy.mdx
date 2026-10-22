@@ -19,10 +19,9 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   - **Updating:** installed apps read `https://updates.askyui.app/updates/` (`publish.url`)
     through `electron-updater` (`src/main/updater/auto-updater.ts`): download in the background,
     install on quit, never during a session.
-- **`web-api`** (`apps/web` and `apps/api`; their versions are linked; tags
-  `web-api-v*` and `api-v*`).
-  - **Order:** the API Worker (`yui-api`) deploys first, then the web Worker (`yui-web`) on
-    `askyui.app`.
+- **`api`** (`apps/api`, tag `api-v*`) deploys the API Worker `yui-api`; **`web`** (`apps/web`, tag
+  `web-v*`) deploys the web Worker `yui-web` on `askyui.app`. Separate since ADR-0077; the last
+  linked release was `web-api-v0.4.0`. If both release together, web waits for the API deploy.
 
 **Status:** `desktop-v0.3.1` is the first public installer; the site's Download buttons point at
 its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
@@ -33,7 +32,7 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` |
 | Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                          |
-| Web and API deploy                        | `.github/workflows/deploy-web-api.yml`, `.github/scripts/write-secrets-file.mjs`                      |
+| Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`        |
 | The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                  |
 | Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                    |
 | The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                     |
@@ -45,7 +44,7 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 2. **Release PRs.** On a push to `main` that touches one of the three apps, release-please
    updates each unit's PR from conventional commits: `feat` bumps the minor version, `fix` the patch.
 3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
-   `release-desktop.yml` or `deploy-web-api.yml` with it through `workflow_call`.
+   `release-desktop.yml`, `deploy-api.yml` or `deploy-web.yml` with it through `workflow_call`.
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
    `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required
    value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
@@ -58,7 +57,7 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | Two release units, shipped from release-please | [ADR-0057](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0057-release-units-desktop-and-web-api.md)                 |
 | Local-first verification, a gate at release    | [ADR-0021](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0021-local-first-verification-with-cloud-release-gates.md) |
-| Verification scoped per app and per change     | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-verification-scoped-per-app.md)                       |
+| Three units, each verified only for itself     | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)      |
 | CI tiers (Desktop CI is now manual)            | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)       |
 | Engines ship inside the signed app; arm64 only | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                       |
 | One web app on askyui.app                      | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)      |

@@ -1,0 +1,139 @@
+name: Deploy web
+
+# Deploys the `web` release unit (ADR 0077): the web Worker (apps/web, `yui-web`) on
+# askyui.app.
+#
+# Trigger: release-please.yml calls this workflow (`workflow_call`) when a web
+# release PR is merged, with the `web-v*` tag it created. It can also be run by
+# hand from the Actions tab (pick the tag as the ref) to redeploy a release.
+#
+# The web Worker's `API_SERVICE` binding points at `yui-api`, which must already be
+# deployed. A web release that needs a new API endpoint waits for that api release.
+#
+# Configuration lives in the GitHub Environment `production`, never in the repo and
+# never in a `vars` block in wrangler.jsonc. The web Worker receives only what it reads:
+#
+#   Web Worker
+#     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
+#                                                          URL: https://yui-api.<account>.workers.dev
+#   Deploy credentials
+#     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#
+# An optional value left empty is not uploaded, so it never overwrites a value set by
+# hand. Secrets are additive: removing one here does not delete it from the Worker.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The web-v* tag release-please created."
+        type: string
+        required: true
+  workflow_dispatch:
+
+concurrency:
+  # Never two deploys of this Worker at once; a newer release waits for the running one.
+  group: deploy-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # The release gate (ADR 0021 decision 1): nothing reaches Cloudflare until the
+  # exact SHA being deployed passes verification. Scoped to this unit (ADR 0077):
+  # the repo-wide checks, then web and the workspace packages it depends on. One
+  # job, so dependencies are installed once; the API and desktop suites never run here.
+  verify:
+    name: Verify the release SHA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify
+        run: bun run verify:shared && bun run verify:web
+
+  deploy:
+    name: Deploy the web Worker
+    needs: [verify]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build packages
+        run: bun run build --filter='web^...'
+
+      # The build prerenders the landing inside a local Worker (workerd), and that Worker reads
+      # its variables from apps/web/.env only, never from this job's environment. Without the
+      # file the prerender sees no VITE_SERVER_URL and the build fails with a ZodError.
+      # CLOUDFLARE_INCLUDE_PROCESS_ENV=true would also work, but it copies the whole job
+      # environment, CLOUDFLARE_API_TOKEN included, into dist/server/.dev.vars.
+      - name: Write the web app's .env for the prerender
+        working-directory: apps/web
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+        run: printf 'VITE_SERVER_URL=%s\n' "$VITE_SERVER_URL" > .env
+
+      - name: Build the web app
+        working-directory: apps/web
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+        run: bun run build
+
+      - name: Write the web Worker's secrets file
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+        run: >-
+          node .github/scripts/write-secrets-file.mjs "$RUNNER_TEMP/web-secrets.json"
+          --required VITE_SERVER_URL
+
+      - name: Deploy the web Worker
+        working-directory: apps/web
+        run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/web-secrets.json"
+
+      - name: Remove the secrets file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/web-secrets.json" apps/web/.env
+
+      - name: Summary
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: echo "Deployed ${TAG} (the web Worker on askyui.app)." >> "$GITHUB_STEP_SUMMARY"
