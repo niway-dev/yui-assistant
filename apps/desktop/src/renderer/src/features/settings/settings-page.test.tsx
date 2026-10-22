@@ -140,6 +140,16 @@ describe("SettingsPage", () => {
       await waitFor(() => expect(screen.getByLabelText("OpenAI API key")).toHaveFocus());
     });
 
+    it("opens the named section when a link from another screen names one (Home's call tiles)", () => {
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} focusSection="audio" />);
+
+      expect(navItem("Audio and screen")).toHaveAttribute("aria-current", "true");
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Audio and screen" }),
+      ).toBeInTheDocument();
+    });
+
     it("marks General while Yui is visible in screen share", () => {
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings(), true);
 

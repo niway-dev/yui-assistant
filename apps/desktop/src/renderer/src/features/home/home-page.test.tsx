@@ -213,11 +213,9 @@ describe("HomePage", () => {
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
-      expect(
-        screen.getByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
-      ).toBeInTheDocument();
+      expect(screen.getByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: t.changeInSettings }));
+      await user.click(screen.getByRole("button", { name: t.allSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
     });
 
@@ -225,7 +223,7 @@ describe("HomePage", () => {
       installFakeApi();
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("local-llama") } });
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.getByTestId("home-local-slow-note")).toHaveTextContent(SLOW_NOTE);
       expect(screen.getByTestId("home-local-slow-note")).not.toHaveTextContent(/coming soon/i);
     });
@@ -234,7 +232,7 @@ describe("HomePage", () => {
       installFakeApi({ geminiHasKey: true });
       renderHome();
 
-      await screen.findByText(t.fromDefaults);
+      await screen.findByText(t.thisCallUses);
       expect(screen.queryByTestId("home-local-slow-note")).not.toBeInTheDocument();
     });
 
@@ -243,7 +241,7 @@ describe("HomePage", () => {
       renderHome();
 
       expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
-      expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByText(/^This Mac · /)).toBeInTheDocument();
     });
 
     it("a stored coming-soon choice reads as this Mac, with no profile chip", async () => {
@@ -264,7 +262,7 @@ describe("HomePage", () => {
         },
       );
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
@@ -276,19 +274,15 @@ describe("HomePage", () => {
       });
       renderHome();
 
-      expect(
-        await screen.findByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
       expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
-    it("the footer names Answers in cloud · Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
+    it("the Answers tile names Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
       installFakeApi({ anthropicHasKey: true });
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
 
-      expect(
-        await screen.findByText("Answers in cloud · Anthropic · claude-sonnet-5-5"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("Anthropic · claude-sonnet-5-5")).toBeInTheDocument();
       expect(screen.queryByText(/coming soon/i)).toBeNull();
     });
 
@@ -308,10 +302,44 @@ describe("HomePage", () => {
       });
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.getByText(t.profileAnswersLocal)).toBeInTheDocument();
-      expect(screen.queryByText(/Answers in cloud/)).toBeNull();
+      expect(screen.queryByText(/^Gemini · |^OpenAI · |^Anthropic · /)).toBeNull();
       expect(screen.queryByText(t.answerNoAnthropicKey)).toBeNull();
+    });
+
+    it("each tile opens the Settings section its default lives in", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      const { onOpenSettings } = renderHome();
+
+      await user.click(await screen.findByTestId("home-tile-audio"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("audio");
+      await user.click(screen.getByTestId("home-tile-screen"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("audio");
+      await user.click(screen.getByTestId("home-tile-answers"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("answers");
+      await user.click(screen.getByTestId("home-share-fact"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("general");
+    });
+
+    it("the Audio tile turns amber while the microphone permission is missing, and the Screen tile stays ready", async () => {
+      installFakeApi({ permissionStatus: { microphone: "denied", screen: "granted" } });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-audio")).toHaveAttribute("data-tone", "warn"),
+      );
+      expect(screen.getByTestId("home-tile-screen")).toHaveAttribute("data-tone", "ok");
+    });
+
+    it("the Answers tile turns amber when the chosen vendor has no key", async () => {
+      installFakeApi({ openaiHasKey: false });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("openai") } });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-answers")).toHaveAttribute("data-tone", "warn"),
+      );
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {
@@ -331,7 +359,7 @@ describe("HomePage", () => {
       installFakeApi({ geminiHasKey: true });
       renderHome();
 
-      await screen.findByText(t.fromDefaults);
+      await screen.findByText(t.thisCallUses);
       await waitFor(() =>
         expect(screen.queryByTestId("home-answer-warning")).not.toBeInTheDocument(),
       );

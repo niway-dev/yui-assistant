@@ -91,9 +91,11 @@ export function App({ surface }: { surface: AppSurface }) {
     );
   }
 
-  // The main window: whatever it is showing (welcome, setup or the app), the
-  // share chip sits top-right in the title-bar strip (the Home v2 design) and
-  // the whole window takes a violet edge while it is visible (ADR-0066).
+  // The main window: the share chip is always on it (ADR-0066, amended
+  // 2026-10-21) — in the base app's top bar, and on the welcome and setup
+  // screens, which have no top bar, as a corner chip in the title-bar strip
+  // beside the traffic lights (`MainSurface` picks). The whole window takes
+  // a violet edge while it is visible.
   // Status only: the mode changes in Settings. Deliberately painted inside
   // the window, not an OS-level indicator: it appears in exactly the captures
   // the mode exposes the window to, so a recording shows unambiguously that
@@ -114,7 +116,6 @@ export function App({ surface }: { surface: AppSurface }) {
         <MainSurface />
       </TranslatedErrorBoundary>
       {clickThroughBanner}
-      <ShareVisibilityIndicator variant="corner" />
     </div>
   );
 }
@@ -171,15 +172,35 @@ function MainSurface() {
     }
   }, [gate]);
 
+  // The share chip for the screens without a top bar. The base app carries
+  // its own, in the bar; a replayed setup covers it, so the corner chip is
+  // back while the wizard is up.
+  const cornerChip = gate !== "home" && <ShareVisibilityIndicator variant="corner" />;
+
   // A plain placeholder, so the shell keeps its usual first child while the account loads.
-  if (gate === "loading") return <div aria-hidden="true" />;
-  if (gate === "welcome" && account !== null) return <WelcomeScreen snapshot={account} />;
+  if (gate === "loading") {
+    return (
+      <>
+        <div aria-hidden="true" />
+        {cornerChip}
+      </>
+    );
+  }
+  if (gate === "welcome" && account !== null) {
+    return (
+      <>
+        <WelcomeScreen snapshot={account} />
+        {cornerChip}
+      </>
+    );
+  }
 
   const settingUp = gate === "setup";
   const firstRunSetup = settingUp && !replayOnboarding;
 
   return (
     <>
+      {cornerChip}
       {settingUp && (
         <SetupWizard
           mode={replayOnboarding ? "replay" : "first-run"}

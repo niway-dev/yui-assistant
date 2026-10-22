@@ -56,17 +56,19 @@
 }
 
 /*
- * The main window's chip, top-right in the title-bar strip (the Home v2
- * design's top bar). Mirrors the traffic lights: they sit at x 20 / y 22
- * (`TRAFFIC_LIGHT_POSITION`, main-window.ts) and are about 14px tall, so the
- * 22px chip at top 18 shares their centre line, and it keeps the same 20px
- * from the right edge — well inside the window's rounded corner. Above the
- * page, outside its drag region.
+ * The main window's chip, in the title-bar strip beside the traffic lights
+ * (ADR-0066, amended 2026-10-21). They sit at x 20 / y 22
+ * (`TRAFFIC_LIGHT_POSITION`, main-window.ts), three 12px buttons 8px apart,
+ * so they end at x 72 and are about 14px tall: the 22px chip at top 18 shares
+ * their centre line and starts a 12px gap after them. That strip is the
+ * sidebar's own reserved top padding (`base.module.css`), which never scrolls
+ * — the chip used to sit top-right, over the page column, where the page's
+ * content scrolled underneath it.
  */
 .chip.corner {
   position: absolute;
   top: 18px;
-  right: 20px;
+  left: 84px;
   z-index: 1001;
 }
 

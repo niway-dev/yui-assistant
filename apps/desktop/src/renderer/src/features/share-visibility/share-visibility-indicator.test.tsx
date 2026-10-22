@@ -10,7 +10,7 @@ import {
 } from "./share-visibility-indicator";
 
 const share = messages.en.shareVisibility;
-const VARIANTS: ShareVisibilityVariant[] = ["corner", "pill", "slim", "line"];
+const VARIANTS: ShareVisibilityVariant[] = ["bar", "corner", "pill", "slim", "line"];
 
 /**
  * ADR-0066: every surface renders this, and it must never leave the state

@@ -203,7 +203,43 @@
  * window instead of scrolling the page. The sidebar is the drag handle, and
  * macOS still drags the window by the hidden title bar strip.
  */
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--app-page);
+}
+
+/*
+ * The top bar (Home v2 design): 42px, the page's eyebrow at the left in
+ * tertiary text and the share chip at the right. It is the content column's
+ * part of the title-bar strip — the sidebar's padding is the other part — so
+ * it drags the window; the chip opts out itself. The page scrolls under
+ * nothing: the bar is outside `.main`.
+ */
+.topBar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 42px;
+  padding: 0 1.25rem 0 2rem;
+  border-bottom: 1px solid var(--ov-line);
+  -webkit-app-region: drag;
+}
+
+.topBarEyebrow {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .main {
+  flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
   padding: 2rem 2rem 2.5rem;

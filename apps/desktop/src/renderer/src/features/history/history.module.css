@@ -143,13 +143,11 @@
   color: var(--text-tertiary);
 }
 
-/* The top padding clears the main window's share chip (ADR-0066), which sits
-   in the title-bar strip above this pane's top-right actions. */
 .detail {
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
-  padding: 2.75rem 1.75rem 1.75rem;
+  padding: 1.75rem;
 }
 
 .detailHeader {

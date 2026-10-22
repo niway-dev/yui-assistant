@@ -190,3 +190,20 @@ removed. The owner recorded a real screen share on macOS 26 from a second Mac an
 window's content protection. The label and detail now ride on the indicator's accessible name and
 description (`aria-label`, `aria-description`) instead. See
 [ADR 0073](0073-no-native-popups-in-the-renderer.md) and the rule in `CLAUDE.md`.
+
+## Amendment (2026-10-21, chip placement)
+
+The main window's chip moved from the top-right of the title-bar strip (decision 2: "inset 20px
+from the right") to the top-left, 12px after the traffic lights (`left: 84px`, the same 18px top).
+Top-right put it over the page column, whose content scrolled underneath it; the sidebar's reserved
+top strip never scrolls. History's detail pane no longer needs the extra top padding that cleared
+it. Welcome and setup keep the chip in the same place: their left columns start below it.
+
+## Amendment (2026-10-21, top bar)
+
+The design's 42px top bar across the main column — listed under "Alternatives rejected" as "not
+built" — is now built (`features/base/base-app.tsx`): the page's eyebrow at the left and the share
+chip at the right end, over every page of the base app. The chip-placement amendment above now
+applies only to the welcome and setup screens, which have no top bar; there the chip stays top-left
+beside the traffic lights. Home's footer fact became the Share tile of the "This call uses" row,
+in the same words and colour, and it opens Settings › General.
