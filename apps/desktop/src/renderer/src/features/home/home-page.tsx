@@ -8,9 +8,11 @@ import {
   FolderOpen,
   Ghost,
   History,
+  Mic,
   Monitor,
   Plus,
   Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import {
   isImplementedTranscriptionMode,
@@ -22,6 +24,9 @@ import {
   transcriptionOptionFor,
 } from "@shared/types";
 import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
+import { useSettings } from "@renderer/app/settings-store";
+import { useAudioInputs } from "@renderer/features/capture/use-audio-inputs";
+import type { SettingsSection } from "@renderer/features/settings/settings-page";
 import { VisibleStartDialog } from "@renderer/features/share-visibility/visible-start-dialog";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import {
@@ -49,8 +54,11 @@ import { formatSessionDate } from "./session-meta";
 import { useSessionDraft } from "./use-session-draft";
 
 export interface HomePageProps {
-  /** "Change in Settings" and "Add a key": Settings, landing on the named row when one is given. */
-  onOpenSettings: (section?: "geminiKey" | "openaiKey" | "anthropicKey") => void;
+  /**
+   * "All settings", the call tiles, "Change in Settings" and "Add a key":
+   * Settings, landing on the named section or row when one is given.
+   */
+  onOpenSettings: (section?: SettingsSection) => void;
   /** History, with that session already open when one is named. */
   onOpenHistory: (sessionId?: string) => void;
   /** "New", "Edit profile" and "Create your first profile": the Profiles page, with its create form already open when `create` is set. */
@@ -64,6 +72,64 @@ const AUDIO_SUMMARY_KEYS = {
   system: "home.audioSummarySystem",
   both: "home.audioSummaryBoth",
 } as const satisfies Record<AudioMode, MessageKey>;
+
+/** The same, naming the microphone the call starts on when the OS lists it ("MacBook Pro Microphone + call audio"). */
+const AUDIO_TILE_KEYS = {
+  microphone: "home.audioTileMicrophone",
+  system: "home.audioSummarySystem",
+  both: "home.audioTileBoth",
+} as const satisfies Record<AudioMode, MessageKey>;
+
+/** A tile's dot: ready, something to fix before or during the call, or the share-visible accent. */
+type TileTone = "ok" | "warn" | "accent" | "checking";
+
+/** A permission tile's tone from the OS status: unknown is "checking", not ready. */
+function toneFor(status: string | undefined): TileTone {
+  if (status === undefined) return "checking";
+  return status === "granted" ? "ok" : "warn";
+}
+
+/**
+ * One of the footer's "This call uses" tiles (Home v2 design): what the call
+ * will run with, read from the stored defaults, and a button to the Settings
+ * section that changes it. Amber when something there blocks the call or
+ * its asks; the line under the tiles says what to fix.
+ */
+function CallTile({
+  icon: Icon,
+  label,
+  value,
+  tone,
+  onClick,
+  testId,
+  share,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  tone: TileTone;
+  onClick: () => void;
+  testId: string;
+  share?: "visible" | "hidden";
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.tile}
+      data-tone={tone}
+      data-share={share}
+      data-testid={testId}
+      onClick={onClick}
+    >
+      <span className={styles.tileHead}>
+        <Icon className={styles.icon} aria-hidden="true" />
+        <span className={styles.tileLabel}>{label}</span>
+        <span className={styles.tileDot} aria-hidden="true" />
+      </span>
+      <span className={styles.tileValue}>{value}</span>
+    </button>
+  );
+}
 
 /** The three ideas Home rests on, in the order a person meets them. */
 const HOW_STEPS = [
@@ -151,6 +217,14 @@ export function HomePage({
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
   }, []);
+  // The microphone the call starts on is a stored default the draft does not
+  // carry (`microphoneDeviceId`, chosen in the setup wizard): named when the
+  // OS lists it, else the tile says only the mode.
+  const { settings: storedSettings } = useSettings();
+  const audioInputs = useAudioInputs();
+  const microphoneLabel =
+    audioInputs.find((input) => input.deviceId === storedSettings.microphoneDeviceId)?.label ??
+    null;
 
   const noProfiles = !profilesLoading && profiles.length === 0;
   const isQuick = quickPicked || noProfiles;
@@ -208,8 +282,8 @@ export function HomePage({
   const localModelId = answerModel.modelId;
   const answersSummary =
     answerModel.where === "local"
-      ? t("home.answersOnThisMac", { model: answerModel.modelId })
-      : t("home.answersInCloud", {
+      ? t("home.answersTileLocal", { model: answerModel.modelId })
+      : t("home.answersTileCloud", {
           provider: t(
             (vendorNode(answeringTree, answers.vendor)?.labelKey ??
               "answering.tierByokTitle") as MessageKey,
@@ -420,44 +494,82 @@ export function HomePage({
       </div>
 
       <footer className={styles.footer}>
-        <div className={styles.footerSummary}>
-          <div className={styles.facts}>
-            <span className={styles.fact}>
-              <AudioLines className={styles.icon} aria-hidden="true" />
-              {t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])}
-            </span>
-            <span className={styles.fact}>
-              <Monitor className={styles.icon} aria-hidden="true" />
-              {effectiveDisplay?.label ?? t("home.primaryDisplay")}
-            </span>
-            <span className={styles.fact}>
-              <Sparkles className={styles.icon} aria-hidden="true" />
-              {answersSummary}
-            </span>
-            {profileForcesLocal && (
-              <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
-            )}
+        {/* "This call uses": the four defaults the call runs with, each a
+            door to its Settings section (Home v2 design). The tiles state
+            what is; the lines under them say what to fix. */}
+        <div className={styles.footerHead}>
+          <span className={styles.footerEyebrow}>
+            {t("home.thisCallUses")}
+            <span className={styles.footerEyebrowNote}> · {t("home.yourDefaults")}</span>
+          </span>
+          <button type="button" className={styles.link} onClick={() => onOpenSettings()}>
+            {t("home.allSettings")}
+          </button>
+        </div>
+        <div className={styles.footerRow}>
+          <div className={styles.tiles}>
+            <CallTile
+              icon={Mic}
+              label={t("home.tileAudio")}
+              value={
+                microphoneLabel
+                  ? t(AUDIO_TILE_KEYS[draft.settings.audioMode], { mic: microphoneLabel })
+                  : t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])
+              }
+              tone={toneFor(permissions.statuses.microphone)}
+              onClick={() => onOpenSettings("audio")}
+              testId="home-tile-audio"
+            />
+            <CallTile
+              icon={Monitor}
+              label={t("home.tileScreen")}
+              value={effectiveDisplay?.label ?? t("home.primaryDisplay")}
+              tone={toneFor(permissions.statuses.screen)}
+              onClick={() => onOpenSettings("audio")}
+              testId="home-tile-screen"
+            />
+            <CallTile
+              icon={Sparkles}
+              label={t("home.tileAnswers")}
+              value={answersSummary}
+              tone={answerWarning ? "warn" : "ok"}
+              onClick={() => onOpenSettings("answers")}
+              testId="home-tile-answers"
+            />
             {/* Whether the call will be visible in a screen share (ADR-0066),
                 in the same words and colour as the share indicator. */}
-            <span
-              className={styles.fact}
-              data-share={captureVisible ? "visible" : "hidden"}
-              data-testid="home-share-fact"
-            >
-              {captureVisible ? (
-                <Eye className={styles.icon} aria-hidden="true" />
-              ) : (
-                <Ghost className={styles.icon} aria-hidden="true" />
-              )}
-              {t(captureVisible ? "shareVisibility.visible" : "shareVisibility.hidden")}
-            </span>
+            <CallTile
+              icon={captureVisible ? Eye : Ghost}
+              label={t("home.tileShare")}
+              value={t(captureVisible ? "shareVisibility.visible" : "shareVisibility.hidden")}
+              tone={captureVisible ? "accent" : "ok"}
+              share={captureVisible ? "visible" : "hidden"}
+              onClick={() => onOpenSettings("general")}
+              testId="home-share-fact"
+            />
           </div>
-          <p className={styles.footerNote}>
-            {t("home.fromDefaults")}{" "}
-            <button type="button" className={styles.link} onClick={() => onOpenSettings()}>
-              {t("home.changeInSettings")}
-            </button>
-          </p>
+          {/* The one primary action on the screen, and the only place on this
+              page the brand fill appears. */}
+          <Button
+            type="button"
+            variant="primary"
+            className={styles.startButton}
+            disabled={!canStart}
+            aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
+            aria-keyshortcuts="Meta+Enter"
+            onClick={requestStart}
+          >
+            <YuiFace className={styles.startFace} size={18} state="idle" />
+            {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
+            <kbd className={styles.startKeys} aria-hidden="true">
+              ⌘⏎
+            </kbd>
+          </Button>
+        </div>
+        <div className={styles.footerNotes}>
+          {profileForcesLocal && (
+            <span className={styles.overrideChip}>{t("home.profileAnswersLocal")}</span>
+          )}
           {/* Answering on this Mac is honest about its cost. */}
           {answersLocal && (
             <p className={styles.footerNote} data-testid="home-local-slow-note">
@@ -495,23 +607,6 @@ export function HomePage({
           {error && <p className={styles.error}>{error}</p>}
           {refusal && <p className={styles.error}>{refusal}</p>}
         </div>
-        {/* The one primary action on the screen, and the only place on this
-            page the brand fill appears. */}
-        <Button
-          type="button"
-          variant="primary"
-          className={styles.startButton}
-          disabled={!canStart}
-          aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
-          aria-keyshortcuts="Meta+Enter"
-          onClick={requestStart}
-        >
-          <YuiFace className={styles.startFace} size={18} state="idle" />
-          {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}
-          <kbd className={styles.startKeys} aria-hidden="true">
-            ⌘⏎
-          </kbd>
-        </Button>
       </footer>
       {confirmingVisibleStart && (
         <VisibleStartDialog

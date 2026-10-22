@@ -80,16 +80,30 @@ const SECTION_META: Record<SettingsSectionId, SectionMeta> = {
   },
 };
 
-/** A row another screen can send a person straight to — Home's "Add a key" names the Gemini key row. */
-export type SettingsSection = AnswersFocus;
+/**
+ * What another screen can send a person straight to: a row (Home's "Add a
+ * key" names the Gemini key row) or a whole section (Home's call tiles open
+ * Audio and screen, Answers and General).
+ */
+export type SettingsSection = AnswersFocus | "general" | "audio" | "answers";
 
-/** The section each linkable row lives in — the link must open it before it can scroll to it. */
+/** The section each link lands on — a row's link must open its section before it can scroll to it. */
 const LINK_SECTION: Record<SettingsSection, SettingsSectionId> = {
   geminiKey: "answers",
   openaiKey: "answers",
   anthropicKey: "answers",
   localModel: "answers",
+  general: "general",
+  audio: "audio",
+  answers: "answers",
 };
+
+/** The row to focus, when the link named one rather than a section. */
+function answersFocusOf(section: SettingsSection | null): AnswersFocus | null {
+  return section === null || section === "general" || section === "audio" || section === "answers"
+    ? null
+    : section;
+}
 
 /** Own key vendors, and which stored key each one needs. */
 const KEY_FOR_VENDOR: Partial<Record<AnswerVendor, KeyedProvider>> = {
@@ -185,7 +199,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
           {section === "general" && <GeneralSection onReplayOnboarding={onReplayOnboarding} />}
           {section === "account" && <AccountSettings />}
           {section === "answers" && (
-            <AnswersSection focus={focusSection} onKeyChange={onKeyChange} />
+            <AnswersSection focus={answersFocusOf(focusSection)} onKeyChange={onKeyChange} />
           )}
           {section === "audio" && <AudioSection permissionStatus={permissionStatus} />}
           {section === "transcript" && <TranscriptionSection />}
