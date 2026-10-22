@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.2.0...api-v0.3.0) (2026-10-22)
+
+
+### Features
+
+* **dev:** generate the local .env files from Infisical ([612e60a](https://github.com/csdev19/invisible-assistant/commit/612e60a81bc29ce829df5f68e9a9203abda58460))
+* **dev:** name Infisical tags after the app, add the db-scripts file ([cc933a9](https://github.com/csdev19/invisible-assistant/commit/cc933a9b3511f471cb23fabfb9085c8215a2c056))
+
 ## [0.2.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.1.0...api-v0.2.0) (2026-10-20)
 
 
