@@ -95,5 +95,12 @@ export function usePopoverPosition(
 
   if (!position) return null;
   const { placement, top, bottom, left, width, maxHeight } = position;
-  return { placement, style: { top, bottom, left, width, maxHeight } };
+  // The stylesheet pins the unmeasured list to `top: 0` so it can be measured.
+  // The edge this placement does not set must go back to `auto`, or a list
+  // placed above keeps that `top: 0` next to its `bottom` and is stretched
+  // from the window's top edge instead of hanging over the trigger.
+  return {
+    placement,
+    style: { top: top ?? "auto", bottom: bottom ?? "auto", left, width, maxHeight },
+  };
 }
