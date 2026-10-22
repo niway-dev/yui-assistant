@@ -30,8 +30,8 @@ you can still open by hand."
 checklist and what was left open.", buttons "Create profile" (reveals the form)
 and "Start a quick call instead" (back to Home).
 
-**List card** "Profiles": one button per profile (name, "Confidential" badge
-when set), the selected one highlighted; below it the create form — a text
+**List card** "Profiles": one button per profile (its icon, name, "Confidential"
+badge when set), the selected one highlighted; below it the create form — a text
 field "New profile name" and a "New profile" button; a creation error shows
 under it ("a profile with slug … already exists" for a colliding name, from
 main). Creating selects the new profile.
@@ -42,7 +42,12 @@ between profiles:
 1. Card **"Profile"** — "Name, model and instructions live in one document —
    they save together." A save status line ("Saving…", "Saved \{time\}", "Save
    failed: \{error\}"). Fields: "Name" (text), "Folder (never changes)" (the
-   slug, read-only), "Model override" (text, placeholder "Use the app
+   slug, read-only), "Icon" (a row of eight in-DOM toggles — Folder, People,
+   Work, Study, Presentation, Deal, Conversation, Code — "Shown on the
+   profile's card on Home."; the stored one is pressed, Folder when none is
+   stored, none when the file holds a value the app does not know, which it
+   keeps until one is picked; a click saves through the document's own
+   debounce), "Model override" (text, placeholder "Use the app
    default"; a value that is neither a known local catalog id nor a
    `gemini-*`/`gpt-*`/`claude-*` id shows "This doesn't match a local
    reasoning model id — fine if it names a Gemini model, but check for a typo
@@ -84,7 +89,7 @@ paths, and validates containment under `profiles/`.
 
 ```
 userData/profiles/<slug>/
-  profile.md      frontmatter: name, confidential, model?  +  body = instructions
+  profile.md      frontmatter: name, confidential, model?, icon?  +  body = instructions
   checklist.md    one "- item" line per checklist entry
   history.md      post-session digests, "## <ISO timestamp>" per entry, trimmed to 20
   context/*.md    the person's notes, read whole into the prompt
@@ -99,6 +104,11 @@ Rules a port must keep:
   renamed into place, so a crash never leaves a half profile.
 - **Unknown frontmatter survives.** Hand-written keys the app does not manage
   are read as `unknownFrontmatterLines` and sent back unchanged on every write.
+- **`icon` is a free string on disk.** The package stores whatever it is given
+  (trimmed; omitted when empty). Only the renderer knows the catalog
+  (`PROFILE_ICONS` in `shared/types/profiles.ts`: `folder`, `users`,
+  `briefcase`, `graduation-cap`, `presentation`, `handshake`,
+  `message-circle`, `code`) and draws `folder` for anything else.
 - **Note filenames** are one path segment ending in `.md`, no leading dot, no
   path separators or reserved characters; uppercase, spaces and unicode are
   allowed.

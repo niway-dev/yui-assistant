@@ -39,6 +39,7 @@ import { useAnsweringTree } from "@renderer/features/answering/use-answering-tre
 import { resolveAnswerModel } from "@renderer/features/models/answer-model";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
+import { useAccount } from "@renderer/features/account/use-account";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { usePermissionStatuses } from "@renderer/features/onboarding/use-permission-statuses";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
@@ -129,6 +130,19 @@ function CallTile({
       <span className={styles.tileValue}>{value}</span>
     </button>
   );
+}
+
+/** The greeting's time of day, by the local clock (Home v2 design: morning before 12, afternoon before 19). */
+function greetingKey(hour: number): MessageKey {
+  if (hour < 12) return "home.greetingMorning";
+  if (hour < 19) return "home.greetingAfternoon";
+  return "home.greetingEvening";
+}
+
+/** The name the greeting uses: the account's first name, or none while signed out or nameless. */
+function firstName(name: string | null | undefined): string | null {
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? first : null;
 }
 
 /** The three ideas Home rests on, in the order a person meets them. */
@@ -415,10 +429,26 @@ export function HomePage({
 
   const howOpen = showHow ?? noProfiles;
 
+  // "Good evening, Cristian." — the account's first name when signed in with
+  // one (Home v2 design); the time of day alone otherwise. Read at render:
+  // the page remounts often enough that a clock is not worth a timer.
+  const account = useAccount();
+  const greetingName =
+    account?.state.status === "signed-in" ? firstName(account.state.user.name) : null;
+  const greeting = t(greetingKey(new Date().getHours()));
+  const greetingLine =
+    greetingName === null
+      ? t("home.greetingAlone", { greeting })
+      : t("home.greeting", { greeting, name: greetingName });
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <div className={styles.titleBlock}>
+          <p className={styles.greeting} data-testid="home-greeting">
+            <YuiFace className={styles.greetingFace} size={22} state="idle" />
+            {greetingLine}
+          </p>
           <h1 className={styles.title}>
             {noProfiles ? t("home.titleFirst") : t("home.titleMany")}
           </h1>

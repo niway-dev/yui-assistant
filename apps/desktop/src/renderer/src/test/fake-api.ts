@@ -245,6 +245,7 @@ export interface FakeProfileSeed {
   name: string;
   confidential?: boolean;
   model?: string;
+  icon?: string;
   instructions?: string;
   notes?: { filename: string; content: string }[];
   checklistText?: string;
@@ -810,6 +811,7 @@ export function installFakeApi(
         name: seed.name,
         confidential: seed.confidential ?? false,
         model: seed.model,
+        icon: seed.icon,
         instructions: seed.instructions ?? "",
         unknownFrontmatterLines: [],
         revision: nextRevision(),
@@ -987,6 +989,7 @@ export function installFakeApi(
             name: record.document.name,
             confidential: record.document.confidential,
             model: record.document.model,
+            icon: record.document.icon,
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),
 
@@ -1019,6 +1022,7 @@ export function installFakeApi(
           name: input.name,
           confidential: input.confidential ?? false,
           model: input.model,
+          icon: input.icon,
           instructions: input.instructions ?? "",
           unknownFrontmatterLines: [],
           revision: nextRevision(),
@@ -1058,6 +1062,7 @@ export function installFakeApi(
           name: input.name,
           confidential: input.confidential,
           model: input.model,
+          icon: input.icon,
           instructions: input.instructions,
           unknownFrontmatterLines: input.unknownFrontmatterLines,
           revision: nextRevision(),
