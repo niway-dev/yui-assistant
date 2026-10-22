@@ -1011,7 +1011,7 @@
       "headlineAccent": "Just Ask Yui.",
       "body": "Your conversations, your notes, your screen — all in context. Ask Yui for answers, explanations, and a little help when you need it most.",
       "secondary": "See pricing",
-      "note": "For Mac · Local and your own AI are free",
+      "note": "For Mac · Free during early access",
       "demo": {
         "label": "Illustrative example: Yui answers a pricing question from your notes",
         "you": "You",
@@ -1124,26 +1124,24 @@
     },
     "pricing": {
       "headline": "Simple pricing.",
-      "body": "Local and your own AI are free. Pay only when you want Yui to run the AI for you.",
+      "body": "Free during early access. A paid Yui license is planned for Local and Bring Your Own Key. We’ll explain any change to your free access before it takes effect.",
       "free": "Free",
-      "perMonth": "/ month",
+      "earlyAccess": "Early access",
       "local": {
         "name": "Local",
         "sub": "AI on your Mac",
         "item1": "Answers from a model on your Mac",
         "item2": "Local transcription",
         "item3": "Nothing from your calls reaches Yui",
-        "cta": "Create free account"
+        "cta": "Create account"
       },
       "cloud": {
         "name": "Yui Cloud",
-        "tag": "30 free questions",
-        "price": "$15",
-        "sub": "or $144 a year — save 20%",
-        "item1": "500 questions a month",
-        "item2": "AI models included, no API keys",
-        "item3": "Local transcription",
-        "item4": "Try it with 30 questions, no card",
+        "tag": "Not available yet",
+        "price": "Soon",
+        "sub": "Yui runs the AI for you",
+        "item1": "AI models included, no API keys",
+        "item2": "Local transcription",
         "cta": "Create account"
       },
       "byo": {
@@ -1152,9 +1150,9 @@
         "item1": "Gemini, OpenAI or Anthropic",
         "item2": "Local transcription",
         "item3": "Your provider’s own charges apply",
-        "cta": "Create free account"
+        "cta": "Create account"
       },
-      "note": "Prices in USD. Yui Cloud is not on sale yet, and its 500-question allowance may change before launch. A question counts only once Yui’s answer starts to appear."
+      "note": "Your AI provider’s charges are separate. Yui Cloud is not available yet; its price and allowance are not set."
     },
     "closing": {
       "headline": "Meet Yui before your next call.",
@@ -1169,7 +1167,7 @@
       "homeHeadline": "Ready when you are.",
       "homeBody": "Your next conversation, question, or big idea — Yui is here to help.",
       "homeTagline": "Whatever comes next. Just Ask Yui.",
-      "homePrimary": "Create your free account",
+      "homePrimary": "Create your account",
       "homeSecondary": "See how it works"
     },
     "footer": {

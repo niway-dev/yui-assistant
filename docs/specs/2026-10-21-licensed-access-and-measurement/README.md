@@ -1,5 +1,7 @@
 # Licensed access, launch measurement, and product trust
 
+> **Implementation (2026-10-22):** slice A in part — the site's Download buttons point at the verified 0.3.1 DMG (`feat/web-enable-download`), and the landing and sign-up copy say "free during early access" with Yui Cloud shown without a price or allowance (`feat/web-early-access-copy`). Not yet: the dashboard's plan, billing and FAQ copy, the desktop's trial strings, Terms and Privacy, and every other slice.
+>
 > **Status:** design packet, 2026-10-21. Owner-approved product direction; detailed contracts remain proposals where marked. A second owner review the same day settled the trial mechanics, early access and the offline direction (see [Owner decisions](#owner-decisions-second-review-2026-10-21)); launch blockers outside the design are tracked in [10-launch-readiness.md](10-launch-readiness.md). No licensing enforcement, analytics, sync, payment integration, or public policy change is implemented by this packet. Baseline inspected: `553d8a8` on `main`. Authoring model: GPT-6 Astra, selected by the owner. Intended next readers: Claude Design, then Claude implementation.
 
 ## Summary (one minute)

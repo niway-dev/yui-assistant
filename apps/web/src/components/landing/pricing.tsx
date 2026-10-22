@@ -3,14 +3,14 @@ import { useLanding } from "./copy";
 import { ACCOUNT_SIGN_UP_HREF, SECTION } from "./site-links";
 
 /**
- * Home pricing: Local and bring-your-own-AI free, one paid Yui Cloud plan
- * (USD 15/month or USD 144/year, 500 questions, a 30-question trial without
- * a card), per ADR-0053 and docs/specs/2026-10-18-yui-pricing-design.md.
+ * Home pricing during early access (ADR-0075, decision 8;
+ * docs/specs/2026-10-21-licensed-access-and-measurement/03-download-and-offer.md):
+ * Local and bring-your-own-AI are free for now, with a paid license planned,
+ * and Yui Cloud is shown as not available, with no price or allowance.
  *
  * Nothing is on sale yet (no Polar product, no checkout), so every card
- * leads to account creation and the note under the cards says Cloud is not
- * on sale. When checkout exists, the Cloud card's action is the one to
- * change.
+ * leads to account creation. When the license has a price and checkout
+ * exists, the Local and bring-your-own-AI cards are the ones to change.
  */
 export function Pricing() {
   const { copy } = useLanding();
@@ -24,19 +24,19 @@ export function Pricing() {
       sub: p.local.sub,
       items: [p.local.item1, p.local.item2, p.local.item3],
       cta: p.local.cta,
-      tag: null,
+      tag: p.earlyAccess,
       highlight: false,
     },
     {
       key: "cloud",
       name: p.cloud.name,
       price: p.cloud.price,
-      per: p.perMonth,
+      per: null,
       sub: p.cloud.sub,
-      items: [p.cloud.item1, p.cloud.item2, p.cloud.item3, p.cloud.item4],
+      items: [p.cloud.item1, p.cloud.item2],
       cta: p.cloud.cta,
       tag: p.cloud.tag,
-      highlight: true,
+      highlight: false,
     },
     {
       key: "byo",
@@ -46,7 +46,7 @@ export function Pricing() {
       sub: p.byo.sub,
       items: [p.byo.item1, p.byo.item2, p.byo.item3],
       cta: p.byo.cta,
-      tag: null,
+      tag: p.earlyAccess,
       highlight: false,
     },
   ];
