@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-21
+lastVerified: 2026-10-22
 tags: [ci, desktop, web, api]
 ---
 
@@ -24,9 +24,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   - **Order:** the API Worker (`yui-api`) deploys first, then the web Worker (`yui-web`) on
     `askyui.app`.
 
-**Status:** no installer or web deploy has shipped. `desktop-v0.3.0` (2026-10-21) failed at
-signing (electron-builder gotcha); `web-api-v0.2.0` (2026-10-20) deployed the API Worker, then
-failed the web build (prerender gotcha). Both are fixed on `main`, pending the next release.
+**Status:** `desktop-v0.3.1` is the first public installer; the site's Download buttons point at
+its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
 
 ## Where it lives
 
@@ -85,6 +84,9 @@ failed the web build (prerender gotcha). Both are fixed on `main`, pending the n
   `server-hono-api` by hand afterwards; detach `askyui.app` from `web-hono` first if it holds it.
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not the local paths from
   `.env.signing`.
+- **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
+  `desktop-v0.3.1` run signed and notarized, then failed the upload with `NoSuchBucket` because
+  the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
   the `.p12` password instead of the temporary keychain's, and today's macOS runner rejects it
   (`SecKeychainUnlock: The user name or passphrase you entered is not correct`, upstream #10066).
@@ -92,7 +94,6 @@ failed the web build (prerender gotcha). Both are fixed on `main`, pending the n
 
 ## Not verified live
 
-- Desktop: signing, notarization and the R2 / GitHub Release upload (verify, build and E2E ran
-  green on `desktop-v0.3.0`).
-- Web-api: the web build and web Worker deploy in Actions; the prerender fix was checked locally
-  only. The API Worker deployed once (2026-10-20, under its pre-ADR-0063 name).
+- Desktop: an install on a clean Mac, and an auto-update past 0.3.1. Checked without installing
+  (2026-10-22): the app is notarized, stapled, arm64, macOS 13+; the DMG itself is unsigned.
+- Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).

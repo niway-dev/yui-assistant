@@ -58,10 +58,13 @@ describe("DashboardShell", () => {
     expect(screen.getByText("DP")).toBeInTheDocument();
   });
 
-  it("links the logo to the landing and hides Download while there is no verified build", async () => {
+  it("links the logo to the landing and Download to the verified installer", async () => {
     await renderAt("/dashboard/plan");
     expect(await screen.findByRole("link", { name: "Yui" })).toHaveAttribute("href", "/");
-    expect(screen.queryByRole("link", { name: /download/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /download/i })).toHaveAttribute(
+      "href",
+      "https://updates.askyui.app/download/latest/yui-arm64.dmg",
+    );
   });
 
   it("renders every page as a real link and highlights the one in the URL", async () => {

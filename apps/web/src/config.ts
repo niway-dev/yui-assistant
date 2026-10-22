@@ -2,20 +2,22 @@
  * The verified public download destination for Yui, or `null` while none
  * exists.
  *
- * There is no public build yet: the desktop app's updater feed is still the
- * placeholder `https://example.com/updates/` (apps/desktop/electron-builder.yml)
- * and the release workflow only produces internal macOS arm64 artifacts. Per
- * docs/specs/2026-10-15-yui-website-implementation-brief.md ("CTA and
- * availability behavior"), the site therefore runs in its "no verified
- * build" state: every primary CTA says "See how Yui works" and points at the
- * Home use cases, and the closing section says a public download is not
- * available yet. No button ever claims a download it cannot deliver.
+ * It is the `download/latest/` copy of the DMG that release-desktop.yml
+ * publishes to the R2 bucket behind `updates.askyui.app` (ADR-0061), so it
+ * follows each release without a code change. Verified on desktop 0.3.1
+ * (2026-10-22): the DMG matches the `latest-mac.yml` checksum, and the app
+ * inside is arm64-only, needs macOS 13 or later, and is a notarized Developer
+ * ID build with its ticket stapled. The requirements note in
+ * `landing.closing.releaseRequirements` states exactly that; re-check it when
+ * the build targets change.
  *
- * Set this to the verified release URL (and re-check the requirements note
- * in `landing.closing.releaseRequirements` against that artifact) to switch
- * the nav, hero and closing CTAs to the release state on both pages at once.
+ * Setting this to `null` puts the nav, hero, closing and dashboard CTAs back
+ * in the "no verified build" state of
+ * docs/specs/2026-10-15-yui-website-implementation-brief.md ("CTA and
+ * availability behavior"): no button ever claims a download it cannot deliver.
  */
-export const DOWNLOAD_URL: string | null = null;
+export const DOWNLOAD_URL: string | null =
+  "https://updates.askyui.app/download/latest/yui-arm64.dmg";
 
 /**
  * The site's own public URL, used only for absolute values that SEO requires
