@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.0...desktop-v0.3.1) (2026-10-22)
+
+
+### Bug Fixes
+
+* **desktop:** raise electron-builder to 26.16.1+ so CI signing unlocks its keychain ([1e126a3](https://github.com/csdev19/invisible-assistant/commit/1e126a3869b2412b341c5d20a7dc24382e9ecbe2))
+* **desktop:** raise electron-builder to 26.16.1+ so CI signing unlocks its keychain ([94102a6](https://github.com/csdev19/invisible-assistant/commit/94102a6abdd167ae64d478d5b2d618f64a6d75aa))
+
 ## [0.3.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.2.0...desktop-v0.3.0) (2026-10-22)
 
 
