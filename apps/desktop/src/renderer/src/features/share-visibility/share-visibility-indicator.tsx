@@ -6,8 +6,8 @@ import styles from "./share-visibility-indicator.module.css";
 /**
  * How much room the surface has for the indicator:
  *
- * - `corner` — the main window's top-right chip, with the full label (the
- *   Home v2 design's top-bar share chip).
+ * - `corner` — the main window's chip in the title-bar strip beside the
+ *   traffic lights, with the full label (the Home v2 design's share chip).
  * - `pill` — a chip in a crowded header (the expanded rail, the panel), with
  *   a one-word label.
  * - `slim` — the 60px collapsed rail: an icon over a one-word label.

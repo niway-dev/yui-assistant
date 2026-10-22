@@ -298,15 +298,15 @@ screen share, ADR-0073.) Home's Start asks before a call starts while it is on (
 surface, in both states, and always reads main's status, never the value just
 requested:
 
-| Surface                           | Hidden (default)                                                                        | Visible                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Main window (welcome, setup, app) | Top-right chip: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
-| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass                                          | The "Visible in screen share" strip instead of the chip; solid material |
-| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass                                        | Violet tile with an eye over "Visible"; solid material                  |
-| Panel                             | "Hidden" chip in the header; ghost glass                                                | The one-line strip instead of the chip; solid material                  |
-| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                     | Footer line "Visible in screen share" in violet text; solid material    |
-| Home footer                       | Fact "Hidden from screen share"                                                         | Fact "Visible in screen share" in violet                                |
-| Settings › General                | Switch off, "Hidden · ghost" tile selected                                              | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
+| Surface                           | Hidden (default)                                                                                                 | Visible                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Main window (welcome, setup, app) | Top-left chip beside the traffic lights: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Rail, expanded                    | "Hidden" chip in the controls row; ghost glass                                                                   | The "Visible in screen share" strip instead of the chip; solid material |
+| Rail, slim                        | Ghost tile over "Hidden" at the top; ghost glass                                                                 | Violet tile with an eye over "Visible"; solid material                  |
+| Panel                             | "Hidden" chip in the header; ghost glass                                                                         | The one-line strip instead of the chip; solid material                  |
+| Rail menu popover                 | Footer line "Hidden from screen share"; ghost glass                                                              | Footer line "Visible in screen share" in violet text; solid material    |
+| Home footer                       | Fact "Hidden from screen share"                                                                                  | Fact "Visible in screen share" in violet                                |
+| Settings › General                | Switch off, "Hidden · ghost" tile selected                                                                       | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
 
 Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the
