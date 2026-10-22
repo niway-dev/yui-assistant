@@ -24,17 +24,15 @@ describe("Features", () => {
     expect(screen.getByText(/Una captura muestra solo el contenido visible/)).toBeInTheDocument();
   });
 
-  it("points its closing CTA back to Home's use cases, not to itself", () => {
+  it("closes with the download and Home's use cases, not a link to itself", () => {
     render(<FeaturesPage locale="es" pathname="/es/features" />);
 
-    const closing = screen.getByRole("region", {
-      name: "Conoce a Yui antes de tu próxima llamada.",
-    });
+    const closing = screen.getByRole("region", { name: "Lleva a Yui a tu próxima llamada." });
     expect(
       within(closing)
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
-    ).toEqual(["/es#use-cases"]);
+    ).toEqual(["https://updates.askyui.app/download/latest/yui-arm64.dmg", "/es#use-cases"]);
   });
 
   it("switches language without leaving Features, including from the alias", () => {

@@ -79,9 +79,8 @@ unstyled.
 ## Deploy
 
 Cloudflare Workers, `wrangler.jsonc`, with a `services` binding to `yui-api` for the
-`/api/*` proxy. Not yet deployed — what was outstanding (the real
-`DOWNLOAD_URL`, whether the Worker is served on `askyui.app`) is last recorded in the
-[archived Home v2 entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#public-site-home-v2-pricing-and-the-askyuiapp-domain-2026-10-18). The whole web product is one origin:
+`/api/*` proxy. Served on `askyui.app`; `DOWNLOAD_URL` points at the latest desktop DMG
+(see its comment in `src/config.ts`). The whole web product is one origin:
 `apps/api`'s `CORS_ORIGIN` and `BETTER_AUTH_URL` are that origin (see
 `apps/api/.env.example`).
 

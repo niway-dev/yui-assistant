@@ -1,6 +1,19 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { LandingPage } from "../landing-page";
+
+const DMG = "https://updates.askyui.app/download/latest/yui-arm64.dmg";
+const config = vi.hoisted(() => ({ downloadUrl: null as string | null }));
+vi.mock("@/config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config")>();
+  config.downloadUrl = actual.DOWNLOAD_URL;
+  return {
+    ...actual,
+    get DOWNLOAD_URL() {
+      return config.downloadUrl;
+    },
+  };
+});
 
 describe("Home", () => {
   it("renders one h1 in each locale", () => {
@@ -13,7 +26,23 @@ describe("Home", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("¿En el momento?");
   });
 
+  it("offers the verified installer from the nav, the hero and the closing section", () => {
+    render(<LandingPage locale="en" pathname="/en" />);
+
+    const downloads = screen.getAllByRole("link", { name: /Download for Mac/ });
+    expect(downloads.length).toBeGreaterThanOrEqual(3);
+    for (const link of downloads) expect(link).toHaveAttribute("href", DMG);
+    const closing = screen.getByRole("region", { name: "Bring Yui to your next call." });
+    expect(closing).toHaveTextContent("macOS 13 or later");
+    expect(closing).toHaveTextContent("An account is required to use Yui.");
+  });
+
   it("never labels a link as a download while no verified build exists", () => {
+    const shipped = config.downloadUrl;
+    config.downloadUrl = null;
+    onTestFinished(() => {
+      config.downloadUrl = shipped;
+    });
     render(<LandingPage locale="en" pathname="/en" />);
 
     expect(screen.queryByRole("link", { name: /download/i })).toBeNull();
@@ -48,7 +77,7 @@ describe("Home", () => {
   it("points Spanish destinations at Spanish pages", () => {
     render(<LandingPage locale="es" pathname="/es" />);
 
-    expect(screen.getAllByRole("link", { name: "Ver cómo funciona" })[0]).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: "Explorar los casos de uso" })[0]).toHaveAttribute(
       "href",
       "/es#use-cases",
     );

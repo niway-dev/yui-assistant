@@ -1165,7 +1165,7 @@
       "releaseBody": "Get help with the question, the conversation and what is on your screen.",
       "releasePrimary": "Download for Mac",
       "releaseSecondary": "Explore the use cases",
-      "releaseRequirements": "For Mac with Apple silicon. Setup and model downloads may be required.",
+      "releaseRequirements": "For Mac with Apple silicon and macOS 13 or later. An account is required to use Yui. Setup and model downloads may be required.",
       "homeHeadline": "Ready when you are.",
       "homeBody": "Your next conversation, question, or big idea — Yui is here to help.",
       "homeTagline": "Whatever comes next. Just Ask Yui.",
