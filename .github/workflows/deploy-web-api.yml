@@ -56,10 +56,18 @@ permissions:
 
 jobs:
   # The release gate (ADR 0021 decision 1, kept by ADR 0057): nothing reaches
-  # Cloudflare until `verify` passes on the exact SHA being deployed.
+  # Cloudflare until verification passes on the exact SHA being deployed.
+  # Scoped to this release unit (ADR 0077): three parallel jobs, the repo-wide
+  # checks, the API and its packages, the web app and its packages. The desktop
+  # suite never runs here; a shared package such as i18n is tested by every gate
+  # whose app depends on it.
   verify:
-    name: Verify the release SHA
+    name: Verify the release SHA (${{ matrix.target }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [shared, api, web]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -81,7 +89,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify
-        run: bun run verify
+        run: bun run verify:${{ matrix.target }}
 
   deploy:
     name: Deploy API, then web

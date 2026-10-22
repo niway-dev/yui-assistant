@@ -2,10 +2,10 @@ name: Desktop CI
 
 # The desktop app's own suite: unit/component tests, the electron-vite build,
 # and the Playwright smoke against the built app. Lint, format and type-check
-# for the whole repo are `bun run verify`, in PR Validation and pre-push.
+# are `bun run verify` in PR Validation, and `verify:changed` in pre-push.
 #
 # MANUAL ONLY since 2026-10-19 (ADR 0057): Actions minutes are rationed to signing,
-# R2 uploads and the web deploy. The pre-push `bun run verify` covers the unit and
+# R2 uploads and the web deploy. The pre-push `verify:changed` covers the unit and
 # component suites; this workflow is the only place the E2E smoke runs in the cloud,
 # so run it from the Actions tab before merging a risky desktop change or a release
 # PR. The history below explains how it got here.
