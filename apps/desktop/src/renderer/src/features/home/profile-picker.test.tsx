@@ -262,9 +262,7 @@ describe("Home profile picker", () => {
       const picker = screen.getByRole("group", { name: t.profilesPicker });
       await user.click(within(picker).getByRole("button", { name: /^Quick call/ }));
       expect(screen.queryByText(t.profileAnswersLocal)).not.toBeInTheDocument();
-      expect(
-        screen.getByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
-      ).toBeInTheDocument();
+      expect(screen.getByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
     });
   });
 });

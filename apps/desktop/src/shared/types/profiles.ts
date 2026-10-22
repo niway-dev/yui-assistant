@@ -25,11 +25,43 @@
 export const QUICK_CALL_SLUG = "quick-call";
 export const QUICK_CALL_NAME = "Quick call";
 
+/**
+ * The glyphs a profile can carry on its Home card (`icon:` in `profile.md`,
+ * 2026-10-21). A short, fixed list rather than every lucide name: a profile
+ * is a kind of conversation, and these are the kinds people name. The
+ * renderer maps each to a lucide icon (`features/profiles/profile-icon.tsx`)
+ * and draws the first one for a value it does not know — a hand-edited file
+ * never breaks the card.
+ */
+export const PROFILE_ICONS = [
+  "folder",
+  "users",
+  "briefcase",
+  "graduation-cap",
+  "presentation",
+  "handshake",
+  "message-circle",
+  "code",
+] as const;
+export type ProfileIcon = (typeof PROFILE_ICONS)[number];
+export const DEFAULT_PROFILE_ICON: ProfileIcon = "folder";
+
+export function isProfileIcon(value: unknown): value is ProfileIcon {
+  return typeof value === "string" && (PROFILE_ICONS as readonly string[]).includes(value);
+}
+
+/** The icon to draw for a stored value: the catalog's, or the default for one it does not know (or none). */
+export function profileIconFor(value: string | undefined): ProfileIcon {
+  return isProfileIcon(value) ? value : DEFAULT_PROFILE_ICON;
+}
+
 export interface ProfileSummaryDto {
   slug: string;
   name: string;
   confidential: boolean;
   model?: string;
+  /** As stored in `profile.md`; may be a value outside {@link PROFILE_ICONS} when hand-edited. */
+  icon?: string;
 }
 
 export interface ProfileDocumentDto {
@@ -37,6 +69,7 @@ export interface ProfileDocumentDto {
   name: string;
   confidential: boolean;
   model?: string;
+  icon?: string;
   instructions: string;
   /** Hand-written frontmatter lines this app doesn't manage — always sent back unchanged on the next write. */
   unknownFrontmatterLines: string[];
@@ -95,6 +128,7 @@ export interface CreateProfileInput {
   name: string;
   confidential?: boolean;
   model?: string;
+  icon?: string;
   /** Defaults to `BASE_INSTRUCTIONS` (main process) when omitted. */
   instructions?: string;
 }
@@ -104,6 +138,7 @@ export interface UpdateProfileDocumentInput {
   name: string;
   confidential: boolean;
   model?: string;
+  icon?: string;
   instructions: string;
   unknownFrontmatterLines: string[];
   expectedRevision: string | null;

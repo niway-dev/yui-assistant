@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { CircleCheck, Plus, Search } from "lucide-react";
+import { CircleCheck, Plus, Search, Zap } from "lucide-react";
 import type { ProfileSummaryDto } from "@shared/types";
+import { ProfileIconGlyph } from "@renderer/features/profiles/profile-icon";
 import { Button } from "@renderer/ui/button";
 import styles from "./profile-picker.module.css";
 
@@ -77,12 +78,19 @@ function ProfileGrid({
           onClick={() => onSelect(profile.slug)}
         >
           <span className={styles.cardTop}>
-            {profile.confidential && (
-              <span className={styles.chip}>{t("profiles.confidentialBadge")}</span>
-            )}
-            {selected === profile.slug && (
-              <CircleCheck className={styles.check} aria-hidden="true" />
-            )}
+            {/* The profile's own glyph (`icon:` in profile.md), the design's
+                icon tile: inverted on the selected card. */}
+            <span className={styles.cardIcon}>
+              <ProfileIconGlyph icon={profile.icon} className={styles.icon} />
+            </span>
+            <span className={styles.cardTopEnd}>
+              {profile.confidential && (
+                <span className={styles.chip}>{t("profiles.confidentialBadge")}</span>
+              )}
+              {selected === profile.slug && (
+                <CircleCheck className={styles.check} aria-hidden="true" />
+              )}
+            </span>
           </span>
           <span className={styles.cardName}>{profile.name}</span>
           <span className={styles.cardMeta}>
@@ -97,6 +105,9 @@ function ProfileGrid({
         onClick={() => onSelect(QUICK_SELECTION)}
       >
         <span className={styles.cardTop}>
+          <span className={styles.cardIcon}>
+            <Zap className={styles.icon} aria-hidden="true" />
+          </span>
           {selected === QUICK_SELECTION && (
             <CircleCheck className={styles.check} aria-hidden="true" />
           )}
@@ -112,9 +123,12 @@ function ProfileGrid({
           onClick={onCreateProfile}
         >
           <span className={styles.cardTop}>
-            <Plus className={styles.icon} aria-hidden="true" />
+            <span className={styles.cardIcon}>
+              <Plus className={styles.icon} aria-hidden="true" />
+            </span>
           </span>
           <span className={styles.cardName}>{t("home.newProfileCard")}</span>
+          <span className={styles.cardHint}>{t("home.newProfileCardHint")}</span>
         </button>
       )}
     </div>
@@ -134,7 +148,14 @@ function ProfileList({ profiles, lastUsedText, selected, onSelect }: ProfilePick
       (profile.confidential && confidential.includes(needle)),
   );
 
-  const row = (key: string, value: string, name: string, detail: string, last: string) => (
+  const row = (
+    key: string,
+    value: string,
+    glyph: ReactNode,
+    name: string,
+    detail: string,
+    last: string,
+  ) => (
     <li key={key}>
       <button
         type="button"
@@ -142,6 +163,7 @@ function ProfileList({ profiles, lastUsedText, selected, onSelect }: ProfilePick
         aria-pressed={selected === value}
         onClick={() => onSelect(value)}
       >
+        <span className={styles.rowIcon}>{glyph}</span>
         <span className={styles.rowName}>{name}</span>
         <span className={styles.rowDetail}>{detail}</span>
         <span className={styles.rowLast}>{last}</span>
@@ -171,11 +193,19 @@ function ProfileList({ profiles, lastUsedText, selected, onSelect }: ProfilePick
       </div>
       <ul className={styles.rows}>
         {needle === "" &&
-          row("quick", QUICK_SELECTION, t("home.quickCall"), t("home.quickCallRow"), "")}
+          row(
+            "quick",
+            QUICK_SELECTION,
+            <Zap className={styles.icon} aria-hidden="true" />,
+            t("home.quickCall"),
+            t("home.quickCallRow"),
+            "",
+          )}
         {filtered.map((profile) =>
           row(
             profile.slug,
             profile.slug,
+            <ProfileIconGlyph icon={profile.icon} className={styles.icon} />,
             profile.name,
             profile.confidential ? t("profiles.confidentialBadge") : "",
             lastUsedText.get(profile.slug) ?? "",

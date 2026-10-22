@@ -14,7 +14,7 @@
  *
  * ```
  * <profilesRoot>/<slug>/
- *   profile.md       — frontmatter (name/confidential/model) + instructions body
+ *   profile.md       — frontmatter (name/confidential/model/icon) + instructions body
  *   checklist.md      — see checklist.ts
  *   history.md         — post-session digests accumulate here (Phase 9)
  *   context/*.md        — the user's own notes, CV, figures, decisions
@@ -97,6 +97,8 @@ export interface ProfileDocumentFields {
   confidential: boolean;
   /** `undefined` -> use whatever model Phase 8's provider layer defaults to. */
   model?: string;
+  /** The glyph Home draws on the profile's card; `undefined` -> the renderer's default. Stored as written, never validated here. */
+  icon?: string;
   instructions: string;
   /** Hand-written frontmatter lines this app doesn't manage. Always pass through the value last read — omitting it silently discards those lines on the next write. */
   unknownFrontmatterLines: string[];
@@ -112,6 +114,7 @@ export interface ProfileSummary {
   name: string;
   confidential: boolean;
   model?: string;
+  icon?: string;
 }
 
 export interface ProfileNote {
@@ -144,12 +147,14 @@ export async function readProfileDocument(
   const parsed = parseFrontmatter(revisioned.content);
   const { managed, unknownLines } = parsed.frontmatter;
   const model = managed.model && managed.model.trim().length > 0 ? managed.model : undefined;
+  const icon = managed.icon && managed.icon.trim().length > 0 ? managed.icon.trim() : undefined;
 
   return {
     slug,
     name: managed.name && managed.name.length > 0 ? managed.name : slug,
     confidential: managed.confidential ?? false,
     model,
+    icon,
     instructions: parsed.body,
     unknownFrontmatterLines: unknownLines,
     revision: revisioned.revision,
@@ -179,6 +184,7 @@ export async function writeProfileDocument(
       name: fields.name,
       confidential: fields.confidential,
       ...(fields.model && fields.model.trim().length > 0 ? { model: fields.model } : {}),
+      ...(fields.icon && fields.icon.trim().length > 0 ? { icon: fields.icon.trim() } : {}),
     },
     unknownLines: fields.unknownFrontmatterLines,
     body: fields.instructions,
@@ -333,6 +339,7 @@ export async function listProfiles(profilesRoot: string): Promise<ProfileSummary
       name: doc.name,
       confidential: doc.confidential,
       model: doc.model,
+      icon: doc.icon,
     });
   }
 
@@ -344,6 +351,7 @@ export interface CreateProfileInput {
   name: string;
   confidential?: boolean;
   model?: string;
+  icon?: string;
   /** Defaults to {@link BASE_INSTRUCTIONS} — a new profile is never blank. */
   instructions?: string;
 }
@@ -390,6 +398,7 @@ export async function createProfile(
         name: trimmedName,
         confidential: input.confidential ?? false,
         ...(input.model && input.model.trim().length > 0 ? { model: input.model } : {}),
+        ...(input.icon && input.icon.trim().length > 0 ? { icon: input.icon.trim() } : {}),
       },
       unknownLines: [],
       body: input.instructions ?? BASE_INSTRUCTIONS,

@@ -71,7 +71,15 @@ export type {
   CloudEntitlement,
 } from "./account";
 export type { MeetingDto } from "./meetings";
-export { PROFILE_OPERATION_ERROR_KINDS, QUICK_CALL_NAME, QUICK_CALL_SLUG } from "./profiles";
+export {
+  DEFAULT_PROFILE_ICON,
+  isProfileIcon,
+  PROFILE_ICONS,
+  PROFILE_OPERATION_ERROR_KINDS,
+  profileIconFor,
+  QUICK_CALL_NAME,
+  QUICK_CALL_SLUG,
+} from "./profiles";
 export type {
   CreateProfileInput,
   DeleteProfileInput,
@@ -79,6 +87,7 @@ export type {
   ProfileChecklistDto,
   ProfileDocumentDto,
   ProfileEditorSnapshotDto,
+  ProfileIcon,
   ProfileNoteDto,
   ProfileOperationError,
   ProfileOperationErrorKind,

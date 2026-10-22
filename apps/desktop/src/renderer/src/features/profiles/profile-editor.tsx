@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
+  DEFAULT_PROFILE_ICON,
+  PROFILE_ICONS,
   llmCatalogEntry,
   type ProfileChecklistDto,
   type ProfileDocumentDto,
@@ -13,6 +15,7 @@ import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { ConfirmDialog } from "./confirm-dialog";
 import { NoteEditor } from "./note-editor";
+import { PROFILE_ICON_GLYPHS } from "./profile-icon";
 import { SaveStatus } from "./save-status";
 import { useAutosaveRegion } from "./use-autosave-region";
 import styles from "./profiles.module.css";
@@ -94,6 +97,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
         name: value.name,
         confidential: value.confidential,
         model: value.model,
+        icon: value.icon,
         instructions: value.instructions,
         unknownFrontmatterLines: value.unknownFrontmatterLines,
         expectedRevision: value.revision,
@@ -195,6 +199,44 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
           <span className={styles.label}>{t("profiles.slug")}</span>
           {/* Slug immutability (D30): shown, never editable — "renaming" only ever edits `name`. */}
           <span className={styles.slugValue}>{slug}</span>
+        </div>
+
+        {/* The glyph Home draws on this profile's card. Toggles drawn in the
+            DOM, not a native <select> (ADR-0073). A stored value the catalog
+            does not know leaves none pressed and is kept until one is picked. */}
+        <div className={styles.field}>
+          <span className={styles.label} id="profile-icon-label">
+            {t("profiles.icon")}
+          </span>
+          <div
+            className={styles.iconPicker}
+            role="group"
+            aria-labelledby="profile-icon-label"
+            aria-describedby="profile-icon-hint"
+          >
+            {PROFILE_ICONS.map((icon) => {
+              const { icon: Glyph, labelKey } = PROFILE_ICON_GLYPHS[icon];
+              const pressed = (documentRegion.draft.icon ?? DEFAULT_PROFILE_ICON) === icon;
+              return (
+                <button
+                  key={icon}
+                  type="button"
+                  className={styles.iconOption}
+                  aria-pressed={pressed}
+                  aria-label={t(labelKey)}
+                  disabled={documentRegion.state === "conflict"}
+                  // Debounced like the checkbox: a flush right here would save
+                  // the draft from before this click (`draftRef` updates on the next render).
+                  onClick={() => documentRegion.update({ icon })}
+                >
+                  <Glyph aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          <p id="profile-icon-hint" className={styles.iconHint}>
+            {t("profiles.iconHint")}
+          </p>
         </div>
 
         <label className={styles.field}>

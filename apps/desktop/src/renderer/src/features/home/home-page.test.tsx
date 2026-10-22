@@ -106,6 +106,81 @@ describe("HomePage", () => {
     expect(screen.queryByLabelText(t.transcriptModel)).not.toBeInTheDocument();
   });
 
+  describe("the greeting", () => {
+    const SIGNED_IN = {
+      canKeepSignIn: true,
+      state: {
+        status: "signed-in" as const,
+        user: { email: "ana@example.com", name: "Ana Quispe" },
+        entitlements: {
+          plan: null,
+          cloud: { status: "untracked" as const },
+        },
+      },
+    };
+
+    it("greets the signed-in person by first name, by the time of day", async () => {
+      vi.spyOn(Date.prototype, "getHours").mockReturnValue(20);
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }], account: SIGNED_IN });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-greeting")).toHaveTextContent("Good evening, Ana."),
+      );
+    });
+
+    it("greets with the time of day alone while signed out", async () => {
+      vi.spyOn(Date.prototype, "getHours").mockReturnValue(9);
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      await screen.findByRole("button", { name: /^Acme — renewal call/ });
+      expect(screen.getByTestId("home-greeting")).toHaveTextContent("Good morning.");
+    });
+  });
+
+  describe("profile icons", () => {
+    it("draws each card's stored icon, the default for one it does not know, and a hint on New profile", async () => {
+      installFakeApi({
+        profiles: [
+          { name: "Interview", icon: "briefcase" },
+          { name: "Hand-edited", icon: "unicorn" },
+        ],
+      });
+      renderHome();
+
+      const interview = await screen.findByRole("button", { name: /^Interview/ });
+      expect(interview.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "briefcase",
+      );
+      const edited = screen.getByRole("button", { name: /^Hand-edited/ });
+      expect(edited.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "folder",
+      );
+      expect(screen.getByText(t.newProfileCardHint)).toBeInTheDocument();
+    });
+
+    it("draws the icon on the list rows too, past three profiles", async () => {
+      installFakeApi({
+        profiles: [
+          { name: "Interview", icon: "briefcase" },
+          { name: "Standup" },
+          { name: "Study", icon: "graduation-cap" },
+          { name: "Sales" },
+        ],
+      });
+      renderHome();
+
+      const study = await screen.findByRole("button", { name: /^Study/ });
+      expect(study.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "graduation-cap",
+      );
+    });
+  });
+
   it("'New' opens Profiles on its create form", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
@@ -213,11 +288,9 @@ describe("HomePage", () => {
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
       expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
-      expect(
-        screen.getByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
-      ).toBeInTheDocument();
+      expect(screen.getByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: t.changeInSettings }));
+      await user.click(screen.getByRole("button", { name: t.allSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
     });
 
@@ -225,7 +298,7 @@ describe("HomePage", () => {
       installFakeApi();
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("local-llama") } });
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.getByTestId("home-local-slow-note")).toHaveTextContent(SLOW_NOTE);
       expect(screen.getByTestId("home-local-slow-note")).not.toHaveTextContent(/coming soon/i);
     });
@@ -234,7 +307,7 @@ describe("HomePage", () => {
       installFakeApi({ geminiHasKey: true });
       renderHome();
 
-      await screen.findByText(t.fromDefaults);
+      await screen.findByText(t.thisCallUses);
       expect(screen.queryByTestId("home-local-slow-note")).not.toBeInTheDocument();
     });
 
@@ -243,7 +316,7 @@ describe("HomePage", () => {
       renderHome();
 
       expect(await screen.findByText(t.profileAnswersLocal)).toBeInTheDocument();
-      expect(screen.getByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(screen.getByText(/^This Mac · /)).toBeInTheDocument();
     });
 
     it("a stored coming-soon choice reads as this Mac, with no profile chip", async () => {
@@ -264,7 +337,7 @@ describe("HomePage", () => {
         },
       );
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
@@ -276,19 +349,15 @@ describe("HomePage", () => {
       });
       renderHome();
 
-      expect(
-        await screen.findByText(`Answers in cloud · Gemini · ${DEFAULT_GEMINI_MODEL_ID}`),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
       expect(screen.queryByText(t.profileAnswersLocal)).toBeNull();
     });
 
-    it("the footer names Answers in cloud · Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
+    it("the Answers tile names Anthropic · claude-sonnet-5-5 for BYOK/ANTHROPIC", async () => {
       installFakeApi({ anthropicHasKey: true });
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
 
-      expect(
-        await screen.findByText("Answers in cloud · Anthropic · claude-sonnet-5-5"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("Anthropic · claude-sonnet-5-5")).toBeInTheDocument();
       expect(screen.queryByText(/coming soon/i)).toBeNull();
     });
 
@@ -308,10 +377,44 @@ describe("HomePage", () => {
       });
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("anthropic") } });
 
-      expect(await screen.findByText(/^Answers on this Mac/)).toBeInTheDocument();
+      expect(await screen.findByText(/^This Mac · /)).toBeInTheDocument();
       expect(screen.getByText(t.profileAnswersLocal)).toBeInTheDocument();
-      expect(screen.queryByText(/Answers in cloud/)).toBeNull();
+      expect(screen.queryByText(/^Gemini · |^OpenAI · |^Anthropic · /)).toBeNull();
       expect(screen.queryByText(t.answerNoAnthropicKey)).toBeNull();
+    });
+
+    it("each tile opens the Settings section its default lives in", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      const { onOpenSettings } = renderHome();
+
+      await user.click(await screen.findByTestId("home-tile-audio"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("audio");
+      await user.click(screen.getByTestId("home-tile-screen"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("audio");
+      await user.click(screen.getByTestId("home-tile-answers"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("answers");
+      await user.click(screen.getByTestId("home-share-fact"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("general");
+    });
+
+    it("the Audio tile turns amber while the microphone permission is missing, and the Screen tile stays ready", async () => {
+      installFakeApi({ permissionStatus: { microphone: "denied", screen: "granted" } });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-audio")).toHaveAttribute("data-tone", "warn"),
+      );
+      expect(screen.getByTestId("home-tile-screen")).toHaveAttribute("data-tone", "ok");
+    });
+
+    it("the Answers tile turns amber when the chosen vendor has no key", async () => {
+      installFakeApi({ openaiHasKey: false });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, answers: answersFor("openai") } });
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-answers")).toHaveAttribute("data-tone", "warn"),
+      );
     });
 
     it("points a missing OpenAI key at its own Settings row", async () => {
@@ -331,7 +434,7 @@ describe("HomePage", () => {
       installFakeApi({ geminiHasKey: true });
       renderHome();
 
-      await screen.findByText(t.fromDefaults);
+      await screen.findByText(t.thisCallUses);
       await waitFor(() =>
         expect(screen.queryByTestId("home-answer-warning")).not.toBeInTheDocument(),
       );

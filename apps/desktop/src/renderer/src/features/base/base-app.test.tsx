@@ -85,12 +85,12 @@ describe("BaseApp", () => {
     expect(await screen.findByText("Permissions missing")).toBeInTheDocument();
   });
 
-  it("Home's 'Change in Settings' opens Settings, the one place stored values are edited", async () => {
+  it("Home's 'All settings' opens Settings, the one place stored values are edited", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: PROFILES });
     renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
 
-    await user.click(await screen.findByRole("button", { name: "Change in Settings" }));
+    await user.click(await screen.findByRole("button", { name: "All settings" }));
 
     expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
     expect(navItemFor("Home")).not.toHaveAttribute("aria-current");
@@ -119,5 +119,33 @@ describe("BaseApp", () => {
 
     expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
     await waitFor(() => expect(screen.getByLabelText("Gemini API key")).toHaveFocus());
+  });
+
+  it("the top bar names the page and carries the share chip, outside the scrolling column", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: PROFILES });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    const bar = screen.getByTestId("top-bar");
+    expect(bar).toHaveTextContent("Start a call");
+    expect(within(bar).getByTestId("share-visibility")).toHaveTextContent(
+      "Hidden from screen share",
+    );
+    // The bar is not inside the page's scroll container.
+    expect(screen.getByRole("main").contains(bar)).toBe(false);
+
+    await user.click(navItemFor("Settings"));
+    expect(bar).toHaveTextContent("Settings");
+    expect(screen.getAllByTestId("share-visibility")).toHaveLength(1);
+  });
+
+  it("Home's call tiles open the Settings section each default is changed in", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ profiles: PROFILES });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    await user.click(await screen.findByTestId("home-tile-audio"));
+    expect(navItemFor("Settings")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1, name: "Audio and screen" })).toBeInTheDocument();
   });
 });

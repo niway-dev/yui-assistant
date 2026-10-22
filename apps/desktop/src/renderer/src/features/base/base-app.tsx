@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
 import { TrialEndDialog } from "@renderer/features/account/trial-end-dialog";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
@@ -7,12 +8,24 @@ import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage, type SettingsSection } from "@renderer/features/settings/settings-page";
+import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
 
 /** Every page the sidebar offers, in the order it lists them. */
 export const BASE_PAGES = ["home", "profiles", "history", "settings"] as const;
 export type BasePage = (typeof BASE_PAGES)[number];
+
+/**
+ * The top bar's eyebrow per page (the Home v2 design's "Start a call"). A
+ * `Record` so a new page does not compile until it has one.
+ */
+const TOP_BAR_EYEBROW: Record<BasePage, MessageKey> = {
+  home: "home.eyebrow",
+  profiles: "nav.profiles",
+  history: "nav.history",
+  settings: "settings.title",
+};
 
 export interface BaseAppProps {
   /** Re-triggers the first-run onboarding flow, threaded through to `SettingsPage` unchanged. */
@@ -39,6 +52,7 @@ export interface BaseAppProps {
  * not state lifted out of those pages (Task 8 does not restructure them).
  */
 export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
+  const t = useTranslations();
   const [page, setPage] = useState<BasePage>("home");
   /** The session History opens on, when Home named one; cleared by any other navigation. */
   const [historySessionId, setHistorySessionId] = useState<string | null>(null);
@@ -86,29 +100,38 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
         onNavigate={navigate}
         counts={{ profiles: profiles.length, history: sessions.length }}
       />
-      <main
-        className={styles.main}
-        data-layout={
-          page === "home" || page === "history" || page === "settings" ? "fill" : undefined
-        }
-      >
-        {page === "home" ? (
-          <HomePage
-            onOpenSettings={openSettings}
-            onOpenHistory={openHistory}
-            onOpenProfiles={openProfiles}
-            onOpenSetup={onReplayOnboarding}
-          />
-        ) : page === "history" ? (
-          <HistoryPage initialSessionId={historySessionId} />
-        ) : page === "settings" ? (
-          <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
-        ) : (
-          <div className={styles.content}>
-            <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-          </div>
-        )}
-      </main>
+      <div className={styles.column}>
+        {/* The Home v2 design's 42px top bar: the page's eyebrow and the share
+            chip (ADR-0066). It never scrolls, so the chip never sits over a
+            page's content, and it is the content column's drag strip. */}
+        <header className={styles.topBar} data-testid="top-bar">
+          <span className={styles.topBarEyebrow}>{t(TOP_BAR_EYEBROW[page])}</span>
+          <ShareVisibilityIndicator variant="bar" />
+        </header>
+        <main
+          className={styles.main}
+          data-layout={
+            page === "home" || page === "history" || page === "settings" ? "fill" : undefined
+          }
+        >
+          {page === "home" ? (
+            <HomePage
+              onOpenSettings={openSettings}
+              onOpenHistory={openHistory}
+              onOpenProfiles={openProfiles}
+              onOpenSetup={onReplayOnboarding}
+            />
+          ) : page === "history" ? (
+            <HistoryPage initialSessionId={historySessionId} />
+          ) : page === "settings" ? (
+            <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
+          ) : (
+            <div className={styles.content}>
+              <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
+            </div>
+          )}
+        </main>
+      </div>
       <TrialEndDialog
         onSwitchLocal={() => openSettings("localModel")}
         onUseOwnKey={() => openSettings("geminiKey")}

@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-20
+lastVerified: 2026-10-21
 tags: [ci, desktop, web, api]
 ---
 
@@ -11,23 +11,22 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 - **`desktop`** (`apps/desktop`, tag `desktop-v*`).
   - **Build:** the arm64 app is built, the core E2E (`e2e/app.spec.ts`) opens that build on
-    macOS (ADR-0062; a red run stops the release), and then it is signed with the Developer ID
-    and notarized.
+    macOS (ADR-0062; a red run stops the release), then it is signed and notarized.
   - **Publish:** the DMG goes to a GitHub Release and to the R2 bucket named by the variable
-    `R2_UPDATES_BUCKET` (ADR-0061): `download/<version>/yui-arm64.dmg`,
-    `download/latest/yui-arm64.dmg`, and the update feed in `updates/`, with `latest-mac.yml`
-    uploaded last. A release fails if the variable or a feed file is missing. It then prunes to
-    the last 3 versions.
+    `R2_UPDATES_BUCKET` (ADR-0061): `download/<version>/`, `download/latest/` and the feed in
+    `updates/`, `latest-mac.yml` last. A missing variable or feed file fails the release. The
+    last 3 versions are kept.
   - **Updating:** installed apps read `https://updates.askyui.app/updates/` (`publish.url`)
-    through `electron-updater` (`src/main/updater/auto-updater.ts`). They download in the
-    background, install on quit, and never install during a session.
+    through `electron-updater` (`src/main/updater/auto-updater.ts`): download in the background,
+    install on quit, never during a session.
 - **`web-api`** (`apps/web` and `apps/api`; their versions are linked; tags
   `web-api-v*` and `api-v*`).
   - **Order:** the API Worker (`yui-api`) deploys first, then the web Worker (`yui-web`) on
     `askyui.app`.
 
-**Status:** nothing has been released or deployed yet. What a first release needs is under
-Gotchas.
+**Status:** no installer or web deploy has shipped. `desktop-v0.3.0` (2026-10-21) failed at
+signing (electron-builder gotcha); `web-api-v0.2.0` (2026-10-20) deployed the API Worker, then
+failed the web build (prerender gotcha). Both are fixed on `main`, pending the next release.
 
 ## Where it lives
 
@@ -44,19 +43,13 @@ Gotchas.
 
 1. **Verification is local first.** The pre-push hook runs `bun run verify`. Actions runs it again
    only on the commit being shipped: the first job of each shipping workflow.
-2. **Release PRs.**
-   - **When it runs:** on a push to `main` that touches one of the three apps.
-   - **Versions:** release-please updates each unit's PR from conventional commits. `feat` bumps
-     the minor version, `fix` the patch.
-3. **Shipping.**
-   - Merging a release PR creates the tag.
-   - The same `release-please.yml` run then calls `release-desktop.yml` or `deploy-web-api.yml`
-     with that tag, through `workflow_call`.
-4. **Secrets per Worker.**
-   - **One file each:** `write-secrets-file.mjs` builds a secrets file for each Worker from the
-     `production` Environment, and `wrangler deploy --secrets-file` uploads it.
-   - **Missing values:** a missing required value stops the deploy before anything ships. An empty
-     optional one is skipped, so it never erases a value already on the Worker.
+2. **Release PRs.** On a push to `main` that touches one of the three apps, release-please
+   updates each unit's PR from conventional commits: `feat` bumps the minor version, `fix` the patch.
+3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
+   `release-desktop.yml` or `deploy-web-api.yml` with it through `workflow_call`.
+4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
+   `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required
+   value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
 5. **The schema is not migrated by the deploy.** Run `bun run db:push` against the production
    database before a release that changes it.
 
@@ -74,8 +67,7 @@ Gotchas.
 ## Gotchas
 
 - **release-please needs the repository setting "Allow GitHub Actions to create and approve pull
-  requests".** Without it, the run computes the version and pushes the branch, then is refused at
-  `POST /pulls`. It failed 36 times in September this way.
+  requests".** Without it the run pushes the branch, then is refused at `POST /pulls`.
 - **A tag pushed by `GITHUB_TOKEN` starts no other workflow.** That is why shipping is a
   `workflow_call` from the same run, never a `push: tags` trigger (#192).
 - **Actions refuses secret names that start with `GITHUB_`.** The GitHub sign-in client is stored
@@ -83,19 +75,24 @@ Gotchas.
   `GITHUB_CLIENT_*` (#192).
 - **A packaged desktop build needs the Actions variable `MAIN_VITE_WEB_URL`.** Without it the app
   cannot sign in, so the workflow refuses to build (#204).
-- **The web build's prerender does not see the job's environment.** It runs the landing in a
-  local Worker that reads variables only from `apps/web/.env`, so the deploy writes that file with
-  `VITE_SERVER_URL` alone before building. Without it the build fails with a `ZodError` on
-  `VITE_SERVER_URL`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` also works but copies the whole job
-  environment, Cloudflare token included, into `dist/server/.dev.vars`.
+- **The web build's prerender does not see the job's environment.** Its local Worker reads only
+  `apps/web/.env`, so the deploy writes `VITE_SERVER_URL` there first; without it the build fails
+  with a `ZodError`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` would leak the whole job environment,
+  Cloudflare token included, into `dist/server/.dev.vars`.
 - **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`). The
   proxy builds a `Request` from it; a bare host such as `server-hono.com` fails at runtime.
 - **The first deploy after ADR-0063 creates new Workers.** Delete `web-hono` and
-  `server-hono-api` by hand afterwards, and detach `askyui.app` from `web-hono` first if it holds
-  the domain.
+  `server-hono-api` by hand afterwards; detach `askyui.app` from `web-hono` first if it holds it.
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not the local paths from
   `.env.signing`.
+- **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
+  the `.p12` password instead of the temporary keychain's, and today's macOS runner rejects it
+  (`SecKeychainUnlock: The user name or passphrase you entered is not correct`, upstream #10066).
+  npm's `latest` tag stayed on 26.15.3, so the range needs that floor. The secrets are not the cause.
 
 ## Not verified live
 
-- Everything after `verify` in both shipping workflows. No release, signed build or deploy has run.
+- Desktop: signing, notarization and the R2 / GitHub Release upload (verify, build and E2E ran
+  green on `desktop-v0.3.0`).
+- Web-api: the web build and web Worker deploy in Actions; the prerender fix was checked locally
+  only. The API Worker deployed once (2026-10-20, under its pre-ADR-0063 name).

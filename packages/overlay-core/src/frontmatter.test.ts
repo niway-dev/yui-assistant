@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { parseFrontmatter, serializeFrontmatter } from "./frontmatter";
 
 describe("parseFrontmatter", () => {
-  it("parses all three managed keys", () => {
+  it("parses all four managed keys", () => {
     const raw = [
       "---",
       "name: Interview",
       "confidential: true",
       "model: gpt-5",
+      "icon: briefcase",
       "---",
       "Body text here.",
     ].join("\n");
@@ -17,6 +18,7 @@ describe("parseFrontmatter", () => {
       name: "Interview",
       confidential: true,
       model: "gpt-5",
+      icon: "briefcase",
     });
     expect(parsed.frontmatter.unknownLines).toEqual([]);
     expect(parsed.body).toBe("Body text here.");
@@ -80,7 +82,7 @@ describe("parseFrontmatter", () => {
 describe("serializeFrontmatter", () => {
   it("writes managed keys in a fixed order, then unknown lines, then the body", () => {
     const out = serializeFrontmatter({
-      managed: { model: "gpt-5", name: "Interview", confidential: true },
+      managed: { icon: "users", model: "gpt-5", name: "Interview", confidential: true },
       unknownLines: ["tags: work"],
       body: "Body text.",
     });
@@ -90,6 +92,7 @@ describe("serializeFrontmatter", () => {
         "name: Interview",
         "confidential: true",
         "model: gpt-5",
+        "icon: users",
         "tags: work",
         "---",
         "Body text.",

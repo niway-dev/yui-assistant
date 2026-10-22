@@ -7,6 +7,7 @@ import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { ProfileEditor } from "./profile-editor";
 import { useProfiles } from "./use-profiles";
+import { ProfileIconGlyph } from "./profile-icon";
 import styles from "./profiles.module.css";
 
 /**
@@ -106,7 +107,10 @@ export function ProfilesPage({ startCreating = false, onOpenHome }: ProfilesPage
                   aria-current={profile.slug === selectedSlug ? "true" : undefined}
                   onClick={() => setSelectedSlug(profile.slug)}
                 >
-                  <span>{profile.name}</span>
+                  <span className={styles.listItemName}>
+                    <ProfileIconGlyph icon={profile.icon} className={styles.listItemIcon} />
+                    {profile.name}
+                  </span>
                   {profile.confidential && (
                     <span className={styles.confidentialBadge}>
                       {t("profiles.confidentialBadge")}

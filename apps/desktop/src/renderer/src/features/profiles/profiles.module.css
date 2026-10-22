@@ -49,6 +49,20 @@
   background: var(--ov-quiet);
 }
 
+.listItemName {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.listItemIcon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
 /* Selection is a state, not an action: a white-alpha lift, not the accent. */
 .listItemActive {
   border-color: var(--ov-line);
@@ -130,6 +144,57 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--muted-foreground);
+}
+
+/* The icon picker: one in-DOM toggle per catalog glyph (no native control, ADR-0073). */
+.iconPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.iconOption {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ov-input-border);
+  border-radius: 8px;
+  background: var(--ov-input);
+  color: var(--muted-foreground);
+  cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease),
+    border-color var(--dur-hover) var(--ease);
+}
+
+.iconOption:hover {
+  background: var(--ov-quiet);
+  color: var(--foreground);
+}
+
+.iconOption[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.iconOption:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.iconOption svg {
+  width: 15px;
+  height: 15px;
+}
+
+.iconHint {
+  margin: 0.375rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
 }
 
 .checkboxField {
