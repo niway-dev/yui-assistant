@@ -1,5 +1,7 @@
 # Yui pricing and Polar billing — design
 
+> **Direction partially superseded (2026-10-21):** [Licensed access and measurement](2026-10-21-licensed-access-and-measurement/README.md) and ADR-0075 replace free Local/BYOK and their unconditional fallback with a software license and five-useful-session trial. ADR-0070 separately replaces Cloud questions with proposed credits. The new software access is not implemented; no new price is approved. The body below remains the original design, not current implementation status.
+
 > **Partly shipped (2026-10-18).** The public Home shows these prices (marked "not on sale yet") and
 > opens the use cases on Meetings (decision 12; Polar eligibility action 1). The website domain is
 > now askyui.app, so `yui.app` below reads `askyui.app`. Billing, the gateway and sign-in methods are

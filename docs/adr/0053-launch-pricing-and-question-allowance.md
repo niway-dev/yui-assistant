@@ -3,8 +3,8 @@
 - **Status:** proposed; not implemented. The 500-question allowance is provisional until calibrated
   (spec). The desktop and `packages/domain` still show earlier prices (USD 10/month; USD 8 and 24).
   **Superseded in part by [ADR-0070](0070-cloud-usage-is-metered-in-credits.md) (proposed,
-  2026-10-21):** the unit of allowance becomes the credit, weighted per model; the price, the free
-  tiers and the exhaustion rule stand.
+  2026-10-21):** the unit of Cloud allowance becomes the credit, weighted per model.
+  **Partially superseded in product direction by [ADR-0075](0075-software-license-and-five-useful-session-trial.md) (2026-10-21):** Local/BYOK require a software license after a five-useful-session trial; their free fallback is no longer unconditional. Enforcement and new License prices are not implemented.
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md) — its plan
   prices (License USD 8/month, Cloud USD 24/month), the 14-day trial and its start rule.
@@ -69,3 +69,12 @@ about USD 14–20/month.
   and Cloud at USD 15/month or USD 144/year with 500 questions and a 30-question trial, with a note
   that Cloud is not on sale yet and the allowance may change. Nothing is charged; the decision stays
   proposed until billing is built.
+
+## Amendment (2026-10-21): software access is licensed
+
+The owner replaced the permanently free Local/BYOK direction with a software license covering both
+modes and five useful trial sessions without duration limits (ADR-0075). Local-only promotional
+extensions are possible; ordinary BYOK trial extensions are not. This replaces decision 2 and the
+unconditional Local/BYOK fallback in decision 5; Cloud credit accounting remains proposed under
+ADR-0070. A new License price and Cloud bundle have not been approved. This is a product-direction
+change, not implementation or a published agreement; existing code and copy still need migration.
