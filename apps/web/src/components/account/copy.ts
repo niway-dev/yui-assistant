@@ -13,16 +13,16 @@ export interface ModeCopy {
 
 /**
  * Follows "Web 3 Login.dc.html". Sign up asks for no plan: the account comes
- * first and the plan is chosen afterwards. The design's sign-up copy still
- * names a 14-day trial and a License plan, both superseded by ADR-0053, so
- * those lines say what the landing's pricing says instead.
+ * first and the plan is chosen afterwards. The design's sign-up copy names a
+ * 14-day trial, which nothing implements, so the lead says what the landing's
+ * pricing says instead: free during early access (ADR-0075).
  */
 export const MODE_COPY: Record<AccountMode, ModeCopy> = {
   signup: {
     eyebrow: "CREATE YOUR ACCOUNT",
     title: "One account.",
     titleItalic: "Every call after.",
-    lead: "Your account holds your Macs and billing. Local and your own AI are free; Yui Cloud starts with 30 free questions. Everything Yui hears stays on your Mac — the account never sees a transcript.",
+    lead: "Your account holds your Macs and billing. Yui is free during early access, with Local models or your own AI keys. Everything Yui hears stays on your Mac — the account never sees a transcript.",
     points: [
       "No card to start",
       "Pick how Yui answers after signing in",

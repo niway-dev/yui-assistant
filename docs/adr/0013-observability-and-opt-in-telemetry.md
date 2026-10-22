@@ -3,6 +3,7 @@
 **Date:** 2026-09-12
 **Status:** accepted; block A (local logging) implemented, block B (opt-in telemetry)
 **not implemented** as of 2026-10-16
+**Amended by [ADR-0076](0076-operational-access-records-and-optional-product-analytics.md) (2026-10-21):** account/access accounting is separate from optional analytics; minimal account-linked measurement is the new product direction. Detailed implementation remains proposed. Default-off, main-only and confidentiality constraints remain.
 
 ## Context
 
@@ -120,3 +121,12 @@ search of `apps/desktop/src` and `apps/desktop/package.json` finds no PostHog
 dependency, no `telemetryEnabled` setting, no `deviceId` and no crash-reporting
 integration. Nothing in the app sends telemetry today, so "off until asked for"
 holds only because the feature does not exist yet.
+
+## Amendment (2026-10-21): operational accounting and optional identity
+
+PR #45 remains unmerged at this audit; the baseline on `main` has local logging, not its PostHog
+sink. ADR-0076 adds necessary content-free access records independent of analytics consent, and
+allows minimal account-linked optional measurement rather than installation-only diagnostics for
+all purposes. It retains default-off desktop diagnostics, sanitization before sending, main-only
+transport and suppression of optional events in confidential sessions. Prompt sync is not telemetry.
+No collection or processor is activated by these documentation changes.

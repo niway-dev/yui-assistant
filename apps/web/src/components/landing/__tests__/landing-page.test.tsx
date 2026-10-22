@@ -94,16 +94,19 @@ describe("Home", () => {
 });
 
 describe("Pricing", () => {
-  it("shows Local and bring-your-own AI free and Cloud at $15 a month, not on sale yet", () => {
+  it("shows Local and bring-your-own AI free during early access and Cloud with no price yet", () => {
     render(<LandingPage locale="en" pathname="/en" />);
     const pricing = screen.getByRole("region", { name: "Simple pricing." });
     const plans = within(pricing).getAllByRole("heading", { level: 3 });
 
     expect(plans.map((h) => h.textContent)).toEqual(["Local", "Yui Cloud", "Bring your own AI"]);
-    expect(pricing).toHaveTextContent("$15/ month");
-    expect(pricing).toHaveTextContent("or $144 a year");
-    expect(pricing).toHaveTextContent("500 questions a month");
-    expect(pricing).toHaveTextContent("Yui Cloud is not on sale yet");
+    expect(pricing).toHaveTextContent("Free during early access.");
+    expect(pricing).toHaveTextContent("A paid Yui license is planned");
+    expect(within(pricing).getAllByText("Early access")).toHaveLength(2);
+    expect(pricing).toHaveTextContent("Yui Cloud is not available yet");
+    // No price or allowance is published for anything until one is approved.
+    expect(pricing).not.toHaveTextContent("$");
+    expect(pricing).not.toHaveTextContent(/questions/i);
     // No checkout exists: every plan leads to account creation.
     for (const link of within(pricing).getAllByRole("link")) {
       expect(link).toHaveAttribute("href", "/login?mode=signup");

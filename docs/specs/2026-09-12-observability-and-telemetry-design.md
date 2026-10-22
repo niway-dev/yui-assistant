@@ -1,5 +1,7 @@
 # Observability: a hung Ask, a structured log, and opt-in telemetry — specification
 
+> **Design extended (2026-10-21):** [Licensed access and measurement](2026-10-21-licensed-access-and-measurement/04-measurement-and-errors.md) and ADR-0076 separate necessary access accounting from optional analytics and introduce minimal account-linked measurement. PR #45 remains unmerged at the audit. Default-off/main-only desktop diagnostics and content exclusions remain; no new telemetry is implemented by that packet. The body below stays as originally designed.
+
 > **Status (checked 2026-10-16):** Block A (hang fix, structured log, Ask lifecycle, token usage) is built
 > (`apps/desktop/src/main/observability`). Block B (PostHog sink, opt-in toggle, crash reporting) is
 > not built; see ADR-0013. The "nothing here is implemented" line below is stale for block A.

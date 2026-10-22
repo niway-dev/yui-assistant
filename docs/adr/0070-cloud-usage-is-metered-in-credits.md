@@ -6,6 +6,7 @@
   Amounts are provisional until the calibration ADR-0053 already planned. As of
   `feat/answering-registry` (2026-10-21) the registry's model record has the optional
   `creditWeight` field this ADR names, and no model sets it.
+  **Amended by [ADR-0075](0075-software-license-and-five-useful-session-trial.md) (2026-10-21):** Local/BYOK are licensed after their software trial, so fallback requires a valid entitlement. Cloud credit accounting remains proposed and separate.
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0053](0053-launch-pricing-and-question-allowance.md) — its unit of
   allowance (500 **questions** a month) and the 30-**question** trial. Its plan price, "Local and
@@ -71,3 +72,11 @@ not).
 - Calibration shows that weights cannot be kept as small integers (cost spread too wide), or that a
   single bucket is enough in practice.
 - Polar or a tax rule requires a unit other than a credit.
+
+## Amendment (2026-10-21): fallback requires software access
+
+ADR-0075 replaces this record's preserved free Local/BYOK assumption and unconditional fallback.
+The future Cloud gateway must not treat Local/BYOK as automatically available when Cloud credits
+run out; evaluate software access, confidentiality and model readiness. The five-useful-session
+software trial is not a Cloud-credit allowance. This does not implement or set Cloud weights,
+bucket sizes, pricing or billing.
