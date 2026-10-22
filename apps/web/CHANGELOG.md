@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0](https://github.com/csdev19/invisible-assistant/compare/web-api-v0.3.0...web-api-v0.4.0) (2026-10-22)
+
+
+### Features
+
+* **web:** enable Download for Mac with the verified 0.3.1 installer ([58ff0f6](https://github.com/csdev19/invisible-assistant/commit/58ff0f60d08431f5dd0b347003c4615136553bfb))
+* **web:** enable Download for Mac with the verified 0.3.1 installer ([5134c43](https://github.com/csdev19/invisible-assistant/commit/5134c431fa56b25beca458c4935a7878039ecfae))
+* **web:** say "free during early access" and show Yui Cloud without a price ([3911b28](https://github.com/csdev19/invisible-assistant/commit/3911b288cae2ce0fd793cea011b22b7fbdd43a90))
+* **web:** say "free during early access" and show Yui Cloud without a price ([042665e](https://github.com/csdev19/invisible-assistant/commit/042665e736141707397af9bed77a7c9297296cae))
+
 ## [0.3.0](https://github.com/csdev19/invisible-assistant/compare/web-api-v0.2.0...web-api-v0.3.0) (2026-10-22)
 
 
