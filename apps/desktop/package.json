@@ -63,7 +63,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "catalog:",
     "electron": "44.1.1",
-    "electron-builder": "^26.0.12",
+    "electron-builder": "^26.16.1",
     "electron-vite": "^5.0.0",
     "jsdom": "catalog:",
     "lucide-react": "^1.43.0",
