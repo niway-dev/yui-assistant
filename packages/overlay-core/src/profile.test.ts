@@ -135,16 +135,29 @@ describe("createProfile", () => {
     expect(entries.sort()).toEqual(["checklist.md", "context", "history.md", "profile.md"]);
   });
 
-  it("respects an explicit instructions/model/confidential override", async () => {
+  it("respects an explicit instructions/model/confidential/icon override", async () => {
     const created = await createProfile(profilesRoot, {
       name: "Confidential Client",
       confidential: true,
       model: "local-model",
+      icon: "briefcase",
       instructions: "Custom instructions.",
     });
     expect(created.confidential).toBe(true);
     expect(created.model).toBe("local-model");
+    expect(created.icon).toBe("briefcase");
     expect(created.instructions).toBe("Custom instructions.");
+  });
+
+  it("stores no icon line when none is chosen, and lists the stored one", async () => {
+    const plain = await createProfile(profilesRoot, { name: "Plain" });
+    expect(plain.icon).toBeUndefined();
+    await createProfile(profilesRoot, { name: "Study group", icon: "graduation-cap" });
+    const summaries = await listProfiles(profilesRoot);
+    expect(summaries.map((s) => [s.slug, s.icon])).toEqual([
+      ["plain", undefined],
+      ["study-group", "graduation-cap"],
+    ]);
   });
 
   it("rejects an empty name", async () => {
@@ -188,7 +201,7 @@ describe("createProfile", () => {
 });
 
 describe("readProfileDocument / writeProfileDocument", () => {
-  it("round-trips name/confidential/model/instructions", async () => {
+  it("round-trips name/confidential/model/icon/instructions", async () => {
     const created = await createProfile(profilesRoot, { name: "Interview" });
     await writeProfileDocument(
       profilesRoot,
@@ -197,6 +210,7 @@ describe("readProfileDocument / writeProfileDocument", () => {
         name: "Interview",
         confidential: true,
         model: "gpt-5",
+        icon: "handshake",
         instructions: "Updated instructions.",
         unknownFrontmatterLines: created.unknownFrontmatterLines,
       },
@@ -208,6 +222,7 @@ describe("readProfileDocument / writeProfileDocument", () => {
       name: "Interview",
       confidential: true,
       model: "gpt-5",
+      icon: "handshake",
       instructions: "Updated instructions.",
     });
   });

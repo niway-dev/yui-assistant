@@ -106,6 +106,81 @@ describe("HomePage", () => {
     expect(screen.queryByLabelText(t.transcriptModel)).not.toBeInTheDocument();
   });
 
+  describe("the greeting", () => {
+    const SIGNED_IN = {
+      canKeepSignIn: true,
+      state: {
+        status: "signed-in" as const,
+        user: { email: "ana@example.com", name: "Ana Quispe" },
+        entitlements: {
+          plan: null,
+          cloud: { status: "untracked" as const },
+        },
+      },
+    };
+
+    it("greets the signed-in person by first name, by the time of day", async () => {
+      vi.spyOn(Date.prototype, "getHours").mockReturnValue(20);
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }], account: SIGNED_IN });
+      renderHome();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("home-greeting")).toHaveTextContent("Good evening, Ana."),
+      );
+    });
+
+    it("greets with the time of day alone while signed out", async () => {
+      vi.spyOn(Date.prototype, "getHours").mockReturnValue(9);
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      await screen.findByRole("button", { name: /^Acme — renewal call/ });
+      expect(screen.getByTestId("home-greeting")).toHaveTextContent("Good morning.");
+    });
+  });
+
+  describe("profile icons", () => {
+    it("draws each card's stored icon, the default for one it does not know, and a hint on New profile", async () => {
+      installFakeApi({
+        profiles: [
+          { name: "Interview", icon: "briefcase" },
+          { name: "Hand-edited", icon: "unicorn" },
+        ],
+      });
+      renderHome();
+
+      const interview = await screen.findByRole("button", { name: /^Interview/ });
+      expect(interview.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "briefcase",
+      );
+      const edited = screen.getByRole("button", { name: /^Hand-edited/ });
+      expect(edited.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "folder",
+      );
+      expect(screen.getByText(t.newProfileCardHint)).toBeInTheDocument();
+    });
+
+    it("draws the icon on the list rows too, past three profiles", async () => {
+      installFakeApi({
+        profiles: [
+          { name: "Interview", icon: "briefcase" },
+          { name: "Standup" },
+          { name: "Study", icon: "graduation-cap" },
+          { name: "Sales" },
+        ],
+      });
+      renderHome();
+
+      const study = await screen.findByRole("button", { name: /^Study/ });
+      expect(study.querySelector("[data-profile-icon]")).toHaveAttribute(
+        "data-profile-icon",
+        "graduation-cap",
+      );
+    });
+  });
+
   it("'New' opens Profiles on its create form", async () => {
     const user = userEvent.setup();
     installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });

@@ -52,6 +52,28 @@ describe("ProfilesPage", () => {
     expect(state.profiles["interview"]?.document.name).toBe("Interview (Q4)");
   });
 
+  it("picking an icon saves it in the same document write, and the stored one is pressed", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Interview", icon: "briefcase" }] });
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    const picker = await screen.findByRole("group", { name: "Icon" });
+    expect(within(picker).getByRole("button", { name: "Work" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(within(picker).getByRole("button", { name: "Study" }));
+
+    // No blur to flush here: the click rides the region's own debounce.
+    await waitFor(() => expect(state.updateDocumentCalls).toBe(1), { timeout: 3000 });
+    expect(state.profiles["interview"]?.document.icon).toBe("graduation-cap");
+    expect(within(picker).getByRole("button", { name: "Study" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   it("flags a model override that names neither a Gemini nor a local catalog model, but not a real catalog id or a Gemini-looking one", async () => {
     const state = installFakeApi({ profiles: [{ name: "Interview" }] });
     renderWithProviders(<ProfilesPage />);

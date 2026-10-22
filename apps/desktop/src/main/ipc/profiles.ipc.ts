@@ -91,6 +91,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
       const name = expectString(input.name, "name");
       const confidential = expectOptionalBoolean(input.confidential, "confidential");
       const model = expectOptionalString(input.model, "model");
+      const icon = expectOptionalString(input.icon, "icon");
       const instructions = expectOptionalString(input.instructions, "instructions");
 
       try {
@@ -98,6 +99,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
           name,
           confidential,
           model,
+          icon,
           instructions,
         });
         return { ok: true, value: toProfileDocumentDto(created) };
@@ -120,6 +122,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
       const name = expectString(input.name, "name");
       const confidential = expectBoolean(input.confidential, "confidential");
       const model = expectOptionalString(input.model, "model");
+      const icon = expectOptionalString(input.icon, "icon");
       const instructions = expectString(input.instructions, "instructions");
       const unknownFrontmatterLines = expectStringArray(
         input.unknownFrontmatterLines,
@@ -131,7 +134,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
         await writeProfileDocument(
           profilesRoot,
           slug,
-          { name, confidential, model, instructions, unknownFrontmatterLines },
+          { name, confidential, model, icon, instructions, unknownFrontmatterLines },
           expectedRevision,
         );
         const fresh = await readProfileDocument(profilesRoot, slug);
@@ -282,6 +285,7 @@ function toProfileSummaryDto(summary: ProfileSummary): ProfileSummaryDto {
     name: summary.name,
     confidential: summary.confidential,
     model: summary.model,
+    icon: summary.icon,
   };
 }
 
@@ -291,6 +295,7 @@ function toProfileDocumentDto(document: RevisionedProfileDocument): ProfileDocum
     name: document.name,
     confidential: document.confidential,
     model: document.model,
+    icon: document.icon,
     instructions: document.instructions,
     unknownFrontmatterLines: document.unknownFrontmatterLines,
     revision: document.revision,

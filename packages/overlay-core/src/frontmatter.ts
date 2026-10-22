@@ -5,7 +5,9 @@
  * without taking on a YAML dependency" — this module recognises exactly
  * three *managed* keys (`name`, `confidential`, `model`) and preserves any
  * other hand-written `key: value` line verbatim, rather than pulling in
- * `gray-matter`/`js-yaml`/similar.
+ * `gray-matter`/`js-yaml`/similar. A fourth managed key, `icon`, was added
+ * on 2026-10-21 (the glyph Home draws on the profile's card); it is a free
+ * string on disk, like `model` — the renderer decides which values it can draw.
  *
  * Grammar (deliberately small — see the Phase 6 entry (https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#the-frontmatter-parsers-exact-grammar-and-limits) for
  * the full reasoning):
@@ -15,9 +17,10 @@
  *   delimiter found -> the whole file is treated as body with no
  *   frontmatter at all (defensive: a plain-text profile.md never throws).
  * - Every line strictly between the two delimiters is either:
- *     - a managed line: `name: <value>`, `model: <value>`, or
- *       `confidential: <value>` where `<value>` case-insensitively parses as
- *       `true`/`false`. `name`/`model` accept any (possibly empty) string.
+ *     - a managed line: `name: <value>`, `model: <value>`, `icon: <value>`,
+ *       or `confidential: <value>` where `<value>` case-insensitively parses
+ *       as `true`/`false`. `name`/`model`/`icon` accept any (possibly empty)
+ *       string.
  *     - anything else — a differently-cased key, an unrecognised key, a
  *       `confidential:` line whose value is not `true`/`false`, a comment, a
  *       blank line — preserved as an *unknown line*, byte-for-byte, in
@@ -26,7 +29,7 @@
  *   before matching); every write always uses `\n` — matching every other
  *   writer in this codebase (`event-log.ts`, `SettingsStore`).
  * - On serialize, managed keys are written first, in the fixed order
- *   `name`, `confidential`, `model` (only the keys actually present in the
+ *   `name`, `confidential`, `model`, `icon` (only the keys actually present in the
  *   `managed` record given to {@link serializeFrontmatter}), followed by
  *   `unknownLines` in their original relative order. This canonicalises
  *   layout rather than preserving the exact interleaved position a person
@@ -42,6 +45,8 @@ export interface ManagedFrontmatter {
   name?: string;
   confidential?: boolean;
   model?: string;
+  /** The profile's icon name, as the renderer's catalog spells it (`folder`, `users`, …). */
+  icon?: string;
 }
 
 export interface ParsedFrontmatter {
@@ -120,6 +125,8 @@ export function parseFrontmatter(raw: string): ParsedMarkdownDocument {
       managed.name = value;
     } else if (key === "model") {
       managed.model = value;
+    } else if (key === "icon") {
+      managed.icon = value;
     } else if (key === "confidential") {
       const parsed = parseBoolean(value);
       if (parsed === null) {
@@ -158,6 +165,7 @@ export function serializeFrontmatter(input: SerializeFrontmatterInput): string {
     lines.push(`confidential: ${input.managed.confidential ? "true" : "false"}`);
   }
   if (input.managed.model !== undefined) lines.push(`model: ${input.managed.model}`);
+  if (input.managed.icon !== undefined) lines.push(`icon: ${input.managed.icon}`);
 
   for (const line of input.unknownLines ?? []) lines.push(line);
 
