@@ -28,7 +28,7 @@ Shared packages live in `packages/`: application, config, domain, i18n, infra-au
 - `bun run build` — build for production
 - `bun run check-types` — typecheck · `bun run test` — tests
 - `bun run lint` / `bun run format` — lint / format
-- `bun run verify` — the one gate (lint + format check + package build + check-types); pre-push and PR CI run it · `bun run test:affected` — tests for what changed vs `origin/main`
+- `bun run verify` — every check on every workspace (lint, format, package build, check-types, tests) · `bun run verify:changed` — the repo-wide checks plus types and tests for what changed vs `origin/main`; pre-push runs it · `bun run verify:web` / `verify:api` / `verify:desktop` — one app and its packages; the release gates run them ([ADR-0077](docs/adr/0077-three-release-units-each-verified-for-itself.md))
 - `bun run db:push` / `db:studio` / `db:generate` / `db:migrate` — database
 
 ## Architecture

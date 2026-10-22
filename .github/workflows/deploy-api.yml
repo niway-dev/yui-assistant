@@ -1,17 +1,16 @@
-name: Deploy web-api
+name: Deploy api
 
-# Deploys the `web-api` release unit (ADR 0057): the API Worker (apps/api,
-# `yui-api`) first, then the web Worker (apps/web) on askyui.app.
+# Deploys the `api` release unit (ADR 0077): the API Worker (apps/api, `yui-api`).
 #
-# Trigger: release-please.yml calls this workflow (`workflow_call`) when a web-api
-# release PR is merged, with the `web-api-v*` tag it created. It can also be run by
+# Trigger: release-please.yml calls this workflow (`workflow_call`) when an api
+# release PR is merged, with the `api-v*` tag it created. It can also be run by
 # hand from the Actions tab (pick the tag as the ref) to redeploy a release.
 #
-# Order matters: the web Worker's `API_SERVICE` binding points at `yui-api`,
-# so the API must exist before the web Worker is deployed.
+# The web Worker's `API_SERVICE` binding points at `yui-api`. A web release that needs
+# a new API endpoint must wait until the api release that adds it has deployed.
 #
 # Configuration lives in the GitHub Environment `production`, never in the repo and
-# never in a `vars` block in wrangler.jsonc. Each Worker receives only what it reads:
+# never in a `vars` block in wrangler.jsonc. The API Worker receives only what it reads:
 #
 #   API Worker (all uploaded as Worker secrets with `wrangler deploy --secrets-file`)
 #     secrets  DATABASE_URL, BETTER_AUTH_SECRET            required
@@ -25,9 +24,6 @@ name: Deploy web-api
 #              RESEND_API_KEY                              optional (sign-in email)
 #     vars     CORS_ORIGIN, BETTER_AUTH_URL                required, https://askyui.app
 #              AUTH_EMAIL_FROM, APPLE_APP_BUNDLE_IDENTIFIER optional
-#   Web Worker
-#     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
-#                                                          URL: https://yui-api.<account>.workers.dev
 #   Deploy credentials
 #     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #
@@ -41,22 +37,24 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: "The web-api-v* tag release-please created."
+        description: "The api-v* tag release-please created."
         type: string
         required: true
   workflow_dispatch:
 
 concurrency:
-  # Never two deploys at once; a newer release waits for the running one.
-  group: deploy-web-api
+  # Never two deploys of this Worker at once; a newer release waits for the running one.
+  group: deploy-api
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  # The release gate (ADR 0021 decision 1, kept by ADR 0057): nothing reaches
-  # Cloudflare until `verify` passes on the exact SHA being deployed.
+  # The release gate (ADR 0021 decision 1): nothing reaches Cloudflare until the
+  # exact SHA being deployed passes verification. Scoped to this unit (ADR 0077):
+  # the repo-wide checks, then api and the workspace packages it depends on. One
+  # job, so dependencies are installed once; the web and desktop suites never run here.
   verify:
     name: Verify the release SHA
     runs-on: ubuntu-latest
@@ -81,10 +79,10 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Verify
-        run: bun run verify
+        run: bun run verify:shared && bun run verify:api
 
   deploy:
-    name: Deploy API, then web
+    name: Deploy the API Worker
     needs: [verify]
     runs-on: ubuntu-latest
     environment: production
@@ -112,7 +110,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build packages
-        run: bun run build --filter='@invisible-assistant/*'
+        run: bun run build --filter='api^...'
 
       - name: Write the API Worker's secrets file
         env:
@@ -138,39 +136,11 @@ jobs:
         working-directory: apps/api
         run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/api-secrets.json"
 
-      # The build prerenders the landing inside a local Worker (workerd), and that Worker reads
-      # its variables from apps/web/.env only, never from this job's environment. Without the
-      # file the prerender sees no VITE_SERVER_URL and the build fails with a ZodError.
-      # CLOUDFLARE_INCLUDE_PROCESS_ENV=true would also work, but it copies the whole job
-      # environment, CLOUDFLARE_API_TOKEN included, into dist/server/.dev.vars.
-      - name: Write the web app's .env for the prerender
-        working-directory: apps/web
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-        run: printf 'VITE_SERVER_URL=%s\n' "$VITE_SERVER_URL" > .env
-
-      - name: Build the web app
-        working-directory: apps/web
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-        run: bun run build
-
-      - name: Write the web Worker's secrets file
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-        run: >-
-          node .github/scripts/write-secrets-file.mjs "$RUNNER_TEMP/web-secrets.json"
-          --required VITE_SERVER_URL
-
-      - name: Deploy the web Worker
-        working-directory: apps/web
-        run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/web-secrets.json"
-
-      - name: Remove the secrets files
+      - name: Remove the secrets file
         if: always()
-        run: rm -f "$RUNNER_TEMP/api-secrets.json" "$RUNNER_TEMP/web-secrets.json" apps/web/.env
+        run: rm -f "$RUNNER_TEMP/api-secrets.json"
 
       - name: Summary
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-        run: echo "Deployed ${TAG} (API, then web on askyui.app)." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Deployed ${TAG} (the API Worker, yui-api)." >> "$GITHUB_STEP_SUMMARY"

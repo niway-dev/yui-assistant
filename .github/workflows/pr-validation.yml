@@ -1,10 +1,10 @@
 name: PR Validation
 
 # The on-demand clean-environment check: `bun run verify` and nothing else —
-# lint, format check, build the workspace packages, type-check every workspace.
-# It is the exact script the lefthook pre-push hook runs, so "green" means the
-# same thing locally and here. It is dispatched by hand; see the trigger note
-# below for when.
+# lint, format check, build the workspace packages, type-check and test every
+# workspace. Since ADR 0077 it is the only place that checks all of them at once:
+# pre-push runs `verify:changed` and each release gate runs only its own app. It is
+# dispatched by hand; see the trigger note below for when.
 #
 # It DOES run the tests, because `bun run verify` includes them as of ADR 0021,
 # which superseded ADR 0020's decision 1. ADR 0020 had taken them out to make the
@@ -22,9 +22,9 @@ name: PR Validation
 # the lefthook `pre-push` hook had already run on the same commit.
 #
 # Where that coverage went instead:
-#   - iteration: `pre-push` runs `bun run verify` — tests included — for free;
+#   - iteration: `pre-push` runs `bun run verify:changed` (ADR 0077) for free;
 #   - the SHA that ships: the `verify` job that `release-desktop.yml` and
-#     `deploy-web-api.yml` sit behind via `needs:`. (The release-candidate tier
+#     `deploy-api.yml` / `deploy-web.yml` sit behind via `needs:`. (The release-candidate tier
 #     that also ran here was retired on 2026-10-19, ADR 0057.)
 #
 # WHEN TO DISPATCH THIS BY HAND (the risky-change list in ADR 0021): before
