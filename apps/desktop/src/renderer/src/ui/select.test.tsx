@@ -369,4 +369,28 @@ describe("Select — the list is drawn in this window", () => {
     expect(container.contains(list)).toBe(false);
     expect(document.body.contains(list)).toBe(true);
   });
+
+  it("hangs over a trigger near the bottom edge, with no top edge left over", async () => {
+    // A trigger 40px above the window's bottom: the list cannot fit below it.
+    const user = userEvent.setup();
+    render(<Harness />);
+    const rect = { top: 660, bottom: 692, left: 200, width: 180, height: 32, right: 380 };
+    vi.spyOn(trigger(), "getBoundingClientRect").mockReturnValue({
+      ...rect,
+      x: rect.left,
+      y: rect.top,
+      toJSON: () => rect,
+    });
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(700);
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
+
+    await user.click(trigger());
+
+    const popover = screen.getByRole("listbox").parentElement as HTMLElement;
+    expect(popover).toHaveAttribute("data-placement", "above");
+    // Without `top: auto` the stylesheet's `top: 0` would still apply and the
+    // list would be stretched down from the window's top edge.
+    expect(popover.style.top).toBe("auto");
+    expect(popover.style.bottom).toBe("44px");
+  });
 });
