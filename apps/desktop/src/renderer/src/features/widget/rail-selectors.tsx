@@ -122,7 +122,7 @@ export function RailSelectors() {
   const t = useTranslations();
   const platform = usePlatform();
   const { currentSession } = useSession();
-  const { isRunning, captureState, micLevel } = useCapture();
+  const { isRunning, captureState, micLevel, micMuted } = useCapture();
   const snapshot = useCaptureSnapshot();
   const inputs = useAudioInputs();
   const displays = useDisplays();
@@ -273,7 +273,12 @@ export function RailSelectors() {
         onOpenKey={() => open("mic")}
       >
         {micPickable && (
-          <LevelBars count={4} level={micLevel} live={micLive} label={t("railPopover.micLevel")} />
+          <LevelBars
+            count={4}
+            level={micLevel}
+            live={micLive && !micMuted}
+            label={t("railPopover.micLevel")}
+          />
         )}
       </TriggerRow>
       <TriggerRow

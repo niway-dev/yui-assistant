@@ -91,6 +91,14 @@ export interface CaptureEngineSnapshot {
   micDeviceId: string | null;
   /** The display system audio is captured from; `null` is the primary display. */
   captureDisplayId: string | null;
+  /**
+   * The person muted the microphone from the rail. Its stream stays open (no
+   * re-acquisition, no new permission prompt on unmute) but its tracks are
+   * disabled and the voice detector is fed silence, so nothing said reaches
+   * the transcript. Outlives a Pause/Resume; the session window resets it
+   * when the session ends.
+   */
+  micMuted: boolean;
 }
 
 export interface StartCaptureOptions {
@@ -191,6 +199,15 @@ export interface CaptureEngine {
   switchMic(deviceId: string | null): Promise<boolean>;
   /** The same for the display system audio is captured from. */
   switchDisplay(displayId: string | null): Promise<boolean>;
+  /**
+   * Mutes or unmutes the microphone without touching its stream (the rail's
+   * Mute button). Muting closes and submits what was being said first, so
+   * the words just before it are still transcribed; main is told the channel
+   * is `muted`, which health counts as not wanted rather than silent or lost.
+   * Applies to the current microphone rig and to any rig built later in the
+   * run (a switch, a re-acquisition, a Resume).
+   */
+  setMicMuted(muted: boolean): void;
 }
 
 interface ChannelRig {
@@ -267,6 +284,13 @@ function isExactZero(frame: Float32Array): boolean {
   return true;
 }
 
+let cachedSilentFrame = new Float32Array(FRAME_SAMPLES);
+/** An all-zero frame of `length` samples — what a muted microphone feeds its voice detector, 50 times a second, without allocating each time. */
+function silentFrame(length: number): Float32Array {
+  if (cachedSilentFrame.length !== length) cachedSilentFrame = new Float32Array(length);
+  return cachedSilentFrame;
+}
+
 const DEFAULT_DEPS: CaptureEngineDeps = {
   // Resolved lazily through `window.api` (see `resolveApi` below): this module
   // constructs its singleton at import time, before a test's fake bridge — or
@@ -338,6 +362,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     session: null,
     micDeviceId: null,
     captureDisplayId: null,
+    micMuted: false,
   };
   let permissionStatus: PermissionStatus | null = null;
   let strategy: SystemAudioStrategy = "unavailable";
@@ -425,6 +450,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     const one = (channel: CaptureChannel): ChannelHealth => {
       if (!wanted[channel]) return "off";
       if (refused[channel]) return "denied";
+      // Muted outranks lost: a microphone the person switched off is not an
+      // input to worry about until they switch it back on.
+      if (channel === "mic" && snapshot.micMuted) return "muted";
       if (lost[channel]) return "lost";
       const rig = rigs[channel];
       if (rig) return rig.digitalSilence || rig.muted ? "silent" : "live";
@@ -456,6 +484,16 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   const startHeartbeat = (): void => {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(reportCaptureState, deps.heartbeatMs);
+  };
+
+  /**
+   * Disables or re-enables a microphone rig's tracks to match `micMuted`. A
+   * disabled track delivers exact zeros downstream (meter and tap alike), so
+   * nothing said while muted is even metered; the device itself stays open.
+   */
+  const applyMicMute = (rig: ChannelRig | undefined): void => {
+    if (!rig || rig.channel !== "mic") return;
+    for (const track of rig.stream.getAudioTracks?.() ?? []) track.enabled = !snapshot.micMuted;
   };
 
   const setSpeaking = (channel: CaptureChannel, speaking: boolean): void => {
@@ -650,9 +688,17 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         reportCaptureState();
       }
       rig.lastFrameAt = now;
+      // A muted microphone is fed silence in place of its audio: the frame
+      // index keeps advancing, so the clock origin stays right and the words
+      // after an unmute are stamped when they were said, and the voice
+      // detector sees nothing to segment. The zeros are not read as a dead
+      // microphone either — they are the mute, not the device.
+      const muted = channel === "mic" && snapshot.micMuted;
       // Exact zeros: what a dead or disconnected microphone delivers. Quiet is
       // not silence — a real microphone always carries some noise.
-      if (channel === "mic") {
+      if (channel === "mic" && muted) {
+        rig.zeroSince = null;
+      } else if (channel === "mic") {
         if (isExactZero(frame)) {
           rig.zeroSince ??= now;
           if (!rig.digitalSilence && now - rig.zeroSince >= deps.liveness.digitalSilenceMs) {
@@ -674,7 +720,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // — late by the trip through the message port, but still the same
       // monotonic clock the other channel is anchored on.
       rig.clockOriginMs ??= contextEpochMs + (contextTime ?? ctx.currentTime) * 1000;
-      const closed = rig.vad.pushFrame(frame);
+      const closed = rig.vad.pushFrame(muted ? silentFrame(frame.length) : frame);
       // Spec §7's "open audio" is the VAD's own segment state — asked for, not
       // re-derived here, so the two can never disagree about an unconfirmed
       // onset or a mid-utterance max-length cut.
@@ -683,6 +729,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // audio path down with it. `flush()` still observes it via `rig.pending`.
       if (closed) void submitTracked(rig, closed).catch(() => {});
     });
+    // A rig built while muted (a switch, a re-acquisition, a Resume) comes up muted.
+    applyMicMute(rig);
     return rig;
   };
 
@@ -1317,7 +1365,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
         rig.analyser.getFloatTimeDomainData(rig.buffer);
         return computeMeterLevel(rig.buffer);
       };
-      publish({ micLevel: read(rigs.mic), systemLevel: read(rigs.system) });
+      publish({
+        micLevel: snapshot.micMuted ? 0 : read(rigs.mic),
+        systemLevel: read(rigs.system),
+      });
     }, deps.meterIntervalMs);
 
     unsubscribeFlush = subscribeToFlushRequests();
@@ -1488,6 +1539,22 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       recompute();
       reportCaptureState();
       return true;
+    },
+
+    setMicMuted: (muted) => {
+      if (muted === snapshot.micMuted) return;
+      // Closed and submitted on the audio heard so far, before the tracks go
+      // quiet: the words said just before Mute are transcribed, not left in an
+      // open segment that silence would close late (or a Stop would discard).
+      if (muted && rigs.mic) flushRig(rigs.mic);
+      publish({ micMuted: muted, ...(muted ? { micLevel: 0 } : {}) });
+      applyMicMute(rigs.mic);
+      if (rigs.mic) {
+        rigs.mic.zeroSince = null;
+        rigs.mic.digitalSilence = false;
+      }
+      log("info", muted ? "capture.micMuted" : "capture.micUnmuted");
+      reportCaptureState();
     },
 
     markCutoff: () => ({

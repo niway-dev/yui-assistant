@@ -123,4 +123,12 @@ describe("deriveSessionStatusKind with transcription health (ADR-0035)", () => {
       }),
     ).toBe("widget.statusDegraded");
   });
+
+  it("ranks muted after paused and before stopped and listening", () => {
+    expect(deriveSessionStatusKind({ ...base, muted: true })).toBe("muted");
+    expect(deriveSessionStatusKind({ ...base, muted: true, paused: true })).toBe("paused");
+    expect(deriveSessionStatusKind({ ...base, muted: true, health: "stopped" })).toBe("muted");
+    expect(deriveSessionStatusKind({ ...base, muted: true, askStatus: "ready" })).toBe("ready");
+    expect(sessionStatusLabelKey("muted", null)).toBe("widget.statusMuted");
+  });
 });

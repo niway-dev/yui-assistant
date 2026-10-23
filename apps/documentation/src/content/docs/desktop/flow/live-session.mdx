@@ -47,11 +47,15 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    share", what that means, and "Change it in Settings." While visible the
    chip steps aside: the strip across the top says it instead. Then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
-   "Clicks pass through Yui to the app behind it"), and **Pause/Resume** (icon
-   button; while paused the Resume button takes the brand fill).
+   "Clicks pass through Yui to the app behind it"), then **Mute/Unmute
+   microphone** (icon button, `Mic`/`MicOff`, `aria-pressed`; while muted it takes
+   the warn tint; disabled when the session's `audioMode` does not capture the
+   microphone, enabled while paused) and **Pause/Resume** (icon button; while
+   paused the Resume button takes the brand fill).
 3. **Notices:** a health notice when transcription is `down`, `degraded` or
-   `recovering` (below), and while paused "Paused at \{time\}. Nothing is being
-   captured."
+   `recovering` (below), while paused "Paused at \{time\}. Nothing is being
+   captured.", and while the microphone is muted "Microphone muted. Your voice
+   is not being captured."
 4. **Profile:** the profile's name (the slug until the snapshot lands),
    "\{documents\} documents · \{items\} items", the model this session's Asks
    request first — "Answers · \{model\}" or "Answers on this Mac · \{model\}" —
@@ -63,7 +67,8 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    answer.
 5. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
    whose state is `active`, `available`, `denied` or `unavailable`
-   (`features/capture/meter.tsx`).
+   (`features/capture/meter.tsx`). While the microphone is muted the ME meter
+   keeps `data-state="active"` but its bars stay flat and it reads "Muted".
 6. **Selectors** (`features/widget/rail-selectors.tsx`): two 48 px trigger rows
    that open a menu in the popover window — "Me · Microphone" with the device
    name and a 4-bar live level, and "Screenshots from" with the display name
@@ -86,9 +91,10 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 
 Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
 status only) → horizontal grip →
-the status as one glyph (radio icon, pause, or a warning triangle for degraded,
+the status as one glyph (radio icon, pause, a crossed-out microphone for muted, or a warning triangle for degraded,
 down, recovering, failed, stopped; the label is its accessible name, with no hover tooltip) → the timer →
-two 3-bar mini meters (ME, CALL) → divider → Checklist (icon and count, or "—")
+two 3-bar mini meters (ME, CALL; the ME bars stay flat while muted) → the
+mute toggle (microphone icon, warn-tinted while muted) → divider → Checklist (icon and count, or "—")
 → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
 End on the slim rail expands the rail and opens the confirmation; "Keep going"
 returns it to slim.
@@ -109,6 +115,7 @@ a time, highest priority first:
 | `degraded`     | "Missed some audio", or "Mic disconnected" / "Call audio disconnected" when an input was lost             | Health `degraded`                                                        |
 | `ready`        | "Answer ready"                                                                                            | An Ask finished while the panel was hidden; sticky until the panel shows |
 | `paused`       | "Paused"                                                                                                  | Pause pressed, or health `paused`                                        |
+| `muted`        | "Mic muted"                                                                                               | The microphone is muted and no other channel is being captured           |
 | `stopped`      | "Not listening"                                                                                           | Health `stopped` (before main's first report, or no run)                 |
 | `starting`     | "Starting transcription…"                                                                                 | Health `starting`                                                        |
 | `listening`    | "Listening"                                                                                               | Health `live` and nothing else going on                                  |
@@ -135,7 +142,9 @@ produce them:
 | `down`       | Nothing is being transcribed and the person must act                                                     | `model-missing`, `engine-missing`, `mode-not-built`, `engine-crashed`, `engine-wedged`, `crash-loop`, `permission-denied`, `all-inputs-lost` |
 | `paused`     | Capture not running by the person's choice                                                               | —                                                                                                                                            |
 
-The expanded rail's **health notice** appears for `down`, `degraded` and
+A channel the person muted is reported as `muted` rather than `live`, `lost` or
+`silent`, and is not a wanted channel: muting the microphone mid-call never
+reads as a lost input. The expanded rail's **health notice** appears for `down`, `degraded` and
 `recovering`: the reason in words ("The transcription model is not downloaded",
 "The transcription engine stopped responding", "transcription fell behind", …,
 from `features/transcription/health-copy.ts`), "Missed \{seconds\} s of audio"
@@ -169,6 +178,13 @@ capture with the session's own settings. An Ask made while paused gets a
   session (`capture:set-session-display`) and never changes Settings. Until a
   pick is made, main's screenshots use the session's frozen `captureDisplayId`
   — the same display the "Screenshots from" row shows as chosen.
+- **Muting the microphone** (the rail's mute button) keeps the microphone
+  stream open, so there is no re-acquisition and no new permission prompt, but
+  drops its audio before the voice detector. The words said just before the
+  mute are flushed, so they are still transcribed. The channel is reported to
+  main as `muted`, which is not counted as a wanted channel for transcription
+  health. The mute is reset when the session ends and persists across
+  Pause/Resume.
 - Channel labels come from the source: the microphone is **Me**, system audio
   is **Them**. No speaker diarisation.
 - Sleep and wake (`powerMonitor`) reach the capture owner: it closes open audio

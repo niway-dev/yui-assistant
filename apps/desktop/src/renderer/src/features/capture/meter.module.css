@@ -149,3 +149,8 @@
 .barsMeter[data-state="denied"] .barsStatus {
   color: var(--status-danger);
 }
+
+/* Muted by the person: flat bars, the status word says why. */
+.barsMeter[data-muted] .bar {
+  opacity: 0.45;
+}

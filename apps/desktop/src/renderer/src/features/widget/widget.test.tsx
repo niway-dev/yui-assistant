@@ -53,6 +53,8 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
     onToggleState: vi.fn(),
     side: "right",
     paused: false,
+    micMuted: false,
+    onToggleMute: vi.fn(),
     onPause: vi.fn(),
     onResume: vi.fn(),
     onStop: vi.fn(),
@@ -1024,6 +1026,7 @@ describe("Widget — selector rows and their popover", () => {
       session: { sessionId: "s1", engineRunId: "run" },
       micDeviceId: "usb-mic",
       captureDisplayId: DISPLAY.id,
+      micMuted: false,
       ...over,
     };
   }
@@ -1258,5 +1261,61 @@ describe("Widget — selector rows and their popover", () => {
     cleanup();
 
     expect(api.railPopoverCloses).toContain("request");
+  });
+});
+
+describe("Widget — mute microphone", () => {
+  it("fires onToggleMute and flips its accessible name with micMuted", async () => {
+    installSessionApi();
+    const user = userEvent.setup();
+    const props = widgetProps();
+    await renderWidget(props);
+
+    const button = screen.getByTestId("widget-mute");
+    expect(button).toHaveAccessibleName(t.mute);
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    await user.click(button);
+    expect(props.onToggleMute).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads Unmute and pressed while muted, and stays enabled while paused", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ micMuted: true, paused: true }));
+
+    const button = screen.getByTestId("widget-mute");
+    expect(button).toHaveAccessibleName(t.unmute);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toBeEnabled();
+  });
+
+  it("is disabled when the session does not capture the microphone", async () => {
+    installSessionApi("system");
+    await renderWidget(widgetProps());
+
+    expect(screen.getByTestId("widget-mute")).toBeDisabled();
+  });
+
+  it("shows the muted note only while muted", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+    expect(screen.queryByTestId("widget-muted-note")).not.toBeInTheDocument();
+    cleanup();
+
+    await renderWidget(widgetProps({ micMuted: true }));
+    expect(screen.getByTestId("widget-muted-note")).toHaveTextContent(t.mutedNote);
+  });
+
+  it("has the same toggle on the slim rail, and flags the ME meter as muted", async () => {
+    installSessionApi();
+    const user = userEvent.setup();
+    const props = widgetProps({ state: "collapsed", micMuted: true });
+    await renderWidget(props);
+
+    const button = screen.getByTestId("widget-mute");
+    expect(button).toHaveAccessibleName(t.unmute);
+    await user.click(button);
+    expect(props.onToggleMute).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("meter", { name: t.me })).toHaveAttribute("data-muted", "true");
+    expect(screen.getByRole("meter", { name: t.call })).not.toHaveAttribute("data-muted");
   });
 });

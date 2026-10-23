@@ -1156,3 +1156,22 @@
     opacity: 0.45;
   }
 }
+
+/* Microphone muted from the rail: the same warn tint as the click-through chip. */
+.mutedButton,
+.mutedButton:hover,
+.slimToggle.mutedButton,
+.slimToggle.mutedButton:hover {
+  background: var(--ov-warn-quiet);
+  color: var(--ov-warn-text);
+}
+
+.miniMeter[data-muted] .miniBar {
+  opacity: 0.45;
+}
+
+.squareButton:disabled,
+.slimToggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
