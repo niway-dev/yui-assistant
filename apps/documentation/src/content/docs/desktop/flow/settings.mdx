@@ -314,6 +314,12 @@ Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the
 rounded corners in a live test).
 
+**Mouse.** Hidden also means the OS default cursor over every Yui window (a share
+captures the cursor, not the window) and no window resizing: the main window and
+the panel lock their edges (the rail never resizes), and the renderer forces the
+arrow, no text-field I-beam, no textarea grip, and no image drag (ADR-0073
+amendment, issue #279). Visible changes none of this. Not verified in a share.
+
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
 `canHide` is the build gate (`shouldEnableContentProtection`) and platform
