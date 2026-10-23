@@ -172,3 +172,13 @@ client exists yet):
   governing law.
 
 The decision text above is unchanged.
+
+## Amendment (2026-10-22): tables are prefixed `yui_`
+
+Every table is now named `yui_<name>` (`yui_user`, `yui_session`, `yui_account`,
+`yui_verification`, `yui_account_plan`, `yui_device`, ...), after the `yui-api` app that owns the
+database. The `monorepo_template_` prefix in the decision above came from the template. The
+production database had no tables yet when this changed: its first `db:push` had not run, so
+Google sign-in failed on the missing `monorepo_template_verification` table. Development
+databases keep their old `monorepo_template_*` tables as orphans; `drizzle.config.ts` filters
+on the new prefix, so `db:push` neither reads nor drops them.
