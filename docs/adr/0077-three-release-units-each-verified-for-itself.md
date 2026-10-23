@@ -84,3 +84,30 @@ adopted here.
 A regression ships because only another unit's scope ran — for example a shared package change
 that `...[origin/main]` did not mark as affected — or the repository becomes public, which makes
 kaipu's per-PR checks free here too.
+
+## Amendment (2026-10-22): shared-package changes reach their apps' releases
+
+release-please assigns a commit to an app only by the directory it touches, so a push that changes
+only a shared package (PR #269 changed `packages/infra-db`) never produced an `api` release, and
+the workflow's `paths:` filter did not even start a run for it. The live Worker kept the old code.
+
+The fix keeps the three units and adds one step in front of release-please, in the same job:
+
+- `scripts/dependency-release.ts` asks turbo which apps the push affects
+  (`turbo run build --filter='...[<before>]' --dry=json`, ignoring everything but `web`, `api` and
+  `desktop`). An app that the push also touched directly is skipped; release-please already counts it.
+- For an app affected only through a dependency, the script appends one line (short SHA, date,
+  changed `packages/<name>` directories) to `apps/<app>/.dependency-release` and commits it as
+  `fix(<app>): release the <packages> changes from <sha>` with the `github-actions[bot]` identity,
+  then pushes to `main`. release-please counts that commit for the app.
+- The workflow now also runs on `packages/**` and `bun.lock`. release-please runs in the same job
+  after the script, because a push made with `GITHUB_TOKEN` starts no other workflow run.
+- The script does nothing when `before` is empty (manual dispatch, new branch), when the actor is
+  `github-actions[bot]`, or when HEAD is one of its own commits, so it cannot loop.
+
+Rejected: release-please's `node-workspace` plugin. It would give every package its own version,
+tag, changelog and release PR; the owner wants releases only for the three apps. Turbo already
+knows the dependency graph, so it decides instead of a hand-kept package-to-app map.
+
+Not verified live: the bot push into `main` and release-please counting that commit in the same
+run. The first package-only merge after this change is the first real test.

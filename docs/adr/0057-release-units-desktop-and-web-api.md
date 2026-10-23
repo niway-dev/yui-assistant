@@ -135,3 +135,9 @@ ADR-0063 renames the `web-api` unit's apps: `apps/web-hono` → `apps/web` and `
 are unchanged; only the package paths in the release-please files move. The deploy now writes an
 `apps/web/.env` holding only `VITE_SERVER_URL` before the web build: the prerender runs in a local
 Worker that reads its variables only from that file, never from the job's environment.
+
+## Amendment (2026-10-22): shared-package changes no longer wait
+
+The decision text says a shared-package change "ships with the next commit that touches the app".
+That no longer holds: [ADR 0077's amendment of 2026-10-22](0077-three-release-units-each-verified-for-itself.md)
+adds a step that commits a releasable `fix(<app>)` for each app affected only through a shared package.

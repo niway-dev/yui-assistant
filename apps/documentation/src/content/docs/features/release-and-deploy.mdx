@@ -42,8 +42,10 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 
 1. **Verification is local first, and scoped per app.** Pre-push runs `verify:changed`; each shipping
    workflow's first job checks the shipped commit for its own app only, so a desktop test cannot block a web deploy.
-2. **Release PRs.** On a push to `main` that touches one of the three apps, release-please
-   updates each unit's PR from conventional commits: `feat` bumps the minor version, `fix` the patch.
+2. **Release PRs.** On a push to `main` that touches an app or `packages/**`, release-please updates
+   each unit's PR from conventional commits (`feat` bumps minor, `fix` patch). It counts commits by
+   directory, so first `scripts/dependency-release.ts` asks turbo which apps the push affects only
+   through a package and commits `fix(<app>)` with a line in `apps/<app>/.dependency-release`.
 3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
    `release-desktop.yml`, `deploy-api.yml` or `deploy-web.yml` with it through `workflow_call`.
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
@@ -79,21 +81,19 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
   `apps/web/.env`, so the deploy writes `VITE_SERVER_URL` there first; without it the build fails
   with a `ZodError`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` would leak the whole job environment,
   Cloudflare token included, into `dist/server/.dev.vars`.
-- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`). The
-  proxy builds a `Request` from it; a bare host such as `server-hono.com` fails at runtime.
-- **The first deploy after ADR-0063 creates new Workers.** Delete `web-hono` and
-  `server-hono-api` by hand afterwards; detach `askyui.app` from `web-hono` first if it holds it.
+- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`); the proxy builds a `Request` from it.
+- **ADR-0063 created new Workers.** Delete `web-hono` and `server-hono-api` by hand (detach the domain first).
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
+- **The dependency commit is pushed by `GITHUB_TOKEN`,** so release-please runs in the same job right
+  after it. A manual dispatch has no `before` commit and skips that step (ADR-0077 amendment).
 - **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
-  `desktop-v0.3.1` run signed and notarized, then failed the upload with `NoSuchBucket` because
-  the variable said `invisible-assistant`.
+  `desktop-v0.3.1` run failed the upload with `NoSuchBucket`: the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
-  the `.p12` password instead of the temporary keychain's, and today's macOS runner rejects it
-  (`SecKeychainUnlock: The user name or passphrase you entered is not correct`, upstream #10066).
-  npm's `latest` tag stayed on 26.15.3, so the range needs that floor. The secrets are not the cause.
+  the wrong password and today's macOS runner rejects it (upstream #10066); npm's `latest` lags.
 
 ## Not verified live
 
 - Desktop: an install on a clean Mac, and an auto-update past 0.3.1. Checked without installing
   (2026-10-22): the app is notarized, stapled, arm64, macOS 13+; the DMG itself is unsigned.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
+- Dependency step: the bot push and release-please counting it in one run (not yet run on Actions).

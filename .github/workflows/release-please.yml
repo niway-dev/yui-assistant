@@ -25,9 +25,16 @@ name: release-please
 # history since the last release on every run, and merging a release PR always
 # touches a package.json listed here.
 #
-# Commits count toward a unit only when they touch its app directory. A change that
-# lives only in a shared package (packages/*) ships with the next commit that touches
-# the app; see ADR 0057.
+# release-please counts a commit toward a unit only when it touches that app's directory.
+# A change that lives only in a shared package (packages/*) would never reach the apps that
+# bundle it, so the first steps of the job run scripts/dependency-release.ts: turbo says
+# which apps a push affects, and for each one affected only through a package the script
+# commits `fix(<app>): ...` with a line in apps/<app>/.dependency-release (ADR 0077,
+# amendment 2026-10-22). release-please then counts that commit.
+#
+# That push is made with GITHUB_TOKEN, so it starts no other workflow run. release-please
+# therefore runs in the SAME job, after the script. The action reads commits through the
+# GitHub API, not the checkout, so it sees the commit the script just pushed.
 
 on:
   push:
@@ -37,6 +44,8 @@ on:
       - "apps/desktop/**"
       - "apps/web/**"
       - "apps/api/**"
+      - "packages/**"
+      - "bun.lock"
       - "release-please-config.json"
       - ".release-please-manifest.json"
       - ".github/workflows/release-please.yml"
@@ -57,6 +66,33 @@ jobs:
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
       web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Skips itself on workflow_dispatch (empty `before`) and on its own pushes.
+      - name: Commit shared-package changes for the apps that bundle them
+        run: bun scripts/dependency-release.ts
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_ACTOR: ${{ github.actor }}
+
       - uses: googleapis/release-please-action@v4
         id: release
         with:
