@@ -5,7 +5,7 @@
   `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
   Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
-  forces the default cursor and main locks window resizing (#279, PR #PRNUM).
+  forces the default cursor and main locks window resizing (#279, PR #281).
 - **Date:** 2026-10-21
 - **Relates to:** [ADR 0074](0074-capture-invisibility-verified-per-provider-before-a-release.md)
   (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
