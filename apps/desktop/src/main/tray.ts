@@ -31,8 +31,12 @@ export function createTray(params: {
   const { showApp, getSettings, onLocaleChange, onQuit } = params;
 
   // electron-builder unpacks `resources/` next to the built main bundle, so
-  // resolve against __dirname rather than the process cwd.
-  const tray = new Tray(nativeImage.createFromPath(join(__dirname, "../../resources/tray.png")));
+  // resolve against __dirname rather than the process cwd. On macOS the icon is a
+  // template image (black + alpha, `build/tray-source.svg`), so the menu bar tints
+  // it for light and dark mode instead of showing a fixed colour.
+  const image = nativeImage.createFromPath(join(__dirname, "../../resources/tray.png"));
+  if (process.platform === "darwin") image.setTemplateImage(true);
+  const tray = new Tray(image);
 
   const refresh = (): void => {
     const { locale } = getSettings();

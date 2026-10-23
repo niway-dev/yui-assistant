@@ -107,6 +107,16 @@ function broadcastToAllWindows(channel: string, payload: unknown): void {
   }
 }
 
+/**
+ * `bun run dev` runs the stock Electron binary, so macOS shows Electron's icon in
+ * the Dock and Cmd+Tab until the app sets its own. A packaged build already
+ * carries `build/icon.icns` in its bundle and needs nothing. Re-applied after each
+ * `dock.show()`, which can bring back the bundle's icon.
+ */
+function applyDevDockIcon(): void {
+  if (process.platform === "darwin" && !app.isPackaged) app.dock?.setIcon(icon);
+}
+
 // The Windows taskbar grouping id, and — via the built app's Info.plist
 // `CFBundleIdentifier` — what macOS keys TCC (Screen Recording/Microphone)
 // permission entries on. Must match `appId` in electron-builder.yml.
@@ -880,7 +890,7 @@ async function bootstrap(): Promise<void> {
     // unlists the app — the widget and panel are `setSkipTaskbar(true)`.
     appSwitcherPresence: {
       setListed: (listed) => {
-        if (listed) void app.dock?.show();
+        if (listed) void app.dock?.show().then(applyDevDockIcon);
         else app.dock?.hide();
       },
     },
@@ -1098,6 +1108,7 @@ async function bootstrap(): Promise<void> {
 
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId(APP_ID);
+  applyDevDockIcon();
   // `yui://` links go to the packaged app only. In development the Electron
   // binary would be registered instead, which macOS does not route reliably and
   // which would steal the scheme from an installed Yui; development builds sign
