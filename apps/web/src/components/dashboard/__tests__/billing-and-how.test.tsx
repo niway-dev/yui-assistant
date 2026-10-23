@@ -3,37 +3,21 @@ import { describe, expect, it } from "vitest";
 import { BillingTab } from "../billing-tab";
 import { FAQ } from "../copy";
 import { HowTab } from "../how-tab";
-import { plan } from "./fixtures";
 
-describe("Billing tab", () => {
-  it("never shows a card number, expiry or invoice rows", () => {
-    const { container } = render(<BillingTab plan={plan()} />);
+describe("Billing tab (early access)", () => {
+  it("shows the early-access state and never a card, price, invoice rows or trial", () => {
+    const { container } = render(<BillingTab />);
 
-    expect(container).not.toHaveTextContent(/4242/);
-    expect(container).not.toHaveTextContent(/visa/i);
-    expect(container).not.toHaveTextContent(/expires/i);
+    expect(screen.getByText("None needed during early access.")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Nothing is charged during early access.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Billing starts later, with notice and an effective date. Invoices will appear here.",
+      ),
+    ).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/4242|visa|expires|trial|\$\d/i);
     expect(container.querySelectorAll("table, [role='row']")).toHaveLength(0);
-    expect(
-      screen.getByText("No payment method on file. You’ll add one before your trial ends."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Billing starts when your trial ends. Invoices will appear here."),
-    ).toBeInTheDocument();
-  });
-
-  it("computes the next charge from the plan", () => {
-    render(<BillingTab plan={plan()} />);
-
-    expect(screen.getByText("$288.00")).toBeInTheDocument();
-    expect(screen.getByText("Yui Cloud yearly · Oct 29, 2026")).toBeInTheDocument();
-  });
-
-  it("has no next charge without a plan or after cancellation", () => {
-    const { rerender } = render(<BillingTab plan={null} />);
-    expect(screen.getByText("Pick a plan to see your next charge.")).toBeInTheDocument();
-
-    rerender(<BillingTab plan={plan({ status: "canceled" })} />);
-    expect(screen.getByText("No upcoming charge.")).toBeInTheDocument();
   });
 });
 

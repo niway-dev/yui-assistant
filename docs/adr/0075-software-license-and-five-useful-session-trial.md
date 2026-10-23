@@ -1,6 +1,6 @@
 # ADR 0075 — Local and BYOK use a software license after a five-useful-session trial
 
-- **Status:** accepted product direction by the owner (2026-10-21; trial mechanics, early access and offline direction settled in a second owner review the same day, before this record was first committed); implemented only as public copy: the site says "free during early access" and shows no Cloud price ([#258](https://github.com/csdev19/invisible-assistant/pull/258)). No trial, grant, ledger or enforcement exists. Prices, offline validity/renewal/recovery, and early-access dates and notice remain open in the linked spec. No new public agreement or payment capability is created by this record.
+- **Status:** accepted product direction by the owner (2026-10-21; trial mechanics, early access and offline direction settled in a second owner review the same day, before this record was first committed); implemented only as public copy: the site says "free during early access" and shows no Cloud price ([#258](https://github.com/csdev19/invisible-assistant/pull/258)). No trial, grant, ledger or enforcement exists. Prices, offline validity/renewal/recovery, and early-access dates and notice remain open in the linked spec. No new public agreement or payment capability is created by this record. Amended 2026-10-23: plan selection closed in the API and dashboard during early access (PR [#275](https://github.com/csdev19/invisible-assistant/pull/275)).
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0053](0053-launch-pricing-and-question-allowance.md), its free Local/BYOC and unconditional fallback rules; [ADR-0070](0070-cloud-usage-is-metered-in-credits.md), its preserved free Local/BYOK premise and unconditional fallback. Cloud credit accounting remains separate and proposed.
 - **Relates to:** [ADR-0054](0054-an-account-for-every-mode.md), [ADR-0052](0052-polar-billing-behind-a-port.md), [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md).
@@ -51,3 +51,11 @@ Implementing billing, selecting a new payment provider, adopting a licensing Saa
 Revisit if observed activation/conversion shows five sessions do not let people evaluate Yui, if long-lived sessions defeat the business in practice, or if a funded offer changes who pays. Changing the duration rule requires a new explicit owner decision, not an implementation workaround.
 
 ADR-0053's documented reopen conditions concern Cloud cost/conversion calibration; no such evidence is claimed here. The change follows a newly clarified owner business requirement. ADR-0070's credit-calibration conditions are not invoked; only its free-access assumption is replaced.
+
+## Amendment (2026-10-23)
+
+Plan selection, switching and cancelling are now closed while billing is not live (decision 8). The API answers 403 on `PUT /account/plan` and `POST /account/plan/cancel` (`PLAN_SELECTION_OPEN` in `packages/domain`), and the dashboard's Plan and Billing tabs show an early-access state with no price, trial or charge.
+
+Still not built: the trial, grant, ledger and Polar checkout ([ADR-0052](0052-polar-billing-behind-a-port.md)). Existing plan rows are untouched and still returned by `GET /account`; the web ignores them.
+
+To reopen plan selection, flip `PLAN_SELECTION_OPEN` once ADR-0052's checkout exists, with the notice and effective date decision 8 requires.

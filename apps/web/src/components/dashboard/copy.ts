@@ -9,7 +9,7 @@ export interface RunRow {
   tone: RunTone;
 }
 
-/** "What runs where", per plan kind. */
+/** "What runs where", per plan kind. The dashboard shows `license` (Local or own keys) during early access. */
 export function runsFor(kind: "license" | "cloud"): RunRow[] {
   const cloud = kind === "cloud";
   return [
@@ -32,20 +32,20 @@ export function runsFor(kind: "license" | "cloud"): RunRow[] {
 
 export const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   {
-    q: "What am I paying for with License?",
-    a: "The software: the rail, the panel, threads, recaps and updates. Models are yours — local ones on Apple silicon are free; API keys are billed by their providers.",
+    q: "What does Yui cost?",
+    a: "Nothing during early access. Yui is free with Local models or your own AI keys. Plans and billing open later, with notice and an effective date.",
   },
   {
-    q: "What does Yui Cloud add?",
-    a: "The reasoning models. We run them, pick the best one per question, and include the cost. Transcription still happens on your Mac, so audio never leaves it.",
+    q: "Can I pick a plan?",
+    a: "Not yet. Plans open when billing starts, and nothing is charged until then.",
+  },
+  {
+    q: "Where do models run?",
+    a: "Transcription happens on your Mac, so audio never leaves it. Local models run on Apple silicon; if you use your own API keys, those providers bill you directly.",
   },
   {
     q: "Does my account see my calls?",
-    a: "No. The account knows your plan, your Macs and billing. On Cloud, only the text you ask about is sent to answer that question, and it isn’t stored.",
-  },
-  {
-    q: "Can I switch?",
-    a: "Any time, from Plan. Switching to Cloud charges the difference pro rata; switching to License credits it. Nothing on your Mac changes.",
+    a: "No. The account knows your sign-in and your Macs. Everything Yui hears stays on your Mac.",
   },
   {
     q: "What if I’m offline?",

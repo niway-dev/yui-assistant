@@ -1,4 +1,5 @@
 import { implement, ORPCError } from "@orpc/server";
+import { PLAN_SELECTION_OPEN } from "@invisible-assistant/domain/constants";
 import {
   cancelPlan,
   getAccount,
@@ -22,6 +23,14 @@ const repos: AccountRepos = {
   devices: new DeviceRepository(db),
 };
 
+function assertPlanSelectionOpen() {
+  if (!PLAN_SELECTION_OPEN) {
+    throw new ORPCError("FORBIDDEN", {
+      message: "Plans open when billing starts. Yui is free during early access.",
+    });
+  }
+}
+
 const accountImpl = implement(accountContract).$context<{ headers: Headers }>();
 
 export const accountRouter = accountImpl.router({
@@ -29,13 +38,13 @@ export const accountRouter = accountImpl.router({
     .use(authMiddleware)
     .handler(({ context }) => getAccount({ repos, user: context.user })),
 
-  selectPlan: accountImpl.selectPlan
-    .use(authMiddleware)
-    .handler(({ input, context }) =>
-      selectPlan({ repos, userId: context.user.id, kind: input.kind, now: new Date() }),
-    ),
+  selectPlan: accountImpl.selectPlan.use(authMiddleware).handler(({ input, context }) => {
+    assertPlanSelectionOpen();
+    return selectPlan({ repos, userId: context.user.id, kind: input.kind, now: new Date() });
+  }),
 
   cancelPlan: accountImpl.cancelPlan.use(authMiddleware).handler(async ({ context }) => {
+    assertPlanSelectionOpen();
     const result = await cancelPlan({ repos, userId: context.user.id });
     if (result.error) throw new ORPCError("NOT_FOUND", { message: result.error.message });
     return result.data;

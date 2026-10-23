@@ -39,43 +39,25 @@ describe("account API (integration)", () => {
     expect(await res.json()).toMatchObject({ plan: null, seats: { used: 0, included: 2 } });
   });
 
-  it("returns 404, not a fake plan, when canceling before picking one", async () => {
+  it("refuses to cancel a plan while plan selection is closed", async () => {
     const res = await req("/api/v1/account/plan/cancel", {
       method: "POST",
       headers: authed(cookie),
     });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
   });
 
-  it("creates, switches and cancels the plan on the same row", async () => {
-    const created = await req("/api/v1/account/plan", {
-      method: "PUT",
-      headers: authed(cookie),
-      body: JSON.stringify({ kind: "license" }),
-    });
-    expect(created.status).toBe(200);
-    expect(await created.json()).toEqual({
-      kind: "license",
-      status: "trial",
-      trialEndsAt: null,
-      priceMonthlyUsd: 8,
-    });
-
-    const switched = await req("/api/v1/account/plan", {
-      method: "PUT",
-      headers: authed(cookie),
-      body: JSON.stringify({ kind: "cloud" }),
-    });
-    expect(await switched.json()).toMatchObject({ kind: "cloud", priceMonthlyUsd: 24 });
-
-    const canceled = await req("/api/v1/account/plan/cancel", {
-      method: "POST",
-      headers: authed(cookie),
-    });
-    expect(await canceled.json()).toMatchObject({ kind: "cloud", status: "canceled" });
-
+  it("refuses to pick or switch a plan while plan selection is closed", async () => {
+    for (const kind of ["license", "cloud"]) {
+      const res = await req("/api/v1/account/plan", {
+        method: "PUT",
+        headers: authed(cookie),
+        body: JSON.stringify({ kind }),
+      });
+      expect(res.status).toBe(403);
+    }
     const account = await req("/api/v1/account", { headers: authed(cookie) });
-    expect(await account.json()).toMatchObject({ plan: { kind: "cloud", status: "canceled" } });
+    expect(await account.json()).toMatchObject({ plan: null });
   });
 
   it("rejects a plan kind outside license|cloud", async () => {
