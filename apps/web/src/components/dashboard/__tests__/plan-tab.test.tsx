@@ -8,7 +8,7 @@ describe("Plan tab (early access)", () => {
 
     expect(screen.getByRole("heading", { name: "Your plan" })).toBeInTheDocument();
     expect(screen.getByText("Free during early access.")).toBeInTheDocument();
-    expect(screen.getByText("Early access", { selector: ".yd-badge" })).toBeInTheDocument();
+    expect(screen.getByText("Free", { selector: ".yd-badge" })).toBeInTheDocument();
     expect(
       screen.getByText(/Yui is free during early access, with Local models or your own AI keys/),
     ).toBeInTheDocument();

@@ -24,7 +24,7 @@ export function PlanTab() {
         <div className="yd-card yd-card--plan yd-card--accent">
           <div className="yd-plan-title">
             <h2>Early access</h2>
-            <span className="yd-badge yd-badge--active">Early access</span>
+            <span className="yd-badge yd-badge--active">Free</span>
           </div>
           <p className="yd-body">
             Yui is free during early access, with Local models or your own AI keys. Plans and
