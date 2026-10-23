@@ -101,6 +101,22 @@ mac:
 dmg:
   # ${arch} is required: arm64 and x64 builds would otherwise collide on one name.
   artifactName: ${name}-${version}-${arch}.${ext}
+  # The install window: Yui on the left, an Applications link on the right, over the
+  # branded background (build/dmg-background.svg, rendered at 1x and @2x; dmg-builder
+  # pairs the @2x file for Retina). Coordinates are icon centres, matching the arrow
+  # drawn in the background.
+  background: dmg-background.png
+  iconSize: 128
+  window:
+    width: 660
+    height: 400
+  contents:
+    - x: 180
+      y: 210
+    - x: 480
+      y: 210
+      type: link
+      path: /Applications
 
 win:
   executableName: desktop

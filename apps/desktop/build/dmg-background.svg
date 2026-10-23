@@ -1,0 +1,28 @@
+<svg width="660" height="400" viewBox="0 0 660 400" xmlns="http://www.w3.org/2000/svg">
+  <!-- DMG window background (electron-builder `dmg.background`). Icons sit at x 180 and 480,
+       y 210, 128 px (electron-builder.yml); the arrow runs between them. Rendered to
+       dmg-background.png and dmg-background@2x.png. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8F5FF"/>
+      <stop offset="1" stop-color="#ECE4FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.55" r="0.55">
+      <stop offset="0" stop-color="#6C2BFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#6C2BFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="660" height="400" fill="url(#bg)"/>
+  <rect width="660" height="400" fill="url(#glow)"/>
+  <g transform="translate(272 34) scale(0.034)"><rect x="100" y="100" width="824" height="824" rx="185" fill="#6C2BFF"/><g transform="translate(267.6 286.1) scale(2.6)">
+    <path d="M139.001 27.5015L149.501 6.00146M160.001 48.5015L181.501 37.5015" stroke-width="12" stroke-linecap="round" stroke="#181C1E" fill="none"/>
+    <path d="M24.7168 59.5742C42.2287 42.8358 66.8008 35.2218 90.9629 36.0645C115.124 36.9072 138.932 46.2077 154.917 63.3701C170.917 80.5492 179.035 105.56 171.877 137.707L171.872 137.733L171.863 137.759C165.194 157.487 149.652 170.609 130.571 178.096L130.534 178.11L130.494 178.119C104.489 183.739 71.8273 183.441 45.8193 179.793L45.7773 179.787L45.7373 179.774C21.6301 172.103 3.24868 158.034 0.892578 137.655C-3.20998 102.166 7.19152 76.3257 24.7168 59.5742ZM56.8896 94.5977C49.4339 94.5977 43.3898 104.448 43.3896 116.598C43.3896 128.748 49.4338 138.598 56.8896 138.598C64.3453 138.597 70.3896 128.748 70.3896 116.598C70.3895 104.448 64.3452 94.5981 56.8896 94.5977ZM116.89 94.5977C109.434 94.5977 103.39 104.448 103.39 116.598C103.39 128.748 109.434 138.598 116.89 138.598C124.345 138.597 130.39 128.748 130.39 116.598C130.39 104.448 124.345 94.598 116.89 94.5977Z" fill="#181C1E"/>
+    <ellipse cx="56.89" cy="116.6" rx="13.5" ry="22" fill="#FFFFFF"/>
+    <ellipse cx="116.89" cy="116.6" rx="13.5" ry="22" fill="#FFFFFF"/>
+  </g></g>
+  <text x="312" y="57" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#181C1E">Yui</text>
+  <text x="330" y="98" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" fill="#4A4660">Drag Yui into Applications to install it</text>
+  <path d="M262 210 C 300 186, 360 186, 398 210" fill="none" stroke="#6C2BFF" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 11"/>
+  <path d="M386 196 L 400 211 L 380 216" fill="none" stroke="#6C2BFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="330" y="366" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" fill="#8A84A3">askyui.app</text>
+</svg>

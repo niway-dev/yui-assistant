@@ -12,6 +12,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - **`desktop`** (`apps/desktop`, tag `desktop-v*`).
   - **Build:** the arm64 app is built, the core E2E (`e2e/app.spec.ts`) opens that build on
     macOS (ADR-0062; a red run stops the release), then it is signed and notarized.
+  - **DMG window:** branded background `build/dmg-background.svg`, layout in the `dmg` block.
   - **Publish:** the DMG goes to a GitHub Release and to the R2 bucket named by the variable
     `R2_UPDATES_BUCKET` (ADR-0061): `download/<version>/`, `download/latest/` and the feed in
     `updates/`, `latest-mac.yml` last. A missing variable or feed file fails the release. The
