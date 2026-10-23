@@ -2,13 +2,33 @@ import { describe, expect, test } from "bun:test";
 import {
   affectedApps,
   buildPlan,
-  changedPackageDirs,
-  commitMessage,
+  type App,
+  type CommitInfo,
+  dirsForPackages,
   eventLine,
+  isReleasable,
   MARKER_HEADER,
   nextMarker,
+  parseDryRun,
+  parseLog,
+  parseSubject,
+  plannedCommit,
   skipReason,
+  turboVersion,
 } from "./dependency-release";
+
+const commit = (sha: string, subject: string, files: string[], body = ""): CommitInfo => ({
+  sha: sha.padEnd(40, "0"),
+  subject,
+  body,
+  files,
+});
+
+const closures: Record<App, string[]> = {
+  api: ["packages/infra-db", "packages/domain"],
+  web: ["packages/web-ui", "packages/domain"],
+  desktop: ["packages/overlay-core"],
+};
 
 describe("dependency-release", () => {
   test("affectedApps keeps only the release apps, from packages and tasks", () => {
@@ -20,44 +40,199 @@ describe("dependency-release", () => {
     expect(affectedApps({})).toEqual([]);
   });
 
-  test("changedPackageDirs lists distinct package directories", () => {
-    expect(
-      changedPackageDirs([
-        "packages/infra-db/a.ts",
-        "packages/infra-db/b.ts",
-        "packages/domain/x.ts",
-        "apps/api/y.ts",
-        "packages/loose.txt",
-      ]),
-    ).toEqual(["packages/domain", "packages/infra-db"]);
+  test("dirsForPackages maps workspace names to sorted directories", () => {
+    const map = { "@x/b": "packages/b", "@x/a": "packages/a" };
+    expect(dirsForPackages(["@x/b", "@x/a", "@x/unknown"], map)).toEqual([
+      "packages/a",
+      "packages/b",
+    ]);
   });
 
-  test("skipReason handles missing, all-zero, bot and own-commit cases", () => {
+  test("turboVersion strips the range operator", () => {
+    expect(turboVersion({ devDependencies: { turbo: "^2.6.3" } })).toBe("2.6.3");
+    expect(turboVersion({ devDependencies: { turbo: "~2.6.3" } })).toBe("2.6.3");
+    expect(turboVersion({ devDependencies: { turbo: "2.6.3" } })).toBe("2.6.3");
+    expect(() => turboVersion({})).toThrow("devDependencies.turbo");
+  });
+
+  test("parseDryRun skips log noise and reports unparsable output", () => {
+    expect(parseDryRun('log line\n{"packages":["api"]}', "")).toEqual({
+      packages: ["api"],
+    });
+    expect(() => parseDryRun("", `${"e".repeat(500)}`)).toThrow(/^turbo printed no JSON/);
+    try {
+      parseDryRun("out", "boom");
+    } catch (e) {
+      expect((e as Error).message).toContain("out");
+      expect((e as Error).message).toContain("boom");
+    }
+    try {
+      parseDryRun("", "e".repeat(500));
+    } catch (e) {
+      expect((e as Error).message.length).toBeLessThan(400);
+    }
+  });
+
+  test("skipReason handles missing, all-zero, bot and trailer cases", () => {
     const base = { before: "abc123", actor: "csdev19", headMessage: "feat: x" };
     expect(skipReason(base)).toBeNull();
     expect(skipReason({ ...base, before: undefined })).toContain("no previous commit");
     expect(skipReason({ ...base, before: "" })).toContain("no previous commit");
-    expect(skipReason({ ...base, before: "0000000000000000000000000000000000000000" })).toContain(
-      "no previous commit",
-    );
-    expect(skipReason({ ...base, actor: "github-actions[bot]" })).toContain("bot");
     expect(
       skipReason({
         ...base,
-        headMessage: commitMessage("api", ["packages/infra-db"], "abc1234").split("\n")[0],
+        before: "0000000000000000000000000000000000000000",
       }),
-    ).toContain("dependency-release");
+    ).toContain("no previous commit");
+    expect(skipReason({ ...base, actor: "github-actions[bot]" })).toContain("bot");
+    const bot = plannedCommit("api", commit("7054f5dd", "fix(db): x", []), ["packages/infra-db"]);
+    expect(skipReason({ ...base, headMessage: `${bot.subject}\n\n${bot.body}` })).toContain(
+      "dependency-release",
+    );
+    // A reworded subject still counts as the bot's own commit.
+    expect(skipReason({ ...base, headMessage: `anything\n\n${bot.body}` })).toContain(
+      "dependency-release",
+    );
   });
 
-  test("buildPlan skips directly touched apps and names the packages for the rest", () => {
-    const plan = buildPlan(["web", "api"], new Set(["web"]), ["packages/infra-db"]);
-    expect(plan.direct).toEqual(["web"]);
-    expect(plan.indirect).toEqual([{ app: "api", packages: ["packages/infra-db"] }]);
+  test("parseSubject and isReleasable follow release-please's types", () => {
+    expect(parseSubject("refactor(db): a b")).toEqual({
+      type: "refactor",
+      scope: "db",
+      bang: false,
+      description: "a b",
+    });
+    expect(parseSubject("Update stuff")).toBeNull();
+    for (const s of ["feat: a", "fix(x): a", "perf: a", "revert: a", "chore(x)!: a"])
+      expect(isReleasable({ subject: s, body: "" })).toBe(true);
+    for (const s of ["chore(api): a", "docs: a", "refactor: a", "test: a", "Update stuff"])
+      expect(isReleasable({ subject: s, body: "" })).toBe(false);
+    expect(isReleasable({ subject: "chore: a", body: "BREAKING CHANGE: gone" })).toBe(true);
   });
 
-  test("buildPlan labels a push with no changed package", () => {
-    expect(buildPlan(["api"], new Set(), []).indirect[0].packages).toEqual([
-      "workspace dependencies",
+  test("plannedCommit carries the original subject, packages and short sha", () => {
+    const source = commit(
+      "7054f5dd",
+      "refactor(db): prefix every table yui_ instead of monorepo_template_",
+      ["packages/infra-db/x.ts"],
+    );
+    const planned = plannedCommit("api", source, ["packages/infra-db"]);
+    expect(planned.subject).toBe(
+      "fix(api): prefix every table yui_ instead of monorepo_template_ (packages/infra-db, 7054f5dd)",
+    );
+    expect(planned.body).toContain(`Dependency-Release: ${source.sha}`);
+    expect(planned.body).toContain("ADR 0078");
+  });
+
+  test("plannedCommit maps feat to feat and everything else to fix", () => {
+    const feat = plannedCommit("web", commit("aaaaaaaa", "feat(ui): add a thing", []), [
+      "packages/web-ui",
+    ]);
+    expect(feat.subject).toStartWith("feat(web): add a thing (");
+    for (const t of ["chore", "docs", "perf", "revert", "test"]) {
+      const p = plannedCommit("web", commit("bbbbbbbb", `${t}(x): do it`, []), ["packages/web-ui"]);
+      expect(p.subject).toStartWith("fix(web): do it (");
+    }
+  });
+
+  test("plannedCommit marks breaking changes by bang or footer and copies the footer", () => {
+    const bang = plannedCommit("api", commit("cccccccc", "feat(db)!: drop a column", []), [
+      "packages/infra-db",
+    ]);
+    expect(bang.subject).toStartWith("feat(api)!: drop a column (");
+    const footer = plannedCommit(
+      "api",
+      commit("dddddddd", "refactor(db): rename", [], "why\n\nBREAKING CHANGE: table renamed"),
+      ["packages/infra-db"],
+    );
+    expect(footer.subject).toStartWith("fix(api)!: rename (");
+    expect(footer.body).toContain("BREAKING CHANGE: table renamed");
+    expect(footer.body.endsWith(`Dependency-Release: ${"d".repeat(8).padEnd(40, "0")}`)).toBe(true);
+  });
+
+  test("plannedCommit falls back for a non-conventional subject", () => {
+    const p = plannedCommit("api", commit("eeeeeeee", "Update the schema", []), [
+      "packages/infra-db",
+    ]);
+    expect(p.subject).toBe("fix(api): Update the schema (packages/infra-db, eeeeeeee)");
+  });
+
+  test("a direct releasable commit means the app is already counted", () => {
+    const commits = [
+      commit("1", "feat(api): endpoint", ["apps/api/src/a.ts"]),
+      commit("2", "refactor(db): x", ["packages/infra-db/a.ts"]),
+    ];
+    const plan = buildPlan(["api"], commits, closures);
+    expect(plan.direct).toEqual(["api"]);
+    expect(plan.indirect).toEqual([]);
+  });
+
+  test("a direct non-releasable commit does not hide a package change", () => {
+    const commits = [
+      commit("1", "feat(infra-db): new column", ["packages/infra-db/a.ts"]),
+      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+    ];
+    const plan = buildPlan(["api"], commits, closures);
+    expect(plan.direct).toEqual([]);
+    expect(plan.indirect).toHaveLength(1);
+    expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
+      "feat(api): new column (packages/infra-db, 10000000)",
+    ]);
+  });
+
+  test("closure attribution: desktop does not get an infra-db change", () => {
+    const commits = [
+      commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
+      commit("2", "fix(core): b", ["packages/overlay-core/b.ts"]),
+    ];
+    const plan = buildPlan(["api", "desktop"], commits, closures);
+    const byApp = Object.fromEntries(
+      plan.indirect.map((i) => [i.app, i.commits.map((c) => c.source.subject)]),
+    );
+    expect(byApp.api).toEqual(["fix(db): a"]);
+    expect(byApp.desktop).toEqual(["fix(core): b"]);
+  });
+
+  test("one commit per source commit, oldest first, using only the packages the app uses", () => {
+    const commits = [
+      commit("2", "fix(domain): newer", ["packages/domain/a.ts", "packages/overlay-core/b.ts"]),
+      commit("1", "fix(db): older", ["packages/infra-db/a.ts"]),
+    ];
+    const [api] = buildPlan(["api"], commits, closures).indirect;
+    expect(api.commits.map((c) => c.source.subject)).toEqual([
+      "fix(db): older",
+      "fix(domain): newer",
+    ]);
+    expect(api.commits[1].packages).toEqual(["packages/domain"]);
+  });
+
+  test("root-level changes with no package attribution yield one generic commit", () => {
+    const commits = [commit("1", "chore: bump deps", ["bun.lock"])];
+    const [api] = buildPlan(["api"], commits, closures).indirect;
+    expect(api.commits).toHaveLength(1);
+    expect(api.commits[0].subject).toContain("release workspace dependency changes");
+  });
+
+  test("a re-run over a range with the bot commit does not duplicate it", () => {
+    const source = commit("7054f5dd", "fix(db): a", ["packages/infra-db/a.ts"]);
+    const bot = plannedCommit("api", source, ["packages/infra-db"]);
+    const botCommit = commit("9", bot.subject, ["apps/api/.dependency-release"], bot.body);
+    const plan = buildPlan(["api"], [botCommit, source], closures);
+    expect(plan.direct).toEqual([]);
+    expect(plan.indirect[0].commits).toEqual([]);
+  });
+
+  test("parseLog reads sha, subject, body and files", () => {
+    const text =
+      "\x01abc\x00feat: x\x00body line\x00\n\na.ts\nb.ts\n\x01def\x00fix: y\x00\x00\n\nc.ts\n";
+    expect(parseLog(text)).toEqual([
+      {
+        sha: "abc",
+        subject: "feat: x",
+        body: "body line",
+        files: ["a.ts", "b.ts"],
+      },
+      { sha: "def", subject: "fix: y", body: "", files: ["c.ts"] },
     ]);
   });
 
@@ -70,13 +245,5 @@ describe("dependency-release", () => {
     expect(events[0]).toStartWith("s5 ");
     expect(events[19]).toStartWith("s24 ");
     expect(text!.startsWith("#")).toBe(true);
-  });
-
-  test("commitMessage is a releasable conventional commit", () => {
-    const msg = commitMessage("api", ["packages/infra-db", "packages/domain"], "abc1234");
-    expect(msg.split("\n")[0]).toBe(
-      "fix(api): release the packages/infra-db, packages/domain changes from abc1234",
-    );
-    expect(msg).toContain("See ADR 0077.");
   });
 });
