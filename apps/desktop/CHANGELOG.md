@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.1...desktop-v0.3.2) (2026-10-23)
+
+
+### Bug Fixes
+
+* **desktop:** give the DMG install window the Yui design ([77a6a25](https://github.com/csdev19/invisible-assistant/commit/77a6a2569322d5c8c110b89dc24113c175f67d14))
+* **desktop:** give the DMG install window the Yui design ([28e7ebd](https://github.com/csdev19/invisible-assistant/commit/28e7ebd449424fa0583c79e1e584fc53254fbbfb))
+* **desktop:** the dead-child transcription test no longer races its restart backoff ([f7c06c3](https://github.com/csdev19/invisible-assistant/commit/f7c06c31f7c661655a980a025485439284594aa5))
+* **desktop:** the dead-child transcription test no longer races its restart backoff ([a1e9507](https://github.com/csdev19/invisible-assistant/commit/a1e95075714f3f229cc6c74cd298a4224f91fd1d))
+* **desktop:** use the Yui artwork for the app, Dock and menu-bar icons ([d2df22a](https://github.com/csdev19/invisible-assistant/commit/d2df22a714d04f5b580db13792888a9015188e26))
+* **desktop:** use the Yui artwork for the app, Dock and menu-bar icons ([6f91ef1](https://github.com/csdev19/invisible-assistant/commit/6f91ef140d00cc273dd45fbf6ae58d8821b58714))
+
 ## [0.3.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.0...desktop-v0.3.1) (2026-10-22)
 
 
