@@ -1,14 +1,15 @@
 ---
 title: Account and sign-in
 description: Signing in on askyui.app and in the desktop app, through the browser, with no password.
-lastVerified: 2026-10-20
+lastVerified: 2026-10-22
 tags: [web, api, desktop]
 ---
 
 ## What it does
 
-A person signs in on `/login` with Google (the primary button), GitHub, Apple or a link sent by
-email. There is no password. After signing in, the web goes to `/dashboard`.
+A person signs in on `/login` with Google (the primary button) or, behind "Continue with email", a
+link sent by email. GitHub and Apple stay wired but hidden (`ENABLED_SOCIAL_PROVIDERS`,
+`account-page.tsx`) until their secrets are set. No password. After signing in: `/dashboard`.
 
 The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`. The browser
 hands a single-use code back to the app, and the app exchanges it for a session of its own. Until

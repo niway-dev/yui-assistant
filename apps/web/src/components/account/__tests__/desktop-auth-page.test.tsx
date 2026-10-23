@@ -64,18 +64,17 @@ describe("/auth/desktop without the app's query", () => {
 });
 
 describe("signed out", () => {
-  it("shows Google first, in the primary style, then Apple, then GitHub, then email", () => {
+  it("shows Google first, in the primary style, then email behind its own button", () => {
     renderPage();
     const buttons = screen
       .getAllByRole("button")
       .filter((b) => b.className.includes("y-account-social-btn"));
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with Google",
-      "Continue with Apple",
-      "Continue with GitHub",
+      "Continue with email",
     ]);
     expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
-    expect(screen.getByLabelText("Email address")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email address")).toBeNull();
     // One mode: no create/sign-in tabs.
     expect(screen.queryByRole("group", { name: "Account mode" })).toBeNull();
   });
@@ -87,10 +86,7 @@ describe("signed out", () => {
     expect(screen.queryByRole("button", { name: /Continue with Google/ })).toBeNull();
   });
 
-  it.each([
-    ["Google", /Continue with Google/, "google"],
-    ["Apple", /Continue with Apple/, "apple"],
-  ])(
+  it.each([["Google", /Continue with Google/, "google"]])(
     "carries the app's query through %s, lands on the done page and returns here on error",
     async (_name, label, provider) => {
       renderPage();
@@ -109,6 +105,7 @@ describe("signed out", () => {
 
   it("carries the app's query through the magic link and lands on the done page", async () => {
     renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Continue with email" }));
     fireEvent.change(screen.getByLabelText("Email address"), {
       target: { value: "ana@example.com" },
     });

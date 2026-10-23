@@ -28,8 +28,16 @@ function Harness({
   );
 }
 
-const typeEmail = (value: string) =>
+/** The email form opens behind "Continue with email"; Google is the main way in. */
+const openEmail = () => {
+  const button = screen.queryByRole("button", { name: /Continue with email/ });
+  if (button) fireEvent.click(button);
+};
+
+const typeEmail = (value: string) => {
+  openEmail();
   fireEvent.change(screen.getByLabelText("Email address"), { target: { value } });
+};
 
 beforeEach(() => {
   magicLink.mockReset().mockResolvedValue({ data: {}, error: null });
@@ -45,25 +53,31 @@ describe("AccountPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("WELCOME BACK")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sign in toyour account.");
-    expect(
-      screen.getByText("Google, GitHub, Apple or a magic link — no password"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Google or a link by email — no password")).toBeInTheDocument();
+    openEmail();
     expect(screen.getByRole("button", { name: "Send sign-in link" })).toBeInTheDocument();
   });
 
-  it("puts Continue with Google first, in the primary style, then Apple and GitHub", () => {
+  it("puts Continue with Google first, in the primary style, then email; no Apple or GitHub yet", () => {
     render(<Harness />);
     const buttons = screen
       .getAllByRole("button")
       .filter((b) => b.className.includes("y-account-social-btn"));
     expect(buttons.map((b) => b.textContent)).toEqual([
       "Continue with Google",
-      "Continue with Apple",
-      "Continue with GitHub",
+      "Continue with email",
     ]);
     expect(buttons[0]).toHaveClass("y-account-social-btn--primary");
     expect(buttons[1]).not.toHaveClass("y-account-social-btn--primary");
-    expect(buttons[2]).not.toHaveClass("y-account-social-btn--primary");
+    expect(screen.queryByRole("button", { name: /Apple|GitHub/ })).toBeNull();
+  });
+
+  it("opens the email form only when asked", () => {
+    render(<Harness />);
+    expect(screen.queryByLabelText("Email address")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue with email" }));
+    expect(screen.getByLabelText("Email address")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with email" })).toBeNull();
   });
 
   it("links the Terms of Service and the Privacy Policy in a new tab", () => {
@@ -77,7 +91,7 @@ describe("AccountPage", () => {
       expect(link).toHaveAttribute("rel", "noopener");
     }
     expect(terms.closest("p")).toHaveTextContent(
-      "By continuing with Google, GitHub, Apple or email you accept the Terms of Service and the Privacy Policy.",
+      "By continuing with Google or email you accept the Terms of Service and the Privacy Policy.",
     );
     for (const link of screen.getAllByRole("link")) {
       expect(link).not.toHaveAttribute("href", "#");
@@ -101,6 +115,7 @@ describe("AccountPage", () => {
 
   it("disables submit until the email is valid", () => {
     render(<Harness />);
+    openEmail();
     const submit = within(screen.getByLabelText("Email address").closest("form")!).getByRole(
       "button",
       { name: "Create account" },
@@ -172,27 +187,27 @@ describe("AccountPage", () => {
     });
   });
 
-  it("calls signIn.social for GitHub", async () => {
+  it("calls signIn.social for Google", async () => {
     render(<Harness initial="signin" next="/dashboard/macs" />);
-    fireEvent.click(screen.getByRole("button", { name: /Continue with GitHub/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({
-        provider: "github",
+        provider: "google",
         callbackURL: "/dashboard/macs",
         errorCallbackURL: "/login?next=%2Fdashboard%2Fmacs",
       }),
     );
   });
 
-  it("says when GitHub has no credentials on the server", async () => {
+  it("says when Google has no credentials on the server", async () => {
     social.mockResolvedValue({
       data: null,
       error: { code: "PROVIDER_NOT_FOUND", message: "Provider not found" },
     });
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: /Continue with GitHub/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Sign-in with GitHub isn’t set up yet. Use your email instead.",
+      "Sign-in with Google isn’t set up yet. Use your email instead.",
     );
   });
 
@@ -210,16 +225,8 @@ describe("AccountPage", () => {
     expect(alert).not.toHaveTextContent("state_mismatch");
   });
 
-  it("calls signIn.social for Apple and Google", async () => {
+  it("calls signIn.social for Google on sign up", async () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: /Continue with Apple/ }));
-    await waitFor(() =>
-      expect(social).toHaveBeenCalledWith({
-        provider: "apple",
-        callbackURL: "/dashboard",
-        errorCallbackURL: "/login?mode=signup",
-      }),
-    );
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
     await waitFor(() =>
       expect(social).toHaveBeenCalledWith({

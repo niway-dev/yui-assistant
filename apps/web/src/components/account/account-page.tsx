@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Github, MailCheck } from "lucide-react";
+import { Github, Mail, MailCheck } from "lucide-react";
 import { authClient } from "@/lib/auth/auth-client";
 import { desktopAuthPath, desktopDonePath, type DesktopQuery } from "@/lib/auth/desktop-auth";
 import { PRIVACY_PATH, TERMS_PATH } from "@/components/legal/legal-facts";
@@ -11,6 +11,13 @@ const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 const PROVIDER_LABEL = { apple: "Apple", github: "GitHub", google: "Google" } as const;
 type SocialProvider = keyof typeof PROVIDER_LABEL;
+
+/**
+ * The social buttons the page shows, in order. Only Google has production credentials; Apple
+ * and GitHub stay wired (their buttons, icons and tests) and return by adding them here once
+ * their secrets are set on the API Worker.
+ */
+const ENABLED_SOCIAL_PROVIDERS: readonly SocialProvider[] = ["google"];
 
 function errorMessage(error: { message?: string } | null | undefined): string {
   return error?.message ? error.message : GENERIC_ERROR;
@@ -59,6 +66,8 @@ export function AccountPage({
   onModeChange?: (mode: AccountMode) => void;
 }) {
   const [email, setEmail] = useState("");
+  // Google is the main way in; the email form opens on request.
+  const [emailOpen, setEmailOpen] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(() =>
@@ -151,36 +160,34 @@ export function AccountPage({
       )}
 
       <div className="y-account-social">
-        <button
-          type="button"
-          className="y-account-social-btn y-account-social-btn--primary"
-          onClick={() => void social("google")}
-          disabled={pending}
-        >
-          <GoogleIcon />
-          Continue with Google
-        </button>
-        <button
-          type="button"
-          className="y-account-social-btn"
-          onClick={() => void social("apple")}
-          disabled={pending}
-        >
-          <AppleIcon />
-          Continue with Apple
-        </button>
-        <button
-          type="button"
-          className="y-account-social-btn"
-          onClick={() => void social("github")}
-          disabled={pending}
-        >
-          <Github size={16} aria-hidden="true" />
-          Continue with GitHub
-        </button>
+        {ENABLED_SOCIAL_PROVIDERS.map((provider) => (
+          <button
+            key={provider}
+            type="button"
+            className={
+              provider === "google"
+                ? "y-account-social-btn y-account-social-btn--primary"
+                : "y-account-social-btn"
+            }
+            onClick={() => void social(provider)}
+            disabled={pending}
+          >
+            <ProviderIcon provider={provider} />
+            Continue with {PROVIDER_LABEL[provider]}
+          </button>
+        ))}
+        {emailOpen ? null : (
+          <button
+            type="button"
+            className="y-account-social-btn"
+            onClick={() => setEmailOpen(true)}
+            disabled={pending}
+          >
+            <Mail size={16} aria-hidden="true" />
+            Continue with email
+          </button>
+        )}
       </div>
-
-      <div className="y-account-divider">or with email</div>
 
       {error ? (
         <p className="y-account-error" role="alert">
@@ -188,23 +195,27 @@ export function AccountPage({
         </p>
       ) : null}
 
-      {sentTo === null ? (
-        <form className="y-account-form" onSubmit={sendLink} noValidate>
-          <input
-            type="email"
-            name="email"
-            autoComplete="email"
-            aria-label="Email address"
-            placeholder="you@company.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className="y-account-input"
-          />
-          <button type="submit" className="y-account-submit" disabled={!emailValid || pending}>
-            {copy.submitLabel}
-          </button>
-          <div className="y-account-note">We’ll email you a link. No password to remember.</div>
-        </form>
+      {!emailOpen ? null : sentTo === null ? (
+        <>
+          <div className="y-account-divider">or with email</div>
+          <form className="y-account-form" onSubmit={sendLink} noValidate>
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              aria-label="Email address"
+              placeholder="you@company.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="y-account-input"
+              autoFocus
+            />
+            <button type="submit" className="y-account-submit" disabled={!emailValid || pending}>
+              {copy.submitLabel}
+            </button>
+            <div className="y-account-note">We’ll email you a link. No password to remember.</div>
+          </form>
+        </>
       ) : (
         <div className="y-account-sent" role="status">
           <div className="y-account-sent-title">
@@ -232,7 +243,7 @@ export function AccountPage({
       {/* Covers every method on the card, so it stays visible after a link is sent. The
           documents open in a new tab so the form keeps what was typed. */}
       <p className="y-account-note y-account-legal">
-        By continuing with Google, GitHub, Apple or email you accept the{" "}
+        By continuing with Google or email you accept the{" "}
         <a href={TERMS_PATH} target="_blank" rel="noopener">
           Terms of Service
         </a>{" "}
@@ -244,6 +255,12 @@ export function AccountPage({
       </p>
     </AccountShell>
   );
+}
+
+function ProviderIcon({ provider }: { provider: SocialProvider }) {
+  if (provider === "google") return <GoogleIcon />;
+  if (provider === "apple") return <AppleIcon />;
+  return <Github size={16} aria-hidden="true" />;
 }
 
 function AppleIcon() {
