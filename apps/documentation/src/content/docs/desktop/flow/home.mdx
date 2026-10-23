@@ -56,6 +56,15 @@ comes back from the Dock, the tray or a second launch.
 through the router — during a session that is the rail, not the base app), a
 "Language" submenu (English / Spanish radio items that change `settings.locale`
 and redraw the menu), "Quit".
+Its icon is Yui's face as a macOS template image (`build/tray-source.svg`,
+rendered to `resources/tray.png` and `tray@2x.png`), so the menu bar tints it for
+light and dark mode.
+
+**App icon:** `build/icon-source.svg` (the owner's Yui artwork on Apple's 824 px
+icon grid) is rendered to `build/icon.png`, `build/icon.icns` and
+`resources/icon.png`. Under `bun run dev` the Dock would show the stock Electron
+binary's icon, so main sets `resources/icon.png` as the Dock icon in development
+(`applyDevDockIcon`). Not verified live.
 
 **Single instance** (`main/index.ts`): a second launch exits immediately and
 the first brings its current surface forward.
