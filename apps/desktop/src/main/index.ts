@@ -908,8 +908,17 @@ async function bootstrap(): Promise<void> {
   registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
-    // The main window's material follows the same status (ADR-0066).
-    onStatusChanged: (status) => mainWindow.applyShareMaterial(status),
+    // The main window's material follows the same status (ADR-0066). So do the
+    // resizable edges: while hidden the OS must draw no resize cursor over Yui
+    // (issue #279). The rail is never resizable and the popover is created
+    // non-resizable, so only the main window and the panel change. Runs at
+    // registration too, so every window starts locked before anything shows.
+    onStatusChanged: (status) => {
+      mainWindow.applyShareMaterial(status);
+      const hidden = !status.visible;
+      mainWindow.applyCaptureHidden(hidden);
+      panel.applyCaptureHidden(hidden);
+    },
     canHide: canHideFromCapture({
       buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
       platform: process.platform,

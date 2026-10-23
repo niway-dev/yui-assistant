@@ -43,7 +43,13 @@ function ScreenshotImageImpl({ imageRef, caption, compact }: ScreenshotImageProp
   return (
     <figure className={classes} data-image-ref={imageRef}>
       {dataUrl ? (
-        <img className={styles.image} src={dataUrl} alt={caption ?? t("thread.screenshotAlt")} />
+        // Not draggable: the drag ghost is drawn by the OS, outside the window's content protection.
+        <img
+          className={styles.image}
+          src={dataUrl}
+          alt={caption ?? t("thread.screenshotAlt")}
+          draggable={false}
+        />
       ) : (
         <p className={styles.fallback}>
           <YuiFace state={failed ? "failed" : "looking"} size={failed ? 20 : 24} />

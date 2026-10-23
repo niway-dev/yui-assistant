@@ -34,18 +34,35 @@ export interface MainWindowModeTarget {
   setResizable(resizable: boolean): void;
 }
 
+export interface MainWindowModeController {
+  setMode(mode: "setup" | "app"): void;
+  isSetup(): boolean;
+  /**
+   * Follows the screen-share status (issue #279): while hidden the window
+   * edges must not show OS resize cursors, so resizing is locked even in the
+   * normal layout.
+   */
+  setCaptureHidden(hidden: boolean): void;
+}
+
 /**
  * Switches a window between its normal layout and the setup layout. Entering
- * setup remembers the bounds the window had; leaving restores them, the
- * normal minimum size and resizability. Repeated calls with the same mode do
- * nothing, so a re-mounting renderer cannot overwrite the remembered bounds
- * with the setup bounds.
+ * setup remembers the bounds the window had; leaving restores them and the
+ * normal minimum size. Repeated calls with the same mode do nothing, so a
+ * re-mounting renderer cannot overwrite the remembered bounds with the setup
+ * bounds.
+ *
+ * Resizability has two owners that must agree, so it is derived in one place:
+ * the window is resizable only outside setup AND while visible in screen
+ * share. Leaving setup while hidden therefore keeps it locked.
  */
 export function createMainWindowModeController(
   target: MainWindowModeTarget,
   normalMinSize: { width: number; height: number },
-): { setMode(mode: "setup" | "app"): void; isSetup(): boolean } {
+): MainWindowModeController {
   let previous: Rect | null = null;
+  let captureHidden = false;
+  const applyResizable = (): void => target.setResizable(previous === null && !captureHidden);
   const setMode = (mode: "setup" | "app"): void => {
     if (mode === "setup") {
       if (previous) return;
@@ -54,16 +71,20 @@ export function createMainWindowModeController(
       // Lower the minimum first: a larger one would refuse the smaller bounds.
       target.setMinimumSize(bounds.width, bounds.height);
       target.setBounds(bounds);
-      target.setResizable(false);
+      applyResizable();
       return;
     }
     if (!previous) return;
     const restore = previous;
     previous = null;
-    target.setResizable(true);
+    applyResizable();
     target.setMinimumSize(normalMinSize.width, normalMinSize.height);
     target.setBounds(restore);
   };
+  const setCaptureHidden = (hidden: boolean): void => {
+    captureHidden = hidden;
+    applyResizable();
+  };
   // While in setup the stored bounds must not follow the window.
-  return { setMode, isSetup: () => previous !== null };
+  return { setMode, isSetup: () => previous !== null, setCaptureHidden };
 }

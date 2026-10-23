@@ -13,6 +13,21 @@ interface CaptureVisibilityContextValue {
   setCaptureVisible: (visible: boolean) => Promise<void>;
 }
 
+/**
+ * Marks `<html>` while the app is hidden from screen share, so `base.css` can
+ * force the OS default cursor in every window and every portal
+ * (`html[data-capture-hidden]`, issue #279). It lives on the document root, not
+ * on a shell, because `ui/select.tsx` portals its listbox into `document.body`.
+ * Idempotent: setting or removing it twice changes nothing.
+ */
+export function applyCaptureHiddenAttribute(
+  visible: boolean,
+  root: HTMLElement = document.documentElement,
+): void {
+  if (visible) delete root.dataset.captureHidden;
+  else root.dataset.captureHidden = "";
+}
+
 const CaptureVisibilityContext = createContext<CaptureVisibilityContextValue | null>(null);
 
 /**
@@ -39,6 +54,10 @@ export function CaptureVisibilityProvider({
   const [status, setStatus] = useState(initialStatus);
 
   useEffect(() => window.api.overlay.onCaptureVisibilityChanged(setStatus), []);
+
+  // `main.tsx` already set the attribute from the initial status before the
+  // first paint; this keeps it following every later change from main.
+  useEffect(() => applyCaptureHiddenAttribute(status.visible), [status.visible]);
 
   const setCaptureVisible = async (visible: boolean): Promise<void> => {
     setStatus(await window.api.overlay.setCaptureVisible(visible));

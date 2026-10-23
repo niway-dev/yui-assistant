@@ -28,6 +28,21 @@ export interface PanelWindow {
   show(): void;
   hide(): void;
   setCaptureVisible(visible: boolean): boolean;
+  /** Locks resizing while hidden from screen share, restores it when visible (issue #279). */
+  applyCaptureHidden(hidden: boolean): void;
+}
+
+/**
+ * The panel is resizable by the person (the size is a persisted preference)
+ * except while hidden from screen share: the OS draws resize cursors on a
+ * window's edges and a share captures the cursor, which would reveal it
+ * (issue #279, ADR-0073). Pure on the target so it is testable without a window.
+ */
+export function applyPanelCaptureHidden(
+  target: { setResizable(resizable: boolean): void },
+  hidden: boolean,
+): void {
+  target.setResizable(!hidden);
 }
 
 export interface RegisterPanelWindowOptions {
@@ -161,6 +176,9 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
     },
     show: () => window.showInactive(),
     hide: () => window.hide(),
+    applyCaptureHidden: (hidden: boolean): void => {
+      if (!window.isDestroyed()) applyPanelCaptureHidden(window, hidden);
+    },
     setCaptureVisible: (visible: boolean): boolean => {
       captureVisibleRequested = visible;
       contentProtectionEnabled = resolveContentProtection({

@@ -5,7 +5,10 @@ import { createRoot } from "react-dom/client";
 import { resolveSurface } from "@shared/types";
 import { installGlobalErrorReporting } from "./lib/log";
 import { App } from "./app/app";
-import { CaptureVisibilityProvider } from "./app/capture-visibility-context";
+import {
+  applyCaptureHiddenAttribute,
+  CaptureVisibilityProvider,
+} from "./app/capture-visibility-context";
 import { ClickThroughProvider } from "./app/click-through-context";
 import { I18nRoot } from "./app/i18n-root";
 import { PlatformProvider } from "./app/platform-context";
@@ -54,6 +57,12 @@ async function bootstrap(): Promise<void> {
   // for them to be readable (ADR-0018).
   hydrateSettings(settings);
   subscribeToSettings();
+
+  // Synchronously, before the first render: a plain effect would run after the
+  // first paint, and the cursor over a hidden window must never be non-default
+  // for even one frame (issue #279). `CaptureVisibilityProvider` keeps it in
+  // sync afterwards.
+  applyCaptureHiddenAttribute(captureVisibility.visible);
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
