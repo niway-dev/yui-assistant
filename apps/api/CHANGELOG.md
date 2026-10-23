@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.4.1...api-v0.5.0) (2026-10-23)
+
+
+### Features
+
+* **api:** refuse plan selection while billing is closed ([57aa419](https://github.com/csdev19/invisible-assistant/commit/57aa41934bd0dc2452ecd3c069f83c36a2bb3047))
+* **web:** close plan selection during early access ([38550a8](https://github.com/csdev19/invisible-assistant/commit/38550a82d69a96e40eb48fee6c4067e76b30ff11))
+
 ## [0.4.1](https://github.com/csdev19/invisible-assistant/compare/api-v0.4.0...api-v0.4.1) (2026-10-23)
 
 
