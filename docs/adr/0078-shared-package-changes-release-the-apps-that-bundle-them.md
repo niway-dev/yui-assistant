@@ -58,9 +58,9 @@ their bundle. `scripts/dependency-release.ts` does this on each push to `main`:
 
 - A test-only or README-only change inside a package opens a release PR for the apps that use it.
   Accepted: the owner decides when to merge.
-- A change to the root `package.json`, `turbo.json` or `bun.lock` marks every app affected. No
-  package commit explains it, so each app gets one generic `fix(<app>): release workspace
-dependency changes` commit.
+- Changes to the root `package.json`, `bun.lock` or `turbo.json` mark every app affected. They
+  are attributed like a package, labelled `root` in the subject and the marker line. A direct
+  non-releasable commit alone (`chore(api)`) never produces a bot commit.
 - The bot commits appear in `main` history, and the release version bump follows the original
   commit's type.
 - When an app has a releasable commit of its own in the same push, its changelog lists that commit,

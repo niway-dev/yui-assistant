@@ -206,11 +206,39 @@ describe("dependency-release", () => {
     expect(api.commits[1].packages).toEqual(["packages/domain"]);
   });
 
-  test("root-level changes with no package attribution yield one generic commit", () => {
-    const commits = [commit("1", "chore: bump deps", ["bun.lock"])];
+  test("a direct non-releasable commit alone produces no bot commit", () => {
+    const commits = [commit("1", "chore(api): tidy a comment", ["apps/api/src/a.ts"])];
+    const plan = buildPlan(["api"], commits, closures);
+    expect(plan.direct).toEqual([]);
+    expect(plan.indirect).toEqual([{ app: "api", commits: [] }]);
+  });
+
+  test("a root bun.lock commit yields one bot commit per affected app, labelled root", () => {
+    const commits = [commit("1a2b3c4d", "fix(deps): bump zod to 4.3.7", ["bun.lock"])];
+    const plan = buildPlan(["api", "web"], commits, closures);
+    expect(plan.indirect.map((i) => i.commits.map((c) => c.subject))).toEqual([
+      ["fix(api): bump zod to 4.3.7 (root, 1a2b3c4d)"],
+      ["fix(web): bump zod to 4.3.7 (root, 1a2b3c4d)"],
+    ]);
+    expect(plan.indirect[0].commits[0].packages).toEqual(["root"]);
+  });
+
+  test("chore(api) plus a root bun.lock commit: api gets the bun.lock commit only", () => {
+    const commits = [
+      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+      commit("1", "chore(deps): bump", ["bun.lock"]),
+    ];
     const [api] = buildPlan(["api"], commits, closures).indirect;
-    expect(api.commits).toHaveLength(1);
-    expect(api.commits[0].subject).toContain("release workspace dependency changes");
+    expect(api.commits.map((c) => c.source.subject)).toEqual(["chore(deps): bump"]);
+  });
+
+  test("chore(api) plus an infra-db commit: api gets the infra-db commit only", () => {
+    const commits = [
+      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+      commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
+    ];
+    const [api] = buildPlan(["api"], commits, closures).indirect;
+    expect(api.commits.map((c) => c.source.subject)).toEqual(["fix(db): a"]);
   });
 
   test("a re-run over a range with the bot commit does not duplicate it", () => {

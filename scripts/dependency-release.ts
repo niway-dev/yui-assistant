@@ -50,6 +50,9 @@ const OWN_TRAILER = new RegExp(`^${TRAILER}: [0-9a-f]{7,40}\\s*$`, "m");
 const TRAILER_SHA = new RegExp(`^${TRAILER}: ([0-9a-f]{7,40})\\s*$`, "m");
 const CONVENTIONAL = /^([a-z]+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE: .+$/m;
+/** Root files that turbo treats as global: a change marks every app affected. */
+const ROOT_FILES = new Set(["package.json", "bun.lock", "turbo.json"]);
+const ROOT_LABEL = "root";
 const RELEASABLE_TYPES = new Set(["feat", "fix", "perf", "revert"]);
 
 /** A non-merge commit of the pushed range with the files it changed. */
@@ -216,17 +219,9 @@ export function buildPlan(
         continue;
       }
       const used = closures[app].filter((dir) => touchesDir(source.files, dir));
+      // Root files turbo treats as global inputs count like a package, labelled `root`.
+      if (source.files.some((f) => ROOT_FILES.has(f))) used.push(ROOT_LABEL);
       if (used.length > 0) planned.push(plannedCommit(app, source, used));
-    }
-    if (planned.length === 0 && covered.size === 0 && commits.length > 0) {
-      // Affected through something outside any package directory (root package.json, bun.lock,
-      // turbo.json): nothing to attribute, so one generic commit for the newest commit.
-      const head = commits[0];
-      planned.push({
-        ...plannedCommit(app, { ...head, subject: "release workspace dependency changes" }, [
-          "workspace dependencies",
-        ]),
-      });
     }
     plan.indirect.push({ app, commits: planned });
   }
