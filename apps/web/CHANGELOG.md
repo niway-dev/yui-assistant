@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.5.1...web-v0.6.0) (2026-10-23)
+
+
+### Features
+
+* **web:** sign in with Google first, email behind a button, no GitHub or Apple yet ([1f17164](https://github.com/csdev19/invisible-assistant/commit/1f1716462bea43931d02f381085de8bbec9c229f))
+* **web:** sign in with Google first, email behind a button, no GitHub or Apple yet ([afcafc5](https://github.com/csdev19/invisible-assistant/commit/afcafc57e643561cd9d57f9d32b4ee01eb20ab1e))
+
 ## [0.5.1](https://github.com/csdev19/invisible-assistant/compare/web-v0.5.0...web-v0.5.1) (2026-10-23)
 
 
