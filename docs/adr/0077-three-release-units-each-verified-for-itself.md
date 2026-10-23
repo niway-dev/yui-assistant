@@ -5,6 +5,8 @@
   tener que correr todo todo el tiempo si no hay cambios", then "quiero un release please de
   desktop, web y api, los quiero separados"). Implemented on `ci/split-verify-per-app`; no release
   has run through the new workflows yet.
+- **Amended by:** [ADR 0078](0078-shared-package-changes-release-the-apps-that-bundle-them.md)
+  (shared-package changes reach the releases of the apps that bundle them)
 - **Date:** 2026-10-22
 - **Amends:** [ADR 0057](0057-release-units-desktop-and-web-api.md) — the linked `web-api` unit is
   split into `web` and `api`. Its other decisions (shipping from release-please through
@@ -84,3 +86,10 @@ adopted here.
 A regression ships because only another unit's scope ran — for example a shared package change
 that `...[origin/main]` did not mark as affected — or the repository becomes public, which makes
 kaipu's per-PR checks free here too.
+
+## Amendment (2026-10-22): shared-package changes reach their apps' releases
+
+A push that changes only a shared package never produced an `api` release (PR #269). The mechanism
+that fixes it, and the alternatives rejected, are decided in
+[ADR 0078](0078-shared-package-changes-release-the-apps-that-bundle-them.md). The three release
+units above are unchanged.

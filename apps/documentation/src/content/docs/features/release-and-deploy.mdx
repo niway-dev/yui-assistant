@@ -24,14 +24,14 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   `web-v*`) deploys the web Worker `yui-web` on `askyui.app`. Separate since ADR-0077; the last
   linked release was `web-api-v0.4.0`. If both release together, web waits for the API deploy.
 
-**Status:** `desktop-v0.3.1` is the first public installer; the site's Download buttons point at
-its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
+**Status:** `desktop-v0.3.1` is the first public installer; the Download buttons point at its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
 
 ## Where it lives
 
 | Part                                      | Path                                                                                                  |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` |
+| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                     |
 | Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                          |
 | Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`        |
 | The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                  |
@@ -42,8 +42,9 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 
 1. **Verification is local first, and scoped per app.** Pre-push runs `verify:changed`; each shipping
    workflow's first job checks the shipped commit for its own app only, so a desktop test cannot block a web deploy.
-2. **Release PRs.** On a push to `main` that touches one of the three apps, release-please
-   updates each unit's PR from conventional commits: `feat` bumps the minor version, `fix` the patch.
+2. **Release PRs.** On a push to `main` touching an app or `packages/**`, release-please updates each
+   unit's PR from conventional commits, by directory. `scripts/dependency-release.ts` first makes a bot
+   commit per package commit for each app without a releasable commit of its own (ADR-0078).
 3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
    `release-desktop.yml`, `deploy-api.yml` or `deploy-web.yml` with it through `workflow_call`.
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
@@ -54,15 +55,16 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 
 ## Why it is this way
 
-| Decision                                       | ADR / spec                                                                                                                              |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Two release units, shipped from release-please | [ADR-0057](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0057-release-units-desktop-and-web-api.md)                 |
-| Local-first verification, a gate at release    | [ADR-0021](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0021-local-first-verification-with-cloud-release-gates.md) |
-| Three units, each verified only for itself     | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)      |
-| CI tiers (Desktop CI is now manual)            | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)       |
-| Engines ship inside the signed app; arm64 only | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                       |
-| One web app on askyui.app                      | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)      |
-| Apps named by role, Workers named `yui-*`      | [ADR-0063](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0063-apps-named-by-role-workers-named-yui.md)              |
+| Decision                                          | ADR / spec                                                                                                                                     |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two release units, shipped from release-please    | [ADR-0057](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0057-release-units-desktop-and-web-api.md)                        |
+| Local-first verification, a gate at release       | [ADR-0021](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0021-local-first-verification-with-cloud-release-gates.md)        |
+| Three units, each verified only for itself        | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)             |
+| Shared packages release the apps that bundle them | [ADR-0078](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0078-shared-package-changes-release-the-apps-that-bundle-them.md) |
+| CI tiers (Desktop CI is now manual)               | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)              |
+| Engines ship inside the signed app; arm64 only    | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                              |
+| One web app on askyui.app                         | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)             |
+| Apps named by role, Workers named `yui-*`         | [ADR-0063](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0063-apps-named-by-role-workers-named-yui.md)                     |
 
 ## Gotchas
 
@@ -79,21 +81,19 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
   `apps/web/.env`, so the deploy writes `VITE_SERVER_URL` there first; without it the build fails
   with a `ZodError`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` would leak the whole job environment,
   Cloudflare token included, into `dist/server/.dev.vars`.
-- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`). The
-  proxy builds a `Request` from it; a bare host such as `server-hono.com` fails at runtime.
-- **The first deploy after ADR-0063 creates new Workers.** Delete `web-hono` and
-  `server-hono-api` by hand afterwards; detach `askyui.app` from `web-hono` first if it holds it.
+- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`); the proxy builds a `Request` from it.
+- **ADR-0063 created new Workers.** Delete `web-hono` and `server-hono-api` by hand (detach the domain first).
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
+- **The dependency commits are pushed by `GITHUB_TOKEN`,** so release-please runs in the same job
+  after them. A dispatch needs the `base` input (the push's `before` SHA) to plan a missed range.
 - **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
-  `desktop-v0.3.1` run signed and notarized, then failed the upload with `NoSuchBucket` because
-  the variable said `invisible-assistant`.
+  `desktop-v0.3.1` run failed the upload with `NoSuchBucket`: the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
-  the `.p12` password instead of the temporary keychain's, and today's macOS runner rejects it
-  (`SecKeychainUnlock: The user name or passphrase you entered is not correct`, upstream #10066).
-  npm's `latest` tag stayed on 26.15.3, so the range needs that floor. The secrets are not the cause.
+  the wrong password and today's macOS runner rejects it (upstream #10066); npm's `latest` lags.
 
 ## Not verified live
 
 - Desktop: an install on a clean Mac, and an auto-update past 0.3.1. Checked without installing
   (2026-10-22): the app is notarized, stapled, arm64, macOS 13+; the DMG itself is unsigned.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
+- Dependency step: the bot push and release-please counting it in one run (not yet run on Actions).

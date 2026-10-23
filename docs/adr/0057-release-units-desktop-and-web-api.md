@@ -6,7 +6,9 @@
 - **Amended by:** [ADR 0062](0062-core-e2e-before-signing.md) (the core E2E runs before signing);
   [ADR 0063](0063-apps-named-by-role-workers-named-yui.md) (renamed apps and Workers);
   [ADR 0077](0077-three-release-units-each-verified-for-itself.md) (`web-api` split into `web` and
-  `api`, each with its own release PR, tag and deploy workflow)
+  `api`, each with its own release PR, tag and deploy workflow);
+  [ADR 0078](0078-shared-package-changes-release-the-apps-that-bundle-them.md) (shared-package
+  changes reach the releases of the apps that bundle them)
 - **Date:** 2026-10-19
 - **Amends:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) — decisions 5
   and 6 (the candidate tier on the release PR and its always-reporting required check) are
@@ -135,3 +137,10 @@ ADR-0063 renames the `web-api` unit's apps: `apps/web-hono` → `apps/web` and `
 are unchanged; only the package paths in the release-please files move. The deploy now writes an
 `apps/web/.env` holding only `VITE_SERVER_URL` before the web build: the prerender runs in a local
 Worker that reads its variables only from that file, never from the job's environment.
+
+## Amendment (2026-10-22): shared-package changes no longer wait
+
+The decision text says a shared-package change "ships with the next commit that touches the app".
+That no longer holds: [ADR 0078](0078-shared-package-changes-release-the-apps-that-bundle-them.md)
+adds a step that commits a releasable `fix(<app>)` or `feat(<app>)` for each app whose bundle a shared
+package change reaches.
