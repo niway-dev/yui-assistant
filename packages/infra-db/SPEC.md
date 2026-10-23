@@ -13,6 +13,32 @@ src/
 
 ---
 
+## Operating the schema
+
+The deploy never migrates the database; the schema is pushed by hand with `drizzle-kit push`
+(`drizzle.config.ts`). What the config fixes:
+
+- **Only `yui_*` tables.** `tablesFilter` is `${TABLE_PREFIX}_*`, so a push neither reads nor drops
+  any other table. A development database that still holds the template's `monorepo_template_*`
+  tables keeps them as orphans (ADR 0046, amendment of 2026-10-22).
+- **Direct connection for pushes, pooled for the app.** The config reads `DATABASE_URL_DIRECT` and
+  falls back to `DATABASE_URL`. The API runtime uses only the pooled `DATABASE_URL`.
+
+| Target      | Command                                                                | Where the URL comes from                           |
+| ----------- | ---------------------------------------------------------------------- | -------------------------------------------------- |
+| Development | `bun run db:push` from the repository root                             | this package's local env file, loaded by `dotenvx` |
+| Production  | `DATABASE_URL_DIRECT='<direct URL>' bun run db:push` from this package | the inline variable only; it wins over the file    |
+
+The production form is deliberate: no script, no stored production credential, the owner pastes
+the URL for that one command. Write it as a prefix on the same command; `VAR=x && bun run …` sets
+nothing for the second command. The same pattern applies to `db:studio`, `db:generate` and
+`db:migrate`.
+
+Push before releasing an API that needs the change: the API does not create tables, and Better
+Auth fails on the first insert into a missing `yui_verification` table.
+
+---
+
 ## `client/`
 
 | Item                        | Kind     | Description                                                |
