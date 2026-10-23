@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.6.0...web-v0.7.0) (2026-10-23)
+
+
+### Features
+
+* **web:** close plan selection during early access ([38550a8](https://github.com/csdev19/invisible-assistant/commit/38550a82d69a96e40eb48fee6c4067e76b30ff11))
+* **web:** close plan selection during early access ([587bf55](https://github.com/csdev19/invisible-assistant/commit/587bf5548c107545d8ad6a6d3a09c69c4f19302b))
+
+
+### Bug Fixes
+
+* **web:** label the early-access badge "Free" and keep the account doc at 100 lines ([6141245](https://github.com/csdev19/invisible-assistant/commit/6141245f0e9347bf6289f00e72153cde705c2cde))
+
 ## [0.6.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.5.1...web-v0.6.0) (2026-10-23)
 
 
