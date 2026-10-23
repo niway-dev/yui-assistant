@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1](https://github.com/csdev19/invisible-assistant/compare/web-v0.5.0...web-v0.5.1) (2026-10-23)
+
+
+### Bug Fixes
+
+* **web:** use the Yui artwork for the favicon and the Apple touch icon ([e24b18f](https://github.com/csdev19/invisible-assistant/commit/e24b18f6d4358b1e94bed1dc07409fbd05b4a88e))
+* **web:** use the Yui artwork for the favicon and the Apple touch icon ([ffebbe9](https://github.com/csdev19/invisible-assistant/commit/ffebbe962322a6ce4fd4f4237b2ae33c31815862))
+
 ## [0.5.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.4.0...web-v0.5.0) (2026-10-22)
 
 
