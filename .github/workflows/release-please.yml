@@ -27,14 +27,25 @@ name: release-please
 #
 # release-please counts a commit toward a unit only when it touches that app's directory.
 # A change that lives only in a shared package (packages/*) would never reach the apps that
-# bundle it, so the first steps of the job run scripts/dependency-release.ts: turbo says
-# which apps a push affects, and for each one affected only through a package the script
-# commits `fix(<app>): ...` with a line in apps/<app>/.dependency-release (ADR 0077,
-# amendment 2026-10-22). release-please then counts that commit.
+# bundle it, so a step in front of release-please runs scripts/dependency-release.ts (ADR 0078):
+# turbo says which apps the push affects, and for each app with no releasable commit of its own
+# the script makes one bot commit per original package commit, carrying its subject and a
+# `Dependency-Release: <sha>` trailer, plus a line in apps/<app>/.dependency-release.
 #
 # That push is made with GITHUB_TOKEN, so it starts no other workflow run. release-please
 # therefore runs in the SAME job, after the script. The action reads commits through the
-# GitHub API, not the checkout, so it sees the commit the script just pushed.
+# GitHub API, not the checkout, so it sees the commits the script just pushed.
+#
+# The releases that already work must not depend on the new step: the script runs with
+# `continue-on-error`, release-please runs after it either way, and the job
+# `dependency-release-failed` turns a script failure into a red run so it is never silent. It
+# is a separate job because a failing step in this one would skip the deploy jobs that need it. The script needs no `bun install`: it calls
+# `bunx turbo@<version>` with the version pinned in the root package.json.
+#
+# Recovery: a run waiting behind another one can be replaced by a newer pending run, and a
+# failed script step leaves a package change out of the release PRs. Re-run with
+# workflow_dispatch and `base` set to the push's `before` SHA to plan that range again; the
+# trailer makes a repeat harmless.
 
 on:
   push:
@@ -50,6 +61,18 @@ on:
       - ".release-please-manifest.json"
       - ".github/workflows/release-please.yml"
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Commit to diff from (default: none, the dependency step skips)"
+        required: false
+        type: string
+
+# One run at a time, none cancelled: a second run would read the commits while the first one
+# is still pushing its bot commits. A pending run can still be replaced by a newer one; its
+# package changes are recovered with the dispatch `base` input.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -59,6 +82,7 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     outputs:
+      deps_outcome: ${{ steps.deps.outcome }}
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
       api_created: ${{ steps.release.outputs['apps/api--release_created'] }}
@@ -75,22 +99,13 @@ jobs:
         with:
           bun-version: 1.3.4
 
-      - name: Cache bun dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      # Skips itself on workflow_dispatch (empty `before`) and on its own pushes.
+      # Skips itself when there is no base commit and on its own pushes.
       - name: Commit shared-package changes for the apps that bundle them
+        id: deps
+        continue-on-error: true
         run: bun scripts/dependency-release.ts
         env:
-          BEFORE_SHA: ${{ github.event.before }}
+          BEFORE_SHA: ${{ inputs.base || github.event.before }}
           GITHUB_ACTOR: ${{ github.actor }}
 
       - uses: googleapis/release-please-action@v4
@@ -98,6 +113,17 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # A failed step inside the release-please job would skip every job that needs it, including
+  # the deploys. This separate job turns the script failure into a red run without blocking them.
+  dependency-release-failed:
+    needs: [release-please]
+    if: ${{ needs.release-please.outputs.deps_outcome == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::dependency-release failed; a shared-package change may be missing from the release PRs. Re-run with workflow_dispatch and input base=<the push's before SHA>."
+          exit 1
 
   release-desktop:
     needs: [release-please]
