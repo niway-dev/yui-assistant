@@ -10,18 +10,21 @@ import {
 /**
  * Website account: the signed-in user's plan and seats. All procedures require a
  * session. Unlike `todo`, these return the payload directly (no `{ data, error }`
- * envelope); failures are oRPC errors (401 UNAUTHORIZED, 404 NOT_FOUND).
+ * envelope); failures are oRPC errors (401 UNAUTHORIZED, 403 FORBIDDEN, 404 NOT_FOUND).
  */
 export const accountContract = {
   get: oc.route({ method: "GET", path: "/account" }).output(accountViewSchema),
 
-  /** Creates the plan on first call, switches License <-> Cloud afterwards. */
+  /**
+   * Creates the plan on first call, switches License <-> Cloud afterwards. Answers 403 while
+   * `PLAN_SELECTION_OPEN` is false (billing is not live).
+   */
   selectPlan: oc
     .route({ method: "PUT", path: "/account/plan" })
     .input(z.object({ kind: planKindSchema }))
     .output(planViewSchema),
 
-  /** 404 when the user has no plan yet. */
+  /** 404 when the user has no plan yet. Answers 403 first while `PLAN_SELECTION_OPEN` is false. */
   cancelPlan: oc.route({ method: "POST", path: "/account/plan/cancel" }).output(planViewSchema),
 };
 

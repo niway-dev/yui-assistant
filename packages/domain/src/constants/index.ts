@@ -19,6 +19,13 @@ export const PLAN_PRICE_MONTHLY_USD: Record<PlanKind, number> = {
   cloud: 24,
 };
 
+/**
+ * Plan selection, switching and cancelling stay closed until billing is live (ADR 0075
+ * decision 8, ADR 0052). Flip to `true` when the Polar checkout exists, with the notice
+ * and effective date decision 8 requires.
+ */
+export const PLAN_SELECTION_OPEN = false;
+
 /** Price of one extra Mac seat on top of the included ones (not sellable yet: no billing). */
 export const EXTRA_SEAT_PRICE_MONTHLY_USD = 4;
 
