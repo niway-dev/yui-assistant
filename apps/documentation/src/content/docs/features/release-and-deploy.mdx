@@ -49,8 +49,8 @@ its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.a
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
    `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required
    value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
-5. **The schema is not migrated by the deploy.** Run `bun run db:push` against the production
-   database before a release that changes it.
+5. **The schema is not migrated by the deploy.** Before a release that changes it, run
+   `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
 
 ## Why it is this way
 

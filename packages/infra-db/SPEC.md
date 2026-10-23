@@ -24,9 +24,9 @@ src/
 
 ## `config/`
 
-| Item           | Kind  | Description                                           |
-| -------------- | ----- | ----------------------------------------------------- |
-| `TABLE_PREFIX` | const | `"monorepo_template"` — prefix for all DB table names |
+| Item           | Kind  | Description                             |
+| -------------- | ----- | --------------------------------------- |
+| `TABLE_PREFIX` | const | `"yui"` — prefix for all DB table names |
 
 ---
 
@@ -43,10 +43,10 @@ src/
 
 ## `utils/`
 
-| Item          | Kind     | Description                                                                       |
-| ------------- | -------- | --------------------------------------------------------------------------------- |
-| `createTable` | function | `pgTableCreator` wrapper that auto-prefixes table names with `monorepo_template_` |
-| `timestamps`  | const    | Reusable column object with `createdAt`, `updatedAt`, `deletedAt`                 |
+| Item          | Kind     | Description                                                         |
+| ------------- | -------- | ------------------------------------------------------------------- |
+| `createTable` | function | `pgTableCreator` wrapper that auto-prefixes table names with `yui_` |
+| `timestamps`  | const    | Reusable column object with `createdAt`, `updatedAt`, `deletedAt`   |
 
 ---
 
