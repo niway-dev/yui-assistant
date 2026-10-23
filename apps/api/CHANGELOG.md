@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/csdev19/invisible-assistant/compare/api-v0.4.0...api-v0.4.1) (2026-10-23)
+
+
+### Bug Fixes
+
+* **api:** document schema pushes, the yui_ table filter and the direct URL (packages/infra-db, 2b2ae3ee) ([34cc5ee](https://github.com/csdev19/invisible-assistant/commit/34cc5eecdd7e3fb690602343fa373cb52be7d4ea))
+
 ## [0.4.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.3.0...api-v0.4.0) (2026-10-22)
 
 
