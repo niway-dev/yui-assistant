@@ -1,5 +1,5 @@
 import { useTranslations } from "@invisible-assistant/i18n";
-import { displayText, splitAtWord, type ReplaySegment } from "./replay-transcript";
+import { karaokeParts, type ReplaySegment } from "./replay-transcript";
 import styles from "./replay.module.css";
 
 /** Subtitle mode: the line being spoken, large and centred, the word highlighted. */
@@ -18,8 +18,7 @@ export function SubtitleCard({
       </section>
     );
   }
-  const span = Math.max(1, segment.endMs - segment.startMs);
-  const parts = splitAtWord(displayText(segment), (positionMs - segment.startMs) / span);
+  const parts = karaokeParts(segment, positionMs);
   return (
     <section
       className={styles.subtitleCard}
@@ -32,7 +31,7 @@ export function SubtitleCard({
       </p>
       <p className={styles.subtitleLine}>
         {parts.before}
-        <mark className={styles.word}>{parts.word}</mark>
+        {parts.word && <mark className={styles.word}>{parts.word}</mark>}
         {parts.after}
       </p>
     </section>

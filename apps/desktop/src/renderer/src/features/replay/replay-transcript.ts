@@ -4,6 +4,7 @@
  * `shared/types/call-audio.ts`), with the person's review (`review.json`)
  * folded in. No React here; the page and its tests share these functions.
  */
+import { REVIEW_CONFIDENCE_THRESHOLD } from "@shared/types/call-audio";
 import {
   speechSegmentKey,
   type CallAudioTrack,
@@ -27,11 +28,31 @@ export interface ReplaySegment {
   editedText?: string;
   /** Marked as wrong by the person. */
   flagged: boolean;
-  /** Looks unreliable by the review heuristic (`suspectSegment`). */
+  /** Looks unreliable (`suspectSegment`): `suspectReason !== null`. */
   suspect: boolean;
+  /** Why Review flags it on its own; `null` when it does not. */
+  suspectReason: SuspectReason | null;
   /** The echo filter flagged this mic turn as the other side's voice (D23). */
   echo: boolean;
+  /** The engine's confidence, 0..1, when the event stored one. */
+  confidence?: number;
+  /** The engine's words on the `sessionMs` timeline, when the event stored them. */
+  words?: ReplayWord[];
 }
+
+/** One word of a segment, `[startMs, endMs)` in `sessionMs`. */
+export interface ReplayWord {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+/**
+ * Why Review flags a segment by itself: the stored confidence is low, the
+ * text looks garbled (the fallback heuristic, for calls with no confidence),
+ * or the mic turn is an echo of the other side.
+ */
+export type SuspectReason = "low-confidence" | "garbled" | "echo";
 
 /** A turn: consecutive segments of one speaker, shown under one header. */
 export interface ReplayTurn {
@@ -66,15 +87,12 @@ function wordsOf(text: string): string[] {
 }
 
 /**
- * The spec's stand-in for a confidence score, which the transcriber does not
- * record (spec open point N1): too many words for the time (< 400 ms with
- * more than 3 words), a word repeated three times in a row (a decoding
- * loop), or an echo-flagged mic turn.
+ * The text heuristic Review used before speech events stored a confidence,
+ * and still uses for calls that have none: too many words for the time
+ * (< 400 ms with more than 3 words), or a word repeated three times in a row
+ * (a decoding loop).
  */
-export function suspectSegment(
-  segment: Pick<ReplaySegment, "startMs" | "endMs" | "text" | "echo">,
-): boolean {
-  if (segment.echo) return true;
+function looksGarbled(segment: Pick<ReplaySegment, "startMs" | "endMs" | "text">): boolean {
   const words = wordsOf(segment.text);
   if (segment.endMs - segment.startMs < 400 && words.length > 3) return true;
   const normalized = words.map((word) => word.toLowerCase().replace(/[^\p{L}\p{N}']/gu, ""));
@@ -83,6 +101,55 @@ export function suspectSegment(
     if (word && word === normalized[i - 1] && word === normalized[i - 2]) return true;
   }
   return false;
+}
+
+/**
+ * Why Review flags a segment, or `null`. An echo-flagged mic turn always
+ * counts. Otherwise a stored confidence decides alone (below
+ * `REVIEW_CONFIDENCE_THRESHOLD`), and only a segment without one falls back
+ * to the text heuristic (spec open point N1).
+ */
+export function suspectReason(
+  segment: Pick<ReplaySegment, "startMs" | "endMs" | "text" | "echo" | "confidence">,
+): SuspectReason | null {
+  if (segment.echo) return "echo";
+  if (segment.confidence !== undefined)
+    return segment.confidence < REVIEW_CONFIDENCE_THRESHOLD ? "low-confidence" : null;
+  return looksGarbled(segment) ? "garbled" : null;
+}
+
+/** Whether Review flags a segment by itself (`suspectReason` is not `null`). */
+export function suspectSegment(
+  segment: Pick<ReplaySegment, "startMs" | "endMs" | "text" | "echo" | "confidence">,
+): boolean {
+  return suspectReason(segment) !== null;
+}
+
+/** A stored confidence, if it is a usable 0..1 number; anything else is "no opinion". */
+function storedConfidence(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+    ? value
+    : undefined;
+}
+
+/**
+ * Stored `[{w, s, e}]` (ms from `t`) as words on the `sessionMs` timeline.
+ * `undefined` when the field is absent or any entry is malformed: a partial
+ * word list would highlight the wrong word.
+ */
+function storedWords(value: unknown, startMs: number): ReplayWord[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const words: ReplayWord[] = [];
+  let last = -Infinity;
+  for (const entry of value as unknown[]) {
+    if (typeof entry !== "object" || entry === null) return undefined;
+    const { w, s, e } = entry as { w?: unknown; s?: unknown; e?: unknown };
+    if (typeof w !== "string" || typeof s !== "number" || typeof e !== "number") return undefined;
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e < s || s < last) return undefined;
+    last = s;
+    words.push({ text: w, startMs: startMs + s, endMs: startMs + e });
+  }
+  return words;
 }
 
 /** Every speech event as a segment, sorted by start. Events before `startedAt` clamp to 0. */
@@ -97,6 +164,8 @@ export function segmentsFromEvents(
     const speech = event as SpeechLike;
     const key = speechSegmentKey(speech);
     const startMs = Math.max(0, speech.t - startedAt);
+    // Word offsets are relative to `t` itself, so they follow the same clamp.
+    const wordsOrigin = speech.t - startedAt;
     const duration =
       typeof speech.durationMs === "number" && speech.durationMs > 0
         ? speech.durationMs
@@ -109,12 +178,18 @@ export function segmentsFromEvents(
       text: speech.text,
       echo: speech.echo === true,
     };
+    const confidence = storedConfidence(speech.confidence);
+    const words = storedWords(speech.words, wordsOrigin);
     const edited = review.edits[key];
+    const reason = suspectReason({ ...base, confidence });
     segments.push({
       ...base,
+      ...(confidence !== undefined ? { confidence } : {}),
+      ...(words ? { words } : {}),
       ...(edited !== undefined ? { editedText: edited } : {}),
       flagged: review.flagged[key] === true,
-      suspect: suspectSegment(base),
+      suspect: reason !== null,
+      suspectReason: reason,
     });
   }
   return segments.sort((a, b) => a.startMs - b.startMs || a.track.localeCompare(b.track));
@@ -193,7 +268,8 @@ export function segmentBefore(
 
 /**
  * A line split around the word being spoken, by the elapsed fraction of the
- * segment (no word timestamps exist, so the highlight advances evenly).
+ * segment: the fallback for segments with no stored word times, where the
+ * highlight advances evenly.
  */
 export function splitAtWord(
   text: string,
@@ -210,6 +286,55 @@ export function splitAtWord(
     word: words[index]!,
     after: after ? ` ${after}` : "",
   };
+}
+
+/**
+ * Index of the word whose `[startMs, endMs)` contains `ms`, by binary search
+ * over the start-sorted words; -1 before the first word, after the last, or
+ * in a pause between two.
+ */
+export function wordIndexAt(words: readonly ReplayWord[], ms: number): number {
+  let low = 0;
+  let high = words.length - 1;
+  let found = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (words[mid]!.startMs <= ms) {
+      found = mid;
+      low = mid + 1;
+    } else high = mid - 1;
+  }
+  return found >= 0 && ms < words[found]!.endMs ? found : -1;
+}
+
+/**
+ * The active line split for karaoke at `positionMs`. With stored word times
+ * (and no edit, since an edit's words have no times) the highlighted word is
+ * the one being spoken; between words nothing is highlighted. Without them,
+ * the elapsed-fraction split. `word` is `""` when nothing is highlighted.
+ */
+export function karaokeParts(
+  segment: ReplaySegment,
+  positionMs: number,
+): { before: string; word: string; after: string } {
+  const text = displayText(segment);
+  if (segment.words && segment.editedText === undefined) {
+    const index = wordIndexAt(segment.words, positionMs);
+    if (index < 0) return { before: text, word: "", after: "" };
+    const shown = wordsOf(text);
+    // The engine's words normally match the text one to one; when they do
+    // not (an engine that splits differently), show its own words instead.
+    const line = shown.length === segment.words.length ? shown : segment.words.map((w) => w.text);
+    const before = line.slice(0, index).join(" ");
+    const after = line.slice(index + 1).join(" ");
+    return {
+      before: before ? `${before} ` : "",
+      word: line[index]!,
+      after: after ? ` ${after}` : "",
+    };
+  }
+  const span = Math.max(1, segment.endMs - segment.startMs);
+  return splitAtWord(text, (positionMs - segment.startMs) / span);
 }
 
 // ---------------------------------------------------------------- time formatting

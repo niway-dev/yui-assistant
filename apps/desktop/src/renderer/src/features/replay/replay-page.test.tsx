@@ -437,6 +437,59 @@ describe("Call replay transcript and review", () => {
     expect(flagged[0]!.closest("li")).toHaveTextContent("the the the rate holds");
   });
 
+  it("highlights the word being spoken by its stored time, in the active row and the Subtitles card", async () => {
+    const user = userEvent.setup();
+    install();
+    // "pick" is spoken from 1.2 s to 2.5 s of a 3 s turn: at 1.3 s the even
+    // split would still be on the second word ("we").
+    const timed = {
+      ...(speech(1_000, "them", "Shall we pick up the renewal") as object),
+      words: [
+        { w: "Shall", s: 0, e: 100 },
+        { w: "we", s: 100, e: 200 },
+        { w: "pick", s: 200, e: 1_500 },
+        { w: "up", s: 1_500, e: 1_800 },
+        { w: "the", s: 1_800, e: 2_000 },
+        { w: "renewal", s: 2_000, e: 3_000 },
+      ],
+    } as SessionEvent;
+    renderPage([timed, ...EVENTS.slice(1)]);
+    await audioReady();
+
+    await act(async () => {
+      await engine().seek(1_300);
+    });
+    const row = rowFor("renewal");
+    expect(row.querySelector("mark")).toHaveTextContent(/^pick$/);
+
+    await user.click(screen.getByRole("button", { name: "Subtitles" }));
+    const card = screen.getByRole("region", { name: "Subtitles" });
+    expect(card.querySelector("mark")).toHaveTextContent(/^pick$/);
+    expect(card).toHaveTextContent("Shall we pick up the renewal");
+  });
+
+  it("says why Review flags a line: low confidence from the engine, or garbled text on an old call", async () => {
+    const user = userEvent.setup();
+    install();
+    const lowConfidence = {
+      ...(speech(5_000, "me", "Yes I pulled the pricing sheet") as object),
+      confidence: 0.4,
+    } as SessionEvent;
+    renderPage([EVENTS[0]!, lowConfidence, ...EVENTS.slice(2)]);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+    await user.click(within(panel).getByRole("button", { name: "Review" }));
+
+    const flagged = within(panel).getAllByRole("img", { name: "May be wrong" });
+    expect(flagged).toHaveLength(2);
+    expect(rowFor("pricing sheet").querySelector('[role="tooltip"]')).toHaveTextContent(
+      "Low confidence",
+    );
+    expect(rowFor("the rate holds").querySelector('[role="tooltip"]')).toHaveTextContent(
+      "Looks garbled",
+    );
+    expect(flagged[0]).toHaveAccessibleDescription("Low confidence");
+  });
+
   it("says nothing is flagged when the Flagged filter is empty", async () => {
     const user = userEvent.setup();
     install();
