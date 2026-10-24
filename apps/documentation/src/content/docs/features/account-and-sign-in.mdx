@@ -1,7 +1,7 @@
 ---
 title: Account and sign-in
 description: Signing in on askyui.app and in the desktop app, through the browser, with no password.
-lastVerified: 2026-10-23
+lastVerified: 2026-10-24
 tags: [web, api, desktop]
 ---
 
@@ -49,8 +49,8 @@ see [Release and deploy](/features/release-and-deploy)).
    - **In the browser:** the person signs in, or picks "Continue as". `/auth/desktop/done` then
      opens `yui://auth/callback#token=…` and shows the same code to copy.
    - **Exchange:** the app exchanges the code and receives a signed session token. It keeps the
-     token in `userData/account.enc`, encrypted with `safeStorage`. The app then calls the API with
-     `Authorization: Bearer`.
+     token in `userData/account-<host>.enc`, one file per web origin, encrypted with `safeStorage`,
+     and sends it only to that origin with `Authorization: Bearer`.
    - **The renderer** never receives the token.
 5. **Plans are closed.** During early access `PUT /account/plan` and `POST /account/plan/cancel`
    answer 403 (`PLAN_SELECTION_OPEN` in `packages/domain`). The dashboard's Plan and Billing tabs
