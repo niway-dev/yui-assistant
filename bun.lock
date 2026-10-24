@@ -47,7 +47,7 @@
     },
     "apps/desktop": {
       "name": "desktop",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@better-auth/electron": "1.7.11",
         "@electron-toolkit/preload": "^3.0.2",

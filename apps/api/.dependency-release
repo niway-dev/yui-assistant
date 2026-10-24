@@ -2,3 +2,4 @@
 # release-please counts commits by directory, so a line here carries that change into the
 # next release. Safe to truncate to the last ~20 lines. See ADR 0078.
 2b2ae3ee 2026-10-23T21:19:40.773Z packages/infra-db
+e11c9097 2026-10-24T22:39:54.169Z packages/domain

@@ -31,7 +31,13 @@ import { SettingsStore } from "./infrastructure/settings-store";
 import { createElectronBrowserSignIn } from "./account/electron-browser-sign-in";
 import { createDeepLinkRouter } from "./account/deep-link-router";
 import type { AccountService } from "./account/account-service";
-import { KeychainSessionStore, removeLegacySimulatedAccount } from "./account/session-store";
+import {
+  KeychainSessionStore,
+  NO_SESSION_STORE,
+  removeLegacySharedSession,
+  removeLegacySimulatedAccount,
+  sessionFileName,
+} from "./account/session-store";
 import { resolveWebOrigin } from "./account/web-origin";
 import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
@@ -522,11 +528,12 @@ async function bootstrap(): Promise<void> {
   });
 
   // The Yui account (ADR-0051, ADR-0059): sign-in in the browser through Better
-  // Auth's Electron client, the session in the Keychain (`safeStorage`) at
-  // <userData>/account.enc, and every call through the web origin's /api/* proxy.
+  // Auth's Electron client, the session in the Keychain (`safeStorage`) in one file per web origin
+  // (<userData>/account-<host>.enc), and every call through the web origin's /api/* proxy.
   // The web origin is MAIN_VITE_WEB_URL (see .env.example): localhost:3001 by default in
   // development, and none in a packaged build made without it (sign-in then says so).
   removeLegacySimulatedAccount(userData);
+  removeLegacySharedSession(userData);
   const webOrigin = resolveWebOrigin({
     configured: import.meta.env.MAIN_VITE_WEB_URL,
     isPackaged: app.isPackaged,
@@ -534,7 +541,14 @@ async function bootstrap(): Promise<void> {
   const account = new YuiAccountAdapter({
     webOrigin,
     signIn: webOrigin === null ? null : createElectronBrowserSignIn(webOrigin),
-    sessions: new KeychainSessionStore(join(userData, "account.enc"), safeStorage),
+    sessions:
+      webOrigin === null
+        ? NO_SESSION_STORE
+        : new KeychainSessionStore(
+            join(userData, sessionFileName(webOrigin)),
+            safeStorage,
+            webOrigin,
+          ),
     openExternal: (url) => shell.openExternal(url),
   });
   accountService = account;

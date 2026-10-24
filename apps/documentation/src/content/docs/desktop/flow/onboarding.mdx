@@ -139,8 +139,10 @@ A press that cannot be sent shows "That didn’t go through. Try again." The des
    body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
    server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any
    failed exchange the person starts again from the app. Signing in over an existing session also signs
-   the old one out on the server. Main keeps the token in `userData/account.enc`,
-   encrypted with `safeStorage` (the macOS Keychain), and calls `/api/auth/get-session` and
+   the old one out on the server. Main keeps the token in one file per web origin,
+   `userData/account-<host>.enc` (`account-askyui.app.enc`, `account-localhost-3001.enc`), encrypted
+   with `safeStorage` (the macOS Keychain). The blob records its origin, so a development run and the
+   installed app never load or send each other's token. Main calls `/api/auth/get-session` and
    `/api/v1/account` with `Authorization: Bearer`. The renderer only ever receives the snapshot
    (email, name, plan). The token never crosses the bridge.
 5. Only `yui://auth/callback` is handled; `yui://billing/refresh` is reserved and ignored.
@@ -150,10 +152,11 @@ at most once a minute. Being offline, or a server error, keeps the last good sna
 out for losing their connection. Only the server saying the session is gone (401, or an empty session)
 signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
 Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
-clears `account.enc`.
+clears that origin's file.
 
-The first run after this change deletes the old `userData/account.json` the simulated adapter wrote, so
-a demo account can never appear. **Not verified live:** the macOS routing of `yui://` to a packaged
+Every launch deletes the old `userData/account.json` the simulated adapter wrote, so a demo account can
+never appear, and the `userData/account.enc` every build shared before per-origin files, whose origin is
+unknown: after updating, the person signs in once more. **Not verified live:** the macOS routing of `yui://` to a packaged
 build, the Keychain prompt behaviour of a signed build, and any run against a deployed askyui.app.
 
 ## Layout
@@ -233,7 +236,9 @@ and a mono status line (ADR-0069):
 2. **This Mac** — "Private. Runs on this Mac." Status line: the local model id.
 3. **Own key** — "Your provider, your bill." Status line: "\{provider\} · key
    saved" or "\{provider\} · no key yet" (just the provider's name while the key is
-   being read).
+   being read). Picking the card lands on the vendor already chosen or last used
+   (`answers.byokVendor`), else the first with a stored key, else Gemini — the
+   same rule as [Settings](/desktop/flow/settings/).
 
 Under the cards, the disabled tier's own message: "Yui Cloud is coming soon.
 Until then, answers run on this Mac or with your own key."
@@ -280,9 +285,12 @@ Mac works harder while they do: it may get warm and the fans may spin up."
 **Own key — selected:** a "Provider" select (Gemini, OpenAI, Anthropic), a "Model"
 select that is disabled and holds the vendor's one model (`gemini-3.8-flash`,
 `gpt-6.1-sol` or `claude-sonnet-5-5`), and under them the same API key row
-Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor: "Paste
-your API key", "Save", "Remove", "Test", status "Set"/"Not set", "Testing…",
-"Works · \{model\}". Then the note "Stored encrypted on this Mac. You pay
+Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor, as
+[Settings › Answers](/desktop/flow/settings/) describes it: the status pill
+("Not set", "Saved on this Mac", "Testing…", "Verified", "Rejected"), the
+"Paste your key · starts with \{prefix\}" field and "Save", or the saved-key
+card with "Test", "Replace" and "Remove" and the "Works · \{model\}" verdict.
+Then the note "Stored encrypted on this Mac. You pay
 \{provider\} directly. Each request sends the question, relevant transcript text,
 your notes and any screenshot you include to \{provider\}. Saved as soon as you
 press Save, not when you finish setup." Switching provider remounts the row (draft
@@ -455,8 +463,8 @@ practice call), in one `settings:update` through `saveSetupDefaults`
 `local-parakeet`), `answers`, `microphoneDeviceId`, and
 `setupVersion: CURRENT_SETUP_VERSION`. These are _defaults for new calls_.
 `answers` is the whole `AnswerPreferences` of the draft (This Mac with the local
-model, or Own key with the vendor and its one model); `localModelId` is kept
-whatever the tier. Cloud is never in the draft, so it is never written by the
+model, or Own key with the vendor and its one model); `localModelId` and
+`byokVendor` are kept whatever the tier. Cloud is never in the draft, so it is never written by the
 wizard. A failed write shows "Your setup could not be saved: \{message\}" on
 the practice screen and keeps the wizard open.
 

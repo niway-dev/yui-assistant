@@ -7,13 +7,16 @@
 # generically-iconed entry — see the permissions-audit addendum on the permission identity: https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#addendum-permissions-audit-2026-09-04--the-third-macos-permission-dev-mode-tcc-attribution-and-what-changed
 #
 # `productName` is the display name only (Dock, menu bar, Finder, this file's
-# own `${productName}` substitutions below) — ADR-0028. `appId` stays
+# own `${productName}` substitutions below) — ADR-0028. It carries the long
+# form "Yui Invisible Assistant" (ADR-0028 amendment, 2026-10-23) so Spotlight
+# and Finder find the app by "Yui", "invisible" or "assistant"; the in-app copy
+# keeps calling the assistant "Yui" (`common.appName`). `appId` stays
 # `com.invisibleassistant.desktop` on purpose: it is what macOS keys TCC
 # permissions on, and Electron's default `userData` directory name is pinned
 # explicitly in `src/main/index.ts` regardless of either value, so renaming
 # the display name here cannot move a user's data to an empty folder.
 appId: com.invisibleassistant.desktop
-productName: Yui
+productName: Yui Invisible Assistant
 directories:
   buildResources: build
 # The deep link browser sign-in returns through (yui://auth/callback, ADR-0059).
@@ -74,6 +77,10 @@ electronFuses:
 
 mac:
   category: public.app-category.productivity # cosmetic (LSApplicationCategoryType)
+  # The update feed's zip (ADR-0061). electron-builder's default would be
+  # `${productName}-…-mac.zip`, which now carries spaces into R2 keys and
+  # `latest-mac.yml`; pinned to the same `${name}` stem as the DMG below.
+  artifactName: ${name}-${version}-${arch}-mac.${ext}
   hardenedRuntime: true # REQUIRED to notarize
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
