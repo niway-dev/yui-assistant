@@ -16,7 +16,7 @@ Content protection hides a window's pixels from a screen share. It hides nothing
 its own: tooltips and menus (ADR 0073), the tray icon (ADR 0079), and the mouse cursor. Zoom, Meet
 and Teams capture the cursor as its own layer. A pointer that turns into a hand, an I-beam, a grab
 or a resize arrow over what the viewer sees as empty screen tells everyone an invisible interactive
-surface is there. The owner saw it live on 2026-10-23 over the rail's status button; on 2026-10-24
+surface is there. The owner saw it live on 2026-10-23 over the rail's status button; later that day
 the mute toggle landed with its own `cursor: pointer` and raised the question again.
 
 The renderer had 35 `cursor:` declarations and no global rule. Every new control is a new chance
