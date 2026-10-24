@@ -245,14 +245,14 @@
      hidden is translucent "ghost glass", visible is solid. CSS only — no OS
      material on the overlays (ADR-0047) — so their glass shows the desktop
      through it but does not blur it. Both share the same neutral border. */
-  --share-ghost-fill: rgba(13, 15, 19, 0.8);
+  --share-ghost-fill: rgba(13, 15, 19, 0.85);
   --share-ghost-border: rgba(255, 255, 255, 0.12);
   --share-solid-fill: linear-gradient(180deg, #141519 0%, #0b0c0f 100%);
   --share-solid-border: rgba(255, 255, 255, 0.12);
 
   /* The main window's ghost glass (ADR-0066): tints over the OS material,
      which already blurs and darkens the backdrop, so far lighter than the
-     overlays' 0.80. The `-light` pair is for a light system appearance,
+     overlays' 0.85. The `-light` pair is for a light system appearance,
      where the material itself is light (`app.module.css`). */
   --main-ghost-page: rgba(18, 19, 24, 0.55);
   --main-ghost-sidebar: rgba(15, 16, 20, 0.62);
