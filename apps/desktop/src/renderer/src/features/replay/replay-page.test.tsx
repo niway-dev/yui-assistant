@@ -29,7 +29,10 @@ vi.mock("./create-engine", async () => {
       return holder.engine;
     }),
     exportMixedAudio: vi.fn(async () => new Uint8Array([1, 2, 3])),
-    exportTrackFile: vi.fn(async () => new Uint8Array([4])),
+    exportTrackFilesOf: vi.fn(async () => [
+      { track: "me", bytes: new Uint8Array([4]) },
+      { track: "them", bytes: new Uint8Array([5]) },
+    ]),
   };
 });
 
@@ -343,6 +346,47 @@ describe("Call replay with audio", () => {
 
     await waitFor(() => expect(state.saveExportCalls).toHaveLength(1));
     expect(state.saveExportCalls[0]).toMatchObject({ kind: "audio-mixed", mimeType: "audio/wav" });
+  });
+
+  it("saves each voice as its own Ogg Opus file, Me first then Them", async () => {
+    const user = userEvent.setup();
+    const state = install();
+    renderPage();
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    const item = screen.getByRole("menuitem", { name: /Audio · Me and Them separately/ });
+    expect(item).toHaveTextContent("Two files, same length");
+    await user.click(item);
+
+    await waitFor(() => expect(state.saveExportCalls).toHaveLength(2));
+    const [me, them] = state.saveExportCalls;
+    expect(me).toMatchObject({ kind: "audio-tracks", mimeType: "audio/ogg" });
+    expect(me!.suggestedName).toMatch(/^yui-call-.*-me\.opus$/);
+    expect(Array.from(me!.bytes)).toEqual([4]);
+    expect(them!.suggestedName).toMatch(/^yui-call-.*-them\.opus$/);
+    expect(Array.from(them!.bytes)).toEqual([5]);
+  });
+
+  it("does not open the Them save dialog after the person cancels the Me one", async () => {
+    const user = userEvent.setup();
+    const audio = manifest();
+    const state = installFakeApi({
+      callAudioManifests: { s1: audio },
+      callAudioFiles: { s1: { peaks: new Uint8Array(peaksByteLength(DURATION, 2)).fill(40) } },
+      saveExportResult: { savedTo: null },
+    });
+    renderPage();
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(screen.getByRole("menuitem", { name: /Audio · Me and Them separately/ }));
+
+    await waitFor(() => expect(state.saveExportCalls).toHaveLength(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(state.saveExportCalls).toHaveLength(1);
   });
 
   it("names the audio size before deleting it, and keeps the transcript after", async () => {
