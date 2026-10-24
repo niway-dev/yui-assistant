@@ -20,6 +20,8 @@ export interface TransportProps {
   onSkip: (deltaMs: number) => void;
   onRate: (rate: ReplayRate) => void;
   onZoom: (zoom: number) => void;
+  /** The position's readout; `part · mm:ss` for a resumed call (ADR-0083). Default: the plain clock. */
+  formatPosition?: (positionMs: number) => string;
 }
 
 /** ⟲ 10 s · play/pause · ⟳ 10 s · time · state · speed · zoom (design `CallReplayScene`). */
@@ -35,6 +37,7 @@ export function Transport({
   onSkip,
   onRate,
   onZoom,
+  formatPosition = formatClock,
 }: TransportProps) {
   const t = useTranslations();
   const hintText =
@@ -73,7 +76,7 @@ export function Transport({
         <RotateCw size={14} aria-hidden="true" />
       </button>
       <span className={styles.clock} data-testid="replay-clock">
-        <span className={styles.clockNow}>{formatClock(positionMs)}</span>
+        <span className={styles.clockNow}>{formatPosition(positionMs)}</span>
         <span className={styles.clockTotal}> / {formatClock(durationMs)}</span>
       </span>
       {hintText && <span className={styles.stateHint}>· {hintText}</span>}

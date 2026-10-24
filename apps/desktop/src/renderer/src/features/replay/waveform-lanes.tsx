@@ -43,6 +43,8 @@ export interface WaveformLanesProps {
   onMute: (track: CallAudioTrack) => void;
   onSolo: (track: CallAudioTrack) => void;
   onGain: (track: CallAudioTrack, gain: number) => void;
+  /** Where each later part of a resumed call begins (ADR-0083), labelled "Part 2 · resumed 13:40". */
+  separators?: readonly { atMs: number; label: string }[];
 }
 
 /**
@@ -115,6 +117,20 @@ export function WaveformLanes(props: WaveformLanesProps) {
             />
           ) : (
             <MissingLane key={track} track={track} />
+          );
+        })}
+        {props.separators?.map((separator) => {
+          const fraction = (separator.atMs - view.startMs) / view.spanMs;
+          if (fraction < 0 || fraction > 1) return null;
+          return (
+            <div
+              key={separator.atMs}
+              className={styles.partSeparator}
+              data-testid="replay-part-separator"
+              style={{ ["--fraction" as string]: fraction.toFixed(5) }}
+            >
+              <span className={styles.partSeparatorLabel}>{separator.label}</span>
+            </div>
           );
         })}
         {playheadVisible && (

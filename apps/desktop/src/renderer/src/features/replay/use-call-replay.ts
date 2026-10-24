@@ -11,11 +11,21 @@ import {
 import { createIpcAudioSource } from "./audio-source";
 import { createEngine } from "./create-engine";
 import { peaksByteLength } from "./lane-layout";
+import { createMultiPartEngine } from "./multi-part-engine";
+import { concatPeaks, timelineFromAudio } from "./part-timeline";
 
 /** The part the replay plays: phase 1 writes exactly one. */
 export function playablePart(manifest: CallAudioManifest | null): CallAudioPart | null {
   if (!callAudioAvailable(manifest)) return null;
   return manifest!.parts.find((part) => part.durationMs !== null && part.tracks.length > 0) ?? null;
+}
+
+/** Every part the replay can play, in order: a resumed call has several (ADR-0083). */
+export function playableParts(manifest: CallAudioManifest | null): CallAudioPart[] {
+  if (!callAudioAvailable(manifest)) return [];
+  return manifest!.parts
+    .filter((part) => part.durationMs !== null && part.tracks.length > 0)
+    .sort((a, b) => a.index - b.index);
 }
 
 /** `undefined` while the manifest loads; `null` when the call never saved audio. */
@@ -158,4 +168,103 @@ export function useSessionReview(sessionId: string): {
   );
 
   return { review, patch };
+}
+
+function partsKey(parts: readonly CallAudioPart[]): string {
+  return parts.map((part) => `${part.index}:${part.durationMs}`).join(",");
+}
+
+/**
+ * The engine for every playable part: the part's own engine when there is
+ * one (exactly `useEngineFor`), or one engine per part played back to back
+ * (`multi-part-engine.ts`) for a resumed call. Disposed with the page.
+ */
+export function useCallEngine(
+  sessionId: string,
+  manifest: CallAudioManifest | null | undefined,
+  parts: readonly CallAudioPart[],
+): ReplayEngine | null {
+  const [engine, setEngine] = useState<ReplayEngine | null>(null);
+  const key = partsKey(parts);
+
+  useEffect(() => {
+    if (!manifest || parts.length === 0) {
+      setEngine(null);
+      return;
+    }
+    const engineFor = (part: CallAudioPart): ReplayEngine =>
+      createEngine({
+        source: createIpcAudioSource(sessionId, part),
+        manifest,
+        partIndex: part.index,
+      });
+    let created: ReplayEngine;
+    if (parts.length === 1) created = engineFor(parts[0]!);
+    else {
+      const timeline = timelineFromAudio(parts);
+      created = createMultiPartEngine(
+        parts.map((part, i) => ({
+          offsetMs: timeline.parts[i]!.offsetMs,
+          durationMs: timeline.parts[i]!.durationMs,
+          engine: engineFor(part),
+        })),
+      );
+    }
+    setEngine(created);
+    void created.load().catch(() => {
+      // The engine reports its own failure through `snapshot().error`.
+    });
+    return () => created.dispose();
+    // A new manifest object for the same parts (a relist) keeps the engine.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, key, manifest?.status]);
+
+  return engine;
+}
+
+/** Every playable part's `peaks.bin`, read once and laid end to end (`concatPeaks`). */
+export function usePartsPeaks(
+  sessionId: string,
+  parts: readonly CallAudioPart[],
+): { peaks: Int8Array | null; loading: boolean } {
+  const [peaks, setPeaks] = useState<Int8Array | null>(null);
+  const [loading, setLoading] = useState(false);
+  const key = partsKey(parts);
+
+  useEffect(() => {
+    setPeaks(null);
+    if (parts.length === 0) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    void Promise.all(
+      parts.map((part) =>
+        window.api.callAudio
+          .read({
+            sessionId,
+            partIndex: part.index,
+            file: "peaks",
+            offset: 0,
+            length: part.peaksBytes ?? peaksByteLength(part.durationMs ?? 0, part.tracks.length),
+          })
+          .then(
+            (bytes) => new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+            () => null,
+          ),
+      ),
+    ).then((read) => {
+      if (cancelled) return;
+      setPeaks(concatPeaks(parts, read));
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // `key` stands for `parts`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, key]);
+
+  return { peaks, loading };
 }

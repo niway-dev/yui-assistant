@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { AudioLines, Captions, Lock, X } from "lucide-react";
-import type {
-  CallAudioExportKind,
-  CallAudioManifest,
-  ReplayRate,
-  SessionEvent,
-  SessionSummary,
+import {
+  callDurationMs,
+  type CallAudioExportKind,
+  type CallAudioManifest,
+  type ReplayRate,
+  type SessionEvent,
+  type SessionSummary,
 } from "@shared/types";
 import { sessionMinutes } from "@renderer/features/home/session-meta";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { Button } from "@renderer/ui/button";
 import { createIpcAudioSource } from "./audio-source";
 import { exportMixedAudio, exportTrackFile } from "./create-engine";
@@ -43,10 +45,19 @@ import { SubtitleCard } from "./subtitle-card";
 import { TranscriptPanel, type TranscriptFilter } from "./transcript-panel";
 import { Transport, type TransportHint } from "./transport";
 import {
-  playablePart,
+  combinedPart,
+  partSeparators,
+  remapMarkers,
+  remapSegments,
+  timelineFromAudio,
+  timelineFromCall,
+  timelinePartAt,
+} from "./part-timeline";
+import {
+  playableParts,
   useCallAudioManifest,
-  useEngineFor,
-  usePeaks,
+  useCallEngine,
+  usePartsPeaks,
   useSessionReview,
 } from "./use-call-replay";
 import { useReplaySnapshot } from "./use-replay-engine";
@@ -119,21 +130,53 @@ export function ReplayPage({
   const sessionId = call.sessionId;
 
   const { manifest, refresh: refreshManifest } = useCallAudioManifest(sessionId);
-  const part = playablePart(manifest ?? null);
+  // A resumed call (ADR-0083) plays its parts back to back on one timeline;
+  // with one part every value below is exactly phase 1's.
+  const parts = useMemo(() => playableParts(manifest ?? null), [manifest]);
+  const part = useMemo(() => combinedPart(parts), [parts]);
   const hasAudio = part !== null;
   const durationMs = part?.durationMs ?? 0;
-  const engine = useEngineFor(sessionId, manifest, part);
+  const engine = useCallEngine(sessionId, manifest, parts);
   const snapshot = useReplaySnapshot(engine);
-  const { peaks, loading: peaksLoading } = usePeaks(sessionId, part);
+  const { peaks, loading: peaksLoading } = usePartsPeaks(sessionId, parts);
   const { review: reviewData, patch } = useSessionReview(sessionId);
+  const timeline = useMemo(
+    () => (parts.length > 0 ? timelineFromAudio(parts) : timelineFromCall(call)),
+    [parts, call],
+  );
+  const separators = useMemo(
+    () =>
+      partSeparators(timeline).map((separator) => ({
+        atMs: separator.atMs,
+        label: t("thread.partResumed", {
+          part: separator.index + 1,
+          time: formatClockTime(locale, separator.startedAt),
+        }),
+      })),
+    [timeline, t, locale],
+  );
+  const formatPosition = useCallback(
+    (ms: number): string => {
+      const at = timelinePartAt(timeline, ms);
+      return at
+        ? t("replay.partClock", { part: at.part.index + 1, clock: formatClock(at.localMs) })
+        : formatClock(ms);
+    },
+    [timeline, t],
+  );
 
   const segments = useMemo(
-    () => segmentsFromEvents(events, call.startedAt, reviewData),
-    [events, call.startedAt, reviewData],
+    () =>
+      remapSegments(
+        segmentsFromEvents(events, call.startedAt, reviewData),
+        call.startedAt,
+        timeline,
+      ),
+    [events, call.startedAt, reviewData, timeline],
   );
   const markers = useMemo(
-    () => askMarkersFromEvents(events, call.startedAt),
-    [events, call.startedAt],
+    () => remapMarkers(askMarkersFromEvents(events, call.startedAt), call.startedAt, timeline),
+    [events, call.startedAt, timeline],
   );
   const capturedTracks = part?.tracks.map((info) => info.track) ?? [];
   const missingTracks = hasAudio
@@ -346,14 +389,18 @@ export function ReplayPage({
         return;
       }
       if (!manifest || !part) return;
+      // A resumed call exports the part under the playhead, named for it.
+      const at = parts.length > 1 ? timelinePartAt(timeline, positionMs) : null;
+      const exported = (at ? parts[at.position] : parts[0]) ?? part;
+      const name = at ? `${baseName}-part-${exported.index + 1}` : baseName;
       showToast(t("replay.exporting"));
-      const source = createIpcAudioSource(sessionId, part);
+      const source = createIpcAudioSource(sessionId, exported);
       if (choice.kind === "audio-mixed") {
-        const bytes = await exportMixedAudio(source, manifest, part.index);
-        await saveFile("audio-mixed", `${baseName}.wav`, "audio/wav", bytes);
+        const bytes = await exportMixedAudio(source, manifest, exported.index);
+        await saveFile("audio-mixed", `${name}.wav`, "audio/wav", bytes);
       } else {
         const bytes = await exportTrackFile(source);
-        await saveFile("audio-tracks", `${baseName}.mka`, "audio/x-matroska", bytes);
+        await saveFile("audio-tracks", `${name}.mka`, "audio/x-matroska", bytes);
       }
     };
     void run().catch((error: unknown) =>
@@ -384,7 +431,7 @@ export function ReplayPage({
         : "paused";
   const zoom = zoomForSpan(view.spanMs, durationMs);
   const subtitleMode = subtitles && hasAudio;
-  const minutes = sessionMinutes(call.startedAt, call.endedAt ?? call.startedAt);
+  const minutes = sessionMinutes(0, call.endedAt === null ? 0 : callDurationMs(call));
   const answerFollowed = answer ? segmentBefore(segments, answer.atMs) : null;
 
   return (
@@ -461,6 +508,7 @@ export function ReplayPage({
                 }
                 onSolo={(track) => engine?.setSolo(snapshot?.solo === track ? null : track)}
                 onGain={(track, gain) => engine?.setGain(track, gain)}
+                separators={separators}
               />
               <Transport
                 playing={playing}
@@ -470,6 +518,7 @@ export function ReplayPage({
                 rate={snapshot?.rate ?? 1}
                 zoom={zoom}
                 spanMs={view.spanMs}
+                formatPosition={timeline.parts.length > 1 ? formatPosition : undefined}
                 onPlayPause={togglePlay}
                 onSkip={skip}
                 onRate={(rate: ReplayRate) => engine?.setRate(rate)}
@@ -543,6 +592,7 @@ export function ReplayPage({
             onLoop={loopSegment}
             onToggleFlag={toggleFlag}
             onSaveEdit={saveEdit}
+            separators={separators}
           />
         )}
       </div>

@@ -1066,3 +1066,46 @@ button.rowMain {
   transform: translateX(-50%);
   box-shadow: var(--ov-shadow);
 }
+
+/* ---------------------------------------------------------------- parts (ADR-0083) */
+
+/* Where a resumed call's next part begins, across both lanes. */
+.partSeparator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--replay-label-col) + (100% - var(--replay-label-col)) * var(--fraction));
+  width: 0;
+  border-left: 1px dashed var(--ov-t3);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.partSeparatorLabel {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ov-plane);
+  color: var(--ov-t2);
+  font-size: 0.625rem;
+  white-space: nowrap;
+}
+
+/* The same place in the transcript: a divider row between the two parts. */
+.partRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 6px 4px;
+  color: var(--ov-t2);
+  font-size: 0.6875rem;
+}
+
+.partRow::before,
+.partRow::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--ov-line);
+}

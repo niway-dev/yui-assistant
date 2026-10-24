@@ -32,7 +32,8 @@ const FALLBACK_VIEWPORT_PX = 600;
 
 type ListItem =
   | { kind: "header"; key: string; track: CallAudioTrack }
-  | { kind: "row"; key: string; segment: ReplaySegment };
+  | { kind: "row"; key: string; segment: ReplaySegment }
+  | { kind: "part"; key: string; label: string };
 
 export interface TranscriptPanelProps {
   segments: readonly ReplaySegment[];
@@ -54,6 +55,8 @@ export interface TranscriptPanelProps {
   onToggleFlag: (segment: ReplaySegment) => void;
   /** `null` restores the original text. */
   onSaveEdit: (segment: ReplaySegment, editedText: string | null) => void;
+  /** Where each later part of a resumed call begins (ADR-0083): a divider row before its first line. */
+  separators?: readonly { atMs: number; label: string }[];
 }
 
 function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
@@ -67,10 +70,23 @@ function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
   }
 }
 
-function itemsOf(segments: readonly ReplaySegment[]): ListItem[] {
+function itemsOf(
+  segments: readonly ReplaySegment[],
+  separators: readonly { atMs: number; label: string }[] = [],
+): ListItem[] {
   const items: ListItem[] = [];
   let lastTrack: CallAudioTrack | null = null;
+  let nextSeparator = 0;
   for (const segment of segments) {
+    while (
+      nextSeparator < separators.length &&
+      separators[nextSeparator]!.atMs <= segment.startMs
+    ) {
+      const separator = separators[nextSeparator]!;
+      items.push({ kind: "part", key: `part-${separator.atMs}`, label: separator.label });
+      lastTrack = null;
+      nextSeparator += 1;
+    }
     if (segment.track !== lastTrack) {
       items.push({ kind: "header", key: `turn-${segment.key}`, track: segment.track });
       lastTrack = segment.track;
@@ -113,7 +129,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
     () => segments.filter((segment) => matches(segment, filter)),
     [segments, filter],
   );
-  const items = useMemo(() => itemsOf(shown), [shown]);
+  const items = useMemo(() => itemsOf(shown, props.separators), [shown, props.separators]);
 
   const filters: { id: TranscriptFilter; label: string }[] = [
     { id: "all", label: t("replay.filterAll") },
@@ -210,7 +226,7 @@ function TranscriptList({
       result.push(at);
       at +=
         heights.current.get(item.key) ??
-        (item.kind === "header" ? ESTIMATED_HEADER_PX : ESTIMATED_ROW_PX);
+        (item.kind === "row" ? ESTIMATED_ROW_PX : ESTIMATED_HEADER_PX);
     }
     result.push(at);
     return result;
@@ -294,7 +310,16 @@ function TranscriptList({
           <ul className={styles.rows} data-virtual={virtual || undefined}>
             {virtual && first > 0 && <li aria-hidden="true" style={{ height: offsets[first] }} />}
             {rendered.map((item) =>
-              item.kind === "header" ? (
+              item.kind === "part" ? (
+                <li
+                  key={item.key}
+                  ref={measure(item.key)}
+                  className={styles.partRow}
+                  data-testid="replay-part-row"
+                >
+                  {item.label}
+                </li>
+              ) : item.kind === "header" ? (
                 <li
                   key={item.key}
                   ref={measure(item.key)}
