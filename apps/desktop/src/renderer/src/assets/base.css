@@ -50,6 +50,30 @@ textarea,
   user-select: text;
 }
 
+/* Issue #279: hidden from screen share, the OS cursor must never change over Yui (the share
+   captures the cursor, not the window), so it stays default; <html> carries the flag (main.tsx). */
+html[data-capture-hidden] *,
+html[data-capture-hidden] *::before,
+html[data-capture-hidden] *::after {
+  cursor: default !important;
+}
+
+/* The Chromium UA stylesheet gives these `cursor: text`, which the body rule never overrides. */
+html[data-capture-hidden] input,
+html[data-capture-hidden] textarea,
+html[data-capture-hidden] [contenteditable] {
+  cursor: default !important;
+}
+
+html[data-capture-hidden] textarea {
+  resize: none !important;
+}
+
+html[data-capture-hidden] img,
+html[data-capture-hidden] svg {
+  -webkit-user-drag: none;
+}
+
 button {
   font: inherit;
   color: inherit;

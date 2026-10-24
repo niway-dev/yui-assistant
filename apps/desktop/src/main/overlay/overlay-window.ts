@@ -100,7 +100,10 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     // resized in place, so no OS shadow.
     ...overlayWindowMaterial(process.platform, { shadow: false }),
     fullscreenable: false,
-    resizable: true,
+    // Never resizable by the person: main sizes it from the measured content
+    // (`resolveSessionWindowSize`), and an OS resize cursor on its edges would
+    // show in a screen share while hidden (issue #279). `setBounds` still works.
+    resizable: false,
     autoHideMenuBar: true,
     ...(process.platform === "linux" && options.icon ? { icon: options.icon } : {}),
     webPreferences: {

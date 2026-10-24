@@ -4,6 +4,8 @@
   Implementation in progress: tooltips in `fix/remove-native-tooltips`, selects in
   `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
+  Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
+  forces the default cursor and main locks window resizing (#279, PR #281).
 - **Date:** 2026-10-21
 - **Relates to:** [ADR 0074](0074-capture-invisibility-verified-per-provider-before-a-release.md)
   (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
@@ -132,3 +134,15 @@ thing the product promises not to do.
   implementation fixes it.
 - ADR-0074's first probe shows ScreenCaptureKit ignores `setContentProtection` on macOS 26 with
   Electron 44.1.1. Then every window leaks, and this ADR's problem is moot until that is solved.
+
+## Amendment (2026-10-23)
+
+The OS cursor is the second thing drawn outside a window's content protection: on 2026-10-23 the
+widget's status button changed the cursor to a pointer and a share captured it (seen live). The
+rule is keyed on capture state, not on screen: while capture-hidden nothing OS-drawn may change over
+Yui, and visible mode is untouched. It is enforced in two places: `<html data-capture-hidden>`
+(set in `main.tsx` before the first render, kept by `CaptureVisibilityProvider`) with the matching
+block in `assets/base.css` (default cursor everywhere, no text-field I-beam, no textarea grip, no image
+drag, and `dragstart` cancelled so selected text cannot be dragged out), and `setResizable(false)` from main's `onStatusChanged` on the main window and the panel (the
+rail never resizes). Not verified live: the cursor over the drag-region grip, the OS drag ghost,
+and the viewer side of a Meet or Zoom share.

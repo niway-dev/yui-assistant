@@ -195,32 +195,6 @@
   min-width: 0;
 }
 
-.keyInput {
-  box-sizing: border-box;
-  flex: 1 1 14rem;
-  min-width: 0;
-  width: 100%;
-  max-width: 24rem;
-  min-height: 40px;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--ov-input-border);
-  border-radius: var(--radius-control);
-  background: var(--ov-input);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 0.8125rem;
-  text-align: left;
-}
-
-.keyInput::placeholder {
-  color: var(--muted-foreground);
-}
-
-.keyInput:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .verifyError {
   overflow-wrap: anywhere;
 }

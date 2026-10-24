@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import type { CaptureVisibilityStatus } from "@shared/types";
 
 interface CaptureVisibilityContextValue {
@@ -11,6 +18,37 @@ interface CaptureVisibilityContextValue {
   /** False when this build or platform cannot hide the app at all: then `captureVisible` is always true. */
   canHide: boolean;
   setCaptureVisible: (visible: boolean) => Promise<void>;
+}
+
+/**
+ * Marks `<html>` while the app is hidden from screen share, so `base.css` can
+ * force the OS default cursor in every window and every portal
+ * (`html[data-capture-hidden]`, issue #279). It lives on the document root, not
+ * on a shell, because `ui/select.tsx` portals its listbox into `document.body`.
+ * Idempotent: setting or removing it twice changes nothing.
+ */
+export function applyCaptureHiddenAttribute(
+  visible: boolean,
+  root: HTMLElement = document.documentElement,
+): void {
+  if (visible) delete root.dataset.captureHidden;
+  else root.dataset.captureHidden = "";
+}
+
+/**
+ * While hidden, cancels every drag the page starts. Selected text in an input
+ * or textarea can be dragged out, and the OS draws that drag's ghost image and
+ * cursor outside the window's content protection, so a share would capture
+ * them (issue #279). Selecting, typing and copying never start a `dragstart`,
+ * so they keep working. Reads the `<html>` attribute at event time, so it
+ * follows every status change without being re-installed. Returns the remover.
+ */
+export function blockDragWhileCaptureHidden(doc: Document = document): () => void {
+  const onDragStart = (event: DragEvent): void => {
+    if (doc.documentElement.hasAttribute("data-capture-hidden")) event.preventDefault();
+  };
+  doc.addEventListener("dragstart", onDragStart, true);
+  return () => doc.removeEventListener("dragstart", onDragStart, true);
 }
 
 const CaptureVisibilityContext = createContext<CaptureVisibilityContextValue | null>(null);
@@ -38,10 +76,31 @@ export function CaptureVisibilityProvider({
 }) {
   const [status, setStatus] = useState(initialStatus);
 
-  useEffect(() => window.api.overlay.onCaptureVisibilityChanged(setStatus), []);
+  // Every status from main goes through here: the `<html>` attribute is set
+  // the moment the status arrives, before React renders or paints, because a
+  // passive effect would run after a paint and the cursor over a window that
+  // just became hidden must not be non-default for even one frame (issue #279).
+  const commitStatus = (next: CaptureVisibilityStatus): void => {
+    applyCaptureHiddenAttribute(next.visible);
+    setStatus(next);
+  };
+
+  useEffect(
+    () =>
+      window.api.overlay.onCaptureVisibilityChanged((next) => {
+        applyCaptureHiddenAttribute(next.visible);
+        setStatus(next);
+      }),
+    [],
+  );
+
+  // Safety net, before paint: `main.tsx` sets the attribute for the initial
+  // status, and `commitStatus` / the listener for every later one; this keeps
+  // the attribute equal to the rendered status if a path ever misses it.
+  useLayoutEffect(() => applyCaptureHiddenAttribute(status.visible), [status.visible]);
 
   const setCaptureVisible = async (visible: boolean): Promise<void> => {
-    setStatus(await window.api.overlay.setCaptureVisible(visible));
+    commitStatus(await window.api.overlay.setCaptureVisible(visible));
   };
 
   return (

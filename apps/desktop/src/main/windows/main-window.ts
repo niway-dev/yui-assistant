@@ -55,6 +55,12 @@ export interface MainWindow {
    * from renderer state.
    */
   applyShareMaterial(status: CaptureVisibilityStatus): void;
+  /**
+   * Locks the window's edges while hidden from screen share (issue #279):
+   * the OS draws resize cursors there, and a share captures the cursor.
+   * Merged with the setup layout's own lock. Called with the same status.
+   */
+  applyCaptureHidden(hidden: boolean): void;
 }
 
 export interface RegisterMainWindowOptions {
@@ -152,6 +158,9 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     show: () => window.show(),
     hide: () => window.hide(),
     setMode: modeController.setMode,
+    applyCaptureHidden: (hidden) => {
+      if (!window.isDestroyed()) modeController.setCaptureHidden(hidden);
+    },
     applyShareMaterial: (status) => {
       if (window.isDestroyed()) return;
       for (const action of mainWindowMaterialCalls(process.platform, status)) {

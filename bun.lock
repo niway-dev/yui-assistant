@@ -21,7 +21,7 @@
     },
     "apps/api": {
       "name": "api",
-      "version": "0.2.0",
+      "version": "0.5.0",
       "dependencies": {
         "@invisible-assistant/application": "workspace:*",
         "@invisible-assistant/domain": "workspace:*",
@@ -47,7 +47,7 @@
     },
     "apps/desktop": {
       "name": "desktop",
-      "version": "0.3.0",
+      "version": "0.3.2",
       "dependencies": {
         "@better-auth/electron": "1.7.11",
         "@electron-toolkit/preload": "^3.0.2",
@@ -109,7 +109,7 @@
     },
     "apps/web": {
       "name": "web",
-      "version": "0.2.0",
+      "version": "0.7.0",
       "dependencies": {
         "@base-ui/react": "^1.0.0",
         "@better-auth/electron": "1.7.11",

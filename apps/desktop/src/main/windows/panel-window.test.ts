@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { dockPanelBounds, PANEL_DEFAULT_SIZE, PANEL_GAP, PANEL_MIN_SIZE } from "./panel-window";
+import { describe, expect, it, vi } from "vitest";
+import {
+  applyPanelCaptureHidden,
+  dockPanelBounds,
+  PANEL_DEFAULT_SIZE,
+  PANEL_GAP,
+  PANEL_MIN_SIZE,
+} from "./panel-window";
 
 describe("the panel's sizes", () => {
   /**
@@ -98,5 +104,16 @@ describe("dockPanelBounds", () => {
     const rail = { x: 1920, y: 70, width: 280, height: 500 };
     const panel = dockPanelBounds(rail, "left", second, PANEL_DEFAULT_SIZE);
     expect(panel.x).toBe(1920 + 280 + 12);
+  });
+});
+
+describe("applyPanelCaptureHidden", () => {
+  /** Issue #279: an OS resize cursor on the panel's edges would show in a share while hidden. */
+  it("locks resizing while hidden and restores it when visible", () => {
+    const target = { setResizable: vi.fn() };
+    applyPanelCaptureHidden(target, true);
+    expect(target.setResizable).toHaveBeenLastCalledWith(false);
+    applyPanelCaptureHidden(target, false);
+    expect(target.setResizable).toHaveBeenLastCalledWith(true);
   });
 });
