@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { useSession } from "@renderer/features/session/session-context";
 import type { CurrentSession } from "@shared/types";
@@ -10,6 +10,13 @@ export interface SessionCapture {
   resume(): Promise<void>;
   /** Stops capture and then closes the session — the session surface's own Close. */
   stop(): Promise<void>;
+  /**
+   * The microphone is muted from the rail (the engine's own flag): its stream
+   * stays open, nothing said reaches the transcript. Survives Pause/Resume;
+   * reset when the session ends so the next session never starts muted.
+   */
+  micMuted: boolean;
+  toggleMute(): void;
   /**
    * True from Stop until the session has closed: capture has flushed and main
    * is transcribing the last words (bounded at 3 s) before it closes.
@@ -33,6 +40,14 @@ export function useSessionCapture(): SessionCapture {
   const sessionId = currentSession?.sessionId ?? null;
   const [paused, setPaused] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Read from the engine, not duplicated here: the engine applies the mute to
+  // every microphone rig it builds (a switch, a Resume), so it is the one
+  // place the fact can live without the two drifting.
+  const micMuted = useSyncExternalStore(
+    captureEngine.subscribe,
+    () => captureEngine.getSnapshot().micMuted,
+    () => captureEngine.getSnapshot().micMuted,
+  );
 
   // Read, never depended on. `pause`/`resume`/`stop` drive the engine
   // themselves, so making `paused` an effect dependency would start a second
@@ -114,6 +129,9 @@ export function useSessionCapture(): SessionCapture {
       // released the run itself.
       pausedRef.current = false;
       setPaused(false);
+      // A mute is this session's choice, not a setting: the next session
+      // starts with the microphone on.
+      captureEngine.setMicMuted(false);
       if (ownsRunRef.current) {
         ownsRunRef.current = false;
         void captureEngine.stop();
@@ -158,5 +176,9 @@ export function useSessionCapture(): SessionCapture {
     }
   }, [close]);
 
-  return { paused, pause, resume, stop, saving };
+  const toggleMute = useCallback((): void => {
+    captureEngine.setMicMuted(!captureEngine.getSnapshot().micMuted);
+  }, []);
+
+  return { paused, pause, resume, stop, saving, micMuted, toggleMute };
 }

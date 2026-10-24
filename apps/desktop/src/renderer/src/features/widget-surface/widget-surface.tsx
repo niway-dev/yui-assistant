@@ -109,6 +109,10 @@ export function WidgetSurface() {
         onPause={capture.pause}
         onResume={() => void capture.resume()}
         onStop={() => void capture.stop()}
+        // The mute lives in the capture engine this window owns; the rail only
+        // shows it and flips it.
+        micMuted={capture.micMuted}
+        onToggleMute={capture.toggleMute}
         elapsed={elapsed}
         processing={processing}
         health={engine.health}

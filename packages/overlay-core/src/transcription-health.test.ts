@@ -156,6 +156,29 @@ describe("deriveTranscriptionHealth — one row per state (spec §4.1)", () => {
     expect(h).toMatchObject({ state: "degraded", reason: "input-silent" });
   });
 
+  it("a muted channel is the person's choice: live with the other channel, never degraded", () => {
+    const h = deriveTranscriptionHealth(
+      inputs({ capture: { running: true, reportedAt: NOW, channels: channels("muted", "live") } }),
+      null,
+    );
+    expect(h).toMatchObject({ state: "live", reason: null });
+    expect(h.channels).toEqual({ mic: "muted", system: "live" });
+  });
+
+  it("a stale report keeps a muted channel muted rather than marking it lost", () => {
+    const h = deriveTranscriptionHealth(
+      inputs({
+        capture: {
+          running: true,
+          reportedAt: NOW - CAPTURE_REPORT_STALE_MS - 1,
+          channels: channels("muted", "live"),
+        },
+      }),
+      null,
+    );
+    expect(h.channels).toEqual({ mic: "muted", system: "lost" });
+  });
+
   it("live: engine ready, every wanted channel delivering, nothing lost recently", () => {
     const h = deriveTranscriptionHealth(inputs(), null);
     expect(h).toMatchObject({ state: "live", reason: null, action: null });

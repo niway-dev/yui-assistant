@@ -16,6 +16,8 @@ export interface UseCaptureResult {
   isStarting: boolean;
   /** The real error from the last acquisition attempt, per channel — never fabricated, cleared on the next attempt. */
   errors: CaptureErrors;
+  /** The microphone is muted from the rail: its channel still reads `active`, its level is 0, nothing from it is transcribed. */
+  micMuted: boolean;
   start: (session?: CaptureSession | null) => Promise<void>;
   stop: () => void;
 }
@@ -90,6 +92,7 @@ export function useCapture(): UseCaptureResult {
     isRunning: snapshot.isRunning,
     isStarting: snapshot.isStarting,
     errors: snapshot.errors,
+    micMuted: snapshot.micMuted,
     start,
     stop: captureEngine.stop,
   };

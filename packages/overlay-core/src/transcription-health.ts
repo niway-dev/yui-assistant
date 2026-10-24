@@ -51,9 +51,18 @@ export type HealthAction = "retry-engine" | "download-model" | "open-permissions
  * audio mode does not want it, `wanted` while it is being acquired, `live`
  * when frames arrive, `lost` when its input died and is being re-acquired,
  * `silent` when it delivers nothing but digital silence, `denied` when the OS
- * refused it.
+ * refused it, `muted` when the person muted it from the rail (its input stays
+ * open, nothing from it is transcribed — not a wanted channel while it lasts).
  */
-export const CHANNEL_HEALTH_VALUES = ["off", "wanted", "live", "lost", "silent", "denied"] as const;
+export const CHANNEL_HEALTH_VALUES = [
+  "off",
+  "wanted",
+  "live",
+  "lost",
+  "silent",
+  "denied",
+  "muted",
+] as const;
 export type ChannelHealth = (typeof CHANNEL_HEALTH_VALUES)[number];
 
 export interface TranscriptionHealth {
@@ -130,7 +139,7 @@ function effectiveChannels(input: HealthInputs): Record<HealthChannel, ChannelHe
     return capture.channels;
   }
   const stale = (value: ChannelHealth): ChannelHealth =>
-    value === "off" || value === "denied" ? value : "lost";
+    value === "off" || value === "denied" || value === "muted" ? value : "lost";
   return { mic: stale(capture.channels.mic), system: stale(capture.channels.system) };
 }
 
@@ -144,7 +153,11 @@ function classify(
     return { state: "down", reason: input.engine.downReason ?? "engine-crashed" };
   }
 
-  const wanted = (Object.values(channels) as ChannelHealth[]).filter((c) => c !== "off");
+  // A muted channel is the person's choice, like one the audio mode left off:
+  // it is neither lost nor silent, and never a reason to degrade.
+  const wanted = (Object.values(channels) as ChannelHealth[]).filter(
+    (c) => c !== "off" && c !== "muted",
+  );
   const reported = input.capture !== null && wanted.length > 0;
   if (reported && wanted.every((c) => c === "denied")) {
     return { state: "down", reason: "permission-denied" };

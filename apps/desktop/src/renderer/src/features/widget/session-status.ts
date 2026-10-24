@@ -16,6 +16,7 @@ export type SessionStatusKind =
   | "starting"
   | "stopped"
   | "paused"
+  | "muted"
   | "transcribing"
   | "thinking"
   | "ready"
@@ -29,7 +30,7 @@ export type SessionStatusKind =
  * Priority order, highest first, for the one case more than one thing is
  * true at once (spec 2026-10-13 transcription reliability §4.1): saving the
  * last words after Stop → `down` → Ask failed → Ask thinking → `recovering` →
- * transcribing → `degraded` → Ask ready → paused → stopped → starting →
+ * transcribing → `degraded` → Ask ready → paused → muted → stopped → starting →
  * listening.
  *
  * `down` outranks an Ask failure because it persists and explains the
@@ -45,6 +46,8 @@ export function deriveSessionStatusKind(input: {
   health?: TranscriptionHealthState;
   /** Stop was pressed and the last words are being transcribed before the close. */
   saving?: boolean;
+  /** The microphone is muted and no other channel is being captured. */
+  muted?: boolean;
 }): SessionStatusKind {
   if (input.saving) return "saving";
   if (input.health === "down") return "down";
@@ -55,6 +58,7 @@ export function deriveSessionStatusKind(input: {
   if (input.health === "degraded") return "degraded";
   if (input.askStatus === "ready") return "ready";
   if (input.paused || input.health === "paused") return "paused";
+  if (input.muted) return "muted";
   // Nothing is transcribing: the renderer's state before main's first
   // broadcast (`STOPPED_HEALTH`), or a session with no run. Never "Listening".
   if (input.health === "stopped") return "stopped";
@@ -68,6 +72,7 @@ export const SESSION_STATUS_YUI_STATE: Record<SessionStatusKind, YuiState> = {
   starting: "idle",
   stopped: "idle",
   paused: "idle",
+  muted: "idle",
   transcribing: "thinking",
   thinking: "thinking",
   ready: "ready",
@@ -86,6 +91,7 @@ export const SESSION_STATUS_LABEL_KEY: Record<SessionStatusKind, MessageKey> = {
   // Reuses the exact key the paused tag beside the timer already reads —
   // same fact, same word, no reason for a second translation of "Paused".
   paused: "widget.paused",
+  muted: "widget.statusMuted",
   transcribing: "widget.statusTranscribing",
   thinking: "widget.statusThinking",
   ready: "widget.statusReady",

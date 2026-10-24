@@ -45,4 +45,17 @@ describe("Meter", () => {
     renderWithProviders(<Meter label="MIC" state="active" level={1.5} />);
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
   });
+
+  it.each(["bars", "ticks"] as const)(
+    "shows 'Muted' and data-muted in the %s variant, keeping the real state",
+    (variant) => {
+      renderWithProviders(<Meter label="MIC" state="active" level={0.8} variant={variant} muted />);
+
+      expect(screen.getByText("Muted")).toBeInTheDocument();
+      const meter = screen.getByRole("meter", { name: "MIC" });
+      expect(meter).toHaveAttribute("aria-valuenow", "0");
+      expect(meter.closest("[data-state]")).toHaveAttribute("data-state", "active");
+      expect(meter.closest("[data-state]")).toHaveAttribute("data-muted", "true");
+    },
+  );
 });

@@ -45,6 +45,8 @@ interface MeterProps {
    */
   variant?: "ticks" | "bars";
   tone?: "me" | "call";
+  /** The person muted this channel: bars stay flat and the word reads "Muted"; `data-state` keeps the real channel state. */
+  muted?: boolean;
 }
 
 /**
@@ -54,21 +56,27 @@ interface MeterProps {
  * renders `data-state="active"` and an (empty) fill track, while every other
  * state renders a distinct status word instead of a bar at all.
  */
-export function Meter({ label, state, level, variant = "ticks", tone }: MeterProps) {
+export function Meter({ label, state, level, variant = "ticks", tone, muted = false }: MeterProps) {
   const t = useTranslations();
   const isActive = state === "active";
-  const percent = isActive ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0;
+  const live = isActive && !muted;
+  const percent = live ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0;
 
   if (variant === "bars") {
     return (
-      <div className={styles.barsMeter} data-state={state} data-tone={tone}>
+      <div
+        className={styles.barsMeter}
+        data-state={state}
+        data-tone={tone}
+        data-muted={muted || undefined}
+      >
         <span className={styles.barsLabel}>{label}</span>
         <div
           className={styles.bars}
           role="meter"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={isActive ? percent : 0}
+          aria-valuenow={percent}
           aria-label={label}
         >
           {BAR_SHAPE.map((shape, index) => (
@@ -76,33 +84,41 @@ export function Meter({ label, state, level, variant = "ticks", tone }: MeterPro
               key={index}
               className={styles.bar}
               style={{
-                height: isActive
+                height: live
                   ? `${Math.max(BAR_FLOOR, Math.round((percent / 100) * shape * BAR_MAX))}px`
                   : `${BAR_FLOOR}px`,
               }}
             />
           ))}
         </div>
-        {!isActive && <span className={styles.barsStatus}>{t(STATUS_LABEL_KEY[state])}</span>}
+        {muted ? (
+          <span className={styles.barsStatus}>{t("capture.statusMuted")}</span>
+        ) : (
+          !isActive && <span className={styles.barsStatus}>{t(STATUS_LABEL_KEY[state])}</span>
+        )}
       </div>
     );
   }
 
   return (
-    <div className={styles.meter} data-state={state}>
+    <div className={styles.meter} data-state={state} data-muted={muted || undefined}>
       <span className={styles.label}>{label}</span>
       <div
         className={styles.track}
         role="meter"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={isActive ? percent : 0}
+        aria-valuenow={percent}
         aria-label={label}
       >
-        {isActive ? (
+        {live ? (
           <div className={styles.fill} style={{ width: `${percent}%` }} />
         ) : (
-          <span className={styles.offGlyph}>{t(STATUS_LABEL_KEY[state])}</span>
+          <span className={styles.offGlyph}>
+            {muted
+              ? t("capture.statusMuted")
+              : t(STATUS_LABEL_KEY[state as Exclude<CaptureChannelState, "active">])}
+          </span>
         )}
       </div>
     </div>

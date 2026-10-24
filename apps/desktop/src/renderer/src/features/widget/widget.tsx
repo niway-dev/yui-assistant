@@ -8,6 +8,8 @@ import {
   GripHorizontal,
   GripVertical,
   ListChecks,
+  Mic,
+  MicOff,
   MousePointer2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,12 +39,13 @@ import {
   HEALTH_REASON_KEY,
   lostSeconds,
 } from "@renderer/features/transcription/health-copy";
-import type {
-  CaptureChannelState,
-  HealthAction,
-  RailSide,
-  TranscriptionHealth,
-  WidgetState,
+import {
+  audioModeWantsChannel,
+  type CaptureChannelState,
+  type HealthAction,
+  type RailSide,
+  type TranscriptionHealth,
+  type WidgetState,
 } from "@shared/types";
 import {
   deriveSessionStatusKind,
@@ -67,6 +70,9 @@ export interface WidgetProps {
   /** The display edge the rail is flush to: it rounds only its inner corners and points its icons from it. */
   side: RailSide;
   paused: boolean;
+  /** The microphone is muted from the rail: its input stays open but nothing from it is transcribed. */
+  micMuted: boolean;
+  onToggleMute(): void;
   onPause(): void;
   onResume(): void;
   onStop(): void;
@@ -204,6 +210,7 @@ function SessionStatus({
 /** Slim: the status as one 28px glyph — the label lives in its name, since the rail is 60px wide. */
 const SLIM_GLYPH: Partial<Record<SessionStatusKind, LucideIcon>> = {
   paused: Pause,
+  muted: MicOff,
   degraded: TriangleAlert,
   down: TriangleAlert,
   recovering: TriangleAlert,
@@ -268,6 +275,66 @@ function RailButton({ className, ...props }: Omit<ComponentProps<"button">, "tit
       className={[styles.noDrag, className].filter(Boolean).join(" ")}
       {...props}
     />
+  );
+}
+
+/**
+ * The mute toggle (Live Session v2 design, `YuiRailScene2`): on the expanded
+ * rail it sits at the end of the ME meter row, so what it mutes — my voice,
+ * never the call — is said by where it is; the slim rail has the same toggle
+ * after the mini meters. Pressed, it goes solid light, not the warn tint: the
+ * person chose this, nothing is wrong.
+ */
+function MuteControl({
+  muted,
+  disabled,
+  slim = false,
+  onToggle,
+}: {
+  muted: boolean;
+  disabled: boolean;
+  slim?: boolean;
+  onToggle(): void;
+}) {
+  const t = useTranslations();
+  const label = muted ? t("widget.unmute") : t("widget.mute");
+  const Icon = muted ? MicOff : Mic;
+  return (
+    <RailButton
+      className={[slim ? styles.slimToggle : styles.muteInline, muted && styles.mutedButton]
+        .filter(Boolean)
+        .join(" ")}
+      data-testid="widget-mute"
+      aria-label={label}
+      aria-pressed={muted}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <Icon size={slim ? 15 : 13} aria-hidden="true" />
+    </RailButton>
+  );
+}
+
+/**
+ * Under the ME meter while muted: says in words what the struck-through label
+ * and the flat bars show, and that the call — when the session captures it —
+ * is still transcribed. Its action is a second way to unmute.
+ */
+function MutedNote({ wantsCall, onUnmute }: { wantsCall: boolean; onUnmute(): void }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.mutedCard} role="status" data-testid="widget-muted-note">
+      <span className={styles.mutedCardIcon}>
+        <MicOff size={13} aria-hidden="true" />
+      </span>
+      <p className={styles.mutedCardText}>
+        <strong className={styles.mutedCardStrong}>{t("widget.mutedNote")}</strong>
+        {wantsCall && <> {t("widget.mutedNoteCall")}</>}
+      </p>
+      <RailButton className={styles.mutedCardAction} onClick={onUnmute}>
+        {t("widget.unmuteShort")}
+      </RailButton>
+    </div>
   );
 }
 
@@ -533,19 +600,22 @@ function MiniMeter({
   tone,
   state,
   level,
+  muted = false,
 }: {
   label: string;
   tone: "me" | "call";
   state: CaptureChannelState;
   level: number;
+  muted?: boolean;
 }) {
-  const active = state === "active";
+  const active = state === "active" && !muted;
   const percent = active ? Math.round(Math.min(1, Math.max(0, level)) * 100) : 0;
   return (
     <div
       className={styles.miniMeter}
       data-tone={tone}
       data-state={state}
+      data-muted={muted ? "true" : undefined}
       role="meter"
       aria-label={label}
       aria-valuemin={0}
@@ -614,6 +684,15 @@ export function Widget(props: WidgetProps) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { captureState, micLevel, systemLevel } = useCapture();
+  // The mute only means something while the session captures the microphone;
+  // whether the note can promise "the call is still transcribed" depends on
+  // the session capturing the call at all.
+  const wantsMic = currentSession
+    ? audioModeWantsChannel(currentSession.settings.audioMode, "mic")
+    : true;
+  const wantsCall = currentSession
+    ? audioModeWantsChannel(currentSession.settings.audioMode, "system")
+    : true;
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   // The model this session's Asks request first. Each answer in the panel
   // names the model that actually answered (ADR-0034 fallback).
@@ -652,6 +731,7 @@ export function Widget(props: WidgetProps) {
     paused: props.paused,
     health: props.health?.state,
     saving: props.saving,
+    muted: props.micMuted && captureState.system !== "active",
   });
   // A phrase is transcribed in half a second; held, Yui visibly works on it.
   const statusKind = useHeldStatusKind(liveStatusKind);
@@ -705,7 +785,13 @@ export function Widget(props: WidgetProps) {
           />
           <Elapsed elapsed={props.elapsed} paused={props.paused} slim />
           <div className={styles.miniMeters}>
-            <MiniMeter label={t("widget.me")} tone="me" state={captureState.mic} level={micLevel} />
+            <MiniMeter
+              label={t("widget.me")}
+              tone="me"
+              state={captureState.mic}
+              level={micLevel}
+              muted={props.micMuted}
+            />
             <MiniMeter
               label={t("widget.call")}
               tone="call"
@@ -713,6 +799,12 @@ export function Widget(props: WidgetProps) {
               level={systemLevel}
             />
           </div>
+          <MuteControl
+            slim
+            muted={props.micMuted}
+            disabled={!wantsMic}
+            onToggle={props.onToggleMute}
+          />
           <span className={styles.slimDivider} aria-hidden="true" />
           <RailButton
             className={styles.slimChecklist}
@@ -834,13 +926,18 @@ export function Widget(props: WidgetProps) {
           <span className={styles.sectionLabel}>{t("widget.audio")}</span>
           <span className={styles.sectionMono}>{t("widget.audioChannels")}</span>
         </div>
-        <Meter
-          variant="bars"
-          tone="me"
-          label={t("widget.me")}
-          state={captureState.mic}
-          level={micLevel}
-        />
+        <div className={styles.meterRow}>
+          <Meter
+            variant="bars"
+            tone="me"
+            label={t("widget.me")}
+            state={captureState.mic}
+            level={micLevel}
+            muted={props.micMuted}
+          />
+          <MuteControl muted={props.micMuted} disabled={!wantsMic} onToggle={props.onToggleMute} />
+        </div>
+        {props.micMuted && <MutedNote wantsCall={wantsCall} onUnmute={props.onToggleMute} />}
         <Meter
           variant="bars"
           tone="call"

@@ -149,3 +149,13 @@
 .barsMeter[data-state="denied"] .barsStatus {
   color: var(--status-danger);
 }
+
+/* Muted by the person: flat bars, a struck-through label, the status word says why. */
+.barsMeter[data-muted] .bar {
+  opacity: 0.45;
+}
+
+.barsMeter[data-muted] .barsLabel {
+  color: var(--ov-t3);
+  text-decoration: line-through;
+}

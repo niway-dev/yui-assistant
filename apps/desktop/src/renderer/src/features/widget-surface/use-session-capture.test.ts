@@ -115,6 +115,33 @@ describe("useSessionCapture", () => {
     expect(result.current.saving).toBe(false);
   });
 
+  it("toggles the engine's mute and resets it when the session ends", async () => {
+    const state = installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() => expect(result.current.paused).toBe(false));
+    expect(result.current.micMuted).toBe(false);
+
+    act(() => result.current.toggleMute());
+    expect(result.current.micMuted).toBe(true);
+    expect(captureEngine.getSnapshot().micMuted).toBe(true);
+
+    // A Pause does not unmute: the person asked for quiet, not for the microphone back.
+    act(() => result.current.pause());
+    expect(result.current.micMuted).toBe(true);
+
+    await act(async () => {
+      state.emitSessionChanged(null);
+      await flush();
+    });
+    expect(captureEngine.getSnapshot().micMuted).toBe(false);
+    expect(result.current.micMuted).toBe(false);
+  });
+
   it("does nothing without a session", async () => {
     installFakeApi();
     const start = vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);

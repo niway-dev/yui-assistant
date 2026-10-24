@@ -1100,6 +1100,107 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
     });
   });
 
+  describe("muting the microphone (the rail's Mute button)", () => {
+    /** The last report's microphone health and the track's enabled flag, which a disabled track reads as `false`. */
+    const trackEnabled = (track: ReturnType<typeof fakeTrack>): boolean | undefined =>
+      (track as unknown as { enabled?: boolean }).enabled;
+
+    it("flushes what was being said, disables the track, reports muted, and transcribes nothing until unmuted", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+
+      engine.setMicMuted(true);
+
+      expect(engine.getSnapshot().micMuted).toBe(true);
+      expect(h.state.submittedSegments.at(-1)).toMatchObject({
+        channel: "mic",
+        endReason: "flush",
+      });
+      expect(trackEnabled(h.micTracks[0]!)).toBe(false);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("muted");
+      expect(engine.getSnapshot().captureState.mic).toBe("active");
+
+      // Speech while muted — if the track ever leaked audio — is never segmented.
+      const before = h.state.submittedSegments.length;
+      for (let i = 0; i < 60; i += 1) h.taps["mic"]!(loud);
+      await engine.flush(null);
+      expect(h.state.submittedSegments).toHaveLength(before);
+      expect(engine.getSnapshot().speakingChannels).toEqual([]);
+
+      const unmutedAt = h.now();
+      engine.setMicMuted(false);
+      expect(trackEnabled(h.micTracks[0]!)).toBe(true);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+      for (let i = 0; i < 30; i += 1) h.taps["mic"]!(loud);
+      await engine.flush(null);
+      const after = h.state.submittedSegments.at(-1)!;
+      expect(after.sequence).toBe(1);
+      // Stamped when it was said (less the VAD's own pre-roll of silent frames),
+      // not as if it followed the pre-mute audio directly.
+      expect(after.startedAt).toBeGreaterThanOrEqual(unmutedAt - DEFAULT_VAD_CONFIG.preRollMs);
+    });
+
+    it("never reads the silence of a mute as a dead microphone", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      engine.setMicMuted(true);
+      // Well past `digitalSilenceMs` of exact zeros, which a live microphone would read as silent.
+      for (let i = 0; i < 30; i += 1) h.taps["mic"]!(new Float32Array(320));
+      engine.setMicMuted(false);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("live");
+    });
+
+    it("a microphone switched to, or re-acquired, while muted comes up muted", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      engine.setMicMuted(true);
+
+      await expect(engine.switchMic("built-in")).resolves.toBe(true);
+      expect(trackEnabled(h.micTracks.at(-1)!)).toBe(false);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("muted");
+
+      h.micTracks.at(-1)!.fire("ended");
+      await vi.waitFor(() => expect(h.micTracks).toHaveLength(3), { interval: 2 });
+      expect(trackEnabled(h.micTracks.at(-1)!)).toBe(false);
+    });
+
+    it("outlives Pause and Resume, and is a no-op while already in that state", async () => {
+      const h = livenessHarness();
+      engine = h.engine;
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      engine.setMicMuted(true);
+      const reports = h.state.captureStateReports.length;
+      engine.setMicMuted(true);
+      expect(h.state.captureStateReports).toHaveLength(reports);
+
+      await engine.stop({ flush: true });
+      expect(engine.getSnapshot().micMuted).toBe(true);
+      await engine.start({ ...RUN, audioMode: "microphone" });
+      expect(trackEnabled(h.micTracks.at(-1)!)).toBe(false);
+      expect(h.state.captureStateReports.at(-1)?.channels?.mic).toBe("muted");
+    });
+
+    it("the meter reads 0 while muted", async () => {
+      vi.useFakeTimers();
+      try {
+        const h = livenessHarness();
+        engine = h.engine;
+        await engine.start({ ...RUN, audioMode: "microphone" });
+        await vi.advanceTimersByTimeAsync(100);
+        expect(engine.getSnapshot().micLevel).toBeGreaterThan(0);
+        engine.setMicMuted(true);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(engine.getSnapshot().micLevel).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe("switching sources mid-session (owner decision 2026-10-13)", () => {
     it("moves the microphone to the chosen device, keeping what was being said and the sequence count", async () => {
       const h = livenessHarness();
