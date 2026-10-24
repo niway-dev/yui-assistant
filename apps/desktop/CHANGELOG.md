@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.2...desktop-v0.4.0) (2026-10-24)
+
+
+### Features
+
+* **desktop:** mute the microphone from the live-session rail ([9bf82bc](https://github.com/csdev19/invisible-assistant/commit/9bf82bc5e584cf90a8b2c7cc8b08aad2ea983d73))
+* **desktop:** mute the microphone from the live-session rail ([fb21fe3](https://github.com/csdev19/invisible-assistant/commit/fb21fe3ec0f46422781920ae2d38af57f8342812))
+* **desktop:** refuse plan selection while billing is closed (packages/domain, 57aa4193) ([e9d054a](https://github.com/csdev19/invisible-assistant/commit/e9d054a725f4b83f07f76bacecb49f3ec388fd6c))
+* **desktop:** seat the mute toggle in the ME meter row, as the design does ([fe7eca4](https://github.com/csdev19/invisible-assistant/commit/fe7eca4e08d29475bbc0fa6b44425fdb4498c264))
+
+
+### Bug Fixes
+
+* **desktop:** cancel drags while hidden from screen share ([00b1d53](https://github.com/csdev19/invisible-assistant/commit/00b1d53974ca1fdee0ebe5febfdc7e461aa6295d))
+* **desktop:** default cursor and locked edges while hidden from screen share ([2dbe537](https://github.com/csdev19/invisible-assistant/commit/2dbe537d1f71af7077edc7f5c37e471a8174ac16))
+* **desktop:** default cursor and locked edges while hidden from screen share ([7487b6f](https://github.com/csdev19/invisible-assistant/commit/7487b6ff2f61c63f557958fe83e440c7da9d4a74)), closes [#279](https://github.com/csdev19/invisible-assistant/issues/279)
+* **desktop:** raise overlay ghost glass opacity to 0.85 ([98b9832](https://github.com/csdev19/invisible-assistant/commit/98b9832846140b3a15ec4a1641d18613130aff08))
+* **desktop:** raise overlay ghost glass opacity to 0.85 ([2433224](https://github.com/csdev19/invisible-assistant/commit/243322481d1084b0ad3d20112a60890901ae9cc8))
+* **desktop:** set the capture-hidden attribute when the status arrives ([5117145](https://github.com/csdev19/invisible-assistant/commit/51171454fd11a8ee5afebaf5273a44caa4ca2870))
+* **desktop:** take the tray icon off the menu bar for the whole session ([c34d2ca](https://github.com/csdev19/invisible-assistant/commit/c34d2ca6cf30d809a35915ff933453e274f381cd))
+* **desktop:** take the tray icon off the menu bar for the whole session ([cdf1f42](https://github.com/csdev19/invisible-assistant/commit/cdf1f42f1a0ab9536352651a095b94164b91114e))
+
 ## [0.3.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.1...desktop-v0.3.2) (2026-10-23)
 
 

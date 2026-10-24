@@ -6,6 +6,7 @@
   window draws a violet edge). Implemented on
   `feat/desktop-visible-mode-redesign`; live screen-share behaviour not verified on this branch.
   Amended 2026-10-21: the indicator's tooltip was removed (see Amendment).
+  Amended 2026-10-23: overlay ghost fill 0.80 → 0.85 (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -207,3 +208,16 @@ chip at the right end, over every page of the base app. The chip-placement amend
 applies only to the welcome and setup screens, which have no top bar; there the chip stays top-left
 beside the traffic lights. Home's footer fact became the Share tile of the "This call uses" row,
 in the same words and colour, and it opens Settings › General.
+
+## Amendment (2026-10-23, ghost fill 0.85)
+
+The owner saw the live panel disappear over a black background with white text. A dark fill over
+black gives no visible edge, and the white text behind the panel showed through the 20% that the
+fill let past as a readable grey, competing with Yui's own text. For people with low vision that is
+a readability problem, not only a style one.
+
+The overlays' ghost fill (rail, panel and rail menus, hidden from screen share) rises from
+`rgba(13,15,19,.80)` to `rgba(13,15,19,.85)` (`--share-ghost-fill` in `theme.css`). The border, the
+text colours, the cards and the main window's `--main-ghost-*` tints are unchanged. The 0.80 figures
+in the decision text above record what was decided on 2026-10-20 and are not rewritten. Not
+verified live.

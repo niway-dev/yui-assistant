@@ -147,3 +147,9 @@ block in `assets/base.css` (default cursor everywhere, no text-field I-beam, no 
 drag, and `dragstart` cancelled so selected text cannot be dragged out), and `setResizable(false)` from main's `onStatusChanged` on the main window and the panel (the
 rail never resizes). Not verified live: the cursor over the drag-region grip, the OS drag ghost,
 and the viewer side of a Meet or Zoom share.
+
+## Amendment (2026-10-23, later)
+
+The cursor rule now has its own record, [ADR 0080](0080-capture-hidden-the-cursor-is-not-yuis-to-change.md):
+what hidden mode forbids, what visible mode keeps, and the lint check that guards the base rule.
+The amendment above stays as the account of the fix.
