@@ -52,13 +52,17 @@ by `data-material` on the main shell. Linux is always solid. Not verified live.
 Closing the window hides it; the app stays resident (macOS convention) and
 comes back from the Dock, the tray or a second launch.
 
-**Tray** (`main/tray.ts`): "Show window" (brings the current surface forward
+**Tray icon** (`main/tray.ts`): "Show window" (brings the current surface forward
 through the router — during a session that is the rail, not the base app), a
 "Language" submenu (English / Spanish radio items that change `settings.locale`
 and redraw the menu), "Quit".
 Its icon is Yui's face as a macOS template image (`build/tray-source.svg`,
 rendered to `resources/tray.png` and `tray@2x.png`), so the menu bar tints it for
-light and dark mode.
+light and dark mode. It is on the bar only while the base app is the surface:
+starting a session removes it together with the Dock icon, and closing the
+session puts it back (ADR-0079). The OS draws the menu bar outside every
+window's content protection, so an icon left there would be the one part of
+Yui a screen share always shows. Not verified live.
 
 **App icon:** `build/icon-source.svg` (the owner's Yui artwork on Apple's 824 px
 icon grid) is rendered to `build/icon.png`, `build/icon.icns` and

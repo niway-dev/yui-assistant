@@ -11,7 +11,8 @@
   (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
   (the share indicator's tooltip becomes an in-DOM tooltip; its decision 2 wording stands).
 - **Applies to:** `apps/desktop/src/renderer/**` only. Main-process native UI (the tray menu in
-  `src/main/tray.ts`, OS dialogs) is out of scope.
+  `src/main/tray.ts`, OS dialogs) is out of scope. The tray _icon_'s presence during a session is
+  decided in [ADR 0079](0079-tray-icon-leaves-the-menu-bar-during-a-session.md).
 
 ## Context
 

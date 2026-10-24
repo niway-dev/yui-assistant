@@ -326,8 +326,9 @@ the digest is how memory carries between calls.
 is aborted; in-flight digests are aborted (and refunded); the transcription
 child is stopped and awaited; the local reasoning child is stopped; then the
 app quits. A `pending` digest left behind resumes on the next launch. On
-macOS the app stays resident when its windows close; Quit is explicit (tray,
-Dock, Cmd+Q).
+macOS the app stays resident when its windows close; Quit is explicit (tray or
+Dock outside a session, Cmd+Q on a focused Yui window; during a session both
+icons are gone, ADR-0079).
 
 ## Platform notes
 

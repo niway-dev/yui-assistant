@@ -888,10 +888,16 @@ async function bootstrap(): Promise<void> {
     // switch (`app.dock` is undefined elsewhere). On Windows the taskbar
     // entry belongs to the main window, so hiding that window already
     // unlists the app — the widget and panel are `setSkipTaskbar(true)`.
+    // The tray icon follows on every platform (ADR-0079): the menu bar /
+    // notification area is drawn by the OS, outside any window's content
+    // protection, so it is the one place a screen share would still show Yui.
+    // `tray` is created after `router.start()` runs, so the launch call finds
+    // it null and the icon starts visible on its own (no session at launch).
     appSwitcherPresence: {
       setListed: (listed) => {
         if (listed) void app.dock?.show().then(applyDevDockIcon);
         else app.dock?.hide();
+        tray?.setVisible(listed);
       },
     },
   });

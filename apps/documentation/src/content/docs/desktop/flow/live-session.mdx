@@ -13,14 +13,17 @@ the windows; the panel's content is on [its own page](/desktop/flow/panel/).
 - **Entry:** Home's Start (see [Home](/desktop/flow/home/)). `router.onSessionStarted()`
   hides the base app, shows the rail via `showInactive()` (it never steals
   focus), resets the panel to visible and shows it, and unlists the app from
-  the Dock (`main/windows/window-router.ts`).
+  the Dock and removes the tray icon from the menu bar
+  (`main/windows/window-router.ts`, ADR-0079).
 - **Exit:** the rail's "End session" after confirmation (see
   [Ending a session](/desktop/flow/ending-a-session/)). The rail then shows a
   "Session ended" card for 3 s.
-- **Back to the base app without ending:** the rail's "Open profile" arrow,
-  the tray's "Show window", a Dock click, or a second
-  launch. All go through `router.showBase()`; the session keeps running and the
-  app stays unlisted from the switcher.
+- **Back to the base app without ending:** the rail's "Open profile" arrow or
+  a second launch (Spotlight, Raycast, Finder). Both go through
+  `router.showBase()`; the session keeps running and the app stays unlisted
+  from the switcher, the Dock and the tray. The tray's "Show window" and a Dock
+  click exist only outside a session, since both icons are gone during one
+  (ADR-0079).
 
 ## The rail
 

@@ -43,11 +43,11 @@ Which surface is visible follows the session lifecycle and nothing else
 (`apps/desktop/src/main/windows/window-router.ts`, `createWindowRouter`):
 
 - **No session:** the base app is shown; the rail and panel are hidden; the app
-  is listed in the OS app switcher.
+  is listed in the OS app switcher and has its tray icon.
 - **Session running:** the base app hides, the rail shows (without taking
-  focus), the panel shows. The app is unlisted from the Dock and Cmd+Tab. The
-  base app can still be brought forward (profile arrow on the rail, the tray's "Show window", a Dock click) without
-  ending the session.
+  focus), the panel shows. The app is unlisted from the Dock and Cmd+Tab and its
+  tray icon is removed (ADR-0079). The base app can still be brought forward
+  (profile arrow on the rail, a second launch) without ending the session.
 - **Session closed:** the panel hides and the base app returns at once; the rail
   stays 3 s (`SESSION_ENDED_CARD_MS`) to show "Session ended", unless a new
   session starts inside that window.
