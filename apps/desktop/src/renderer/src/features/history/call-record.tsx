@@ -169,14 +169,18 @@ export function SummarySection({
   busy,
   onGenerateDigest,
   onSummarizeAgain,
+  collapsible = false,
 }: {
   call: SessionSummary;
   actionKey: ReturnType<typeof digestActionKey>;
   busy: boolean;
   onGenerateDigest: () => void;
   onSummarizeAgain: () => void;
+  /** Starts closed behind Show/Hide summary (the call page shows the recap first, ADR-0082). */
+  collapsible?: boolean;
 }) {
   const t = useTranslations();
+  const [open, setOpen] = useState(!collapsible);
   const { text, loading } = useSessionDigest(call.sessionId, call.digest.status);
   // Summarized before per-call summaries were kept: nothing on disk to show,
   // so the way forward is a fresh summary, not a dead-end note.
@@ -220,16 +224,26 @@ export function SummarySection({
             {t("history.summarizeAgain")}
           </Button>
         )}
+        {collapsible && (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? t("history.hideSummary") : t("history.showSummary")}
+          </Button>
+        )}
       </div>
       {/* The recorded `lastError` is shown whenever one is on file — failed,
           refused and pending-with-error alike; a `pending` digest with no
           error is genuinely queued and has nothing to report. */}
-      {call.digest.lastError && call.digest.status !== "refused" && (
+      {open && call.digest.lastError && call.digest.status !== "refused" && (
         <p className={styles.digestError}>
           {t("history.digestLastError", { message: call.digest.lastError })}
         </p>
       )}
-      {body}
+      {open && body}
     </section>
   );
 }

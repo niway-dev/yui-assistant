@@ -54,6 +54,9 @@ export interface TranscriptPanelProps {
   onToggleFlag: (segment: ReplaySegment) => void;
   /** `null` restores the original text. */
   onSaveEdit: (segment: ReplaySegment, editedText: string | null) => void;
+  /** A segment to point at (a recap evidence chip): marked, and scrolled to each time `highlightNonce` changes. */
+  highlightKey?: string | null;
+  highlightNonce?: number;
 }
 
 function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
@@ -191,6 +194,8 @@ function TranscriptList({
   empty,
   activeKey,
   playing,
+  highlightKey = null,
+  highlightNonce = 0,
   ...rowProps
 }: TranscriptPanelProps & { items: ListItem[]; rowCount: number; empty: ReactNode }) {
   const t = useTranslations();
@@ -246,20 +251,33 @@ function TranscriptList({
     if (element && virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
   };
 
-  const scrollToActive = useCallback(() => {
-    const element = scrollerRef.current;
-    if (!element || !activeKey) return;
-    const index = items.findIndex((item) => item.key === activeKey);
-    if (index < 0) return;
-    let top: number;
-    if (virtual) top = offsets[index]!;
-    else {
-      const row = element.querySelector<HTMLElement>(`[data-key="${CSS.escape(activeKey)}"]`);
-      top = row ? row.offsetTop : 0;
-    }
-    element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
-    if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
-  }, [activeKey, items, offsets, virtual]);
+  const scrollToKey = useCallback(
+    (key: string | null) => {
+      const element = scrollerRef.current;
+      if (!element || !key) return;
+      const index = items.findIndex((item) => item.key === key);
+      if (index < 0) return;
+      let top: number;
+      if (virtual) top = offsets[index]!;
+      else {
+        const row = element.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+        top = row ? row.offsetTop : 0;
+      }
+      element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
+      if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
+    },
+    [items, offsets, virtual],
+  );
+  const scrollToActive = useCallback(() => scrollToKey(activeKey), [scrollToKey, activeKey]);
+
+  // A recap chip points at a segment: stop following the playhead and go there.
+  useLayoutEffect(() => {
+    if (highlightNonce === 0 || !highlightKey) return;
+    setFollow(false);
+    scrollToKey(highlightKey);
+    // Each click (a new nonce) scrolls again, even to the same segment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightNonce]);
 
   useLayoutEffect(() => {
     if (follow) scrollToActive();
@@ -310,6 +328,7 @@ function TranscriptList({
                   rowRef={measure(item.key)}
                   segment={item.segment}
                   active={item.key === activeKey}
+                  highlighted={item.key === highlightKey}
                   editing={editing === item.key}
                   onEdit={(on) => setEditing(on ? item.key : null)}
                   {...rowProps}
@@ -347,6 +366,7 @@ function TranscriptRow({
   rowRef,
   segment,
   active,
+  highlighted = false,
   editing,
   onEdit,
   positionMs,
@@ -363,6 +383,7 @@ function TranscriptRow({
   rowRef: (element: HTMLLIElement | null) => void;
   segment: ReplaySegment;
   active: boolean;
+  highlighted?: boolean;
   editing: boolean;
   onEdit: (on: boolean) => void;
 }) {
@@ -400,6 +421,7 @@ function TranscriptRow({
       data-key={segment.key}
       data-track={segment.track}
       data-active={active || undefined}
+      data-highlighted={highlighted || undefined}
       aria-current={active ? "true" : undefined}
     >
       <div className={styles.rowLine}>

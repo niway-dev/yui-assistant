@@ -12,6 +12,7 @@ import type { CallProps } from "./call-props";
 import { SummarySection, TranscriptSection, digestActionKey, digestStatusKey } from "./call-record";
 import { useCallText } from "./call-text";
 import styles from "./history.module.css";
+import { RecapCard } from "@renderer/features/replay/recap-card";
 import { ReplayPage } from "@renderer/features/replay/replay-page";
 import { AddToThreadDialog } from "./thread-dialogs";
 import { useSessionEvents } from "./use-session-history";
@@ -131,9 +132,11 @@ export function CallPage({
         )
       }
     >
+      <RecapCard sessionId={call.sessionId} startedAt={call.startedAt} />
       <div className={styles.callGrid}>
         <div className={styles.callGridWide}>
           <SummarySection
+            collapsible
             call={call}
             actionKey={digestActionKey(call.digest)}
             busy={callProps.busy(call.sessionId)}

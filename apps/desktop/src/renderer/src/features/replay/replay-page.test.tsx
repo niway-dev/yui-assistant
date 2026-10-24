@@ -13,6 +13,7 @@ import { renderWithProviders } from "@renderer/test/render";
 import type { MockReplayEngine } from "./engine/mock-replay-engine";
 import { peaksByteLength } from "./lane-layout";
 import { ReplayPage, SCRUB_SEEK_DEBOUNCE_MS } from "./replay-page";
+import { useReplayPage } from "./replay-page-context";
 
 const holder = vi.hoisted(() => ({ engine: null as MockReplayEngine | null }));
 
@@ -590,5 +591,65 @@ describe("History route", () => {
     expect(screen.getByRole("complementary", { name: "Call transcript" })).toHaveTextContent(
       "Shall we pick up the renewal",
     );
+  });
+});
+
+/** Stands in for the recap card: uses the controls the page lends its children. */
+function ControlsProbe({ segmentKey, atMs }: { segmentKey: string; atMs: number }) {
+  const page = useReplayPage();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (page?.hasAudio) page.seek(atMs);
+        page?.highlightSegment(segmentKey);
+      }}
+    >
+      probe chip
+    </button>
+  );
+}
+
+function renderWithProbe(segmentKey: string, atMs: number) {
+  return renderWithProviders(
+    <ReplayPage
+      call={CALL}
+      events={EVENTS}
+      title="3 Sep · 10:00"
+      meta={<p>2 min · Sales</p>}
+      backLabel="Not in a thread"
+      onBack={() => {}}
+      actions={null}
+    >
+      <ControlsProbe segmentKey={segmentKey} atMs={atMs} />
+    </ReplayPage>,
+  );
+}
+
+describe("Call replay lends its controls to the cards below it (recap evidence)", () => {
+  it("a chip seeks the engine and points at the segment in the transcript", async () => {
+    const user = userEvent.setup();
+    install();
+    renderWithProbe(`${T0 + 10_000}:them`, 10_000);
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "probe chip" }));
+
+    await waitFor(() => expect(engine().calls).toContain("seek:10000"));
+    expect(rowFor("What happens at sixty seats")).toHaveAttribute("data-highlighted", "true");
+    expect(rowFor("Shall we pick up the renewal")).not.toHaveAttribute("data-highlighted");
+  });
+
+  it("pointing at a segment hidden by a speaker filter shows every speaker again", async () => {
+    const user = userEvent.setup();
+    install({ manifest: null });
+    renderWithProbe(`${T0 + 10_000}:them`, 10_000);
+    await screen.findByTestId("replay-no-audio");
+    await user.click(screen.getByRole("button", { name: /^Me/ }));
+    expect(document.querySelector(`li[data-key="${T0 + 10_000}:them"]`)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "probe chip" }));
+
+    expect(rowFor("What happens at sixty seats")).toHaveAttribute("data-highlighted", "true");
   });
 });

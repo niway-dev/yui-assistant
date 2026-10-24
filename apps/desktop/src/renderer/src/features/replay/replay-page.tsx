@@ -38,6 +38,7 @@ import {
   type AskMarker,
   type ReplaySegment,
 } from "./replay-transcript";
+import { ReplayPageContext, type ReplayPageControls } from "./replay-page-context";
 import styles from "./replay.module.css";
 import { SubtitleCard } from "./subtitle-card";
 import { TranscriptPanel, type TranscriptFilter } from "./transcript-panel";
@@ -215,6 +216,25 @@ export function ReplayPage({
       if (scrubTimer.current) clearTimeout(scrubTimer.current);
     },
     [],
+  );
+
+  // ---------------------------------------------------------------- highlight (recap evidence)
+
+  const [highlight, setHighlight] = useState<{ key: string; nonce: number } | null>(null);
+  const highlightSegment = useCallback((key: string) => {
+    // Every speaker, so the segment is on the list to scroll to.
+    setFilter("all");
+    setHighlight((current) => ({ key, nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+  const controls = useMemo<ReplayPageControls>(
+    () => ({
+      hasAudio,
+      startedAt: call.startedAt,
+      seek,
+      highlightSegment,
+      highlightedKey: highlight?.key ?? null,
+    }),
+    [hasAudio, call.startedAt, seek, highlightSegment, highlight?.key],
   );
 
   const togglePlay = useCallback(() => {
@@ -543,11 +563,13 @@ export function ReplayPage({
             onLoop={loopSegment}
             onToggleFlag={toggleFlag}
             onSaveEdit={saveEdit}
+            highlightKey={highlight?.key ?? null}
+            highlightNonce={highlight?.nonce ?? 0}
           />
         )}
       </div>
 
-      {children}
+      <ReplayPageContext.Provider value={controls}>{children}</ReplayPageContext.Provider>
 
       {confirmingDeleteAudio && part && (
         <ConfirmDialog
