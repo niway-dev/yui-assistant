@@ -20,8 +20,9 @@ History → a call → its page (`features/history/call-page.tsx`, see
 [Ending a session](/desktop/flow/ending-a-session/)). The page is always the
 replay (`features/replay/replay-page.tsx`); what it shows depends on the
 call's audio manifest (`callAudioAvailable(manifest)` in
-`shared/types/call-audio.ts`: manifest `complete` with a part that has a
-duration and at least one track). Below the replay sit the existing Summary and
+`shared/types/call-audio.ts`: a manifest that is not `deleted`, with a part that
+has a duration and at least one track — so a continued call's earlier parts stay
+playable while the next one records). Below the replay sit the existing Summary and
 Answers cards, then the full record (the Transcript card with screenshots and
 "Copy transcript"), collapsed behind **"Show"** / **"Hide"** so the words do
 not appear twice.
@@ -123,6 +124,36 @@ capture. Filters change the panel only, never the lanes or the audio.
   removed · m:ss", "Edit saved", "Original text restored", "Exporting…", "Saved
   \<file\>", "Audio deleted. The transcript stays.", and the matching failures.
 
+## A call in parts
+
+ADR-0083; not verified live. A continued call (see
+[Ending a session](/desktop/flow/ending-a-session/#continuing-a-call)) replays its
+recorded parts back to back on one timeline; the time between them is not on it
+and is never played.
+
+- **Timeline.** Part 2 begins where part 1's audio ends: its offset is the sum
+  of the parts before it (`features/replay/part-timeline.ts`). Inside a part,
+  time is the event's time minus that part's start. Segments and ask markers
+  are moved onto this timeline (`remapSegments`, `remapMarkers`); a line that
+  lands after its part's audio stopped is held at that part's end.
+- **Separators.** A dashed vertical line across both lanes at each later part's
+  start, labelled "Part 2 · resumed 13:40" (the part's wall-clock start, in the
+  machine's zone), and a divider row with the same label in the transcript
+  panel before that part's first line.
+- **Readout.** The transport's position reads "Part 2 · 0:06" (the part and the
+  time into it) when there is more than one part; the total stays `m:ss` of
+  the whole timeline. A call with one part reads exactly as before.
+- **Playback.** `features/replay/multi-part-engine.ts` holds one engine per
+  part (created through `create-engine.ts`) and maps a global position to
+  (part, local time). At a part's end it seeks the next part to 0 and keeps
+  playing; Play after the last part starts over from part 1. Mute, solo,
+  volume and speed reach every part. A segment loop stays inside its part.
+- **Lanes.** The parts' peaks are laid end to end; a voice one part did not
+  record is a "not captured" band over that part.
+- **Export.** Transcript exports use the concatenated times. "Audio · mixed"
+  and "Audio · Me and Them separately" export the part under the playhead,
+  named `…-part-2`. "Delete audio" removes every part; its size is their sum.
+
 ## Subtitles mode
 
 The toggle in the header hides the panel and shows one centred card under the
@@ -181,11 +212,13 @@ audio/
                        deletedAt?, deleteReason? (user | retention)
   part-1/audio.mka     Matroska (append-only clusters), Opus mono, one track per captured channel: me before them
   part-1/peaks.bin     Int8 peaks, 50 per second per track, interleaved by track in the order of parts[].tracks
+  part-2/…             a continued call's next part, its startedAt the part's own start (ADR-0083)
 review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "<t>:<speaker>": "text" } }
 ```
 
-- Every time is milliseconds since the session's `startedAt`. A speech event's
-  stored time minus `startedAt` is where its segment starts on both tracks.
+- Every time is milliseconds since the part's `startedAt` (the session's
+  `startedAt` for the first part). A speech event's stored time minus its
+  part's start is where its segment starts on both tracks of that part.
 - Segments are the `speech` events in `events.jsonl`; the ask markers are the
   `ask` events. The page reads them through `session:get-events`.
 - `review.json` is keyed by the speech event's time and speaker. It is
@@ -204,6 +237,6 @@ From [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/sp
 not in this change: per-segment confidence for Review (open point N1), word
 timestamps for true karaoke, pitch-preserving 1.5× and 2×, "skip silences",
 two separate files for the per-voice export, the device name on a lane,
-recaps with evidence chips, resuming a call in parts with a part separator, a
+recaps with evidence chips, a
 "Keep" mark that excludes a call from retention, and the "Remind me to say I'm
 recording" reminder. Phase 1 also defers the reference-tone alignment test.

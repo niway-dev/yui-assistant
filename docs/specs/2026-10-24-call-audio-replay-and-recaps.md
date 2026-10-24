@@ -1,6 +1,6 @@
 # Yui: call audio recording, Call replay and recaps — technical specification
 
-**Status (2026-10-24):** Phase 1 (record and listen) built on branch `feat/desktop-call-audio-replay`, not verified live (see `desktop/flow/call-replay.mdx`); the Call replay screen also carries the phase 2 review affordances (flags, edits, Review toggle, Subtitles, transcript and audio export). Phases 3–4 designed, not built. The implementation plan (`docs/plans/2026-10-24-call-audio-replay.md`) was deleted when phase 1 shipped; git keeps it.
+**Status (2026-10-24):** Phase 1 (record and listen) built on branch `feat/desktop-call-audio-replay`, not verified live (see `desktop/flow/call-replay.mdx`); the Call replay screen also carries the phase 2 review affordances (flags, edits, Review toggle, Subtitles, transcript and audio export). Phase 3 designed, not built. Phase 4 (parts and resuming a call) built on branch `feat/desktop-call-replay-phase4`; not verified live ([ADR 0083](../adr/0083-a-call-continues-in-parts-inside-one-session.md); `desktop/flow/ending-a-session.mdx` "Continuing a call" and "Auto-close", `desktop/flow/call-replay.mdx` "A call in parts"). Phase 4 does not stitch in the recap covering all parts, which is phase 3's. The implementation plan (`docs/plans/2026-10-24-call-audio-replay.md`) was deleted when phase 1 shipped; git keeps it.
 
 Oct 24, 2026 · @Cristian · English translation of the owner's Spanish spec; decisions are unchanged. ADR: [0081](../adr/0081-call-audio-two-opus-tracks-opt-in-local.md).
 

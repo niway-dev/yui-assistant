@@ -1,7 +1,8 @@
 # ADR 0081 — Call audio: two Opus tracks, opt-in, local
 
 - **Status:** accepted (2026-10-24, owner spec). Implementation on branch
-  `feat/desktop-call-audio-replay`; not verified live.
+  `feat/desktop-call-audio-replay`; not verified live. Amended by
+  [ADR 0083](0083-a-call-continues-in-parts-inside-one-session.md) (2026-10-24).
 - **Date:** 2026-10-24
 - **Relates to:** [spec](../specs/2026-10-24-call-audio-replay-and-recaps.md) (decisions D1–D5 and
   the shape of D7), [plan](../plans/2026-10-24-call-audio-replay.md),
@@ -107,3 +108,12 @@ turns it on, only on this Mac.**
   available), or
 - the renderer's WebCodecs Opus encoder proves unreliable in the pinned Electron and the fallback
   to a native encoder changes the container choice.
+
+## Amendment (2026-10-24)
+
+[ADR 0083](0083-a-call-continues-in-parts-inside-one-session.md) lets a call continue in parts.
+A continued call records its next part into `audio/part-<n+1>/`, and that part's frames are
+stamped from the part's own start, not the session's `startedAt` (decision 8 still holds inside
+each part). `callAudioAvailable` is true for any manifest that is not deleted and has a finished
+part, so earlier parts stay playable while the next one records. Built on branch
+`feat/desktop-call-replay-phase4`; not verified live.

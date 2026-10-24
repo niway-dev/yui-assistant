@@ -48,7 +48,9 @@ Renderer `use-session-capture.ts` (`stop`) → `session:close`
    the next launch to find); `transcript.md` is regenerated from the whole
    event log (a derived, human-readable file nothing ever reads back). Closing
    an already-closed session is refused, so a completed digest can never be
-   reset by a second close.
+   reset by a second close. A continued call also stamps its open part
+   (`parts[n].endedAt`, `endReason`) and starts its digest over with
+   `attempts: 0`, so the summary is rewritten over every part (ADR-0083).
 5. **Broadcast** `session:changed` with `null`; `onClosed` clears the session's
    display pick, closes any open rail menu, and the router hides the panel,
    shows the base app, relists the app in the switcher, and keeps the rail up
@@ -70,14 +72,15 @@ the summary can still be refused or fail.
 
 ```
 userData/sessions/<id>/
-  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), digest { status, attempts, lastError?, completedAt? }
-  events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
+  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), parts? (from the first Continue on: [{ index, startedAt, endedAt, endReason? }]), digest { status, attempts, lastError?, completedAt? }
+  events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap, part
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
   checklist.json   the session's checklist with ticks and reminders
   audio/manifest.json     only when the call saved audio (ADR-0081): status, tracks, gaps, sizes
   audio/part-1/audio.mka  two Opus tracks in one Matroska file: track 0 me, track 1 them
   audio/part-1/peaks.bin  waveform peaks, so the replay draws without decoding
+  audio/part-2/…          the next part of a continued call, on its own clock (ADR-0083)
   review.json      only after a correction in the replay: flagged lines and edited text
   screenshots/     PNGs referenced by relative imageRef
   evidence/        <askId>.json snapshots for Explain
@@ -325,6 +328,66 @@ call keeps running on Cloud until it is ended, and the modal shows afterwards, o
 Driven by the simulated account (ADR-0051). Not verified in the running app. While cloud
 answers are coming soon (ADR-0068) nothing counts Cloud questions, so nothing opens this modal.
 
+## Continuing a call
+
+ADR-0083; not verified live. A call is one session folder, and Continue opens
+its next part inside it.
+
+- **Where.** Home suggests "Continue \{profile\}? · Ended \{n\} min ago" beside
+  Start for the last call that ended within **2 h** (see
+  [Home](/desktop/flow/home/)). A call's History page (`features/history/
+continue-call.tsx`) shows **"Continue call"** among its actions while the
+  call ended **24 h** ago or less and every limit allows it, and **"New call
+  with this profile"** otherwise: a fresh call on the same profile and the
+  current defaults, whose context is the profile's `history.md` (the earlier
+  call's summary is already in it). Neither shows while the call is still
+  running. Both ask the visible-in-share question first (ADR-0066).
+- **What main does.** `session:continue(sessionId)` →
+  `SessionManager.continueSession`. It refuses, answering a reason rather
+  than throwing, when another call is running, the call is unknown or still
+  open, its last end is more than 24 h ago, it has **10** parts, or its
+  recorded audio across parts reached **8 h**. The page says the reason in an
+  in-DOM line: "Another call is running. End it before continuing this one.",
+  "This call ended more than 24 hours ago. Start a new call with this profile
+  instead.", "This call already has 10 parts. …", "This call already has 8
+  hours of audio. …", "This call is still running.", "This call no longer
+  exists.". Otherwise `continueSession` (`session-store.ts`) sets `endedAt`
+  back to `null`, appends `{ index: n, startedAt: now, endedAt: null }` to
+  `parts` (writing the implicit first part when there was none) and appends
+  `{ kind: "part", t: now, index: n }` to the log. A digest still running for
+  the earlier part is stopped (its attempt refunded). Then the same
+  `onStarted` as a start runs, and `session:changed` carries the call's own
+  profile, frozen settings and first `startedAt`, plus `partIndex` and
+  `partStartedAt`.
+- **What the part inherits.** The profile, the frozen settings (including
+  whether it saves audio), the checklist with its ticks, and the whole log, so
+  an Ask reads what was said in earlier parts. Not the audio: the recorder
+  begins `audio/part-<n+1>/`, stamped from the part's own start.
+- **What shows the parts.** The thread shows "Part 2 · resumed 13:40" where
+  the part event sits (`part-notice.tsx`); `transcript.md` has a
+  `## Part 2 · resumed <ISO time>` heading; the digest's model input has the
+  line `[part 2: the call resumed]`; a copied transcript has "— Part 2 ·
+  resumed 13:40 —". History's duration is the sum of the parts. The replay
+  plays the parts back to back (see [Call replay](/desktop/flow/call-replay/#a-call-in-parts)).
+- **Summary.** Each close summarizes the whole call again. `digest.md` holds
+  the latest; the profile's `history.md` keeps the earlier part's entry too.
+
+## Auto-close
+
+`main/session/auto-close.ts`; ADR-0083; not verified live. The open part ends
+by itself, through the same close as End (so the digest runs), when:
+
+- **Yui quits** — `will-quit` closes it durably (`endReason: "quit"`); see
+  below.
+- **The Mac slept more than 30 min** — on wake, one `gap` per captured
+  channel with reason `mac-asleep` ("the Mac was asleep") over the time it was
+  asleep, then the close (`endReason: "sleep"`). A shorter sleep keeps the part.
+- **The part has been open 8 h** — a timer armed at every start and continue,
+  re-armed from the wall clock after a short sleep (`endReason: "part-limit"`).
+  No gap: nothing was lost.
+
+The call stays continuable afterwards within the limits above.
+
 ## Back to Home
 
 The base app returns the moment the session closes (the router shows it
@@ -337,9 +400,13 @@ the digest is how memory carries between calls.
 ## Quit during or after a session
 
 `main/index.ts`, `will-quit`. Shortcuts are unregistered; every Ask and recap
-is aborted; in-flight digests are aborted (and refunded); the transcription
-child is stopped and awaited; the local reasoning child is stopped; then the
-app quits. A `pending` digest left behind resumes on the next launch. On
+is aborted; in-flight digests are aborted (and refunded); a running call is
+closed durably (`endedAt`, `transcript.md`, the `pending` digest mark, part
+`endReason: "quit"`; ADR-0083, not verified live) without draining
+transcription; the transcription child is stopped and awaited; the local
+reasoning child is stopped; then the app quits. A `pending` digest left behind
+resumes on the next launch, and a recording left open is completed by the
+call-audio recovery at launch. A crash still leaves the call open. On
 macOS the app stays resident when its windows close; Quit is explicit (tray or
 Dock outside a session, Cmd+Q on a focused Yui window; during a session both
 icons are gone, ADR-0079).
