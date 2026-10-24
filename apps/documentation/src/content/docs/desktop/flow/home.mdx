@@ -162,6 +162,11 @@ you ask."
     chosen in the setup wizard), else the mode alone: "Mic + call audio", "Mic
     only", "Call audio only". The dot is green while the microphone permission is
     granted, amber while it is denied, dim while still checking.
+    The line ends with "· saving" or "· not saving": whether this call will
+    save its audio (the global "Save call audio" switch, or the profile's
+    "Save audio" override, where Never wins). For example "Mic + call audio ·
+    saving". The value is frozen into the session's settings at Start. Design
+    of ADR-0081; not verified live.
   - **Screen** → Settings › Audio and screen. The display the session opens on
     (its label) or "Primary display". Green / amber / dim by the Screen & System
     Audio Recording permission, as above.

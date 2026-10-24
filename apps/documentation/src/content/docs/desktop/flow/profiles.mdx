@@ -53,6 +53,12 @@ between profiles:
    reasoning model id — fine if it names a Gemini model, but check for a typo
    if you meant local reasoning."), a checkbox "Confidential — never send this
    profile to the cloud", and "Instructions" (textarea).
+   Also in this card, **"Save audio"** (an in-DOM segmented control: "Use
+   default", "Always", "Never"; stored as `audioSaving` in the profile's
+   frontmatter, absent meaning "Use default"). "Use default" follows Settings ›
+   Audio and screen › "Save call audio"; "Always" saves audio for calls on this
+   profile; "Never" does not, and wins over the global switch. Useful for
+   sensitive profiles. Design of ADR-0081; not verified live.
 2. Card **"Checklist"** — "One item per line — what you must not forget to say
    or ask." A textarea, one bullet per line, with its own save status.
 3. Card **"Notes"** — "Your own notes, CV, figures and decisions — read whole by
@@ -89,7 +95,7 @@ paths, and validates containment under `profiles/`.
 
 ```
 userData/profiles/<slug>/
-  profile.md      frontmatter: name, confidential, model?, icon?  +  body = instructions
+  profile.md      frontmatter: name, confidential, model?, icon?, audioSaving? (default | always | never)  +  body = instructions
   checklist.md    one "- item" line per checklist entry
   history.md      post-session digests, "## <ISO timestamp>" per entry, trimmed to 20
   context/*.md    the person's notes, read whole into the prompt

@@ -72,11 +72,18 @@ userData/sessions/<id>/
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
   checklist.json   the session's checklist with ticks and reminders
+  audio/manifest.json     only when the call saved audio (ADR-0081): status, tracks, gaps, sizes
+  audio/part-1/audio.mka  two Opus tracks in one Matroska file: track 0 me, track 1 them
+  audio/part-1/peaks.bin  waveform peaks, so the replay draws without decoding
+  review.json      only after a correction in the replay: flagged lines and edited text
   screenshots/     PNGs referenced by relative imageRef
   evidence/        <askId>.json snapshots for Explain
 ```
 
-Audio is never stored. What was transcribed is in `events.jsonl`; what was
+Audio is stored only when the call saved it (ADR-0081); otherwise only the
+transcript. The audio lives in `audio/`, is never uploaded and is removed after
+the retention period without touching the transcript (see
+[Call replay](/desktop/flow/call-replay/)). What was transcribed is in `events.jsonl`; what was
 not is a `gap`. Profile files are untouched by the close itself; only the digest
 writes to the profile.
 
@@ -271,6 +278,10 @@ The sections, rendered by `call-page.tsx` and `call-record.tsx`:
   as Markdown, and its explanation when there is one. A failed attempt is not
   listed; an interrupted answer is, marked "Interrupted". With none: "Nothing
   was asked."
+- **Call replay** — when the call saved audio, the page is the replay with
+  two waveform lanes and a transport ([Call replay](/desktop/flow/call-replay/));
+  without audio it shows "Audio wasn't saved for this call." and the
+  transcript. Not verified live.
 - **Transcript** — the call's events through the very same `ThreadView` the
   live panel uses, read via `session:get-events` when the page opens, **without
   the asks and their explanations** (they are in Answers, so they are not shown
