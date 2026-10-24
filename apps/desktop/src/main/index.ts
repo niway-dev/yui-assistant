@@ -57,6 +57,9 @@ import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
 import { shouldEnableContentProtection } from "./overlay/content-protection-gate";
 import { canHideFromCapture } from "./overlay/capture-visibility";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
+import { buildCallRecapProviderResolver } from "./call-recap/call-recap-provider";
+import { CallRecapRunner } from "./call-recap/call-recap-runner";
+import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
@@ -453,10 +456,30 @@ async function bootstrap(): Promise<void> {
   // here (not inside `session.ipc.ts`) because they must be supplied at
   // *construction* time, before `registerSessionIpc` ever runs — see
   // `session.ipc.ts`'s own doc comment for the full reasoning.
+  // The structured call recap (ADR-0082): resolved like the digest (the
+  // session's own recorded answers), run one at a time right after each
+  // digest, and resumed below for calls left `pending`.
+  const callRecapRunner = new CallRecapRunner({
+    sessionsRoot,
+    profilesRoot,
+    resolveProvider: buildCallRecapProviderResolver({
+      getGlobalAnswers: () => settings.get().answers,
+      getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
+      resolveProviderWithAnswers,
+    }),
+    isDigestRunning: (sessionId) => sessionManager.isDigestInFlight(sessionId),
+    onStarted: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.callRecapStarted, sessionId),
+    onFinished: (sessionId, outcome) =>
+      broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
+  });
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,
     resolveProvider: resolveProviderForDigest,
+    callRecap: {
+      markPendingAtClose: (sessionId) => callRecapRunner.markPendingAtClose(sessionId),
+      runAfterDigest: (sessionId) => callRecapRunner.runAfterDigest(sessionId),
+    },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
@@ -478,7 +501,17 @@ async function bootstrap(): Promise<void> {
   // killed mid-digest last time — is resumed here, detached, exactly like a
   // fresh close would fire it. Never awaited: a slow/never-resolving digest
   // here must not delay the window appearing.
-  void sessionManager.resumePendingDigests();
+  // Recaps a quit or crash left `pending` resume after the digests have been
+  // queued, so a call whose digest is resuming gets its recap after it.
+  void sessionManager
+    .resumePendingDigests()
+    .then(() => callRecapRunner.ensurePending())
+    .catch((error: unknown) =>
+      log("warn", "recap.resume-failed", {
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner });
 
   // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
   // a session is running — now backed by the real SessionManager instead of
@@ -1119,6 +1152,7 @@ async function bootstrap(): Promise<void> {
     void askIpc.abortAll();
     recapIpc.abortAll();
     sessionManager.abortDigests();
+    callRecapRunner.abortAll();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),

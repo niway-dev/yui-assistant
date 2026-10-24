@@ -123,6 +123,27 @@ export type {
   SessionReview,
   SessionReviewPatch,
 } from "./call-audio";
+export { evidenceSegmentKey, isUnstructuredRecapBody, onsetOfKey } from "./call-recap";
+export type {
+  CallRecapEngine,
+  CallRecapEnsureResult,
+  CallRecapFile,
+  CallRecapFinishedPayload,
+  CallRecapRegenerateResult,
+  CallRecapRunOutcome,
+  CallRecapState,
+  CallRecapStatus,
+  CallRecapView,
+  RecapActionItem,
+  RecapBody,
+  RecapChecklistEntry,
+  RecapChecklistStatus,
+  RecapDecision,
+  RecapOpenItem,
+  RecapOwner,
+  RecapQuestion,
+  UnstructuredRecapBody,
+} from "./call-recap";
 export type { UpdateStatus } from "./updates";
 export type {
   AccountEntitlements,

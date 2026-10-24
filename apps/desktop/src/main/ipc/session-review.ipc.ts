@@ -83,6 +83,14 @@ export function applyReviewPatch(review: SessionReview, patch: SessionReviewPatc
   return { version: 1, flagged, edits };
 }
 
+/** A stored call's review (flags and edits); the empty review when it has none. The recap reads its edits here. */
+export async function readSessionReview(
+  sessionsRoot: string,
+  sessionId: string,
+): Promise<SessionReview> {
+  return (await readReview(sessionsRoot, sessionId)).review;
+}
+
 async function readReview(
   sessionsRoot: string,
   sessionId: string,

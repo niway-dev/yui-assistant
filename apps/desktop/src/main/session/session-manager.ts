@@ -98,7 +98,7 @@ export interface ReasoningProviderProfile {
 }
 
 /** What both resolver builders below share: the core call, taking the answer preferences as an explicit argument rather than deriving it themselves. */
-interface ReasoningProviderResolverDeps {
+export interface ReasoningProviderResolverDeps {
   getGlobalAnswers: () => AnswerPreferences;
   resolveProviderWithAnswers: (
     profile: ReasoningProviderProfile,
@@ -368,6 +368,15 @@ export interface SessionManagerDeps {
   runDigest?: RunDigestFn;
   /** The current global settings, projected to `SessionSettings` — `getCurrentSession()`'s fallback for a session started without its own settings (an older caller, or one that omitted them). */
   defaultSettings: () => SessionSettings;
+  /**
+   * The call recap (ADR-0082): marked `pending` at close, before the digest
+   * fires, and run right after the digest on the same detached runner, so a
+   * local model is not asked for both at once. Absent: no recaps.
+   */
+  callRecap?: {
+    markPendingAtClose: (sessionId: string) => Promise<void>;
+    runAfterDigest: (sessionId: string) => Promise<void>;
+  };
 }
 
 /**
@@ -462,6 +471,8 @@ export class SessionManager {
     const sessionId = this.current.sessionId;
     this.current = null;
     await closeSessionOnDisk(this.deps.sessionsRoot, sessionId);
+    // Fast local I/O like the close itself; a failure here costs the recap, never the close.
+    await this.deps.callRecap?.markPendingAtClose(sessionId).catch(() => {});
     void this.runDigestDetached(sessionId);
     return { sessionId };
   }
@@ -492,6 +503,14 @@ export class SessionManager {
       this.inFlightDigests.delete(sessionId);
       this.digestControllers.delete(controller);
     }
+    // The recap follows its digest on this runner (a sequential re-digest
+    // waits for it too). It only runs when its own mark says `pending`.
+    if (!this.quitting) await this.deps.callRecap?.runAfterDigest(sessionId);
+  }
+
+  /** Whether this call's digest is running now; the recap's resume scan leaves such a call to `runAfterDigest`. */
+  isDigestInFlight(sessionId: string): boolean {
+    return this.inFlightDigests.has(sessionId);
   }
 
   /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). A cancelled attempt is refunded (ADR-0019 amendment, 2026-10-13): the mark stays `pending` with its attempts unchanged, so the next launch resumes it. Also stops a bulk re-digest from starting its next session. */
