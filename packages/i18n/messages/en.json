@@ -219,10 +219,9 @@
   },
   "languageModel": {
     "title": "Language model",
-    "hint": "Answers your questions from what you gave it — runs on this machine, once a model is downloaded.",
-    "nextSession": "Next session reasons with: {model}",
+    "hint": "Answers are written on this Mac. Nothing is sent anywhere.",
     "select": "Use {model} next session",
-    "onDisk": "On this machine",
+    "onDisk": "Installed",
     "notDownloaded": "Not downloaded",
     "unverified": "Size not verified yet",
     "blockedBySession": "Selection pauses while a session is running.",
@@ -234,7 +233,9 @@
     "suggestedOption": "{model} (suggested)",
     "multilingual": "All languages",
     "languages": "Languages: {languages}",
-    "slowNote": "Local models answer noticeably slower than cloud ones, and your Mac works harder while they do: it may get warm and the fans may spin up."
+    "slowNote": "Local models answer noticeably slower than cloud ones, and your Mac works harder while they do: it may get warm and the fans may spin up.",
+    "header": "Language model · this Mac has {memory}",
+    "inUse": "In use"
   },
   "overlay": {
     "clickThroughBanner": "◇ Click-through is on — clicks pass through to the app behind it"

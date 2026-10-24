@@ -203,20 +203,26 @@ and This Mac are shipped. The effort selects above become editable when the
 choice is stored per request kind.
 :::
 
-The **"Language model"** list (`language-model-section.tsx`), with the hint "Answers
-your questions from what you gave it — runs on this machine, once a model is
-downloaded." as its footnote: "Next session reasons with: \{model\}", the note "Local models answer
-noticeably slower than cloud ones, and your Mac works harder while they do: it may
-get warm and the fans may spin up.", one row per catalog entry
-with tier ("Light — for 8 GB Macs", "Balanced — for 16 GB or more", "Heavy —
-for 24 GB or more; about twice as slow as Balanced"), "Suggested for this Mac's
-\{memory\}" on the one row suggested for this Mac's total memory and "Made for
-\{needed\} or more; this Mac has \{memory\}" on a row whose `minMemoryGb` does
-not fit (ADR-0060; nothing is disabled), languages, "On this
-machine" / "Not downloaded" / "Size not verified yet", "Use \{model\} next
-session", the download panel, and "Selection pauses while a session is
-running." Unlike Home, "This Mac" stays selectable here even when no model is
-ready: an Ask then gets an honest refusal rather than a greyed option.
+The **"Language model"** list (`language-model-section.tsx`) is one card whose
+small-caps header names this Mac's memory, "Language model · this Mac has
+\{memory\}" (just "Language model" until the model list arrives), then the note
+"Local models answer noticeably slower than cloud ones, and your Mac works
+harder while they do: it may get warm and the fans may spin up.", then one radio
+row per catalog entry: the model id with, beside it, the pill "Suggested for this
+Mac's \{memory\}" on the one row suggested for this Mac's total memory; one line
+of facts separated by middle dots — size (mono), tier ("Light — for 8 GB Macs",
+"Balanced — for 16 GB or more", "Heavy — for 24 GB or more; about twice as slow
+as Balanced") and languages ("All languages" or "Languages: …"); "Made for
+\{needed\} or more; this Mac has \{memory\}" under it on a row whose
+`minMemoryGb` does not fit (ADR-0060; nothing is disabled); "Size not verified
+yet" on an unverified entry; the download panel; and on the right the state: "In
+use" (green) on the selected row once it is on disk with the engine ready,
+"Installed" for any other row on disk, "Not downloaded" otherwise. The radio's
+name is "Use \{model\} next session"; a selected row that is not downloaded
+keeps its radio and says "Not downloaded". "Selection pauses while a session is
+running." while one is. Footnote: "Answers are written on this Mac. Nothing is
+sent anywhere." Unlike Home, "This Mac" stays selectable here even when no model
+is ready: an Ask then gets an honest refusal rather than a greyed option.
 
 The default local model is `qwen3.5-4b-instruct`
 (`DEFAULT_LLM_MODEL_ID`, `shared/models/llm-catalog.ts`); verified entries are
