@@ -34,9 +34,9 @@ see [Release and deploy](/features/release-and-deploy)).
 
 ## How it works
 
-1. **The web.** `/api/auth/*` and `/api/v1/*` on the web origin are proxied to the API Worker. The
-   session cookie therefore belongs to the web origin, and `BETTER_AUTH_URL` is the web origin, not
-   the API's.
+1. **The web.** `/api/auth/*` and `/api/v1/*` are proxied to the API Worker, so the session cookie
+   and `BETTER_AUTH_URL` belong to the web origin. `getAuthSession` passes on the cookies Better
+   Auth renews; a confirmed session is reused 5 min across tabs; a failed check is never "signed out".
 2. **Providers.** A provider is on only when both its id and its secret are set. There is no other
    switch.
 3. **The emailed link.**
