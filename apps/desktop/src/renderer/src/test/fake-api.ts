@@ -63,6 +63,10 @@ import {
   digestAwaitsRetry,
   type DesktopApi,
   emptySessionReview,
+  type CallAudioManifest,
+  type SaveExportInput,
+  type SessionReview,
+  type SessionReviewPatch,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
@@ -332,6 +336,14 @@ export function installFakeApi(
     panelMoved?: boolean;
     /** Seeds `panel.getTab()`. Defaults to the panel's own first tab, Thread. */
     panelTab?: PanelTab;
+    /** Seeds `callAudio.getManifest(sessionId)` per session id. Left out, no call has audio. */
+    callAudioManifests?: Record<string, CallAudioManifest>;
+    /** Seeds `callAudio.read()`: each call's part-1 files, by file kind. */
+    callAudioFiles?: Record<string, { audio?: Uint8Array; peaks?: Uint8Array }>;
+    /** What `callAudio.saveExport()` answers. Defaults to a saved path. */
+    saveExportResult?: { savedTo: string | null };
+    /** Seeds `sessionReview.get(sessionId)` per session id. */
+    sessionReviews?: Record<string, SessionReview>;
     /** Seeds `railPopover.getState()` — what the popover window draws. Defaults to closed (`null`). */
     railPopoverState?: RailPopoverState | null;
     /** What `railPopover.open()` resolves with. Defaults to `true`; `false` is main refusing a click that only dismissed that menu. */
@@ -553,8 +565,26 @@ export function installFakeApi(
     fields?: LogFields;
     err?: LogRecord["err"];
   }[];
+  /** Call audio manifests by session id; `callAudio.delete` turns one into `deleted`. */
+  callAudioManifests: Record<string, CallAudioManifest>;
+  /** Every session id `callAudio.delete()` received, in order. */
+  callAudioDeleteCalls: string[];
+  /** Every `callAudio.saveExport()` input, in order. */
+  saveExportCalls: SaveExportInput[];
+  /** Every `callAudio.read()` input, in order. */
+  callAudioReadCalls: { sessionId: string; file: string; offset: number; length: number }[];
+  /** Reviews by session id; `sessionReview.patch` applies to them like main does. */
+  sessionReviews: Record<string, SessionReview>;
+  /** Every `sessionReview.patch()` input, in order. */
+  sessionReviewPatches: SessionReviewPatch[];
 } {
   const state = {
+    callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
+    callAudioDeleteCalls: [] as string[],
+    saveExportCalls: [] as SaveExportInput[],
+    callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
+    sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
+    sessionReviewPatches: [] as SessionReviewPatch[],
     settings: {
       locale: "en",
       theme: "system",
@@ -852,6 +882,7 @@ export function installFakeApi(
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const historyChangedListeners = new Set<() => void>();
+  const callAudioChangedListeners = new Set<(sessionId: string) => void>();
   const meetingsChangedListeners = new Set<() => void>();
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -1772,21 +1803,67 @@ export function installFakeApi(
         state.logRecords = [...state.logRecords, input];
       },
     },
-    // Call audio (`call-audio.ts`): a store-less fake. No call has audio and
-    // every write is accepted; a test that needs a manifest overrides these.
+    // Call audio (`call-audio.ts`): a store-less fake. By default no call has
+    // audio and every write is accepted; `callAudioManifests`/`callAudioFiles`
+    // seed a stored call's audio for the Call replay tests.
     callAudio: {
       beginPart: async () => ({ partIndex: 0 }),
       write: async () => {},
       endPart: async () => {},
-      getManifest: async () => null,
-      read: async () => new Uint8Array(0),
-      delete: async () => {},
-      saveExport: async () => ({ savedTo: null }),
-      onChanged: () => () => {},
+      getManifest: async (sessionId: string) => state.callAudioManifests[sessionId] ?? null,
+      read: async (input) => {
+        state.callAudioReadCalls = [
+          ...state.callAudioReadCalls,
+          {
+            sessionId: input.sessionId,
+            file: input.file,
+            offset: input.offset,
+            length: input.length,
+          },
+        ];
+        const bytes = initial.callAudioFiles?.[input.sessionId]?.[input.file];
+        if (!bytes) return new Uint8Array(0);
+        return bytes.slice(input.offset, input.offset + input.length);
+      },
+      delete: async (sessionId: string) => {
+        state.callAudioDeleteCalls = [...state.callAudioDeleteCalls, sessionId];
+        const manifest = state.callAudioManifests[sessionId];
+        if (manifest) {
+          state.callAudioManifests[sessionId] = {
+            ...manifest,
+            status: "deleted",
+            deletedAt: Date.now(),
+            deleteReason: "user",
+          };
+        }
+        for (const listener of callAudioChangedListeners) listener(sessionId);
+      },
+      saveExport: async (input) => {
+        state.saveExportCalls = [...state.saveExportCalls, input];
+        return (
+          initial.saveExportResult ?? { savedTo: `/Users/test/Downloads/${input.suggestedName}` }
+        );
+      },
+      onChanged: (listener: (sessionId: string) => void) => {
+        callAudioChangedListeners.add(listener);
+        return () => callAudioChangedListeners.delete(listener);
+      },
     },
     sessionReview: {
-      get: async () => emptySessionReview(),
-      patch: async () => emptySessionReview(),
+      get: async (sessionId: string) => state.sessionReviews[sessionId] ?? emptySessionReview(),
+      patch: async (input: SessionReviewPatch) => {
+        state.sessionReviewPatches = [...state.sessionReviewPatches, input];
+        const current = state.sessionReviews[input.sessionId] ?? emptySessionReview();
+        const flagged = { ...current.flagged };
+        const edits = { ...current.edits };
+        if (input.flagged === true) flagged[input.key] = true;
+        if (input.flagged === false) delete flagged[input.key];
+        if (typeof input.editedText === "string") edits[input.key] = input.editedText;
+        if (input.editedText === null) delete edits[input.key];
+        const next: SessionReview = { version: 1, flagged, edits };
+        state.sessionReviews[input.sessionId] = next;
+        return next;
+      },
     },
   };
 

@@ -12,6 +12,7 @@ import type { CallProps } from "./call-props";
 import { SummarySection, TranscriptSection, digestActionKey, digestStatusKey } from "./call-record";
 import { useCallText } from "./call-text";
 import styles from "./history.module.css";
+import { ReplayPage } from "@renderer/features/replay/replay-page";
 import { AddToThreadDialog } from "./thread-dialogs";
 import { useSessionEvents } from "./use-session-history";
 
@@ -20,9 +21,10 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * One call on its own page, in the History pane: back link, title, meta line
- * and actions, then Summary (full width) beside-and-below Answers and
- * Transcript. Each card scrolls inside itself, so a long call never makes
+ * One call on its own page, in the History pane: the Call replay (back link,
+ * title, meta line, actions, lanes, transport and the transcript panel), then
+ * Summary (full width) beside-and-below Answers and the full record
+ * (Transcript, closed by default: screenshots and Copy transcript). Each card scrolls inside itself, so a long call never makes
  * the page itself unmanageable. Answers are listed once, in their own card;
  * the Transcript card shows only what was said and seen.
  */
@@ -82,25 +84,25 @@ export function CallPage({
   };
 
   return (
-    <div className={styles.callPage}>
-      <button type="button" className={styles.backLink} onClick={onBack}>
-        {t("history.backTo", { name: backLabel })}
-      </button>
-
-      <header className={styles.detailHeader}>
-        <div className={styles.detailTitleBlock}>
-          <h2 className={styles.detailTitle}>{label}</h2>
-          <p className={styles.callPageMeta}>
-            <span className={styles.mono}>
-              {t("history.callPageMeta", {
-                meta,
-                thread: thread ? thread.name : t("history.unassignedName"),
-              })}
-            </span>
-            <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
-          </p>
-        </div>
-        <div className={styles.threadActions}>
+    <ReplayPage
+      call={call}
+      events={events}
+      title={label}
+      backLabel={backLabel}
+      onBack={onBack}
+      meta={
+        <p className={styles.callPageMeta}>
+          <span className={styles.mono}>
+            {t("history.callPageMeta", {
+              meta,
+              thread: thread ? thread.name : t("history.unassignedName"),
+            })}
+          </span>
+          <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
+        </p>
+      }
+      actions={
+        <>
           {thread ? (
             <Button
               type="button"
@@ -119,14 +121,16 @@ export function CallPage({
           <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
             {t("history.deleteCalls")}
           </Button>
-        </div>
-      </header>
-      {error && (
-        <p className={styles.digestError} role="alert">
-          {error}
-        </p>
-      )}
-
+        </>
+      }
+      notice={
+        error && (
+          <p className={styles.digestError} role="alert">
+            {error}
+          </p>
+        )
+      }
+    >
       <div className={styles.callGrid}>
         <div className={styles.callGridWide}>
           <SummarySection
@@ -170,7 +174,7 @@ export function CallPage({
           )}
         </section>
 
-        <TranscriptSection events={events} shown={spoken} loading={loading} />
+        <TranscriptSection events={events} shown={spoken} loading={loading} collapsible />
       </div>
 
       {picking && (
@@ -202,6 +206,6 @@ export function CallPage({
           }}
         />
       )}
-    </div>
+    </ReplayPage>
   );
 }

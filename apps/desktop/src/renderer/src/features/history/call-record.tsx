@@ -78,14 +78,18 @@ export function TranscriptSection({
   events,
   shown,
   loading,
+  collapsible = false,
 }: {
   events: readonly SessionEvent[];
   shown: readonly SessionEvent[];
   loading: boolean;
+  /** Starts closed behind Show/Hide (the Call replay already shows the words above it). */
+  collapsible?: boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(!collapsible);
   // Resets the "Copied" mark after a moment, and drops the timer if the card
   // closes first.
   useEffect(() => {
@@ -130,8 +134,18 @@ export function TranscriptSection({
           )}
           {copied ? t("history.copied") : t("history.copyTranscript")}
         </Button>
+        {collapsible && (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? t("history.hideTranscript") : t("history.showTranscript")}
+          </Button>
+        )}
       </div>
-      {loading ? (
+      {!open ? null : loading ? (
         <p className={styles.loadingHint}>
           <YuiFace state="looking" size={28} />
           {t("history.loading")}

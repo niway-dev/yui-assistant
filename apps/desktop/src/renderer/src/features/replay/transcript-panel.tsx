@@ -1,0 +1,516 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { useTranslations } from "@invisible-assistant/i18n";
+import { ArrowDown, CircleAlert, Flag, Pencil, Repeat, SpellCheck } from "lucide-react";
+import type { CallAudioTrack } from "@shared/types";
+import {
+  displayText,
+  formatClock,
+  needsReview,
+  splitAtWord,
+  type ReplaySegment,
+} from "./replay-transcript";
+import styles from "./replay.module.css";
+
+export type TranscriptFilter = "all" | "me" | "them" | "flagged";
+
+/** Above this many rows the list renders only what is on screen. */
+export const VIRTUALIZE_ABOVE_ROWS = 300;
+const ESTIMATED_ROW_PX = 56;
+const ESTIMATED_HEADER_PX = 30;
+const OVERSCAN_PX = 600;
+/** jsdom and a not-yet-laid-out list report 0; assume a typical panel height. */
+const FALLBACK_VIEWPORT_PX = 600;
+
+type ListItem =
+  | { kind: "header"; key: string; track: CallAudioTrack }
+  | { kind: "row"; key: string; segment: ReplaySegment };
+
+export interface TranscriptPanelProps {
+  segments: readonly ReplaySegment[];
+  activeKey: string | null;
+  positionMs: number;
+  playing: boolean;
+  /** Whole minutes of the call, for the stats line. */
+  minutes: number;
+  /** Audio is available: rows seek and play, "Play this" is offered. */
+  canPlay: boolean;
+  /** Tracks the call did not capture: their filter chip is hidden. */
+  missingTracks: readonly CallAudioTrack[];
+  review: boolean;
+  onReviewChange: (review: boolean) => void;
+  filter: TranscriptFilter;
+  onFilterChange: (filter: TranscriptFilter) => void;
+  onPlayFrom: (segment: ReplaySegment) => void;
+  onLoop: (segment: ReplaySegment) => void;
+  onToggleFlag: (segment: ReplaySegment) => void;
+  /** `null` restores the original text. */
+  onSaveEdit: (segment: ReplaySegment, editedText: string | null) => void;
+}
+
+function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "flagged":
+      return needsReview(segment);
+    default:
+      return segment.track === filter;
+  }
+}
+
+function itemsOf(segments: readonly ReplaySegment[]): ListItem[] {
+  const items: ListItem[] = [];
+  let lastTrack: CallAudioTrack | null = null;
+  for (const segment of segments) {
+    if (segment.track !== lastTrack) {
+      items.push({ kind: "header", key: `turn-${segment.key}`, track: segment.track });
+      lastTrack = segment.track;
+    }
+    items.push({ kind: "row", key: segment.key, segment });
+  }
+  return items;
+}
+
+/**
+ * The replay's right-hand transcript: stats, Review, filters, and the rows
+ * grouped by turn. The active row follows the playhead until the person
+ * scrolls; then "Jump to now" brings it back. Long calls render only the
+ * rows on screen (a measured-height window, no dependency).
+ */
+export function TranscriptPanel(props: TranscriptPanelProps) {
+  const {
+    segments,
+    activeKey,
+    playing,
+    minutes,
+    missingTracks,
+    review,
+    onReviewChange,
+    filter,
+    onFilterChange,
+  } = props;
+  const t = useTranslations();
+
+  const counts = useMemo(
+    () => ({
+      all: segments.length,
+      me: segments.filter((segment) => segment.track === "me").length,
+      them: segments.filter((segment) => segment.track === "them").length,
+      flagged: segments.filter(needsReview).length,
+    }),
+    [segments],
+  );
+  const shown = useMemo(
+    () => segments.filter((segment) => matches(segment, filter)),
+    [segments, filter],
+  );
+  const items = useMemo(() => itemsOf(shown), [shown]);
+
+  const filters: { id: TranscriptFilter; label: string }[] = [
+    { id: "all", label: t("replay.filterAll") },
+    { id: "me", label: t("replay.filterMe") },
+    { id: "them", label: t("replay.filterThem") },
+    { id: "flagged", label: t("replay.filterFlagged") },
+  ];
+
+  return (
+    <aside className={styles.panel} aria-label={t("replay.transcriptLabel")}>
+      <div className={styles.panelHead}>
+        <div className={styles.panelStatsRow}>
+          <span className={styles.panelStats}>
+            {t("replay.stats", { minutes, segments: counts.all, flagged: counts.flagged })}
+          </span>
+          <span className={styles.spacer} />
+          <button
+            type="button"
+            className={styles.reviewToggle}
+            aria-pressed={review}
+            onClick={() => onReviewChange(!review)}
+          >
+            <SpellCheck size={13} aria-hidden="true" />
+            {t("replay.review")}
+          </button>
+        </div>
+        <div className={styles.segmented} role="group" aria-label={t("replay.filters")}>
+          {filters
+            .filter((chip) => !(missingTracks as readonly string[]).includes(chip.id))
+            .map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                className={styles.segment}
+                aria-pressed={filter === chip.id}
+                onClick={() => onFilterChange(chip.id)}
+              >
+                {chip.label}
+                {counts[chip.id] > 0 && (
+                  <span className={styles.segmentCount}>{counts[chip.id]}</span>
+                )}
+              </button>
+            ))}
+        </div>
+      </div>
+
+      <TranscriptList
+        {...props}
+        items={items}
+        rowCount={shown.length}
+        empty={
+          shown.length === 0 ? (
+            filter === "flagged" ? (
+              <div className={styles.emptyState}>
+                <p className={styles.emptyTitle}>{t("replay.flaggedEmptyTitle")}</p>
+                <p className={styles.emptyBody}>{t("replay.flaggedEmptyBody")}</p>
+              </div>
+            ) : (
+              <div className={styles.emptyState}>
+                <p className={styles.emptyBody}>{t("replay.transcriptEmpty")}</p>
+              </div>
+            )
+          ) : null
+        }
+        activeKey={activeKey}
+        playing={playing}
+      />
+    </aside>
+  );
+}
+
+function TranscriptList({
+  items,
+  rowCount,
+  empty,
+  activeKey,
+  playing,
+  ...rowProps
+}: TranscriptPanelProps & { items: ListItem[]; rowCount: number; empty: ReactNode }) {
+  const t = useTranslations();
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [follow, setFollow] = useState(true);
+  const [editing, setEditing] = useState<string | null>(null);
+
+  const virtual = rowCount > VIRTUALIZE_ABOVE_ROWS;
+  const heights = useRef(new Map<string, number>());
+  const [measureVersion, setMeasureVersion] = useState(0);
+  const [viewport, setViewport] = useState({ top: 0, height: 0 });
+
+  const offsets = useMemo(() => {
+    const result: number[] = [];
+    let at = 0;
+    for (const item of items) {
+      result.push(at);
+      at +=
+        heights.current.get(item.key) ??
+        (item.kind === "header" ? ESTIMATED_HEADER_PX : ESTIMATED_ROW_PX);
+    }
+    result.push(at);
+    return result;
+    // `measureVersion` re-reads the measured heights.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, measureVersion]);
+
+  let first = 0;
+  let last = items.length;
+  if (virtual) {
+    const height = viewport.height || FALLBACK_VIEWPORT_PX;
+    const from = viewport.top - OVERSCAN_PX;
+    const to = viewport.top + height + OVERSCAN_PX;
+    while (first < items.length && offsets[first + 1]! < from) first += 1;
+    last = first;
+    while (last < items.length && offsets[last]! <= to) last += 1;
+  }
+
+  const measure = useCallback(
+    (key: string) => (element: HTMLLIElement | null) => {
+      if (!virtual || !element) return;
+      const height = element.offsetHeight;
+      if (height > 0 && heights.current.get(key) !== height) {
+        heights.current.set(key, height);
+        setMeasureVersion((n) => n + 1);
+      }
+    },
+    [virtual],
+  );
+
+  const onScroll = (): void => {
+    const element = scrollerRef.current;
+    if (element && virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
+  };
+
+  const scrollToActive = useCallback(() => {
+    const element = scrollerRef.current;
+    if (!element || !activeKey) return;
+    const index = items.findIndex((item) => item.key === activeKey);
+    if (index < 0) return;
+    let top: number;
+    if (virtual) top = offsets[index]!;
+    else {
+      const row = element.querySelector<HTMLElement>(`[data-key="${CSS.escape(activeKey)}"]`);
+      top = row ? row.offsetTop : 0;
+    }
+    element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
+    if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
+  }, [activeKey, items, offsets, virtual]);
+
+  useLayoutEffect(() => {
+    if (follow) scrollToActive();
+    // Follow the active row, not every re-measure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeKey, follow]);
+
+  // A filter change shows a different list: start following again.
+  useEffect(() => setFollow(true), [rowProps.filter]);
+
+  const stopFollowing = (): void => setFollow(false);
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key))
+      stopFollowing();
+  };
+
+  const rendered = items.slice(first, last);
+
+  return (
+    <div className={styles.listWrap}>
+      <div
+        ref={scrollerRef}
+        className={styles.list}
+        data-testid="replay-transcript-scroller"
+        onScroll={onScroll}
+        onWheel={stopFollowing}
+        onTouchMove={stopFollowing}
+        onKeyDown={onKeyDown}
+      >
+        {empty}
+        {items.length > 0 && (
+          <ul className={styles.rows} data-virtual={virtual || undefined}>
+            {virtual && first > 0 && <li aria-hidden="true" style={{ height: offsets[first] }} />}
+            {rendered.map((item) =>
+              item.kind === "header" ? (
+                <li
+                  key={item.key}
+                  ref={measure(item.key)}
+                  className={styles.turnHeader}
+                  data-track={item.track}
+                >
+                  <span className={styles.turnDot} aria-hidden="true" />
+                  {item.track === "me" ? t("replay.speakerMe") : t("replay.speakerThem")}
+                </li>
+              ) : (
+                <TranscriptRow
+                  key={item.key}
+                  rowRef={measure(item.key)}
+                  segment={item.segment}
+                  active={item.key === activeKey}
+                  editing={editing === item.key}
+                  onEdit={(on) => setEditing(on ? item.key : null)}
+                  {...rowProps}
+                  onPlayFrom={(segment) => {
+                    setFollow(true);
+                    rowProps.onPlayFrom(segment);
+                  }}
+                />
+              ),
+            )}
+            {virtual && last < items.length && (
+              <li aria-hidden="true" style={{ height: offsets[items.length]! - offsets[last]! }} />
+            )}
+          </ul>
+        )}
+      </div>
+      {!follow && playing && activeKey && (
+        <button
+          type="button"
+          className={styles.jumpPill}
+          onClick={() => {
+            setFollow(true);
+            scrollToActive();
+          }}
+        >
+          <ArrowDown size={12} aria-hidden="true" />
+          {t("replay.jumpToNow")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TranscriptRow({
+  rowRef,
+  segment,
+  active,
+  editing,
+  onEdit,
+  positionMs,
+  canPlay,
+  review,
+  onPlayFrom,
+  onLoop,
+  onToggleFlag,
+  onSaveEdit,
+}: Pick<
+  TranscriptPanelProps,
+  "positionMs" | "canPlay" | "review" | "onPlayFrom" | "onLoop" | "onToggleFlag" | "onSaveEdit"
+> & {
+  rowRef: (element: HTMLLIElement | null) => void;
+  segment: ReplaySegment;
+  active: boolean;
+  editing: boolean;
+  onEdit: (on: boolean) => void;
+}) {
+  const t = useTranslations();
+  const text = displayText(segment);
+  const flaggedForReview = review && needsReview(segment);
+  const time = formatClock(segment.startMs);
+
+  let body: ReactNode = text;
+  if (active) {
+    const span = Math.max(1, segment.endMs - segment.startMs);
+    const parts = splitAtWord(text, (positionMs - segment.startMs) / span);
+    body = (
+      <>
+        {parts.before}
+        <mark className={styles.word}>{parts.word}</mark>
+        {parts.after}
+      </>
+    );
+  }
+
+  const content = (
+    <>
+      <span className={styles.rowTime}>{time}</span>
+      <span className={styles.rowText} data-review={flaggedForReview || undefined}>
+        {body}
+      </span>
+    </>
+  );
+
+  return (
+    <li
+      ref={rowRef}
+      className={styles.row}
+      data-key={segment.key}
+      data-track={segment.track}
+      data-active={active || undefined}
+      aria-current={active ? "true" : undefined}
+    >
+      <div className={styles.rowLine}>
+        {canPlay ? (
+          <button type="button" className={styles.rowMain} onClick={() => onPlayFrom(segment)}>
+            {content}
+          </button>
+        ) : (
+          <div className={styles.rowMain}>{content}</div>
+        )}
+        {flaggedForReview && (
+          <span className={styles.rowAlert} role="img" aria-label={t("replay.mayBeWrong")}>
+            <CircleAlert size={12} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      {segment.editedText !== undefined && !editing && (
+        <span className={styles.editedBadge} tabIndex={0}>
+          {t("replay.edited")}
+          <span className={styles.tooltip} role="tooltip">
+            {t("replay.originalText", { text: segment.text })}
+          </span>
+        </span>
+      )}
+      {editing ? (
+        <InlineEditor
+          segment={segment}
+          onCancel={() => onEdit(false)}
+          onSave={(value) => {
+            onEdit(false);
+            onSaveEdit(segment, value);
+          }}
+        />
+      ) : (
+        // Always in the DOM; CSS reveals them on hover or keyboard focus.
+        <div className={styles.rowActions}>
+          {canPlay && (
+            <button type="button" className={styles.rowAction} onClick={() => onLoop(segment)}>
+              <Repeat size={11} aria-hidden="true" />
+              {t("replay.playThis")}
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.rowAction}
+            aria-pressed={segment.flagged}
+            onClick={() => onToggleFlag(segment)}
+          >
+            <Flag size={11} aria-hidden="true" />
+            {segment.flagged ? t("replay.unmarkWrong") : t("replay.markWrong")}
+          </button>
+          <button type="button" className={styles.rowAction} onClick={() => onEdit(true)}>
+            <Pencil size={11} aria-hidden="true" />
+            {t("replay.editText")}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function InlineEditor({
+  segment,
+  onSave,
+  onCancel,
+}: {
+  segment: ReplaySegment;
+  onSave: (value: string | null) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations();
+  const [value, setValue] = useState(displayText(segment));
+
+  const save = (): void => {
+    const trimmed = value.trim();
+    // Saving the original (or nothing) is the same as having no edit.
+    onSave(trimmed === "" || trimmed === segment.text ? null : trimmed);
+  };
+
+  return (
+    <div className={styles.editor}>
+      <textarea
+        className={styles.editorInput}
+        aria-label={t("replay.editLabel")}
+        value={value}
+        autoFocus
+        rows={2}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape") onCancel();
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            save();
+          }
+        }}
+      />
+      <div className={styles.editorActions}>
+        {segment.editedText !== undefined && (
+          <button type="button" className={styles.rowAction} onClick={() => onSave(null)}>
+            {t("replay.restoreOriginal")}
+          </button>
+        )}
+        <span className={styles.spacer} />
+        <button type="button" className={styles.rowAction} onClick={onCancel}>
+          {t("replay.cancel")}
+        </button>
+        <button type="button" className={styles.rowActionPrimary} onClick={save}>
+          {t("replay.save")}
+        </button>
+      </div>
+    </div>
+  );
+}
