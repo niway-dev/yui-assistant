@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.7.0...web-v0.8.0) (2026-10-24)
+
+
+### Features
+
+* **web:** mute the microphone from the live-session rail (packages/i18n, fb21fe3e) ([41bd1bc](https://github.com/csdev19/invisible-assistant/commit/41bd1bc35d3c2e245980a7e3267bdb60f3acc202))
+* **web:** seat the mute toggle in the ME meter row, as the design does (packages/i18n, fe7eca4e) ([77b8ae6](https://github.com/csdev19/invisible-assistant/commit/77b8ae63dc68b44de9cd59e287aba790b9e1bcc3))
+
 ## [0.7.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.6.0...web-v0.7.0) (2026-10-23)
 
 
