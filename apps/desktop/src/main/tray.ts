@@ -11,8 +11,14 @@ const LOCALE_LABEL_KEY: Record<Locale, "language.en" | "language.es"> = {
 };
 
 export interface AppTray {
-  /** Rebuild the menu — call it whenever settings change. */
+  /** Rebuild the menu — call it whenever settings change. A no-op while the icon is off the bar. */
   refresh: () => void;
+  /**
+   * Put the tray icon on the menu bar / notification area, or take it off.
+   * Electron's `Tray` has no hide, so "off" destroys it and "on" creates a new
+   * one with the current menu. Idempotent.
+   */
+  setVisible: (visible: boolean) => void;
   destroy: () => void;
 }
 
@@ -20,6 +26,12 @@ export interface AppTray {
  * The tray menu is why the main process needs i18n at all: it is native chrome
  * drawn by the OS, so React never sees it. `createAppTranslator` reads the same
  * catalog the renderer uses, without pulling in React.
+ *
+ * The icon is created visible and is taken off the bar for the whole session
+ * (ADR-0079): the menu bar is drawn by the OS, outside every window's content
+ * protection, so a tray icon is the one piece of Yui a screen share would
+ * always show. The router flips it through the same presence switch as the
+ * Dock icon (`appSwitcherPresence` in `src/main/index.ts`).
  */
 export function createTray(params: {
   /** "Show" brings the app forward — which window that means is the window router's decision, never the tray's (spec "Window lifecycle"). */
@@ -36,9 +48,10 @@ export function createTray(params: {
   // it for light and dark mode instead of showing a fixed colour.
   const image = nativeImage.createFromPath(join(__dirname, "../../resources/tray.png"));
   if (process.platform === "darwin") image.setTemplateImage(true);
-  const tray = new Tray(image);
+  let tray: Tray | null = null;
 
   const refresh = (): void => {
+    if (tray === null) return;
     const { locale } = getSettings();
     const t = createAppTranslator(locale);
 
@@ -62,7 +75,22 @@ export function createTray(params: {
     );
   };
 
-  refresh();
+  const destroy = (): void => {
+    tray?.destroy();
+    tray = null;
+  };
 
-  return { refresh, destroy: () => tray.destroy() };
+  const setVisible = (visible: boolean): void => {
+    if (visible === (tray !== null)) return;
+    if (!visible) {
+      destroy();
+      return;
+    }
+    tray = new Tray(image);
+    refresh();
+  };
+
+  setVisible(true);
+
+  return { refresh, setVisible, destroy };
 }

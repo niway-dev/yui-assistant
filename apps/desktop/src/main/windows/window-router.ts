@@ -10,9 +10,10 @@ export interface RoutedWindow {
 }
 
 /**
- * Whether the app is listed where the OS lists running apps — on macOS, the
- * Dock and the Cmd+Tab switcher. Narrowed to one method for the same reason
- * `RoutedWindow` is: the router decides *when*, the composer supplies *how*.
+ * Whether the app is listed where the OS shows a running app — on macOS the
+ * Dock, the Cmd+Tab switcher and the tray icon in the menu bar (ADR-0079).
+ * Narrowed to one method for the same reason `RoutedWindow` is: the router
+ * decides *when*, the composer supplies *how*.
  */
 export interface AppSwitcherPresence {
   setListed(listed: boolean): void;
@@ -75,11 +76,12 @@ export interface WindowRouter {
  * nobody. Only `main` and `panel` are ever hidden, and only by the session
  * lifecycle or `togglePanel`.
  *
- * The app's presence in the OS app switcher follows the same predicate as
- * the surface does: listed while the base app is the surface — someone
- * configuring the app must be able to Cmd+Tab back to it — and unlisted for
- * as long as the widget is. `showBase()` during a session does not relist it:
- * the session is still running, and that is what the presence tracks.
+ * The app's presence in the OS (app switcher and tray icon) follows the same
+ * predicate as the surface does: listed while the base app is the surface —
+ * someone configuring the app must be able to Cmd+Tab back to it — and
+ * unlisted for as long as the widget is. `showBase()` during a session does
+ * not relist it: the session is still running, and that is what the presence
+ * tracks.
  *
  * A closure over `sessionActive`, `panelVisible` and the three windows — no
  * Electron import, no side effects beyond `show`/`hide` on the windows it
