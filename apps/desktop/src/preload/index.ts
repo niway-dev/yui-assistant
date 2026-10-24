@@ -284,6 +284,7 @@ const api: DesktopApi = {
     start: (profileSlug: string, settings?: SessionSettings) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug, settings),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.sessionClose),
+    continue: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionContinue, sessionId),
     onDigestStarted: (listener: (sessionId: string) => void) => {
       const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
       ipcRenderer.on(IPC_CHANNELS.sessionDigestStarted, handler);

@@ -12,7 +12,7 @@ import type { RecorderPipeline } from "./opus-mka-pipeline";
 const STARTED_AT = 1_000_000;
 const FRAME = new Float32Array(320).fill(0.5);
 
-function rig(audioMode: "both" | "microphone" = "both") {
+function rig(audioMode: "both" | "microphone" = "both", partIndex?: number) {
   let now = STARTED_AT;
   let listener: CaptureFrameListener | null = null;
   let tick: (() => void) | null = null;
@@ -73,7 +73,15 @@ function rig(audioMode: "both" | "microphone" = "both") {
       tick = null;
     },
   };
-  const recorder = createCallRecorder({ sessionId: "s1", startedAt: STARTED_AT, audioMode }, deps);
+  const recorder = createCallRecorder(
+    {
+      sessionId: "s1",
+      startedAt: STARTED_AT,
+      audioMode,
+      ...(partIndex !== undefined ? { partIndex } : {}),
+    },
+    deps,
+  );
   return {
     recorder,
     calls,
@@ -99,6 +107,18 @@ beforeEach(() => {
 });
 
 describe("call recorder", () => {
+  it("begins the call's own part for a resumed call, so main writes part-2 and not a second part-1", async () => {
+    const r = rig("both", 1);
+    await r.recorder.start();
+    expect(r.begun[0]).toMatchObject({ sessionId: "s1", startedAt: STARTED_AT, partIndex: 1 });
+  });
+
+  it("leaves the part index to main for a call never resumed", async () => {
+    const r = rig();
+    await r.recorder.start();
+    expect(r.begun[0]).not.toHaveProperty("partIndex");
+  });
+
   it("opens a part with one track per captured channel, me before them", async () => {
     const r = rig();
     expect(await r.recorder.start()).toBe(true);

@@ -8,6 +8,7 @@ import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import {
   IPC_CHANNELS,
+  callAudioMs,
   llmCatalogEntry,
   SESSION_ENDED_CARD_MS,
   type AppSurface,
@@ -43,6 +44,7 @@ import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
 import { registerCallAudioIpc } from "./ipc/call-audio.ipc";
 import { createCallAudioStore } from "./call-audio/call-audio-store";
+import { registerSessionAutoClose } from "./session/auto-close";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/session-display";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
@@ -453,11 +455,17 @@ async function bootstrap(): Promise<void> {
   // here (not inside `session.ipc.ts`) because they must be supplied at
   // *construction* time, before `registerSessionIpc` ever runs — see
   // `session.ipc.ts`'s own doc comment for the full reasoning.
+  // One store for the whole app: `registerCallAudioIpc` below records through
+  // it, and the session manager reads a call's recorded audio from it to hold
+  // the 8 h limit on continuing a call (ADR-0083).
+  const callAudioStore = createCallAudioStore(sessionsRoot);
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,
     resolveProvider: resolveProviderForDigest,
     defaultSettings: () => sessionSettingsFrom(settings.get()),
+    getCallAudioMs: async (sessionId) =>
+      callAudioMs(await callAudioStore.readManifest(sessionId).catch(() => null)),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
     },
@@ -874,7 +882,7 @@ async function bootstrap(): Promise<void> {
   // and the export dialog the main window, both of which exist from here on.
   // Launch runs crash recovery and retention once, then retention every 24 h.
   const callAudioIpc = registerCallAudioIpc({
-    store: createCallAudioStore(sessionsRoot),
+    store: callAudioStore,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
     isSessionWindow: (sender) =>
       !overlay.window.isDestroyed() && sender === overlay.window.webContents,
@@ -1020,9 +1028,18 @@ async function bootstrap(): Promise<void> {
   // screen to the session window, and closing one aborts every in-flight ask
   // and then invalidates the run before the durable close, so no in-flight
   // result can land in a session that is already closed.
-  registerSessionIpc({
+  // A part ends by itself after a long sleep or at 8 h (ADR-0083), through
+  // the same close path as End, so the digest runs. Quit is in `will-quit`.
+  const autoClose = registerSessionAutoClose({
+    powerMonitor,
+    getCurrentSession: () => sessionManager.getCurrentSession(),
+    appendEvent: (event) => threadIpc.appendAndBroadcast(event),
+    close: (endReason) => sessionIpc.closeCurrent(endReason),
+  });
+  const sessionIpc = registerSessionIpc({
     sessionsRoot,
     sessionManager,
+    onChanged: () => autoClose.sync(),
     onStarted: (sessionId) => {
       // Seat the rail and dock the panel before either is shown, so neither
       // appears at a position left over from a previous layout.
@@ -1119,9 +1136,15 @@ async function bootstrap(): Promise<void> {
     void askIpc.abortAll();
     recapIpc.abortAll();
     sessionManager.abortDigests();
+    autoClose.dispose();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),
+      // Quitting ends the running part (ADR-0083): the durable close only.
+      // The digest was stopped above, so its `pending` mark is resumed on
+      // the next launch; a recording left open is completed by
+      // `recoverInterrupted` then.
+      sessionManager.closeSession("quit"),
     ]).finally(() => setImmediate(() => app.quit()));
   });
 

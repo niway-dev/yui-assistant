@@ -458,3 +458,86 @@ describe("registerSessionIpc", () => {
     expect(result.sessionId).toBeTypeOf("string");
   });
 });
+
+describe("session:continue (ADR-0083)", () => {
+  it("opens the next part, starts the engine and broadcasts the part like a start", async () => {
+    const started: string[] = [];
+    const changed: (CurrentSession | null)[] = [];
+    const manager = makeManager();
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager: manager,
+      onStarted: (id) => started.push(id),
+      onChanged: (session) => changed.push(session),
+    });
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "acme", DEFAULTS);
+    await invoke("session:close");
+    sentTo = [];
+    started.length = 0;
+
+    const result = await invoke("session:continue", sessionId);
+
+    expect(result).toEqual({ ok: true, sessionId });
+    expect(started).toEqual([sessionId]);
+    expect(sentTo).toHaveLength(1);
+    expect(sentTo[0]).toMatchObject({
+      channel: IPC_CHANNELS.sessionChanged,
+      payload: { sessionId, profileSlug: "acme", partIndex: 1 },
+    });
+    expect(changed.at(-1)).toMatchObject({ sessionId, partIndex: 1 });
+  });
+
+  it("answers a refusal without starting anything or broadcasting", async () => {
+    const started: string[] = [];
+    registerSessionIpc({
+      sessionsRoot,
+      sessionManager: makeManager(),
+      onStarted: (id) => started.push(id),
+    });
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "acme", DEFAULTS);
+    started.length = 0;
+    sentTo = [];
+
+    await expect(invoke("session:continue", sessionId)).resolves.toEqual({
+      ok: false,
+      reason: "another-active",
+    });
+    expect(started).toEqual([]);
+    expect(sentTo).toEqual([]);
+  });
+
+  it("rejects a malformed id at the boundary", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await expect(invoke("session:continue", 7)).rejects.toThrow(/non-empty sessionId/);
+  });
+
+  it("closeCurrent closes through the same path as session:close, with its reason", async () => {
+    const closing: string[] = [];
+    const closed: string[] = [];
+    const ipc = registerSessionIpc({
+      sessionsRoot,
+      sessionManager: makeManager(),
+      onClosing: async (id) => {
+        closing.push(id);
+      },
+      onClosed: (id) => closed.push(id),
+    });
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "acme", DEFAULTS);
+    await invoke("session:close");
+    await invoke("session:continue", sessionId);
+    closing.length = 0;
+    closed.length = 0;
+    sentTo = [];
+
+    await expect(ipc.closeCurrent("sleep")).resolves.toEqual({ sessionId });
+
+    expect(closing).toEqual([sessionId]);
+    expect(closed).toEqual([sessionId]);
+    expect(sentTo).toEqual([{ channel: IPC_CHANNELS.sessionChanged, payload: null }]);
+    const stored = JSON.parse(
+      await readFile(join(sessionsRoot, sessionId, "session.json"), "utf8"),
+    ) as { parts: { endReason?: string }[] };
+    expect(stored.parts[1]?.endReason).toBe("sleep");
+    await expect(ipc.closeCurrent("sleep")).resolves.toBeNull();
+  });
+});

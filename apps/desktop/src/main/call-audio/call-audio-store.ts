@@ -231,7 +231,13 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
       const { sessionId } = input;
       const existing = await readManifest(sessionId);
       const parts = existing && existing.status !== "deleted" ? existing.parts : [];
-      const partIndex = parts.length;
+      // A resumed call (ADR-0083) names its part, so `part-<n+1>/` matches
+      // the call's own part even when an earlier part recorded nothing.
+      const partIndex =
+        input.partIndex ?? parts.reduce((next, part) => Math.max(next, part.index + 1), 0);
+      if (parts.some((part) => part.index === partIndex)) {
+        throw new Error(`call-audio-store: part ${partIndex} of ${sessionId} was already recorded`);
+      }
       await mkdir(partDir(sessionId, partIndex), { recursive: true });
       const openFile = async (file: CallAudioFile): Promise<OpenFile> => ({
         handle: await open(filePath(sessionId, partIndex, file), "w"),

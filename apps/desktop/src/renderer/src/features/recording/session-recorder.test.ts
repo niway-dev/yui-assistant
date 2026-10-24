@@ -73,6 +73,30 @@ describe("session recorder", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it("records a resumed call's next part on the part's own clock, into its own part (ADR-0083)", async () => {
+    const created: unknown[] = [];
+    const recorder = createSessionRecorder((options) => {
+      created.push(options);
+      return fakeRecorder("s1");
+    });
+    await recorder.begin(session("s1", true));
+    await recorder.end();
+    await recorder.begin({ ...session("s1", true), partIndex: 1, partStartedAt: 90_000 });
+
+    expect(created).toEqual([
+      { sessionId: "s1", startedAt: 1_000, audioMode: "both" },
+      { sessionId: "s1", startedAt: 90_000, audioMode: "both", partIndex: 1 },
+    ]);
+  });
+
+  it("does not reuse part 1's recorder for part 2 of the same call", async () => {
+    const create = vi.fn(() => fakeRecorder("s1"));
+    const recorder = createSessionRecorder(create);
+    await recorder.begin(session("s1", true));
+    await recorder.begin({ ...session("s1", true), partIndex: 1, partStartedAt: 90_000 });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
   it("lets End close the session even when the recording never finishes", async () => {
     vi.useFakeTimers();
     try {

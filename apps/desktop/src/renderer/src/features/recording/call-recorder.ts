@@ -47,8 +47,10 @@ export type CallRecorderState =
 
 export interface CallRecorderOptions {
   sessionId: string;
-  /** The session's `startedAt` (epoch ms): `sessionMs = 0`. */
+  /** The part's start (epoch ms): `sessionMs = 0` inside it. The session's `startedAt` for its first part. */
   startedAt: number;
+  /** The call's part being recorded (ADR-0083); main writes `part-<n+1>/`. Absent = the next free part. */
+  partIndex?: number;
   audioMode: AudioMode;
   bitrate?: CallAudioBitrate;
 }
@@ -217,6 +219,7 @@ export function createCallRecorder(
         const begun = await deps.api.beginPart({
           sessionId,
           startedAt,
+          ...(options.partIndex !== undefined ? { partIndex: options.partIndex } : {}),
           sampleRate: created.sampleRate,
           bitrate,
           tracks,

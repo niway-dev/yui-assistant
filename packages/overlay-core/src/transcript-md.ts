@@ -14,6 +14,7 @@ import { formatClock } from "./bounded-transcript";
 import {
   gapSeconds,
   isGapEvent,
+  isPartEvent,
   isAskEvent,
   isChecklistEvent,
   isExplanationEvent,
@@ -134,6 +135,8 @@ export function renderTranscriptMarkdown(
       lines.push(
         `_[gap: ${gapSeconds(event)} s of ${who} not transcribed — ${event.reason}] (${formatTimestamp(event.t)})_`,
       );
+    } else if (isPartEvent(event)) {
+      lines.push(`## Part ${event.index + 1} · resumed ${formatTimestamp(event.t)}`);
     } else if (isExplanationEvent(event) && orphanExplanations.has(event)) {
       // No parent ask exists anywhere in this log — render at the orphan's
       // own chronological position, with the parent id it names so a reader

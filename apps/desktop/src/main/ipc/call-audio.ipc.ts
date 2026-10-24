@@ -67,6 +67,8 @@ function isBeginPartInput(value: unknown): value is CallAudioBeginPartInput {
     Number.isInteger(value["sampleRate"]) &&
     (value["sampleRate"] as number) > 0 &&
     (CALL_AUDIO_BITRATES as readonly unknown[]).includes(value["bitrate"]) &&
+    (value["partIndex"] === undefined ||
+      (Number.isSafeInteger(value["partIndex"]) && (value["partIndex"] as number) >= 0)) &&
     Array.isArray(tracks) &&
     tracks.length > 0 &&
     tracks.length <= 2 &&

@@ -8,6 +8,7 @@ import {
   type SessionSummary,
 } from "@shared/types";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
@@ -106,6 +107,8 @@ export function TranscriptSection({
       aboutTheCall: t("panel.aboutTheCall"),
       screenshot: t("thread.screenshotLabel"),
       recap: t("ask.recap"),
+      part: (index: number, at: number) =>
+        t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
     });
     await navigator.clipboard?.writeText(text);
     setCopied(true);

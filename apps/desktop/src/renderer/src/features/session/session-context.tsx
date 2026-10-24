@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { CurrentSession, SessionDigestFinishedPayload, SessionSettings } from "@shared/types";
+import type {
+  ContinueSessionResult,
+  CurrentSession,
+  SessionDigestFinishedPayload,
+  SessionSettings,
+} from "@shared/types";
 
 export interface DigestStatusEvent {
   sessionId: string;
@@ -18,6 +23,12 @@ export interface UseSessionResult {
   start: (profileSlug: string, settings?: SessionSettings) => Promise<void>;
   /** Resolves the instant the close IPC round-trips (real, not simulated) — the digest itself continues in the background; `lastDigestStatus` reports its progress. */
   close: () => Promise<void>;
+  /**
+   * Opens the next part of a closed call (ADR-0083); the rail opens like a
+   * Start. Answers main's result so the caller can say a refusal inline;
+   * `null` when the round trip itself failed (`error` says why).
+   */
+  continueCall: (sessionId: string) => Promise<ContinueSessionResult | null>;
   error: string | null;
 }
 
@@ -97,6 +108,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const continueCall = useCallback(
+    async (sessionId: string): Promise<ContinueSessionResult | null> => {
+      setError(null);
+      try {
+        // Like `start`: main broadcasts `session:changed` before this resolves.
+        return await window.api.session.continue(sessionId);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught));
+        return null;
+      }
+    },
+    [],
+  );
+
   const close = useCallback(async (): Promise<void> => {
     setError(null);
     try {
@@ -108,8 +133,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ currentSession, loading, lastDigestStatus, start, close, error }),
-    [currentSession, loading, lastDigestStatus, start, close, error],
+    () => ({ currentSession, loading, lastDigestStatus, start, close, continueCall, error }),
+    [currentSession, loading, lastDigestStatus, start, close, continueCall, error],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

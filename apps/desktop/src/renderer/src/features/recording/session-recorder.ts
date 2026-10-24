@@ -32,6 +32,8 @@ export function createSessionRecorder(
   stopTimeoutMs = RECORDER_STOP_TIMEOUT_MS,
 ): SessionRecorder {
   let current: CallRecorder | null = null;
+  /** Which part `current` records: a resumed call (ADR-0083) is the same session, a new part. */
+  let currentPart = 0;
   let detach: (() => void) | null = null;
   const listeners = new Set<() => void>();
   const notify = (): void => {
@@ -57,18 +59,22 @@ export function createSessionRecorder(
 
   return {
     begin: async (session) => {
-      if (current?.sessionId === session.sessionId) {
+      const partIndex = session.partIndex ?? 0;
+      if (current?.sessionId === session.sessionId && currentPart === partIndex) {
         await current.start();
         return;
       }
       if (current) void release(current);
       if (!sessionSavesCallAudio(session.settings)) return;
+      // Each part has its own file and its own timeline origin: the part's start.
       const recorder = create({
         sessionId: session.sessionId,
-        startedAt: session.startedAt,
+        startedAt: session.partStartedAt ?? session.startedAt,
         audioMode: session.settings.audioMode,
+        ...(session.partIndex !== undefined ? { partIndex: session.partIndex } : {}),
       });
       current = recorder;
+      currentPart = partIndex;
       detach = recorder.subscribe(notify);
       notify();
       try {

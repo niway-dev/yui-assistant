@@ -86,6 +86,7 @@ import {
   type RecapGenerateRequest,
   type RecapStreamEvent,
   type SessionChecklistSnapshot,
+  type ContinueSessionResult,
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
@@ -318,6 +319,8 @@ export function installFakeApi(
     sessionDigestBySessionId?: Record<string, string>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
     digestOutcome?: DigestRunOutcome;
+    /** What `session.continue(id)` answers (ADR-0083). Default: `ok` for a call in `sessionHistory`, which becomes current as its next part; `not-found` otherwise. */
+    continueResult?: ContinueSessionResult;
     /** Seeds `transcription.getState()`/`onStateChanged`, merged over the default idle state. */
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
@@ -421,6 +424,8 @@ export function installFakeApi(
   /** Every `(profileSlug, settings)` pair `session.start()` was called with, in order — `settings` is `undefined` for a call that omitted it. */
   sessionStarts: Array<{ profileSlug: string; settings?: SessionSettings }>;
   sessionCloseCalls: number;
+  /** Every session id `session.continue()` was called with, in order. */
+  sessionContinueCalls: string[];
   /** Every session id `session.generateDigest()` was called with, in order. */
   generateDigestCalls: string[];
   /** How many times `session.redigestFailed()` was called. The fake answers with the ids `digestAwaitsRetry` selects from `sessionHistory`, exactly as main does, and runs nothing. */
@@ -657,6 +662,7 @@ export function installFakeApi(
       settings?: SessionSettings;
     }>,
     sessionCloseCalls: 0,
+    sessionContinueCalls: [] as string[],
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
     panelVisible: initial.panelVisible ?? false,
@@ -1494,6 +1500,27 @@ export function installFakeApi(
           }, 0);
         }, 0);
         return { sessionId: closed.sessionId };
+      },
+      continue: async (sessionId: string): Promise<ContinueSessionResult> => {
+        state.sessionContinueCalls = [...state.sessionContinueCalls, sessionId];
+        const call = state.sessionHistory.find((summary) => summary.sessionId === sessionId);
+        const result: ContinueSessionResult =
+          initial.continueResult ??
+          (call ? { ok: true, sessionId } : { ok: false, reason: "not-found" });
+        if (result.ok && call) {
+          const partIndex = call.parts?.length ?? 1;
+          const session: CurrentSession = {
+            sessionId,
+            profileSlug: call.profileSlug,
+            startedAt: call.startedAt,
+            settings: state.defaultSessionSettings,
+            partIndex,
+            partStartedAt: DEFAULT_SESSION_STARTED_AT,
+          };
+          state.currentSession = session;
+          for (const listener of sessionChangedListeners) listener(session);
+        }
+        return result;
       },
       onDigestStarted: (listener) => {
         digestStartedListeners.add(listener);

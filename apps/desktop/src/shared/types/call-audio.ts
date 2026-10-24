@@ -147,11 +147,14 @@ export interface CallAudioManifest {
   deleteReason?: CallAudioDeleteReason;
 }
 
-/** `true` when there is audio to play right now. */
+/**
+ * `true` when there is audio to play right now: any finished part. A resumed
+ * call keeps its earlier parts playable while the next one records.
+ */
 export function callAudioAvailable(manifest: CallAudioManifest | null): boolean {
   return (
     manifest !== null &&
-    manifest.status === "complete" &&
+    manifest.status !== "deleted" &&
     manifest.parts.some((part) => part.durationMs !== null && part.tracks.length > 0)
   );
 }
@@ -160,8 +163,13 @@ export function callAudioAvailable(manifest: CallAudioManifest | null): boolean 
 
 export interface CallAudioBeginPartInput {
   sessionId: string;
-  /** Epoch ms the part's timeline starts at: the session's `startedAt`. */
+  /** Epoch ms the part's timeline starts at: the session's `startedAt` for part 0, the part's own start after a resume. */
   startedAt: number;
+  /**
+   * The call's part this audio belongs to (`CurrentSession.partIndex`, ADR-0083),
+   * so `part-<n+1>/` lines up with the call's own parts. Absent = the next free index.
+   */
+  partIndex?: number;
   sampleRate: number;
   bitrate: CallAudioBitrate;
   tracks: CallAudioTrackInfo[];

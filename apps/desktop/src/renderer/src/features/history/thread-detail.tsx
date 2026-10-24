@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { Check, ChevronRight, Copy } from "lucide-react";
 import { digestAwaitsRetry, type ProfileSummaryDto } from "@shared/types";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
@@ -106,6 +107,8 @@ export function ThreadDetail({
       aboutTheCall: t("panel.aboutTheCall"),
       screenshot: t("thread.screenshotLabel"),
       recap: t("ask.recap"),
+      part: (index: number, at: number) =>
+        t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
     };
     try {
       const calls = await Promise.all(

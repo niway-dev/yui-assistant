@@ -599,8 +599,10 @@
       "engineDown": "transcription was down",
       "inputLost": "the input disconnected",
       "contextStalled": "audio stopped arriving",
-      "sessionClosed": "the session ended first"
-    }
+      "sessionClosed": "the session ended first",
+      "macAsleep": "the Mac was asleep"
+    },
+    "partResumed": "Part {part} · resumed {time}"
   },
   "ask": {
     "stopRun": "Stop",
@@ -637,7 +639,15 @@
     "digestStarted": "Summarizing the session…",
     "digestComplete": "Summary saved to this profile's history.",
     "digestRefused": "Summary skipped — this profile is confidential and no local reasoning is available yet.",
-    "digestError": "The summary could not be generated."
+    "digestError": "The summary could not be generated.",
+    "continueRefused": {
+      "open": "This call is still running.",
+      "windowPassed": "This call ended more than 24 hours ago. Start a new call with this profile instead.",
+      "maxParts": "This call already has 10 parts. Start a new call with this profile instead.",
+      "maxAudio": "This call already has 8 hours of audio. Start a new call with this profile instead.",
+      "anotherActive": "Another call is running. End it before continuing this one.",
+      "notFound": "This call no longer exists."
+    }
   },
   "transcription": {
     "preparing": "Preparing transcription…",
@@ -745,7 +755,9 @@
     "summarizeMissing": "Summarize missing ({count})",
     "summarizeMissingRunning": "Summarizing {current} of {total}…",
     "showTranscript": "Show",
-    "hideTranscript": "Hide"
+    "hideTranscript": "Hide",
+    "continueCall": "Continue call",
+    "newCallWithProfile": "New call with this profile"
   },
   "home": {
     "title": "Start a session",
@@ -883,7 +895,10 @@
     "audioTileMicrophone": "{mic}",
     "audioTileBoth": "{mic} + call audio",
     "answersTileLocal": "This Mac · {model}",
-    "answersTileCloud": "{provider} · {model}"
+    "answersTileCloud": "{provider} · {model}",
+    "continueSuggestion": "Continue {profile}?",
+    "continueEnded": "Ended {minutes, plural, one {# min} other {# min}} ago",
+    "continuing": "Continuing…"
   },
   "widget": {
     "pause": "Pause",
@@ -1482,6 +1497,7 @@
     "deletedBody": "The transcript is complete; you can read it and export it.",
     "unfinishedTitle": "This call's audio was not finished.",
     "unfinishedBody": "Saving stopped before the call ended. The transcript is complete; you can read it and export it.",
-    "subtitleCard": "Subtitles"
+    "subtitleCard": "Subtitles",
+    "partClock": "Part {part} · {clock}"
   }
 }

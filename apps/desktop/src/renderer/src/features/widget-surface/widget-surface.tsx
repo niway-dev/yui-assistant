@@ -70,7 +70,11 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const audioRecording = useCallRecordingIndicator();
-  const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
+  // A resumed call (ADR-0083) times its current part, not the whole call.
+  const elapsed = useElapsed(
+    currentSession?.partStartedAt ?? currentSession?.startedAt ?? null,
+    capture.paused,
+  );
   const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const panelTab = usePanelTab();

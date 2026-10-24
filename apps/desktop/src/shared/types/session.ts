@@ -116,9 +116,13 @@ export function readSessionSettings(value: unknown): SessionSettings | null {
 export interface CurrentSession {
   sessionId: string;
   profileSlug: string;
-  /** Epoch ms; the widget's timer counts from here. */
+  /** Epoch ms the call started (its first part); the replay's timeline origin. */
   startedAt: number;
   settings: SessionSettings;
+  /** 0-based part of the call now running (ADR-0083). Absent = part 0. */
+  partIndex?: number;
+  /** Epoch ms the running part started; the rail's timer counts from here. Absent = `startedAt`. */
+  partStartedAt?: number;
 }
 
 /**

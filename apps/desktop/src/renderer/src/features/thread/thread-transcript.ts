@@ -11,6 +11,8 @@ export interface TranscriptLabels {
   aboutTheCall: string;
   screenshot: string;
   recap: string;
+  /** The line a resumed call's next part begins with (ADR-0083), already formatted ("Part 2 · resumed 13:40"). Absent: the row is left out. */
+  part?: (index: number, t: number) => string;
 }
 
 /**
@@ -48,6 +50,8 @@ function rowToText(row: ThreadRow, locale: string, labels: TranscriptLabels): st
       return `[${formatClockTime(locale, row.t)}] ${labels.recap}: ${row.text}`;
     case "screen":
       return `[${formatClockTime(locale, row.t)}] ${labels.screenshot}${row.caption ? `: ${row.caption}` : ""}`;
+    case "part":
+      return labels.part ? `— ${labels.part(row.index, row.t)} —` : null;
     case "checklist":
     case "gap":
       return null;

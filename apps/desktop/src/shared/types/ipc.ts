@@ -189,6 +189,8 @@ export const IPC_CHANNELS = {
   sessionStart: "session:start",
   /** Returns instantly regardless of digest latency (D24) — the digest call is fired and not awaited by this handler. */
   sessionClose: "session:close",
+  /** Opens the next part of a closed call (ADR-0083); answers `ContinueSessionResult`. Broadcasts `session:changed` like a start. */
+  sessionContinue: "session:continue",
   /** main -> renderer, broadcast the instant a session's digest attempt begins. */
   sessionDigestStarted: "session:digest-started",
   /** main -> renderer, broadcast once a digest attempt lands (complete/refused/error/skipped) — see `SessionDigestFinishedPayload`. */

@@ -268,3 +268,62 @@ describe("retentionExpired", () => {
     expect(retentionExpired(1, 100 * DAY, null)).toBe(false);
   });
 });
+
+describe("call audio store: a resumed call's parts (ADR-0083)", () => {
+  it("records a resumed part into part-2/ beside part-1, with its own start, keeping part 1 playable", async () => {
+    await seedSession("s1", null);
+    await recordComplete("s1");
+
+    const { partIndex } = await store.beginPart({
+      ...begin("s1"),
+      startedAt: 90_000,
+      partIndex: 1,
+    });
+    expect(partIndex).toBe(1);
+    const recording = await store.readManifest("s1");
+    expect(recording?.status).toBe("recording");
+    expect(recording?.parts.map((part) => [part.index, part.startedAt, part.durationMs])).toEqual([
+      [0, 1_000, 20],
+      [1, 90_000, null],
+    ]);
+
+    await store.write({
+      sessionId: "s1",
+      partIndex,
+      file: "audio",
+      position: null,
+      bytes: bytes(9),
+    });
+    await store.write({
+      sessionId: "s1",
+      partIndex,
+      file: "peaks",
+      position: null,
+      bytes: bytes(7, 7),
+    });
+    const gaps = [{ track: null, startMs: 0, endMs: 40, reason: "paused" as const }];
+    const done = await store.endPart({ sessionId: "s1", partIndex, durationMs: 40, gaps });
+
+    expect(done.status).toBe("complete");
+    expect(done.parts[0]?.gaps).toEqual([]);
+    expect(done.parts[1]).toMatchObject({ index: 1, durationMs: 40, gaps, audioBytes: 1 });
+    expect([...(await readFile(join(root, "s1", "audio", "part-2", "audio.mka")))]).toEqual([9]);
+    expect([...(await readFile(join(root, "s1", "audio", "part-1", "audio.mka")))]).toEqual([1, 2]);
+  });
+
+  it("numbers the part after the call's own part even when an earlier part recorded nothing", async () => {
+    await seedSession("s1", null);
+    const { partIndex } = await store.beginPart({ ...begin("s1"), partIndex: 2 });
+    expect(partIndex).toBe(2);
+    expect((await stat(join(root, "s1", "audio", "part-3"))).isDirectory()).toBe(true);
+  });
+
+  it("refuses to begin a part that was already recorded, so a second begin never truncates it", async () => {
+    await seedSession("s1", null);
+    await recordComplete("s1");
+    await expect(store.beginPart({ ...begin("s1"), partIndex: 0 })).rejects.toThrow(
+      /already recorded/,
+    );
+    expect([...(await readFile(join(root, "s1", "audio", "part-1", "audio.mka")))]).toEqual([1, 2]);
+  });
+});

@@ -599,8 +599,10 @@
       "engineDown": "la transcripción estaba caída",
       "inputLost": "la entrada se desconectó",
       "contextStalled": "el audio dejó de llegar",
-      "sessionClosed": "la sesión terminó antes"
-    }
+      "sessionClosed": "la sesión terminó antes",
+      "macAsleep": "el Mac estaba en reposo"
+    },
+    "partResumed": "Parte {part} · reanudada {time}"
   },
   "ask": {
     "stopRun": "Detener",
@@ -637,7 +639,15 @@
     "digestStarted": "Resumiendo la sesión…",
     "digestComplete": "Resumen guardado en el historial de este perfil.",
     "digestRefused": "Resumen omitido — este perfil es confidencial y todavía no hay razonamiento local disponible.",
-    "digestError": "No se pudo generar el resumen."
+    "digestError": "No se pudo generar el resumen.",
+    "continueRefused": {
+      "open": "Esta llamada sigue en curso.",
+      "windowPassed": "Esta llamada terminó hace más de 24 horas. Empieza una llamada nueva con este perfil.",
+      "maxParts": "Esta llamada ya tiene 10 partes. Empieza una llamada nueva con este perfil.",
+      "maxAudio": "Esta llamada ya tiene 8 horas de audio. Empieza una llamada nueva con este perfil.",
+      "anotherActive": "Hay otra llamada en curso. Termínala antes de continuar esta.",
+      "notFound": "Esta llamada ya no existe."
+    }
   },
   "transcription": {
     "preparing": "Preparando transcripción…",
@@ -745,7 +755,9 @@
     "summarizeMissing": "Resumir pendientes ({count})",
     "summarizeMissingRunning": "Resumiendo {current} de {total}…",
     "showTranscript": "Mostrar",
-    "hideTranscript": "Ocultar"
+    "hideTranscript": "Ocultar",
+    "continueCall": "Continuar llamada",
+    "newCallWithProfile": "Nueva llamada con este perfil"
   },
   "home": {
     "title": "Inicia una sesión",
@@ -883,7 +895,10 @@
     "audioTileMicrophone": "{mic}",
     "audioTileBoth": "{mic} + audio de la llamada",
     "answersTileLocal": "Esta Mac · {model}",
-    "answersTileCloud": "{provider} · {model}"
+    "answersTileCloud": "{provider} · {model}",
+    "continueSuggestion": "¿Continuar {profile}?",
+    "continueEnded": "Terminó hace {minutes, plural, one {# min} other {# min}}",
+    "continuing": "Continuando…"
   },
   "widget": {
     "pause": "Pausar",
@@ -1482,6 +1497,7 @@
     "deletedBody": "La transcripción está completa; puedes leerla y exportarla.",
     "unfinishedTitle": "El audio de esta llamada no se terminó.",
     "unfinishedBody": "El guardado se detuvo antes de que terminara la llamada. La transcripción está completa; puedes leerla y exportarla.",
-    "subtitleCard": "Subtítulos"
+    "subtitleCard": "Subtítulos",
+    "partClock": "Parte {part} · {clock}"
   }
 }

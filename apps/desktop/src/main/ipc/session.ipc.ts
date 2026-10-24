@@ -14,7 +14,9 @@ import {
   llmCatalogEntry,
   recordableSessionSettings,
   sessionAnswers,
+  type ContinueSessionResult,
   type CurrentSession,
+  type PartEndReason,
   type RedigestFailedResult,
   type SessionSummary,
   type TranscriptionMode,
@@ -38,6 +40,18 @@ export interface RegisterSessionIpcOptions {
   transcriptionModeAvailable?: (mode: TranscriptionMode) => boolean;
   /** The mode a session started without settings inherits — checked the same way. */
   defaultTranscriptionMode?: () => TranscriptionMode;
+  /** Fired after every `session:changed` broadcast (start, continue, close) — `bootstrap()` re-arms the auto-close timer here (ADR-0083). */
+  onChanged?: (session: CurrentSession | null) => void;
+}
+
+/** What `registerSessionIpc` hands back to the composition root. */
+export interface SessionIpc {
+  /**
+   * Closes the current part through the same path `session:close` takes
+   * (`onClosing`, the durable close, the broadcast, `onClosed`), recording
+   * why it ended. Auto-close (ADR-0083) is the caller. `null` when idle.
+   */
+  closeCurrent(endReason: PartEndReason): Promise<{ sessionId: string } | null>;
 }
 
 /**
@@ -70,11 +84,30 @@ export interface RegisterSessionIpcOptions {
  * changed. The second window's own `SessionProvider` (a later task) follows
  * the current session without a remount purely off this broadcast.
  */
-export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
+export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionIpc {
   const { sessionsRoot, sessionManager } = options;
 
   const broadcast = (channel: string, payload: unknown): void => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload);
+  };
+  const broadcastChanged = (): void => {
+    const current = sessionManager.getCurrentSession();
+    broadcast(IPC_CHANNELS.sessionChanged, current);
+    options.onChanged?.(current);
+  };
+
+  const closeCurrent = async (endReason: PartEndReason): Promise<{ sessionId: string } | null> => {
+    const current = sessionManager.getCurrentSessionId();
+    if (current) await options.onClosing?.(current);
+    const result = await sessionManager.closeSession(endReason);
+    // Skip the broadcast (and `onClosed`) when there was nothing to close —
+    // mirrors `onClosing`'s own "skip when idle" guard above; nothing
+    // actually changed, so nothing should be announced as changed.
+    if (result) {
+      broadcastChanged();
+      options.onClosed?.(result.sessionId);
+    }
+    return result;
   };
 
   ipcMain.handle(IPC_CHANNELS.sessionGetCurrent, (): CurrentSession | null =>
@@ -134,24 +167,34 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
         rawSettings === undefined ? undefined : recordableSessionSettings(rawSettings),
       );
       options.onStarted?.(result.sessionId);
-      broadcast(IPC_CHANNELS.sessionChanged, sessionManager.getCurrentSession());
+      broadcastChanged();
       return result;
     },
   );
 
-  ipcMain.handle(IPC_CHANNELS.sessionClose, async (): Promise<{ sessionId: string } | null> => {
-    const current = sessionManager.getCurrentSessionId();
-    if (current) await options.onClosing?.(current);
-    const result = await sessionManager.closeSession();
-    // Skip the broadcast (and `onClosed`) when there was nothing to close —
-    // mirrors `onClosing`'s own "skip when idle" guard above; nothing
-    // actually changed, so nothing should be announced as changed.
-    if (result) {
-      broadcast(IPC_CHANNELS.sessionChanged, null);
-      options.onClosed?.(result.sessionId);
-    }
-    return result;
-  });
+  ipcMain.handle(
+    IPC_CHANNELS.sessionClose,
+    (): Promise<{ sessionId: string } | null> => closeCurrent("ended"),
+  );
+
+  // Continuing a call (ADR-0083) is a start of its next part: the same
+  // `onStarted` hook (transcription, rail, router) and the same broadcast.
+  // The session keeps the settings it froze at its first start, so nothing
+  // here re-validates them.
+  ipcMain.handle(
+    IPC_CHANNELS.sessionContinue,
+    async (_event, rawSessionId: unknown): Promise<ContinueSessionResult> => {
+      if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
+        throw new Error("session:continue expects a non-empty sessionId");
+      }
+      const result = await sessionManager.continueSession(rawSessionId);
+      if (result.ok) {
+        options.onStarted?.(result.sessionId);
+        broadcastChanged();
+      }
+      return result;
+    },
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.sessionListHistory,
@@ -207,4 +250,6 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): void {
       return { sessionIds: await sessionManager.resummarize(rawSessionIds as string[]) };
     },
   );
+
+  return { closeCurrent };
 }

@@ -123,6 +123,29 @@ export type {
   SessionReview,
   SessionReviewPatch,
 } from "./call-audio";
+export {
+  AUTO_CLOSE_PART_MS,
+  AUTO_CLOSE_SLEEP_MS,
+  CONTINUE_MANUAL_WINDOW_MS,
+  CONTINUE_REFUSALS,
+  CONTINUE_SUGGEST_WINDOW_MS,
+  MAX_CALL_AUDIO_MS,
+  MAX_PARTS,
+  callAudioMs,
+  callDurationMs,
+  canContinue,
+  canSuggestContinue,
+  continueRefusal,
+  partAt,
+  sessionParts,
+} from "./call-parts";
+export type {
+  ContinuableCall,
+  ContinueRefusal,
+  ContinueSessionResult,
+  PartEndReason,
+  SessionPart,
+} from "./call-parts";
 export type { UpdateStatus } from "./updates";
 export type {
   AccountEntitlements,

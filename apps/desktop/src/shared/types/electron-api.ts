@@ -1,4 +1,5 @@
 import type { UpdateStatus } from "./updates";
+import type { ContinueSessionResult } from "./call-parts";
 import type {
   CallAudioBeginPartInput,
   CallAudioBeginPartResult,
@@ -349,6 +350,8 @@ export interface DesktopApi {
     start(profileSlug: string, settings?: SessionSettings): Promise<{ sessionId: string }>;
     /** `null` when no session was active to close. */
     close(): Promise<{ sessionId: string } | null>;
+    /** Opens the next part of a closed call (ADR-0083) and shows the rail, like `start`. A refusal is an answer, not a rejection. */
+    continue(sessionId: string): Promise<ContinueSessionResult>;
     onDigestStarted(listener: (sessionId: string) => void): () => void;
     onDigestFinished(listener: (payload: SessionDigestFinishedPayload) => void): () => void;
     /** Every stored session, newest first — the History view's own list. */
