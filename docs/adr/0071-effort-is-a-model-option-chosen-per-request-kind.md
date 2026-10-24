@@ -4,7 +4,7 @@
   `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
   csdev19/invisible-assistant#235). Effort now comes from the registry (Explain at `high`); the two
   effort selects in Settings and onboarding are drawn disabled with "Coming soon", so nothing is
-  editable yet.
+  editable yet. Amended 2026-10-24: Settings no longer draws them (see Amendment).
 - **Date:** 2026-10-21
 - **Amends:** [ADR-0040](0040-effort-and-time-budgets-per-request-kind.md) decision 1 — the
   **values** per request kind stand (live Ask `low`, Explain `high`, recap and digest `medium`, key
@@ -74,3 +74,12 @@ the model, so a model without the knob has no option.
 - A model's accepted levels change (a vendor adds or removes one): the descriptor changes, with an
   amendment to ADR-0069.
 - Real usage shows people want a different default for short answers or explanations.
+
+## Amendment (2026-10-24): Settings › Answers no longer draws the effort selects
+
+Decision text says two disabled selects on two surfaces. The Settings v2 design (Claude Design,
+"App 5 Settings v2") drops them from Settings › Answers: two disabled controls with "Coming soon"
+took a third of the section and let nothing be changed. Settings now draws no effort control; the
+onboarding Answers step keeps its two disabled selects as the signpost, and `effort-fields.tsx`
+stays. The values, where they come from and ADR-0040's timing are untouched. When effort becomes
+editable, Settings draws the selects again, enabled, from the same component.

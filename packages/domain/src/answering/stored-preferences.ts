@@ -2,11 +2,13 @@ import {
   ANSWER_PREFERENCES_VERSION,
   defaultAnswerPreferences,
   isAnswerSelection,
+  isByokVendor,
   isEffortLevel,
   isRecord,
   isVendorOfTier,
   type AnswerPreferences,
   type AnswerSelection,
+  type ByokVendor,
 } from "./preferences";
 import { BYOK_MODEL_ID_BY_VENDOR } from "./registry";
 import { isAnswerTier } from "./tiers";
@@ -21,10 +23,6 @@ export interface StoredPreferencesResult {
   preferences: AnswerPreferences;
   /** What was replaced, e.g. "answers.modelId:gpt-old"; null when the stored value was used as is. */
   corrected: string | null;
-}
-
-function isByokVendor(vendor: string): vendor is keyof typeof BYOK_MODEL_ID_BY_VENDOR {
-  return vendor in BYOK_MODEL_ID_BY_VENDOR;
 }
 
 /** The vendor's own model id for BYOK, or the catalog check for LOCAL. Null when no rule applies. */
@@ -71,6 +69,28 @@ function copyOptions(options: unknown): AnswerPreferences["options"] {
     result[key] = isEffortLevel(entry.effort) ? { effort: entry.effort } : {};
   }
   return Object.keys(result).length > 0 ? result : undefined;
+}
+
+interface StoredByokVendor {
+  byokVendor: ByokVendor | undefined;
+  corrected: string | null;
+}
+
+/**
+ * The vendor Own key last ran on. A BYOK main selection defines it (the
+ * invariant), so a stored value that disagrees is replaced and reported; a
+ * file written before the field existed gets it filled unreported. Elsewhere a
+ * valid stored vendor is kept, an absent one stays absent, and anything else
+ * is dropped and reported.
+ */
+function copyByokVendor(raw: unknown, tier: string, vendor: string): StoredByokVendor {
+  if (tier === "BYOK" && isByokVendor(vendor)) {
+    if (raw === undefined || raw === vendor) return { byokVendor: vendor, corrected: null };
+    return { byokVendor: vendor, corrected: `answers.byokVendor:${describe(raw)}` };
+  }
+  if (raw === undefined) return { byokVendor: undefined, corrected: null };
+  if (isByokVendor(raw)) return { byokVendor: raw, corrected: null };
+  return { byokVendor: undefined, corrected: `answers.byokVendor:${describe(raw)}` };
 }
 
 interface StoredRecap {
@@ -172,6 +192,9 @@ export function readStoredAnswerPreferences(
     modelId: finalModelId,
     localModelId,
   };
+  const byok = copyByokVendor(stored.byokVendor, tier, vendor);
+  if (byok.byokVendor !== undefined) preferences.byokVendor = byok.byokVendor;
+  corrected ??= byok.corrected;
   const options = copyOptions(stored.options);
   if (options) preferences.options = options;
   const recap = copyRecap(stored.recap, localModelId, deps);

@@ -140,7 +140,7 @@ describe("LanguageModelSection", () => {
     renderWithProviders(<LanguageModelSection />);
 
     const row = within(await screen.findByTestId(`language-model-row-${VERIFIED_FIXTURE.id}`));
-    await row.findByText("On this machine");
+    await row.findByText("Installed");
     expect(row.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
     expect(row.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
@@ -267,7 +267,17 @@ describe("LanguageModelSection", () => {
     expect(state.llmModelCancelCalls).toEqual([VERIFIED_FIXTURE.id]);
   });
 
-  it("names the model the next session reasons with, and lets a verified selection change it", async () => {
+  it("names this Mac's memory in the header, once", async () => {
+    const sixteenGb = 16 * 1024 ** 3;
+    installFakeApi({
+      llmModels: seedModels().map((model) => ({ ...model, machineMemoryBytes: sixteenGb })),
+    });
+    renderWithProviders(<LanguageModelSection />);
+
+    expect(await screen.findByText("Language model · this Mac has 16 GB")).toBeInTheDocument();
+  });
+
+  it("says 'In use' on the selected model once it can run, and lets a verified selection move it", async () => {
     const user = userEvent.setup();
     const state = installFakeApi({
       llmModels: [...seedModels(), { entry: VERIFIED_FIXTURE, onDisk: true, ready: true }],
@@ -283,15 +293,15 @@ describe("LanguageModelSection", () => {
     });
     renderWithProviders(<LanguageModelSection />);
 
-    expect(
-      await screen.findByText(`Next session reasons with: ${LLM_CATALOG.models[0]!.id}`),
-    ).toBeInTheDocument();
+    const fixtureRow = within(
+      await screen.findByTestId(`language-model-row-${VERIFIED_FIXTURE.id}`),
+    );
+    expect(fixtureRow.getByText("Installed")).toBeInTheDocument();
+    expect(screen.queryByText("In use")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: new RegExp(VERIFIED_FIXTURE.id) }));
 
-    expect(
-      await screen.findByText(`Next session reasons with: ${VERIFIED_FIXTURE.id}`),
-    ).toBeInTheDocument();
+    expect(await fixtureRow.findByText("In use")).toBeInTheDocument();
     // The tier is left where it was (BYOK/Gemini here): only the local model changes.
     expect(state.settings.answers).toMatchObject({
       tier: "BYOK",
@@ -327,6 +337,24 @@ describe("LanguageModelSection", () => {
         localModelId: VERIFIED_FIXTURE.id,
       }),
     );
+  });
+
+  it("a selected model that is not downloaded says so, not 'In use'", async () => {
+    installFakeApi({
+      llmModels: [
+        ...seedModels(),
+        { entry: VERIFIED_FIXTURE, onDisk: false, ready: false, diskCheck: ABUNDANT_DISK_CHECK },
+      ],
+    });
+    renderWithProviders(<LanguageModelSection />, {
+      ...DEFAULT_SETTINGS,
+      answers: { ...DEFAULT_SETTINGS.answers, localModelId: VERIFIED_FIXTURE.id },
+    });
+
+    const row = within(await screen.findByTestId(`language-model-row-${VERIFIED_FIXTURE.id}`));
+    expect(row.getByRole("radio")).toBeChecked();
+    expect(row.getByText("Not downloaded")).toBeInTheDocument();
+    expect(row.queryByText("In use")).not.toBeInTheDocument();
   });
 
   it("disables selection while a session is running, explaining why", async () => {

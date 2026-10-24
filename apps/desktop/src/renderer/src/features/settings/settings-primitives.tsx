@@ -126,9 +126,9 @@ export function SettingsFootnote({ children }: { children: ReactNode }) {
   return <p className={styles.footnote}>{children}</p>;
 }
 
-export type StatusPillTone = "neutral" | "accent" | "ok" | "warn";
+export type StatusPillTone = "neutral" | "accent" | "ok" | "warn" | "danger";
 
-/** A short status word in a pill: neutral, the share-visible accent, ready (green) or a warning. */
+/** A short status word in a pill: neutral, the share-visible accent, ready (green), a warning, or a refusal. */
 export function StatusPill({
   tone = "neutral",
   children,

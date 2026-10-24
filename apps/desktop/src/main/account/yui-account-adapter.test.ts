@@ -654,7 +654,7 @@ describe("when this Mac cannot encrypt", () => {
   };
 
   it("signs in for this run, says it cannot keep the sign-in, and writes nothing", async () => {
-    const sessions = new KeychainSessionStore(join(dir, "account.enc"), unavailable);
+    const sessions = new KeychainSessionStore(join(dir, "account.enc"), unavailable, WEB);
     const net = fakeFetch(ONLINE);
     const adapter = new YuiAccountAdapter({
       webOrigin: WEB,
@@ -675,7 +675,7 @@ describe("when this Mac cannot encrypt", () => {
     const relaunched = new YuiAccountAdapter({
       webOrigin: WEB,
       signIn: fakeSignIn(),
-      sessions: new KeychainSessionStore(join(dir, "account.enc"), unavailable),
+      sessions: new KeychainSessionStore(join(dir, "account.enc"), unavailable, WEB),
       fetch: net.fetch,
       openExternal: async () => {},
       clock,

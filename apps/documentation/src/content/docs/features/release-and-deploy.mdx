@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-22
+lastVerified: 2026-10-23
 tags: [ci, desktop, web, api]
 ---
 
@@ -16,7 +16,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   - **Publish:** the DMG goes to a GitHub Release and to the R2 bucket named by the variable
     `R2_UPDATES_BUCKET` (ADR-0061): `download/<version>/`, `download/latest/` and the feed in
     `updates/`, `latest-mac.yml` last. A missing variable or feed file fails the release. The
-    last 3 versions are kept.
+    last 3 versions are kept. The zip is `desktop-<version>-arm64-mac.zip` (`mac.artifactName`).
   - **Updating:** installed apps read `https://updates.askyui.app/updates/` (`publish.url`)
     through `electron-updater` (`src/main/updater/auto-updater.ts`): download in the background,
     install on quit, never during a session.
@@ -93,7 +93,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## Not verified live
 
-- Desktop: an install on a clean Mac, and an auto-update past 0.3.1. Checked without installing
-  (2026-10-22): the app is notarized, stapled, arm64, macOS 13+; the DMG itself is unsigned.
+- Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0
+  updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
 - Dependency step: the bot push and release-please counting it in one run (not yet run on Actions).
