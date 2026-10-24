@@ -181,8 +181,9 @@ answered`.
   Evidence numbers outside `1..segmentKeys.length` are dropped and logged
   (`recap.evidence-dropped`); the point stays without a chip.
 - **File:** `recaps/v<N>.json` = `version`, `createdAt`, `engine { tier,
-vendor, modelId }` (the model that answered), `coversParts` (`[0]` until a
-  call has parts), `segmentKeys` (`segmentKeys[n - 1]` is the `<t>:<speaker>`
+vendor, modelId }` (the model that answered), `coversParts` (the part indexes,
+  `sessionParts(meta)`: `[0]` for a call never continued, `[0, 1, …]` for one
+  that was), `segmentKeys` (`segmentKeys[n - 1]` is the `<t>:<speaker>`
   key of evidence `n`), `markerKeys` (the ask's `t` for `[Qn]`), `body`.
 - **Provider and attempts:** exactly the digest's. The session's own recorded
   `answers`, the profile's `model:` override and the confidential gate (the
@@ -424,7 +425,11 @@ continue-call.tsx`) shows **"Continue call"** among its actions while the
   back to `null`, appends `{ index: n, startedAt: now, endedAt: null }` to
   `parts` (writing the implicit first part when there was none) and appends
   `{ kind: "part", t: now, index: n }` to the log. A digest still running for
-  the earlier part is stopped (its attempt refunded). Then the same
+  the earlier part is stopped (its attempt refunded), and so is its recap
+  (`CallRecapRunner.cancel`: a running one is aborted and refunded, a queued
+  one skips its turn); the `recap` state on `session.json` is left as it is,
+  and the next close marks it `pending` again so the new recap covers every
+  part (`coversParts`). Then the same
   `onStarted` as a start runs, and `session:changed` carries the call's own
   profile, frozen settings and first `startedAt`, plus `partIndex` and
   `partStartedAt`.

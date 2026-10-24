@@ -148,7 +148,8 @@ and is never played.
   of the parts before it (`features/replay/part-timeline.ts`). Inside a part,
   time is the event's time minus that part's start. Segments and ask markers
   are moved onto this timeline (`remapSegments`, `remapMarkers`); a line that
-  lands after its part's audio stopped is held at that part's end.
+  lands after its part's audio stopped is held at that part's end. A segment's
+  stored words move with it, so karaoke by word time works in every part.
 - **Separators.** A dashed vertical line across both lanes at each later part's
   start, labelled "Part 2 · resumed 13:40" (the part's wall-clock start, in the
   machine's zone), and a divider row with the same label in the transcript
@@ -163,9 +164,14 @@ and is never played.
   volume and speed reach every part. A segment loop stays inside its part.
 - **Lanes.** The parts' peaks are laid end to end; a voice one part did not
   record is a "not captured" band over that part.
-- **Export.** Transcript exports use the concatenated times. "Audio · mixed"
-  and "Audio · Me and Them separately" export the part under the playhead,
-  named `…-part-2`. "Delete audio" removes every part; its size is their sum.
+- **Export.** Transcript exports cover the whole call on the concatenated
+  times. "Audio · mixed" and "Audio · Me and Them separately" export the part
+  under the playhead, named for it: `…-part-2.wav`, or the two voices
+  `…-part-2-me.opus` and `…-part-2-them.opus`. "Delete audio" removes every
+  part; its size is their sum.
+- **Recap.** The recap covers every part (its file's `coversParts`). An
+  evidence chip goes through the same timeline as the transcript, so a chip
+  citing a part-2 line reads "Part 2 · 0:05" and seeks into part 2.
 
 ## Subtitles mode
 
@@ -227,7 +233,8 @@ app yet.
   **Questions asked to Yui** with "Answered" (green) or "Unanswered" (amber);
   **Checklist** with "Done", "Open" or "Skipped".
 - **Evidence chips:** each point ends with one mono chip per cited segment,
-  "12:53" (the segment's start in the call). Clicking one seeks the replay
+  "12:53" (the segment's start in the call; "Part 2 · 0:05" on a call in
+  parts, see "A call in parts"). Clicking one seeks the replay
   there (with audio) and points at the segment in the transcript panel: the
   filter goes back to All, the panel stops following the playhead, scrolls to
   the row and outlines it in amber. Without audio the chip only does the
@@ -245,7 +252,9 @@ app yet.
 
 The page lends the card its controls through `ReplayPageContext`
 (`features/replay/replay-page-context.ts`): `hasAudio`, `startedAt`,
-`seek(sessionMs)`, `highlightSegment(key)` and `highlightedKey`.
+`positionOf(t)` (an instant on the replay timeline, `t − startedAt` for a call
+with one part), `formatPosition(ms)`, `seek(positionMs)`,
+`highlightSegment(key)` and `highlightedKey`.
 
 ## States
 
