@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
+import { app, dialog, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import {
@@ -41,6 +41,8 @@ import { createAutoUpdater } from "./updater/auto-updater";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
+import { registerCallAudioIpc } from "./ipc/call-audio.ipc";
+import { createCallAudioStore } from "./call-audio/call-audio-store";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/session-display";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
@@ -860,6 +862,25 @@ async function bootstrap(): Promise<void> {
     // than after a wait whose answer is already known.
     isSessionActive: () => sessionManager.isSessionActive(),
   });
+
+  // Call audio (plan 2026-10-24, WP1): the rail window records the running
+  // session into `sessions/<id>/audio/`; any window reads stored audio back.
+  // Registered here because the writer check needs the widget's `webContents`
+  // and the export dialog the main window, both of which exist from here on.
+  // Launch runs crash recovery and retention once, then retention every 24 h.
+  const callAudioIpc = registerCallAudioIpc({
+    store: createCallAudioStore(sessionsRoot),
+    getActiveSessionId: () => sessionManager.getCurrentSessionId(),
+    isSessionWindow: (sender) =>
+      !overlay.window.isDestroyed() && sender === overlay.window.webContents,
+    getRetentionDays: () => settings.get().callAudioRetentionDays,
+    broadcast: broadcastToAllWindows,
+    showSaveDialog: (dialogOptions) =>
+      mainWindow.window.isDestroyed()
+        ? dialog.showSaveDialog(dialogOptions)
+        : dialog.showSaveDialog(mainWindow.window, dialogOptions),
+  });
+  app.once("will-quit", () => callAudioIpc.dispose());
 
   // Which surface is visible follows the session lifecycle and nothing else —
   // the decision itself is pure (`windows/window-router.ts`); this is the only

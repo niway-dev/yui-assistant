@@ -90,6 +90,12 @@ export interface WidgetProps {
   onHealthAction?(action: HealthAction): void;
   /** Stop was pressed: the last words are being transcribed before the session closes. */
   saving?: boolean;
+  /**
+   * This call's audio is being saved (`features/recording/`): a red dot, with
+   * "Saving audio" in the expanded rail; dimmed while capture is paused.
+   * Absent or `off` when the session does not save audio.
+   */
+  audioRecording?: "off" | "recording" | "paused";
   /** Whether the panel window is on screen — main's answer, not this window's belief (the panel is a different window now). */
   panelVisible: boolean;
   onTogglePanel(): void;
@@ -243,6 +249,34 @@ function SlimStatus({
     >
       <Glyph size={14} aria-hidden="true" />
     </button>
+  );
+}
+
+/**
+ * "Saving audio": the call's audio is being written to this Mac. Pixels
+ * only — no tooltip, no cursor (ADR-0073, ADR-0080) — so it reads the same
+ * in hidden mode. Slim shows the dot alone; the label stays for assistive tech.
+ */
+function SavingAudioIndicator({
+  state,
+  slim = false,
+}: {
+  state: "recording" | "paused";
+  slim?: boolean;
+}) {
+  const t = useTranslations();
+  const label = state === "paused" ? t("widget.savingAudioPaused") : t("widget.savingAudio");
+  return (
+    <span
+      className={[styles.savingAudio, slim && styles.savingAudioSlim].filter(Boolean).join(" ")}
+      data-testid="widget-saving-audio"
+      data-state={state}
+      role="status"
+      aria-label={label}
+    >
+      <span className={styles.savingAudioDot} aria-hidden="true" />
+      {!slim && <span aria-hidden="true">{t("widget.savingAudio")}</span>}
+    </span>
   );
 }
 
@@ -712,6 +746,7 @@ export function Widget(props: WidgetProps) {
 
   const shownState = useShownRailState(props.state);
   const slim = shownState === "collapsed";
+  const audioRecording = props.audioRecording ?? "off";
   const { captureVisible } = useCaptureVisibility();
   const measure = useContentHeight(true, props.onContentHeight ?? (() => {}), shownState);
 
@@ -784,6 +819,7 @@ export function Widget(props: WidgetProps) {
             onOpenPanel={props.onTogglePanel}
           />
           <Elapsed elapsed={props.elapsed} paused={props.paused} slim />
+          {audioRecording !== "off" && <SavingAudioIndicator state={audioRecording} slim />}
           <div className={styles.miniMeters}>
             <MiniMeter
               label={t("widget.me")}
@@ -873,6 +909,7 @@ export function Widget(props: WidgetProps) {
         {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
         {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
+        {audioRecording !== "off" && <SavingAudioIndicator state={audioRecording} />}
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
       </div>

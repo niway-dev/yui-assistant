@@ -50,6 +50,19 @@ export function callAudioTrackIndex(track: CallAudioTrack): 0 | 1 {
   return track === "me" ? 0 : 1;
 }
 
+/**
+ * Where `track` sits in one part's `audio.mka` and `peaks.bin`: its index in
+ * `part.tracks`, which lists `me` before `them`. `-1` when the part did not
+ * record that track (a microphone-only or call-only session records one).
+ * Equals `callAudioTrackIndex` whenever both tracks were recorded.
+ */
+export function callAudioTrackPosition(
+  part: Pick<CallAudioPart, "tracks">,
+  track: CallAudioTrack,
+): number {
+  return part.tracks.findIndex((info) => info.track === track);
+}
+
 /** Peaks per second and per track in `peaks.bin`: one per 20 ms capture frame. */
 export const PEAKS_PER_SECOND = 50;
 

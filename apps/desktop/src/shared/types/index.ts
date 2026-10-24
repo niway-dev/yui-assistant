@@ -84,6 +84,7 @@ export {
   REPLAY_RATES,
   callAudioAvailable,
   callAudioPartDirName,
+  callAudioTrackPosition,
   callAudioTrackIndex,
   emptySessionReview,
   isCallAudioRetentionDays,

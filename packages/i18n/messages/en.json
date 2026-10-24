@@ -913,6 +913,8 @@
     "call": "CALL",
     "paused": "Paused",
     "pausedNote": "Paused at {time}. Nothing is being captured.",
+    "savingAudio": "Saving audio",
+    "savingAudioPaused": "Saving audio, paused",
     "mute": "Stop transcribing my voice",
     "unmute": "Transcribe my voice again",
     "unmuteShort": "Unmute",
