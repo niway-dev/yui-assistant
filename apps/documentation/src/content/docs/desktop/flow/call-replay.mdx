@@ -12,7 +12,11 @@ and the transcript is still there to read and export.
 unit-tested (ADR-0081, [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md)),
 and the built app opens, but nobody has recorded and replayed a call in the
 running app yet. Real Opus encoding, playback, canvas drawing, seek accuracy
-and the track alignment budget are the unchecked parts.
+and the track alignment budget are the unchecked parts. The phase 2 additions
+(Review by stored confidence, karaoke by word time, the two-file voice
+export) are unit-tested only; that real Parakeet replies fill `confidence`
+and `words` on a live call, and that the exported `.opus` files play in other
+players, is not verified live.
 
 ## Entry
 
@@ -100,9 +104,12 @@ capture. Filters change the panel only, never the lanes or the audio.
 - **Rows** are grouped into turns: consecutive segments from the same speaker
   sit under an uppercase header, `ME` or `THEM`. A row shows the mono time and
   the text.
-- **The active row** has a left border and a tint in its lane's colour. A word
-  highlight advances across it by elapsed fraction of the segment; the
-  transcriber gives no word timestamps, so this is an approximation.
+- **The active row** has a left border and a tint in its lane's colour. The
+  word being spoken is highlighted: the one whose stored time (the speech
+  event's `words`, `[t + s, t + e)`) holds the playhead, and none in a pause
+  between words. A call recorded before word times were stored, or a line the
+  person edited, falls back to a highlight that advances by elapsed fraction
+  of the segment.
 - **Click a row** (with audio) to seek there and play.
 - **Row actions**, in-DOM, on hover or keyboard focus: **Play this** (with
   audio; loops the segment), **Mark as wrong** / **Not wrong** (toggles the
@@ -112,10 +119,15 @@ capture. Filters change the panel only, never the lanes or the audio.
   and edits are saved in `review.json`; the stored transcript is never
   rewritten.
 - **Review** (amber when on) underlines in dotted amber, with a "May be wrong"
-  icon, the lines that look unreliable. There is no confidence score on stored
-  segments, so the test is a heuristic: a segment shorter than 400 ms with
-  more than 3 words, a word repeated 3 times in a row, or a segment marked as
-  an echo. Lines marked wrong are underlined too.
+  icon, the lines that look unreliable. A segment whose speech event stored a
+  `confidence` is suspect when it is below 0.6
+  (`REVIEW_CONFIDENCE_THRESHOLD`), and the confidence alone decides. A segment
+  with no stored confidence (older calls) falls back to a heuristic: shorter
+  than 400 ms with more than 3 words, or a word repeated 3 times in a row. A
+  mic turn marked as an echo is suspect either way. Lines marked wrong are
+  underlined too. The icon's in-DOM tooltip says why: **"Low confidence"**,
+  **"Looks garbled"** (the heuristic), **"Sounds like Them on your mic"** (an
+  echo), or **"You marked this as wrong"**.
 - **Follow.** The panel scrolls to the active row until the person scrolls
   away (wheel, touch or keys); then a **"Jump to now"** pill appears while
   playing. With more than 300 rows only the rows on screen are rendered.
@@ -127,7 +139,7 @@ capture. Filters change the panel only, never the lanes or the audio.
 
 The toggle in the header hides the panel and shows one centred card under the
 lanes with the speaker label and the current line, the current word
-highlighted ("…" during silence). It is available only with audio.
+highlighted by the same rule as the active row ("…" during silence). It is available only with audio.
 
 ## Export
 
@@ -138,9 +150,13 @@ opens on the main window (cancel saves nothing). File names start with
 - **Audio · mixed** — "One file, as you heard it." Both tracks decoded and
   mixed in the renderer to a mono 16-bit `.wav` at the recording's sample
   rate. Only with audio.
-- **Audio · Me and Them separately** — "One file, each voice on its own
-  track." The stored `.mka` as is (two Opus tracks). Only when both tracks
-  exist.
+- **Audio · Me and Them separately** — "Two files, same length." Each voice
+  as its own Ogg Opus file, `<name>-me.opus` then `<name>-them.opus`
+  (`audio/ogg`), one save dialog after the other; cancelling the first skips
+  the second. The Opus packets are copied out of the `.mka` as recorded, no
+  re-encoding (`exportTrackFiles` in `engine/export-audio.ts`), and both
+  tracks run from the call's start, so the two files have the same length.
+  Only when both tracks exist.
 - **Transcript** — "Text with timestamps and speakers", as `.txt`
   (`[m:ss] Me: …`), `.srt` or `.vtt`, using an edited line's edited text.
   Always available.
@@ -168,6 +184,7 @@ The same deletion runs on its own after the retention period (see
 | Audio not finished      | Manifest still `recording` (a crash before the next launch's recovery) or no playable part: "This call's audio was not finished." and "Saving stopped before the call ended…". No Delete audio.                                                                                                                                                           |
 | Only one voice captured | One lane; the other row reads "Not captured for this call" with no `M`/`S`; that speaker's filter chip is hidden. "Audio · Me and Them separately" is absent.                                                                                                                                                                                             |
 | Nothing flagged         | The Flagged filter shows "Nothing flagged" and "Every segment came through with good confidence. Turn on Review to double-check anyway."                                                                                                                                                                                                                  |
+| No word times           | A call recorded before speech events stored `confidence` and `words`: Review uses the heuristic and the word highlight advances by elapsed fraction. Nothing else changes.                                                                                                                                                                                |
 | Nothing said            | "Nothing was said on this call."                                                                                                                                                                                                                                                                                                                          |
 
 ## Data
@@ -187,7 +204,10 @@ review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "
 - Every time is milliseconds since the session's `startedAt`. A speech event's
   stored time minus `startedAt` is where its segment starts on both tracks.
 - Segments are the `speech` events in `events.jsonl`; the ask markers are the
-  `ask` events. The page reads them through `session:get-events`.
+  `ask` events. The page reads them through `session:get-events`. A speech
+  event's optional `confidence` (0..1) and `words` (`[{w, s, e}]`, ms from its
+  `t`) drive Review and the word highlight; a malformed value is ignored, as
+  if absent (see [Transcription pipeline](/desktop/transcription-pipeline/)).
 - `review.json` is keyed by the speech event's time and speaker. It is
   written by `sessionReview.patch` (`main/ipc/session-review.ipc.ts`,
   atomic, one patch at a time); the original text always stays in
@@ -201,9 +221,8 @@ review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "
 ## Planned, not built
 
 From [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md),
-not in this change: per-segment confidence for Review (open point N1), word
-timestamps for true karaoke, pitch-preserving 1.5× and 2×, "skip silences",
-two separate files for the per-voice export, the device name on a lane,
+not in this change: pitch-preserving 1.5× and 2×, "skip silences", the
+device name on a lane,
 recaps with evidence chips, resuming a call in parts with a part separator, a
 "Keep" mark that excludes a call from retention, and the "Remind me to say I'm
 recording" reminder. Phase 1 also defers the reference-tone alignment test.
