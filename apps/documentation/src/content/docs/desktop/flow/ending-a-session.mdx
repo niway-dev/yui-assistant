@@ -48,13 +48,17 @@ Renderer `use-session-capture.ts` (`stop`) → `session:close`
    the next launch to find); `transcript.md` is regenerated from the whole
    event log (a derived, human-readable file nothing ever reads back). Closing
    an already-closed session is refused, so a completed digest can never be
-   reset by a second close.
+   reset by a second close. Right after, `session.json` gets
+   `recap: { status: "pending", attempts: 0, … }` (`CallRecapRunner.markPendingAtClose`;
+   a failure to write it never fails the close).
 5. **Broadcast** `session:changed` with `null`; `onClosed` clears the session's
    display pick, closes any open rail menu, and the router hides the panel,
    shows the base app, relists the app in the switcher, and keeps the rail up
    for 3 s.
-6. **Digest, detached.** `runDigestDetached` starts the summary and is not
-   awaited: `session:close` returns the instant the disk work is done (D24).
+6. **Digest, then recap, detached.** `runDigestDetached` starts the summary and
+   is not awaited: `session:close` returns the instant the disk work is done
+   (D24). When the digest ends, the same detached run starts the call's recap
+   (see "The recap" below).
 
 ## The "Session ended" card
 
@@ -70,10 +74,11 @@ the summary can still be refused or fail.
 
 ```
 userData/sessions/<id>/
-  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), digest { status, attempts, lastError?, completedAt? }
+  session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), digest { status, attempts, lastError?, completedAt? }, recap? { latestVersion, status, attempts, lastError?, completedAt? } (absent on older calls = not-started)
   events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
+  recaps/v<N>.json the call's structured recap, one file per version, never overwritten (ADR-0082)
   checklist.json   the session's checklist with ticks and reminders
   audio/manifest.json     only when the call saved audio (ADR-0081): status, tracks, gaps, sizes
   audio/part-1/audio.mka  two Opus tracks in one Matroska file: track 0 me, track 1 them
@@ -135,6 +140,63 @@ broadcast to every window with the outcome (`complete`, `refused`, `error`,
 "Summarizing the session…", "Summary saved to this profile's history.",
 "Summary skipped — this profile is confidential and no local reasoning is
 available yet.", "The summary could not be generated."
+
+## The recap
+
+`packages/overlay-core/src/call-recap.ts` (contract, prompt, pipeline,
+parsing), `call-recap-run.ts` (`runCallRecap`), `call-recap-store.ts` (files);
+`main/call-recap/call-recap-runner.ts` (`CallRecapRunner`); ADR-0082. A
+structured recap a person reads later, **beside** the digest: the digest keeps
+feeding `history.md`; the recap is what the call page shows first (see
+[Call replay](/desktop/flow/call-replay/), "The recap").
+
+- **When:** marked `pending` at close, then run right after the digest on the
+  same detached runner. Recaps run **one at a time** across calls and never
+  twice at once for one call. A `pending` recap is resumed at launch (after the
+  pending digests are queued) and whenever History opens (`call-recap:ensure`).
+  A call with no speech gets none and goes back to `not-started` without
+  spending an attempt.
+- **Input:** every `speech` event in time order, echo-flagged turns left out,
+  with `review.json` edits applied, one line each: `[n] ME: text` /
+  `[n] THEM: text`, `n` counting from 1. Context: the session's
+  `checklist.json` as it stood at close (`- [x] item`; a call that never
+  opened its checklist has none), the profile's notes (cut at 6,000
+  characters), and the session's asks as `[Qn] question — answered / not
+answered`.
+- **Size:** up to about 4,000 tokens (characters / 4) one model call; above
+  that 15-minute windows overlapping by 2 minutes, a partial recap per window
+  keeping the numbers, then one merge; above 4 hours the merge runs per hour,
+  then once more. With a local model the single call and each window are
+  capped at about 3,000 tokens. Notes go only to the merge.
+- **Output:** JSON only — `summary`, `decisions`, `open_items` (`owner` me /
+  them), `action_items` (`owner`, `due`), `questions_asked_to_yui`
+  (`marker_id`, `answered`), `checklist` (`done` / `open` / `skipped`), each with
+  `evidence: [n]`. Validated with Zod; an invalid reply is retried once with
+  the error appended; still invalid, the text is stored as `unstructured`.
+  Evidence numbers outside `1..segmentKeys.length` are dropped and logged
+  (`recap.evidence-dropped`); the point stays without a chip.
+- **File:** `recaps/v<N>.json` = `version`, `createdAt`, `engine { tier,
+vendor, modelId }` (the model that answered), `coversParts` (`[0]` until a
+  call has parts), `segmentKeys` (`segmentKeys[n - 1]` is the `<t>:<speaker>`
+  key of evidence `n`), `markerKeys` (the ask's `t` for `[Qn]`), `body`.
+- **Provider and attempts:** exactly the digest's. The session's own recorded
+  `answers`, the profile's `model:` override and the confidential gate (the
+  session's own mark included); effort `medium`; 60 s for the first word and
+  120 s per model call. The counter goes up before the first model call; a
+  failure stays `pending` with `lastError` below **3** attempts and is `failed`
+  at 3; a refusal is `refused` at once; a cancel because the app quit refunds
+  the attempt. `generating` is written while it runs; one a crash left behind
+  reads as `pending`, and one at the cap is settled as `failed` with "recap:
+  interrupted before it finished."
+- **Regenerate** (`call-recap:regenerate`): a fresh cycle of attempts and a new
+  version with the current effective engine; refused while that call's recap
+  is queued or running, or while the call is open.
+
+Live feedback: `call-recap:started` and `call-recap:finished` (with the
+outcome: `complete` with its version, `refused`, `error`, `skipped`) are
+broadcast to every window. **Not verified live:** real model output against
+the schema, how often a local model falls back to unstructured, and the
+spec's 90 s target for a 1-hour call on This Mac.
 
 ## History
 
@@ -256,6 +318,8 @@ inline dropdown any more, so a long call cannot push the list around.
   this call) when the call is in no thread, **"Remove from thread"** when it is
   in one, and **"Delete…"** (the same in-app confirmation). After any of them
   succeeds the page returns to the list; a failure is shown under the header.
+- **Recap** first, across the full width, above the grid (`features/replay/recap-card.tsx`;
+  see [Call replay](/desktop/flow/call-replay/), "The recap").
 - **Sections** are cards in a grid: **Summary** across the full width, then
   **Answers** and **Transcript** side by side, stacking to one column when the
   pane is narrow (`repeat(auto-fit, minmax(320px, 1fr))`). Answers and
@@ -264,7 +328,10 @@ inline dropdown any more, so a long call cannot push the list around.
 The sections, rendered by `call-page.tsx` and `call-record.tsx`:
 
 - **Summary** — the call's own digest, read through `session:get-digest` from
-  `sessions/<id>/digest.md` and rendered as Markdown. The title reads "Summary
+  `sessions/<id>/digest.md` and rendered as Markdown. On the call page it
+  starts collapsed behind **"Show summary"** / **"Hide summary"** (the recap
+  comes first); its Generate, Retry and Summarize again buttons stay in the
+  header while collapsed. A thread's cards show it open. The title reads "Summary
   failed" (amber border) for a `failed` or pending-with-error digest, which
   also shows "Last attempt failed: \{message\}" and, at the section's right,
   **"Generate summary"** (for `failed` or `refused` — a fresh attempt cycle) or
@@ -337,9 +404,10 @@ the digest is how memory carries between calls.
 ## Quit during or after a session
 
 `main/index.ts`, `will-quit`. Shortcuts are unregistered; every Ask and recap
-is aborted; in-flight digests are aborted (and refunded); the transcription
+is aborted; in-flight digests and the running call recap are aborted (and
+refunded), and no queued call recap starts; the transcription
 child is stopped and awaited; the local reasoning child is stopped; then the
-app quits. A `pending` digest left behind resumes on the next launch. On
+app quits. A `pending` digest or recap left behind resumes on the next launch. On
 macOS the app stays resident when its windows close; Quit is explicit (tray or
 Dock outside a session, Cmd+Q on a focused Yui window; during a session both
 icons are gone, ADR-0079).
