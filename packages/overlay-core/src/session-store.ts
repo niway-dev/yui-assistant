@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import { readRevisioned, RevisionMismatchError, writeAtomicRevisioned } from "./atomic-file";
 import { isValidMeetingSlug, meetingDocumentPath } from "./meeting-slug";
 import { createEventLogWriter, readEventLog } from "./event-log";
+import type { CallRecapState } from "./call-recap";
 import type { SessionEvent } from "./session-context";
 import { renderTranscriptMarkdown } from "./transcript-md";
 
@@ -81,6 +82,12 @@ export interface SessionMetadata {
    */
   confidential?: boolean;
   digest: SessionDigestState;
+  /**
+   * The structured call recap (ADR-0082, `call-recap.ts`): its state and the
+   * newest version under `recaps/`. Absent on sessions written before
+   * recaps existed, which reads as `not-started`.
+   */
+  recap?: CallRecapState;
 }
 
 export type SessionSummary = SessionMetadata;
