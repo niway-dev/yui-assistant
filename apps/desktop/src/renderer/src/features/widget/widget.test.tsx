@@ -1265,15 +1265,19 @@ describe("Widget — selector rows and their popover", () => {
 });
 
 describe("Widget — mute microphone", () => {
-  it("fires onToggleMute and flips its accessible name with micMuted", async () => {
+  it("sits in the ME meter row of the audio section, not in the controls row", async () => {
     installSessionApi();
     const user = userEvent.setup();
     const props = widgetProps();
     await renderWidget(props);
 
-    const button = screen.getByTestId("widget-mute");
+    const audio = screen.getByTestId("widget-audio");
+    const button = within(audio).getByTestId("widget-mute");
     expect(button).toHaveAccessibleName(t.mute);
     expect(button).toHaveAttribute("aria-pressed", "false");
+    // The row the toggle ends is the ME meter's, so it reads as "my voice".
+    expect(button.parentElement).toContainElement(screen.getByRole("meter", { name: t.me }));
+    expect(button.parentElement).not.toContainElement(screen.getByRole("meter", { name: t.call }));
     await user.click(button);
     expect(props.onToggleMute).toHaveBeenCalledTimes(1);
   });
@@ -1295,14 +1299,28 @@ describe("Widget — mute microphone", () => {
     expect(screen.getByTestId("widget-mute")).toBeDisabled();
   });
 
-  it("shows the muted note only while muted", async () => {
+  it("shows the muted note under the ME meter only while muted, with a second way to unmute", async () => {
     installSessionApi();
+    const user = userEvent.setup();
     await renderWidget(widgetProps());
     expect(screen.queryByTestId("widget-muted-note")).not.toBeInTheDocument();
     cleanup();
 
+    const props = widgetProps({ micMuted: true });
+    await renderWidget(props);
+    const note = within(screen.getByTestId("widget-audio")).getByTestId("widget-muted-note");
+    expect(note).toHaveTextContent(`${t.mutedNote} ${t.mutedNoteCall}`);
+    await user.click(within(note).getByRole("button", { name: t.unmuteShort }));
+    expect(props.onToggleMute).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not promise the call is still transcribed when the session has no call audio", async () => {
+    installSessionApi("microphone");
     await renderWidget(widgetProps({ micMuted: true }));
-    expect(screen.getByTestId("widget-muted-note")).toHaveTextContent(t.mutedNote);
+
+    const note = screen.getByTestId("widget-muted-note");
+    expect(note).toHaveTextContent(t.mutedNote);
+    expect(note).not.toHaveTextContent(t.mutedNoteCall);
   });
 
   it("has the same toggle on the slim rail, and flags the ME meter as muted", async () => {

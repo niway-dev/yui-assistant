@@ -278,6 +278,13 @@ function RailButton({ className, ...props }: Omit<ComponentProps<"button">, "tit
   );
 }
 
+/**
+ * The mute toggle (Live Session v2 design, `YuiRailScene2`): on the expanded
+ * rail it sits at the end of the ME meter row, so what it mutes — my voice,
+ * never the call — is said by where it is; the slim rail has the same toggle
+ * after the mini meters. Pressed, it goes solid light, not the warn tint: the
+ * person chose this, nothing is wrong.
+ */
 function MuteControl({
   muted,
   disabled,
@@ -294,18 +301,40 @@ function MuteControl({
   const Icon = muted ? MicOff : Mic;
   return (
     <RailButton
-      className={[slim ? styles.slimToggle : styles.squareButton, muted && styles.mutedButton]
+      className={[slim ? styles.slimToggle : styles.muteInline, muted && styles.mutedButton]
         .filter(Boolean)
         .join(" ")}
       data-testid="widget-mute"
-      data-active={slim ? muted || undefined : undefined}
       aria-label={label}
       aria-pressed={muted}
       disabled={disabled}
       onClick={onToggle}
     >
-      <Icon size={14} aria-hidden="true" />
+      <Icon size={slim ? 15 : 13} aria-hidden="true" />
     </RailButton>
+  );
+}
+
+/**
+ * Under the ME meter while muted: says in words what the struck-through label
+ * and the flat bars show, and that the call — when the session captures it —
+ * is still transcribed. Its action is a second way to unmute.
+ */
+function MutedNote({ wantsCall, onUnmute }: { wantsCall: boolean; onUnmute(): void }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.mutedCard} role="status" data-testid="widget-muted-note">
+      <span className={styles.mutedCardIcon}>
+        <MicOff size={13} aria-hidden="true" />
+      </span>
+      <p className={styles.mutedCardText}>
+        <strong className={styles.mutedCardStrong}>{t("widget.mutedNote")}</strong>
+        {wantsCall && <> {t("widget.mutedNoteCall")}</>}
+      </p>
+      <RailButton className={styles.mutedCardAction} onClick={onUnmute}>
+        {t("widget.unmuteShort")}
+      </RailButton>
+    </div>
   );
 }
 
@@ -655,9 +684,14 @@ export function Widget(props: WidgetProps) {
   const t = useTranslations();
   const { currentSession } = useSession();
   const { captureState, micLevel, systemLevel } = useCapture();
-  // The mute only means something while the session captures the microphone.
+  // The mute only means something while the session captures the microphone;
+  // whether the note can promise "the call is still transcribed" depends on
+  // the session capturing the call at all.
   const wantsMic = currentSession
     ? audioModeWantsChannel(currentSession.settings.audioMode, "mic")
+    : true;
+  const wantsCall = currentSession
+    ? audioModeWantsChannel(currentSession.settings.audioMode, "system")
     : true;
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   // The model this session's Asks request first. Each answer in the panel
@@ -840,7 +874,6 @@ export function Widget(props: WidgetProps) {
         {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
         <ClickThroughChip on={props.exposure?.clickThrough === true} />
         <span className={styles.spacer} />
-        <MuteControl muted={props.micMuted} disabled={!wantsMic} onToggle={props.onToggleMute} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
       </div>
 
@@ -854,10 +887,6 @@ export function Widget(props: WidgetProps) {
           text={t("widget.pausedNote", { time: props.elapsed })}
           testId="widget-paused-note"
         />
-      )}
-
-      {props.micMuted && (
-        <Notice tone="warn" icon={MicOff} text={t("widget.mutedNote")} testId="widget-muted-note" />
       )}
 
       <section className={styles.profile} data-testid="widget-profile">
@@ -897,14 +926,18 @@ export function Widget(props: WidgetProps) {
           <span className={styles.sectionLabel}>{t("widget.audio")}</span>
           <span className={styles.sectionMono}>{t("widget.audioChannels")}</span>
         </div>
-        <Meter
-          variant="bars"
-          tone="me"
-          label={t("widget.me")}
-          state={captureState.mic}
-          level={micLevel}
-          muted={props.micMuted}
-        />
+        <div className={styles.meterRow}>
+          <Meter
+            variant="bars"
+            tone="me"
+            label={t("widget.me")}
+            state={captureState.mic}
+            level={micLevel}
+            muted={props.micMuted}
+          />
+          <MuteControl muted={props.micMuted} disabled={!wantsMic} onToggle={props.onToggleMute} />
+        </div>
+        {props.micMuted && <MutedNote wantsCall={wantsCall} onUnmute={props.onToggleMute} />}
         <Meter
           variant="bars"
           tone="call"

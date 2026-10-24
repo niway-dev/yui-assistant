@@ -47,15 +47,13 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    share", what that means, and "Change it in Settings." While visible the
    chip steps aside: the strip across the top says it instead. Then
    a click-through chip ("Clicks" — "Clicks reach Yui", or "Click-through" —
-   "Clicks pass through Yui to the app behind it"), then **Mute/Unmute
-   microphone** (icon button, `Mic`/`MicOff`, `aria-pressed`; while muted it takes
-   the warn tint; disabled when the session's `audioMode` does not capture the
-   microphone, enabled while paused) and **Pause/Resume** (icon button; while
-   paused the Resume button takes the brand fill).
+   "Clicks pass through Yui to the app behind it"), then **Pause/Resume** (icon
+   button; while paused the Resume button takes the brand fill). The mute toggle
+   is not here: it lives in the Audio section's ME row (item 5), so where it sits
+   says what it mutes.
 3. **Notices:** a health notice when transcription is `down`, `degraded` or
    `recovering` (below), while paused "Paused at \{time\}. Nothing is being
-   captured.", and while the microphone is muted "Microphone muted. Your voice
-   is not being captured."
+   captured." (The muted note is in the Audio section, item 5, not here.)
 4. **Profile:** the profile's name (the slug until the snapshot lands),
    "\{documents\} documents · \{items\} items", the model this session's Asks
    request first — "Answers · \{model\}" or "Answers on this Mac · \{model\}" —
@@ -67,8 +65,17 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    answer.
 5. **Audio:** "Audio" / "ME + CALL" and two bar meters labelled "ME" and "CALL"
    whose state is `active`, `available`, `denied` or `unavailable`
-   (`features/capture/meter.tsx`). While the microphone is muted the ME meter
-   keeps `data-state="active"` but its bars stay flat and it reads "Muted".
+   (`features/capture/meter.tsx`). The ME row ends with the **mute toggle**
+   (24 px icon button, `Mic`/`MicOff`, `aria-pressed`; accessible name "Stop
+   transcribing my voice" / "Transcribe my voice again"; disabled when the
+   session's `audioMode` does not capture the microphone, enabled while paused;
+   pressed it goes solid light, not the warn tint — the person chose it). While
+   muted the ME meter keeps `data-state="active"` but its bars stay flat, its
+   label is struck through and it reads "Muted", and a quiet card sits under the
+   row: "**Your voice is off the transcript.** The call is still transcribed." with
+   an inline "Unmute" action; the second sentence is dropped when the session's
+   `audioMode` has no call audio. Placement and copy follow the Live Session v2
+   design (`YuiRailScene2`). Not verified live.
 6. **Selectors** (`features/widget/rail-selectors.tsx`): two 48 px trigger rows
    that open a menu in the popover window — "Me · Microphone" with the device
    name and a 4-bar live level, and "Screenshots from" with the display name
@@ -94,7 +101,7 @@ status only) → horizontal grip →
 the status as one glyph (radio icon, pause, a crossed-out microphone for muted, or a warning triangle for degraded,
 down, recovering, failed, stopped; the label is its accessible name, with no hover tooltip) → the timer →
 two 3-bar mini meters (ME, CALL; the ME bars stay flat while muted) → the
-mute toggle (microphone icon, warn-tinted while muted) → divider → Checklist (icon and count, or "—")
+mute toggle (microphone icon, solid light while muted) → divider → Checklist (icon and count, or "—")
 → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
 End on the slim rail expands the rail and opens the confirmation; "Keep going"
 returns it to slim.

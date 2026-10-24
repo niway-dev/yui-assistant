@@ -1157,13 +1157,83 @@
   }
 }
 
-/* Microphone muted from the rail: the same warn tint as the click-through chip. */
+/* The ME meter row: the meter takes the width, the mute toggle ends it. */
+.meterRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.meterRow > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The mute toggle at the end of the ME row (design: 24 px, radius 6). */
+.muteInline {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ov-t2);
+  cursor: pointer;
+}
+
+/* Pressed: solid light, the person's own choice — not a warning. */
 .mutedButton,
 .mutedButton:hover,
 .slimToggle.mutedButton,
 .slimToggle.mutedButton:hover {
-  background: var(--ov-warn-quiet);
-  color: var(--ov-warn-text);
+  background: var(--ov-t1);
+  color: #0e1013;
+}
+
+/* Under the ME meter while muted: a quiet card, not a warn notice. */
+.mutedCard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--ov-card);
+  border: 1px solid var(--ov-border);
+}
+
+.mutedCardIcon {
+  display: flex;
+  color: var(--ov-t2);
+}
+
+.mutedCardText {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ov-t2);
+}
+
+.mutedCardStrong {
+  font-weight: 600;
+  color: var(--ov-t1);
+}
+
+.mutedCardAction {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ov-t1);
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 .miniMeter[data-muted] .miniBar {
@@ -1171,6 +1241,7 @@
 }
 
 .squareButton:disabled,
+.muteInline:disabled,
 .slimToggle:disabled {
   opacity: 0.4;
   cursor: default;
