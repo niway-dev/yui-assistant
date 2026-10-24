@@ -110,7 +110,13 @@ describe("sessionSettingsFrom", () => {
       captureDisplayId: null,
       transcriptionMode: "local-parakeet",
       answers,
+      saveCallAudio: false,
     });
+  });
+
+  it("copies saveCallAudio so a caller that starts without a draft records the global default, and a later switch cannot reach the call", () => {
+    expect(sessionSettingsFrom(appSettings({ saveCallAudio: true })).saveCallAudio).toBe(true);
+    expect(sessionSettingsFrom(appSettings({ saveCallAudio: false })).saveCallAudio).toBe(false);
   });
 });
 

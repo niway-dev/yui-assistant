@@ -5,6 +5,7 @@ import type {
   AnswerPreferences,
   AppSettings,
   AudioMode,
+  CallAudioRetentionDays,
   ThemePreference,
   TranscriptionMode,
 } from "@shared/types";
@@ -51,6 +52,9 @@ interface SettingsState {
   setAudioMode: (audioMode: AudioMode) => Promise<void>;
   setCaptureDisplayId: (captureDisplayId: string | null) => Promise<void>;
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
+  /** Turns call-audio saving on or off. `acknowledgeConsent` also records that the person has seen the consent sheet. */
+  setSaveCallAudio: (saveCallAudio: boolean, acknowledgeConsent?: boolean) => Promise<void>;
+  setCallAudioRetentionDays: (days: CallAudioRetentionDays) => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
   /** Writes where answers run and with which model, in one `settings:update`; main refuses a choice the answering tree does not allow. */
   setAnswers: (answers: AnswerPreferences) => Promise<void>;
@@ -92,6 +96,13 @@ export const useSettingsStore = create<SettingsState>((set) => {
     setAudioMode: (audioMode) => write({ audioMode }),
     setCaptureDisplayId: (captureDisplayId) => write({ captureDisplayId }),
     setHasCompletedOnboarding: (hasCompletedOnboarding) => write({ hasCompletedOnboarding }),
+    setSaveCallAudio: (saveCallAudio, acknowledgeConsent = false) =>
+      write(
+        acknowledgeConsent
+          ? { saveCallAudio, callAudioConsentAcknowledged: true }
+          : { saveCallAudio },
+      ),
+    setCallAudioRetentionDays: (callAudioRetentionDays) => write({ callAudioRetentionDays }),
     setTranscriptionMode: (transcriptionMode) => write({ transcriptionMode }),
     setAnswers: (answers) => write({ answers }),
     saveSetupDefaults: (defaults) =>

@@ -1,4 +1,4 @@
-import { Mic, Monitor, Volume2 } from "lucide-react";
+import { AudioLines, Mic, Monitor, Volume2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
@@ -14,7 +14,8 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
 import styles from "./audio-section.module.css";
-import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
+import { CallAudioConsentSheet } from "./call-audio-consent-sheet";
+import { SettingsCard, SettingsFootnote, SettingsRow, Switch } from "./settings-primitives";
 
 /** Message keys, mapped explicitly so a new value fails to compile until translated. */
 const AUDIO_MODE_LABEL = {
@@ -76,7 +77,8 @@ function RowTitle({ children, state }: { children: ReactNode; state?: Permission
 /** Settings › Audio and screen: what Yui hears and sees, with macOS's real permission status on each row. */
 export function AudioSection({ permissionStatus }: AudioSectionProps) {
   const t = useTranslations();
-  const { settings, setAudioMode, setCaptureDisplayId } = useSettings();
+  const { settings, setAudioMode, setCaptureDisplayId, setSaveCallAudio } = useSettings();
+  const [consenting, setConsenting] = useState(false);
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -144,6 +146,34 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
           }
         />
 
+        {/* Off by default. The first time it goes on, the consent sheet comes
+          first; turning it off never asks. */}
+        <SettingsRow
+          data-testid="settings-audio-save"
+          leading={
+            <Tile>
+              <AudioLines size={15} />
+            </Tile>
+          }
+          title={<RowTitle state={null}>{t("settings.saveCallAudioTitle")}</RowTitle>}
+          description={
+            settings.saveCallAudio ? t("settings.saveCallAudioOn") : t("settings.saveCallAudioOff")
+          }
+          control={
+            <Switch
+              checked={settings.saveCallAudio}
+              label={t("settings.saveCallAudioTitle")}
+              onCheckedChange={(next) => {
+                if (next && !settings.callAudioConsentAcknowledged) {
+                  setConsenting(true);
+                  return;
+                }
+                void setSaveCallAudio(next);
+              }}
+            />
+          }
+        />
+
         {/* 09-reimplementation-reference.md §3: chosen here, never prompted
           for at session start. */}
         <SettingsRow
@@ -187,6 +217,16 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
         />
       </SettingsCard>
       <SettingsFootnote>{t("settings.audioFootnote")}</SettingsFootnote>
+      {consenting && (
+        <CallAudioConsentSheet
+          retentionDays={settings.callAudioRetentionDays}
+          onDecline={() => setConsenting(false)}
+          onConfirm={() => {
+            setConsenting(false);
+            void setSaveCallAudio(true, true);
+          }}
+        />
+      )}
     </>
   );
 }

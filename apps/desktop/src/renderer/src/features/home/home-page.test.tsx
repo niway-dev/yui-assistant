@@ -287,11 +287,25 @@ describe("HomePage", () => {
       const { onOpenSettings } = renderHome();
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
-      expect(screen.getByText(t.audioSummaryBoth)).toBeInTheDocument();
+      expect(screen.getByText(`${t.audioSummaryBoth} · ${t.audioNotSaving}`)).toBeInTheDocument();
       expect(screen.getByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.allSettings }));
       expect(onOpenSettings).toHaveBeenCalledWith();
+    });
+
+    it("the Audio tile says 'saving' when the saved-audio switch is on", async () => {
+      installFakeApi();
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, saveCallAudio: true } });
+
+      expect(await screen.findByText("Mic + call audio · saving")).toBeInTheDocument();
+    });
+
+    it("the Audio tile says 'not saving' for a profile set to Never although the global switch is on", async () => {
+      installFakeApi({ profiles: [{ name: "Acme — renewal call", audioSaving: "never" }] });
+      renderHome({}, { settings: { ...DEFAULT_SETTINGS, saveCallAudio: true } });
+
+      expect(await screen.findByText("Mic + call audio · not saving")).toBeInTheDocument();
     });
 
     it("next to answers on this Mac, says what local costs", async () => {
@@ -462,6 +476,7 @@ describe("HomePage", () => {
           captureDisplayId: "7",
           transcriptionMode: "local-parakeet",
           answers: DEFAULT_SETTINGS.answers,
+          saveCallAudio: false,
         },
       }),
     );

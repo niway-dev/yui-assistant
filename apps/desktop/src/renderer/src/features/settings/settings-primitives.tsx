@@ -77,6 +77,50 @@ export function Switch({ checked, onCheckedChange, label, disabled = false }: Sw
   );
 }
 
+interface SegmentedControlProps<T extends string> {
+  value: T;
+  onValueChange: (value: T) => void;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  /** The accessible name of the group. */
+  label: string;
+  disabled?: boolean;
+  "data-testid"?: string;
+}
+
+/**
+ * A short in-DOM choice among a few options (a native `<select>` would be
+ * drawn by the OS outside the window's content protection, ADR-0073). A
+ * `radiogroup` of `radio` buttons, `aria-checked` marking the chosen one.
+ */
+export function SegmentedControl<T extends string>({
+  value,
+  onValueChange,
+  options,
+  label,
+  disabled = false,
+  "data-testid": testId,
+}: SegmentedControlProps<T>) {
+  return (
+    <div role="radiogroup" aria-label={label} className={styles.segmented} data-testid={testId}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          disabled={disabled}
+          className={styles.segment}
+          onClick={() => {
+            if (option.value !== value) onValueChange(option.value);
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A quiet note under a card: what a section does not do, or where something else lives. */
 export function SettingsFootnote({ children }: { children: ReactNode }) {
   return <p className={styles.footnote}>{children}</p>;

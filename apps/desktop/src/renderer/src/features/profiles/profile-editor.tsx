@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
   DEFAULT_PROFILE_ICON,
   PROFILE_ICONS,
   llmCatalogEntry,
+  type ProfileAudioSaving,
   type ProfileChecklistDto,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
   type ProfileNoteDto,
 } from "@shared/types";
+import { SegmentedControl } from "@renderer/features/settings/settings-primitives";
 import { Button } from "@renderer/ui/button";
 import { Card } from "@renderer/ui/card";
 import { TextField } from "@renderer/ui/text-field";
@@ -19,6 +21,12 @@ import { PROFILE_ICON_GLYPHS } from "./profile-icon";
 import { SaveStatus } from "./save-status";
 import { useAutosaveRegion } from "./use-autosave-region";
 import styles from "./profiles.module.css";
+
+const AUDIO_SAVING_OPTIONS = [
+  { value: "default", key: "profiles.audioSavingDefault" },
+  { value: "always", key: "profiles.audioSavingAlways" },
+  { value: "never", key: "profiles.audioSavingNever" },
+] as const satisfies ReadonlyArray<{ value: ProfileAudioSaving; key: MessageKey }>;
 
 export interface ProfileEditorProps {
   slug: string;
@@ -98,6 +106,7 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
         confidential: value.confidential,
         model: value.model,
         icon: value.icon,
+        audioSaving: value.audioSaving,
         instructions: value.instructions,
         unknownFrontmatterLines: value.unknownFrontmatterLines,
         expectedRevision: value.revision,
@@ -277,6 +286,18 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
           />
           <span>{t("profiles.confidential")}</span>
         </label>
+
+        <div className={styles.field}>
+          <span className={styles.label}>{t("profiles.audioSaving")}</span>
+          <SegmentedControl
+            label={t("profiles.audioSaving")}
+            value={documentRegion.draft.audioSaving ?? "default"}
+            disabled={documentRegion.state === "conflict"}
+            options={AUDIO_SAVING_OPTIONS.map(({ value, key }) => ({ value, label: t(key) }))}
+            onValueChange={(audioSaving) => documentRegion.update({ audioSaving })}
+          />
+          <p className={styles.iconHint}>{t("profiles.audioSavingHint")}</p>
+        </div>
 
         <label className={styles.field}>
           <span className={styles.label}>{t("profiles.instructions")}</span>
