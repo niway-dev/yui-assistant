@@ -262,6 +262,8 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
             tracks: input.tracks,
             gaps: [],
             bytes: null,
+            audioBytes: null,
+            peaksBytes: null,
           },
         ],
       });
@@ -313,15 +315,22 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
       await closePart(part, true);
       const manifest = await readManifest(input.sessionId);
       if (!manifest) throw new Error("call-audio-store: the manifest vanished while recording");
-      const bytes =
-        (await fileSize(filePath(input.sessionId, input.partIndex, "audio"))) +
-        (await fileSize(filePath(input.sessionId, input.partIndex, "peaks")));
+      const audioBytes = await fileSize(filePath(input.sessionId, input.partIndex, "audio"));
+      const peaksBytes = await fileSize(filePath(input.sessionId, input.partIndex, "peaks"));
+      const bytes = audioBytes + peaksBytes;
       const completed: CallAudioManifest = {
         ...manifest,
         status: "complete",
         parts: manifest.parts.map((p) =>
           p.index === input.partIndex
-            ? { ...p, durationMs: input.durationMs, gaps: input.gaps, bytes }
+            ? {
+                ...p,
+                durationMs: input.durationMs,
+                gaps: input.gaps,
+                bytes,
+                audioBytes,
+                peaksBytes,
+              }
             : p,
         ),
       };
@@ -389,6 +398,8 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
             ...part,
             durationMs: rows * CALL_AUDIO_FRAME_MS,
             bytes: audioBytes + peaksBytes,
+            audioBytes,
+            peaksBytes,
           });
         }
         await writeManifest(sessionId, { ...manifest, status: "complete", parts });

@@ -88,7 +88,14 @@ describe("call audio store", () => {
       codec: "opus",
       sampleRate: 16_000,
     });
-    expect(manifest.parts[0]).toMatchObject({ index: 0, durationMs: 1_000, gaps, bytes: 6 });
+    expect(manifest.parts[0]).toMatchObject({
+      index: 0,
+      durationMs: 1_000,
+      gaps,
+      bytes: 6,
+      audioBytes: 4,
+      peaksBytes: 2,
+    });
     const audio = await readFile(join(root, "s1", "audio", "part-1", "audio.mka"));
     expect([...audio]).toEqual([1, 2, 3, 4]);
   });
@@ -244,7 +251,12 @@ describe("call audio store", () => {
     expect(await restarted.recoverInterrupted()).toEqual(["s1"]);
     const manifest = (await restarted.readManifest("s1")) as CallAudioManifest;
     expect(manifest.status).toBe("complete");
-    expect(manifest.parts[0]).toMatchObject({ durationMs: 1_000, bytes: 103 });
+    expect(manifest.parts[0]).toMatchObject({
+      durationMs: 1_000,
+      bytes: 103,
+      audioBytes: 3,
+      peaksBytes: 100,
+    });
   });
 });
 
