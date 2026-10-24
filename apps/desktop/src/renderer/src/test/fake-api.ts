@@ -577,14 +577,11 @@ export function installFakeApi(
   sessionReviewPatches: SessionReviewPatch[];
 } {
   const state = {
-    callAudioManifests: { ...(initial.callAudioManifests ?? {}) } as Record<
-      string,
-      CallAudioManifest
-    >,
+    callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
     callAudioDeleteCalls: [] as string[],
     saveExportCalls: [] as SaveExportInput[],
     callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
-    sessionReviews: { ...(initial.sessionReviews ?? {}) } as Record<string, SessionReview>,
+    sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
     sessionReviewPatches: [] as SessionReviewPatch[],
     settings: {
       locale: "en",

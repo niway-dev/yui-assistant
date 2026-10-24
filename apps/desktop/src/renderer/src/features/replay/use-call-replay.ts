@@ -4,7 +4,6 @@ import {
   emptySessionReview,
   type CallAudioManifest,
   type CallAudioPart,
-  type CallAudioTrack,
   type ReplayEngine,
   type SessionReview,
   type SessionReviewPatch,
@@ -17,11 +16,6 @@ import { peaksByteLength } from "./lane-layout";
 export function playablePart(manifest: CallAudioManifest | null): CallAudioPart | null {
   if (!callAudioAvailable(manifest)) return null;
   return manifest!.parts.find((part) => part.durationMs !== null && part.tracks.length > 0) ?? null;
-}
-
-/** Which tracks the part carries, in file order, and each one's index in `peaks.bin`. */
-export function peakTrackIndex(part: CallAudioPart, track: CallAudioTrack): number {
-  return part.tracks.findIndex((info) => info.track === track);
 }
 
 /** `undefined` while the manifest loads; `null` when the call never saved audio. */

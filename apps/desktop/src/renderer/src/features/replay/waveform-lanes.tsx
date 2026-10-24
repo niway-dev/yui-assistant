@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
   CALL_AUDIO_TRACKS,
+  callAudioTrackPosition,
   type CallAudioGap,
   type CallAudioPart,
   type CallAudioTrack,
@@ -18,7 +19,6 @@ import {
   type LaneView,
 } from "./lane-layout";
 import { formatClock, type AskMarker } from "./replay-transcript";
-import { peakTrackIndex } from "./use-call-replay";
 import styles from "./replay.module.css";
 
 export const LANE_HEIGHT_PX = 64;
@@ -79,9 +79,7 @@ export function WaveformLanes(props: WaveformLanesProps) {
     return () => element.removeEventListener("wheel", onWheel);
   }, [durationMs, onViewChange]);
 
-  const present = CALL_AUDIO_TRACKS.filter((track) =>
-    part.tracks.some((info) => info.track === track),
-  );
+  const present = CALL_AUDIO_TRACKS.filter((track) => callAudioTrackPosition(part, track) >= 0);
   const markerTrack = present[0];
   const playheadFraction = (positionMs - view.startMs) / view.spanMs;
   const playheadVisible = playheadFraction >= 0 && playheadFraction <= 1;
@@ -102,7 +100,8 @@ export function WaveformLanes(props: WaveformLanesProps) {
       </div>
       <div ref={lanesRef} className={styles.lanes} role="group" aria-label={t("replay.lanesLabel")}>
         {CALL_AUDIO_TRACKS.map((track) => {
-          const info = part.tracks.find((candidate) => candidate.track === track);
+          const position = callAudioTrackPosition(part, track);
+          const info = position >= 0 ? part.tracks[position] : undefined;
           return info ? (
             <Lane
               key={track}
@@ -264,7 +263,7 @@ function Lane({
           <WaveCanvas
             peaks={peaks}
             trackCount={part.tracks.length}
-            trackIndex={peakTrackIndex(part, track)}
+            trackIndex={callAudioTrackPosition(part, track)}
             view={view}
             positionMs={positionMs}
             silenced={silenced}

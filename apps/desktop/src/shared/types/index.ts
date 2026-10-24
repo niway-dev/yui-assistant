@@ -85,6 +85,7 @@ export {
   callAudioAvailable,
   callAudioPartDirName,
   callAudioTrackIndex,
+  callAudioTrackPosition,
   emptySessionReview,
   isCallAudioRetentionDays,
   isCallAudioTrack,

@@ -467,11 +467,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: repeating-linear-gradient(
-    135deg,
-    var(--ov-hover) 0 4px,
-    transparent 4px 8px
-  );
+  background: repeating-linear-gradient(135deg, var(--ov-hover) 0 4px, transparent 4px 8px);
   pointer-events: none;
 }
 
@@ -918,7 +914,17 @@ button.rowMain {
   color: var(--replay-amber);
 }
 
-.rowActions,
+.rowActions {
+  display: none;
+  gap: 4px;
+  margin: 6px 0 0 54px;
+}
+
+.row:hover .rowActions,
+.row:focus-within .rowActions {
+  display: flex;
+}
+
 .editorActions {
   display: flex;
   gap: 4px;

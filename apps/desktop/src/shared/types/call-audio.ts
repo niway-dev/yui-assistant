@@ -50,6 +50,15 @@ export function callAudioTrackIndex(track: CallAudioTrack): 0 | 1 {
   return track === "me" ? 0 : 1;
 }
 
+/**
+ * Where a track sits in one part's files: its index in `part.tracks`, which
+ * is its position in `audio.mka` and its column in `peaks.bin` (a single-track
+ * part keeps that track at 0, whichever it is). `-1` when the part lacks it.
+ */
+export function callAudioTrackPosition(part: CallAudioPart, track: CallAudioTrack): number {
+  return part.tracks.findIndex((info) => info.track === track);
+}
+
 /** Peaks per second and per track in `peaks.bin`: one per 20 ms capture frame. */
 export const PEAKS_PER_SECOND = 50;
 

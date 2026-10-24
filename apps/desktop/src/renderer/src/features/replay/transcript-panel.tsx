@@ -196,7 +196,6 @@ function TranscriptList({
   const t = useTranslations();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
-  const [hovered, setHovered] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
   const virtual = rowCount > VIRTUALIZE_ABOVE_ROWS;
@@ -311,9 +310,7 @@ function TranscriptList({
                   rowRef={measure(item.key)}
                   segment={item.segment}
                   active={item.key === activeKey}
-                  hovered={hovered === item.key}
                   editing={editing === item.key}
-                  onHover={(on) => setHovered(on ? item.key : null)}
                   onEdit={(on) => setEditing(on ? item.key : null)}
                   {...rowProps}
                   onPlayFrom={(segment) => {
@@ -350,9 +347,7 @@ function TranscriptRow({
   rowRef,
   segment,
   active,
-  hovered,
   editing,
-  onHover,
   onEdit,
   positionMs,
   canPlay,
@@ -368,9 +363,7 @@ function TranscriptRow({
   rowRef: (element: HTMLLIElement | null) => void;
   segment: ReplaySegment;
   active: boolean;
-  hovered: boolean;
   editing: boolean;
-  onHover: (on: boolean) => void;
   onEdit: (on: boolean) => void;
 }) {
   const t = useTranslations();
@@ -408,12 +401,6 @@ function TranscriptRow({
       data-track={segment.track}
       data-active={active || undefined}
       aria-current={active ? "true" : undefined}
-      onMouseEnter={() => onHover(true)}
-      onMouseLeave={() => onHover(false)}
-      onFocus={() => onHover(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onHover(false);
-      }}
     >
       <div className={styles.rowLine}>
         {canPlay ? (
@@ -447,29 +434,28 @@ function TranscriptRow({
           }}
         />
       ) : (
-        hovered && (
-          <div className={styles.rowActions}>
-            {canPlay && (
-              <button type="button" className={styles.rowAction} onClick={() => onLoop(segment)}>
-                <Repeat size={11} aria-hidden="true" />
-                {t("replay.playThis")}
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles.rowAction}
-              aria-pressed={segment.flagged}
-              onClick={() => onToggleFlag(segment)}
-            >
-              <Flag size={11} aria-hidden="true" />
-              {segment.flagged ? t("replay.unmarkWrong") : t("replay.markWrong")}
+        // Always in the DOM; CSS reveals them on hover or keyboard focus.
+        <div className={styles.rowActions}>
+          {canPlay && (
+            <button type="button" className={styles.rowAction} onClick={() => onLoop(segment)}>
+              <Repeat size={11} aria-hidden="true" />
+              {t("replay.playThis")}
             </button>
-            <button type="button" className={styles.rowAction} onClick={() => onEdit(true)}>
-              <Pencil size={11} aria-hidden="true" />
-              {t("replay.editText")}
-            </button>
-          </div>
-        )
+          )}
+          <button
+            type="button"
+            className={styles.rowAction}
+            aria-pressed={segment.flagged}
+            onClick={() => onToggleFlag(segment)}
+          >
+            <Flag size={11} aria-hidden="true" />
+            {segment.flagged ? t("replay.unmarkWrong") : t("replay.markWrong")}
+          </button>
+          <button type="button" className={styles.rowAction} onClick={() => onEdit(true)}>
+            <Pencil size={11} aria-hidden="true" />
+            {t("replay.editText")}
+          </button>
+        </div>
       )}
     </li>
   );
