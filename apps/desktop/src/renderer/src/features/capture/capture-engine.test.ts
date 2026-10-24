@@ -1551,3 +1551,83 @@ describe("captureEngine — input liveness (spec 2026-10-13 §4.3)", () => {
     });
   });
 });
+
+/**
+ * The call recorder's tee (`onFrame`): the recorder stamps audio with the
+ * time the engine hands it, and a click on a transcript line lands on that
+ * audio only if both use the very same clock.
+ */
+describe("captureEngine.onFrame", () => {
+  let engine: CaptureEngine;
+  afterEach(() => engine?.stop());
+
+  type Teed = { channel: string; frame: Float32Array; at: number };
+  const collect = (target: CaptureEngine): Teed[] => {
+    const teed: Teed[] = [];
+    target.onFrame((channel, frame, at) => teed.push({ channel, frame: frame.slice(), at }));
+    return teed;
+  };
+
+  it("stamps teed frames on the clock speech onsets use, so replay seeks land on the words", async () => {
+    const h = harness();
+    engine = h.engine;
+    const teed = collect(engine);
+    await engine.start({ ...RUN, audioMode: "microphone" });
+
+    for (let i = 0; i < 10; i += 1) h.taps["mic"]!(quiet);
+    for (let i = 0; i < 50; i += 1) h.taps["mic"]!(loud);
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
+      h.taps["mic"]!(quiet);
+    await flushMicrotasks();
+
+    const mic = teed.filter((t) => t.channel === "mic");
+    expect(mic.length).toBe(10 + 50 + DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1);
+    for (let i = 1; i < mic.length; i += 1) expect(mic[i]!.at - mic[i - 1]!.at).toBeCloseTo(20, 6);
+    const segment = h.state.submittedSegments[0]!;
+    const onsetFrame = segment.startSample / 320;
+    expect(Math.round(mic[onsetFrame]!.at)).toBe(segment.startedAt);
+  });
+
+  it("tees silence for a muted microphone, so nothing said while muted is saved", async () => {
+    const h = harness();
+    engine = h.engine;
+    const teed = collect(engine);
+    await engine.start({ ...RUN, audioMode: "microphone" });
+
+    engine.setMicMuted(true);
+    for (let i = 0; i < 5; i += 1) h.taps["mic"]!(loud);
+
+    expect(teed).toHaveLength(5);
+    for (const t of teed) expect(t.frame.every((sample) => sample === 0)).toBe(true);
+  });
+
+  it("keeps transcribing when a frame listener throws", async () => {
+    const h = harness();
+    engine = h.engine;
+    engine.onFrame(() => {
+      throw new Error("recorder broke");
+    });
+    await engine.start({ ...RUN, audioMode: "microphone" });
+
+    for (let i = 0; i < 50; i += 1) h.taps["mic"]!(loud);
+    for (let i = 0; i < DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1; i += 1)
+      h.taps["mic"]!(quiet);
+    await flushMicrotasks();
+
+    expect(h.state.submittedSegments).toHaveLength(1);
+  });
+
+  it("stops delivering to a listener once it is removed", async () => {
+    const h = harness();
+    engine = h.engine;
+    const teed: number[] = [];
+    const off = engine.onFrame((_channel, _frame, at) => teed.push(at));
+    await engine.start({ ...RUN, audioMode: "microphone" });
+
+    h.taps["mic"]!(quiet);
+    off();
+    h.taps["mic"]!(quiet);
+
+    expect(teed).toHaveLength(1);
+  });
+});

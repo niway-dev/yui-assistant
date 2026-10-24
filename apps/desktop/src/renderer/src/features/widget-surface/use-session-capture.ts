@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
+import { sessionRecorder } from "@renderer/features/recording/session-recorder";
 import { useSession } from "@renderer/features/session/session-context";
 import type { CurrentSession } from "@shared/types";
 
@@ -102,6 +103,13 @@ export function useSessionCapture(): SessionCapture {
     const snapshot = captureEngine.getSnapshot();
     if (snapshot.isRunning || snapshot.isStarting) void captureEngine.stop();
 
+    // The call recorder (only when this session saves audio) is listening
+    // before the engine delivers its first frame; on a Resume it closes the
+    // paused gap. It never blocks capture: a recorder that cannot start
+    // leaves the session running without saving audio.
+    await sessionRecorder.begin(session);
+    sessionRecorder.resume();
+
     ownsRunRef.current = true;
     await captureEngine.start({
       audioMode: session.settings.audioMode,
@@ -132,6 +140,8 @@ export function useSessionCapture(): SessionCapture {
       // A mute is this session's choice, not a setting: the next session
       // starts with the microphone on.
       captureEngine.setMicMuted(false);
+      // Closed from elsewhere: the recording still finishes its file.
+      void sessionRecorder.end();
       if (ownsRunRef.current) {
         ownsRunRef.current = false;
         void captureEngine.stop();
@@ -146,6 +156,7 @@ export function useSessionCapture(): SessionCapture {
     pausedRef.current = true;
     setPaused(true);
     ownsRunRef.current = false;
+    sessionRecorder.pause();
     // Flushed, not discarded: the words said just before Pause are submitted
     // and, since the engine run stays up while paused, transcribed (spec P8).
     void captureEngine.stop({ flush: true });
@@ -170,6 +181,9 @@ export function useSessionCapture(): SessionCapture {
     setSaving(true);
     try {
       await captureEngine.stop({ flush: true });
+      // The audio file is finished and its manifest complete before the close
+      // IPC, so History lists the call with its audio (bounded; never blocks End).
+      await sessionRecorder.end();
       await close();
     } finally {
       setSaving(false);

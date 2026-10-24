@@ -192,6 +192,28 @@ describe("ProfilesPage", () => {
   });
 });
 
+describe("ProfilesPage audio saving", () => {
+  it("shows 'Use default' for a profile that never chose, and saves Never as one document write", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Interview" }] });
+    renderWithProviders(<ProfilesPage />);
+
+    fireEvent.click(await screen.findByText("Interview"));
+    const group = await screen.findByRole("radiogroup", { name: "Save audio" });
+    expect(within(group).getByRole("radio", { name: "Use default" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(within(group).getByRole("radio", { name: "Never" }));
+
+    await waitFor(() => expect(state.profiles.interview?.document.audioSaving).toBe("never"));
+    expect(within(group).getByRole("radio", { name: "Never" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+});
+
 describe("ProfilesPage note failures", () => {
   it("shows the error instead of an unhandled rejection when adding a note throws", async () => {
     installFakeApi({ profiles: [{ name: "Interview" }] });

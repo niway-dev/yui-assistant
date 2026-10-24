@@ -1,17 +1,46 @@
 import { useCallback, useEffect, useState } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
+import type { CallAudioRetentionDays } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
-import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
+import { useSettings } from "@renderer/app/settings-store";
+import {
+  SettingsCard,
+  SettingsFootnote,
+  SettingsRow,
+  SegmentedControl,
+} from "./settings-primitives";
+
+type RetentionChoice = "30" | "90" | "forever";
+
+const RETENTION_OPTIONS = [
+  { value: "30", key: "settings.dataRetention30" },
+  { value: "90", key: "settings.dataRetention90" },
+  { value: "forever", key: "settings.dataRetentionForever" },
+] as const satisfies ReadonlyArray<{ value: RetentionChoice; key: MessageKey }>;
+
+/** `String(callAudioRetentionDays)` -> choice; `null` is "forever". */
+const RETENTION_VALUE: Record<string, RetentionChoice> = {
+  "30": "30",
+  "90": "90",
+  null: "forever",
+};
+const RETENTION_DAYS: Record<RetentionChoice, CallAudioRetentionDays> = {
+  "30": 30,
+  "90": 90,
+  forever: null,
+};
 
 /**
  * Settings › Privacy and data. Two rows: where things are kept (text only: no
  * bridge call reveals the data folder or reports its size) and "Delete all
- * calls", built from `session.listHistory()` and `session.delete()`. A
- * "Keep calls for" retention period is not drawn: nothing stores or applies one.
+ * calls", built from `session.listHistory()` and `session.delete()`; plus
+ * "Keep call audio for" (`callAudioRetentionDays`), which only governs saved
+ * audio: transcripts are kept until deleted.
  */
 export function DataSection() {
   const t = useTranslations();
+  const { settings, setCallAudioRetentionDays } = useSettings();
   const [callIds, setCallIds] = useState<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +74,22 @@ export function DataSection() {
         <SettingsRow
           title={t("settings.dataStoredTitle")}
           description={t("settings.dataStoredDescription")}
+        />
+        <SettingsRow
+          data-testid="settings-data-retention"
+          title={t("settings.dataRetentionTitle")}
+          description={t("settings.dataRetentionNote")}
+          control={
+            <SegmentedControl
+              label={t("settings.dataRetentionTitle")}
+              value={RETENTION_VALUE[String(settings.callAudioRetentionDays)] ?? "30"}
+              options={RETENTION_OPTIONS.map(({ value, key }) => ({ value, label: t(key) }))}
+              onValueChange={(next) => {
+                const days = RETENTION_DAYS[next];
+                if (days !== undefined) void setCallAudioRetentionDays(days);
+              }}
+            />
+          }
         />
         <SettingsRow
           data-testid="settings-data-delete"

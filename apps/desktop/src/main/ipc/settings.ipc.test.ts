@@ -141,6 +141,9 @@ describe("settings IPC — settings:update", () => {
       transcriptionMode: "local-parakeet",
       answers: OTHER_LOCAL_ANSWERS,
       microphoneDeviceId: "usb-mic-1",
+      saveCallAudio: true,
+      callAudioConsentAcknowledged: true,
+      callAudioRetentionDays: 90,
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),

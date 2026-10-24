@@ -28,7 +28,37 @@ describe("useSessionDraft", () => {
       captureDisplayId: DEFAULT_SETTINGS.captureDisplayId,
       transcriptionMode: DEFAULT_SETTINGS.transcriptionMode,
       answers: DEFAULT_SETTINGS.answers,
+      saveCallAudio: false,
     });
+  });
+
+  it("seeds saveCallAudio from the global switch when the profile follows the default", async () => {
+    installFakeApi({ profiles: [{ name: "Acme" }] });
+    hydrateSettings({ ...DEFAULT_SETTINGS, saveCallAudio: true });
+
+    const { result } = renderHook(() => useSessionDraft(), { wrapper });
+
+    await waitFor(() => expect(result.current.profileSlug).toBe("acme"));
+    expect(result.current.settings.saveCallAudio).toBe(true);
+  });
+
+  it("a profile set to Never keeps audio off even when the global switch is on", async () => {
+    installFakeApi({ profiles: [{ name: "Acme", audioSaving: "never" }] });
+    hydrateSettings({ ...DEFAULT_SETTINGS, saveCallAudio: true });
+
+    const { result } = renderHook(() => useSessionDraft(), { wrapper });
+
+    await waitFor(() => expect(result.current.profileSlug).toBe("acme"));
+    expect(result.current.settings.saveCallAudio).toBe(false);
+  });
+
+  it("a profile set to Always saves audio even when the global switch is off", async () => {
+    installFakeApi({ profiles: [{ name: "Acme", audioSaving: "always" }] });
+
+    const { result } = renderHook(() => useSessionDraft(), { wrapper });
+
+    await waitFor(() => expect(result.current.profileSlug).toBe("acme"));
+    expect(result.current.settings.saveCallAudio).toBe(true);
   });
 
   /**

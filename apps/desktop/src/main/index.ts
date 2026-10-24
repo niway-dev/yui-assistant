@@ -3,11 +3,12 @@ import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
+import { app, dialog, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import {
   IPC_CHANNELS,
+  callAudioMs,
   llmCatalogEntry,
   SESSION_ENDED_CARD_MS,
   type AppSurface,
@@ -47,6 +48,9 @@ import { createAutoUpdater } from "./updater/auto-updater";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
+import { registerCallAudioIpc } from "./ipc/call-audio.ipc";
+import { createCallAudioStore } from "./call-audio/call-audio-store";
+import { registerSessionAutoClose } from "./session/auto-close";
 import { registerCaptureIpc } from "./ipc/capture.ipc";
 import { createSessionDisplay, effectiveCaptureDisplayId } from "./capture/session-display";
 import { registerCredentialsIpc } from "./ipc/credentials.ipc";
@@ -61,7 +65,11 @@ import { registerRailPopoverIpc } from "./ipc/rail-popover.ipc";
 import { shouldEnableContentProtection } from "./overlay/content-protection-gate";
 import { canHideFromCapture } from "./overlay/capture-visibility";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
+import { buildCallRecapProviderResolver } from "./call-recap/call-recap-provider";
+import { CallRecapRunner } from "./call-recap/call-recap-runner";
+import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
+import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
@@ -456,11 +464,38 @@ async function bootstrap(): Promise<void> {
   // here (not inside `session.ipc.ts`) because they must be supplied at
   // *construction* time, before `registerSessionIpc` ever runs — see
   // `session.ipc.ts`'s own doc comment for the full reasoning.
+  // One store for the whole app: `registerCallAudioIpc` below records through
+  // it, and the session manager reads a call's recorded audio from it to hold
+  // the 8 h limit on continuing a call (ADR-0083).
+  const callAudioStore = createCallAudioStore(sessionsRoot);
+  // The structured call recap (ADR-0082): resolved like the digest (the
+  // session's own recorded answers), run one at a time right after each
+  // digest, and resumed below for calls left `pending`.
+  const callRecapRunner = new CallRecapRunner({
+    sessionsRoot,
+    profilesRoot,
+    resolveProvider: buildCallRecapProviderResolver({
+      getGlobalAnswers: () => settings.get().answers,
+      getSessionSettings: (sessionId) => readStoredSessionSettings(sessionsRoot, sessionId),
+      resolveProviderWithAnswers,
+    }),
+    isDigestRunning: (sessionId) => sessionManager.isDigestInFlight(sessionId),
+    onStarted: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.callRecapStarted, sessionId),
+    onFinished: (sessionId, outcome) =>
+      broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
+  });
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,
     resolveProvider: resolveProviderForDigest,
+    callRecap: {
+      markPendingAtClose: (sessionId) => callRecapRunner.markPendingAtClose(sessionId),
+      runAfterDigest: (sessionId) => callRecapRunner.runAfterDigest(sessionId),
+      cancel: (sessionId) => callRecapRunner.cancel(sessionId),
+    },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
+    getCallAudioMs: async (sessionId) =>
+      callAudioMs(await callAudioStore.readManifest(sessionId).catch(() => null)),
     onDigestStarted: (sessionId) => {
       broadcastToAllWindows(IPC_CHANNELS.sessionDigestStarted, sessionId);
     },
@@ -481,7 +516,17 @@ async function bootstrap(): Promise<void> {
   // killed mid-digest last time — is resumed here, detached, exactly like a
   // fresh close would fire it. Never awaited: a slow/never-resolving digest
   // here must not delay the window appearing.
-  void sessionManager.resumePendingDigests();
+  // Recaps a quit or crash left `pending` resume after the digests have been
+  // queued, so a call whose digest is resuming gets its recap after it.
+  void sessionManager
+    .resumePendingDigests()
+    .then(() => callRecapRunner.ensurePending())
+    .catch((error: unknown) =>
+      log("warn", "recap.resume-failed", {
+        message: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner });
 
   // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
   // a session is running — now backed by the real SessionManager instead of
@@ -540,6 +585,10 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
   });
+
+  // Call replay's transcript corrections (flags and edits) in each stored
+  // call's own `review.json`; the event log is never rewritten.
+  registerSessionReviewIpc({ sessionsRoot });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.
@@ -875,6 +924,25 @@ async function bootstrap(): Promise<void> {
     isSessionActive: () => sessionManager.isSessionActive(),
   });
 
+  // Call audio (plan 2026-10-24, WP1): the rail window records the running
+  // session into `sessions/<id>/audio/`; any window reads stored audio back.
+  // Registered here because the writer check needs the widget's `webContents`
+  // and the export dialog the main window, both of which exist from here on.
+  // Launch runs crash recovery and retention once, then retention every 24 h.
+  const callAudioIpc = registerCallAudioIpc({
+    store: callAudioStore,
+    getActiveSessionId: () => sessionManager.getCurrentSessionId(),
+    isSessionWindow: (sender) =>
+      !overlay.window.isDestroyed() && sender === overlay.window.webContents,
+    getRetentionDays: () => settings.get().callAudioRetentionDays,
+    broadcast: broadcastToAllWindows,
+    showSaveDialog: (dialogOptions) =>
+      mainWindow.window.isDestroyed()
+        ? dialog.showSaveDialog(dialogOptions)
+        : dialog.showSaveDialog(mainWindow.window, dialogOptions),
+  });
+  app.once("will-quit", () => callAudioIpc.dispose());
+
   // Which surface is visible follows the session lifecycle and nothing else —
   // the decision itself is pure (`windows/window-router.ts`); this is the only
   // place the real windows are wired to it.
@@ -1008,9 +1076,18 @@ async function bootstrap(): Promise<void> {
   // screen to the session window, and closing one aborts every in-flight ask
   // and then invalidates the run before the durable close, so no in-flight
   // result can land in a session that is already closed.
-  registerSessionIpc({
+  // A part ends by itself after a long sleep or at 8 h (ADR-0083), through
+  // the same close path as End, so the digest runs. Quit is in `will-quit`.
+  const autoClose = registerSessionAutoClose({
+    powerMonitor,
+    getCurrentSession: () => sessionManager.getCurrentSession(),
+    appendEvent: (event) => threadIpc.appendAndBroadcast(event),
+    close: (endReason) => sessionIpc.closeCurrent(endReason),
+  });
+  const sessionIpc = registerSessionIpc({
     sessionsRoot,
     sessionManager,
+    onChanged: () => autoClose.sync(),
     onStarted: (sessionId) => {
       // Seat the rail and dock the panel before either is shown, so neither
       // appears at a position left over from a previous layout.
@@ -1107,9 +1184,16 @@ async function bootstrap(): Promise<void> {
     void askIpc.abortAll();
     recapIpc.abortAll();
     sessionManager.abortDigests();
+    autoClose.dispose();
+    callRecapRunner.abortAll();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),
+      // Quitting ends the running part (ADR-0083): the durable close only.
+      // The digest was stopped above, so its `pending` mark is resumed on
+      // the next launch; a recording left open is completed by
+      // `recoverInterrupted` then.
+      sessionManager.closeSession("quit"),
     ]).finally(() => setImmediate(() => app.quit()));
   });
 

@@ -1,0 +1,13 @@
+/*
+ * Where a resumed call's next part begins (ADR-0083): centred and muted like
+ * the gap notice, in the neutral tone, because nothing went wrong here.
+ */
+.part {
+  align-self: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ov-line);
+  background: var(--ov-quiet);
+  color: var(--ov-t2);
+  font-size: 0.6875rem;
+}

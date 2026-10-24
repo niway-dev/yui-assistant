@@ -1,4 +1,23 @@
 import type { UpdateStatus } from "./updates";
+import type { ContinueSessionResult } from "./call-parts";
+import type {
+  CallAudioBeginPartInput,
+  CallAudioBeginPartResult,
+  CallAudioEndPartInput,
+  CallAudioManifest,
+  CallAudioReadInput,
+  CallAudioWriteInput,
+  SaveExportInput,
+  SaveExportResult,
+  SessionReview,
+  SessionReviewPatch,
+} from "./call-audio";
+import type {
+  CallRecapEnsureResult,
+  CallRecapFinishedPayload,
+  CallRecapRegenerateResult,
+  CallRecapView,
+} from "./call-recap";
 import type { CaptureVisibilityStatus } from "./capture-visibility";
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
@@ -337,6 +356,8 @@ export interface DesktopApi {
     start(profileSlug: string, settings?: SessionSettings): Promise<{ sessionId: string }>;
     /** `null` when no session was active to close. */
     close(): Promise<{ sessionId: string } | null>;
+    /** Opens the next part of a closed call (ADR-0083) and shows the rail, like `start`. A refusal is an answer, not a rejection. */
+    continue(sessionId: string): Promise<ContinueSessionResult>;
     onDigestStarted(listener: (sessionId: string) => void): () => void;
     onDigestFinished(listener: (payload: SessionDigestFinishedPayload) => void): () => void;
     /** Every stored session, newest first — the History view's own list. */
@@ -500,5 +521,41 @@ export interface DesktopApi {
       fields?: LogFields;
       err?: LogRecord["err"];
     }): void;
+  };
+  /**
+   * Call audio (`call-audio.ts`). The rail window is the only writer, for the
+   * active session only; any window may read a stored call's audio.
+   */
+  callAudio: {
+    beginPart(input: CallAudioBeginPartInput): Promise<CallAudioBeginPartResult>;
+    write(input: CallAudioWriteInput): Promise<void>;
+    endPart(input: CallAudioEndPartInput): Promise<void>;
+    /** `null` when the call never saved audio. */
+    getManifest(sessionId: string): Promise<CallAudioManifest | null>;
+    /** Fewer bytes than asked at the end of the file; empty past it. */
+    read(input: CallAudioReadInput): Promise<Uint8Array>;
+    /** Removes the audio files, keeps transcript and summary. Ask the person first. */
+    delete(sessionId: string): Promise<void>;
+    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled. */
+    saveExport(input: SaveExportInput): Promise<SaveExportResult>;
+    /** main -> all windows: a call's manifest changed. */
+    onChanged(listener: (sessionId: string) => void): () => void;
+  };
+  /** A person's corrections to a stored transcript (`review.json`); the event log is never rewritten. */
+  sessionReview: {
+    get(sessionId: string): Promise<SessionReview>;
+    patch(input: SessionReviewPatch): Promise<SessionReview>;
+  };
+  /** The structured recap of a closed call (ADR-0082), beside the digest. */
+  callRecap: {
+    /** The state and one version: the latest when `version` is left out. */
+    get(sessionId: string, version?: number): Promise<CallRecapView>;
+    listVersions(sessionId: string): Promise<number[]>;
+    /** A new version with the current effective engine; `started: false` while one is queued or running. */
+    regenerate(sessionId: string): Promise<CallRecapRegenerateResult>;
+    /** Queues every pending recap, or only those of the named calls. */
+    ensure(sessionIds?: string[]): Promise<CallRecapEnsureResult>;
+    onStarted(listener: (sessionId: string) => void): () => void;
+    onFinished(listener: (payload: CallRecapFinishedPayload) => void): () => void;
   };
 }

@@ -26,7 +26,13 @@ import { dirname, join } from "node:path";
 import { readRevisioned, RevisionMismatchError, writeAtomicRevisioned } from "./atomic-file";
 import { isValidMeetingSlug, meetingDocumentPath } from "./meeting-slug";
 import { createEventLogWriter, readEventLog } from "./event-log";
-import type { SessionEvent } from "./session-context";
+import {
+  sessionParts,
+  type PartEndReason,
+  type SessionEvent,
+  type SessionPart,
+} from "./session-context";
+import type { CallRecapState } from "./call-recap";
 import { renderTranscriptMarkdown } from "./transcript-md";
 
 export const SESSION_METADATA_FILENAME = "session.json";
@@ -80,7 +86,18 @@ export interface SessionMetadata {
    * Absent on sessions written before this field existed, and when false.
    */
   confidential?: boolean;
+  /**
+   * The call's parts (ADR-0083), written from the first resume on. Absent =
+   * one part spanning `startedAt`..`endedAt`; read through `sessionParts`.
+   */
+  parts?: SessionPart[];
   digest: SessionDigestState;
+  /**
+   * The structured call recap (ADR-0082, `call-recap.ts`): its state and the
+   * newest version under `recaps/`. Absent on sessions written before
+   * recaps existed, which reads as `not-started`.
+   */
+  recap?: CallRecapState;
 }
 
 export type SessionSummary = SessionMetadata;
@@ -290,12 +307,32 @@ export async function closeSession(
   sessionsRoot: string,
   sessionId: string,
   endedAt: number = Date.now(),
+  endReason?: PartEndReason,
 ): Promise<CloseSessionResult> {
   const metadata = await updateSessionMetadata(sessionsRoot, sessionId, (current) => {
     if (current.endedAt !== null) {
       throw new Error(`session-store: session ${JSON.stringify(sessionId)} is already closed`);
     }
-    return { ...current, endedAt, digest: { ...current.digest, status: "pending" } };
+    // A resumed call (ADR-0083) stamps its open part too, and its digest
+    // starts a fresh cycle: the summary is rewritten over every part, so the
+    // earlier part's attempts say nothing about this one.
+    const resumed = current.parts !== undefined && current.parts.length > 1;
+    return {
+      ...current,
+      endedAt,
+      ...(current.parts
+        ? {
+            parts: current.parts.map((part) =>
+              part.endedAt === null
+                ? { ...part, endedAt, ...(endReason ? { endReason } : {}) }
+                : part,
+            ),
+          }
+        : {}),
+      digest: resumed
+        ? { status: "pending", attempts: 0 }
+        : { ...current.digest, status: "pending" },
+    };
   });
 
   const events = await readSessionEvents(sessionsRoot, sessionId);
@@ -303,6 +340,36 @@ export async function closeSession(
   await writeTranscriptFile(sessionsRoot, sessionId, transcript);
 
   return { metadata, transcript };
+}
+
+/**
+ * Opens the next part of a closed call (ADR-0083): `endedAt` back to `null`,
+ * a new open part appended, and a `part` event in the log at `now` so every
+ * projection can mark where it begins. The digest state is left as it is;
+ * the next {@link closeSession} re-runs it over the whole call. The limits
+ * (how long after, how many parts, how much audio) are the caller's to
+ * check: this module knows nothing about audio.
+ */
+export async function continueSession(
+  sessionsRoot: string,
+  sessionId: string,
+  now: number = Date.now(),
+): Promise<SessionMetadata> {
+  let partIndex = 0;
+  const metadata = await updateSessionMetadata(sessionsRoot, sessionId, (current) => {
+    if (current.endedAt === null) {
+      throw new Error(`session-store: session ${JSON.stringify(sessionId)} is still open`);
+    }
+    const parts = sessionParts(current);
+    partIndex = parts.length;
+    return {
+      ...current,
+      endedAt: null,
+      parts: [...parts, { index: partIndex, startedAt: now, endedAt: null }],
+    };
+  });
+  await appendSessionEvent(sessionsRoot, sessionId, { kind: "part", t: now, index: partIndex });
+  return metadata;
 }
 
 /** D24's own "Generate summary" manual retry: resets a terminal (`failed`/`refused`) digest back to a fresh `pending` cycle (attempts reset to 0) — a deliberate user action, never done automatically by the resume scan. */

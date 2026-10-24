@@ -172,6 +172,23 @@ export interface CaptureEngineDeps {
   heartbeatMs: number;
 }
 
+/**
+ * A second consumer of the audio the voice detector hears: the call recorder
+ * (`features/recording/`). Called once per 20 ms frame, after the voice
+ * detector took it, with the frame's start on the same epoch clock speech
+ * onsets are stamped on (`clockOriginMs + frameIndex * 20`, see `submit`).
+ *
+ * A muted microphone delivers silent frames (what the voice detector is fed);
+ * a stopped engine (Pause) delivers none. `frame` may be a buffer the engine
+ * reuses: copy it to keep it past the call. A listener that throws is
+ * ignored, so it can never take the transcript's audio path down with it.
+ */
+export type CaptureFrameListener = (
+  channel: CaptureChannel,
+  frame: Float32Array,
+  frameEpochMs: number,
+) => void;
+
 export interface CaptureEngine {
   getSnapshot(): CaptureEngineSnapshot;
   subscribe(listener: () => void): () => void;
@@ -208,6 +225,8 @@ export interface CaptureEngine {
    * run (a switch, a re-acquisition, a Resume).
    */
   setMicMuted(muted: boolean): void;
+  /** Adds a frame listener (`CaptureFrameListener`); returns its removal. */
+  onFrame(listener: CaptureFrameListener): () => void;
 }
 
 interface ChannelRig {
@@ -351,6 +370,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   const resolveApi = (): DesktopApi => overrides.api ?? window.api;
 
   const listeners = new Set<() => void>();
+  const frameListeners = new Set<CaptureFrameListener>();
   let snapshot: CaptureEngineSnapshot = {
     captureState: { mic: "available", system: "available" },
     micLevel: 0,
@@ -579,6 +599,23 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     sequenceCarry[rig.channel] = Math.max(sequenceCarry[rig.channel], rig.sequence);
   };
 
+  /**
+   * Hands the frame the voice detector just took to every frame listener,
+   * stamped on the clock `submit` uses for speech onsets. Synchronous and
+   * guarded: a listener's failure is swallowed here, never seen by the VAD.
+   */
+  const teeFrame = (rig: ChannelRig, frame: Float32Array): void => {
+    if (frameListeners.size === 0 || rig.clockOriginMs === null) return;
+    const frameEpochMs = rig.clockOriginMs + rig.vad.lastFrameIndex() * FRAME_DURATION_MS;
+    for (const listener of frameListeners) {
+      try {
+        listener(rig.channel, frame, frameEpochMs);
+      } catch {
+        // The recorder reports its own failures; the transcript keeps going.
+      }
+    }
+  };
+
   const buildRig = async (
     ctx: AudioContext,
     channel: CaptureChannel,
@@ -720,7 +757,9 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // — late by the trip through the message port, but still the same
       // monotonic clock the other channel is anchored on.
       rig.clockOriginMs ??= contextEpochMs + (contextTime ?? ctx.currentTime) * 1000;
-      const closed = rig.vad.pushFrame(muted ? silentFrame(frame.length) : frame);
+      const fed = muted ? silentFrame(frame.length) : frame;
+      const closed = rig.vad.pushFrame(fed);
+      teeFrame(rig, fed);
       // Spec §7's "open audio" is the VAD's own segment state — asked for, not
       // re-derived here, so the two can never disagree about an unconfirmed
       // onset or a mid-utterance max-length cut.
@@ -1087,6 +1126,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
           return;
         }
         const closed = rig.vad.pushFrame(frame);
+        teeFrame(rig, frame);
         setSpeaking(rig.channel, rig.vad.isSpeaking());
         if (closed) void submitTracked(rig, closed).catch(() => {});
       }, DEFAULT_VAD_CONFIG.frameDurationMs);
@@ -1555,6 +1595,13 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       }
       log("info", muted ? "capture.micMuted" : "capture.micUnmuted");
       reportCaptureState();
+    },
+
+    onFrame: (listener) => {
+      frameListeners.add(listener);
+      return () => {
+        frameListeners.delete(listener);
+      };
     },
 
     markCutoff: () => ({

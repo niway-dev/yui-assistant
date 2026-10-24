@@ -34,6 +34,9 @@ export function useSessionHistory(): UseSessionHistoryResult {
   useEffect(() => window.api.session.onDigestFinished(() => void refresh()), [refresh]);
   // Assigning calls to a thread, or deleting them, changes the list itself.
   useEffect(() => window.api.session.onHistoryChanged(() => void refresh()), [refresh]);
+  // A call starting, continuing or ending changes its `endedAt` and parts,
+  // which decide whether Continue is offered (ADR-0083).
+  useEffect(() => window.api.session.onChanged(() => void refresh()), [refresh]);
 
   return { sessions, loading, refresh };
 }

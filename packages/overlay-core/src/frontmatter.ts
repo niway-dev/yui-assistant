@@ -40,6 +40,16 @@
 
 const DELIMITER = "---";
 
+/** A profile's say on saving call audio; mirrors `ProfileAudioSaving` in the desktop contract (this package cannot import from the app). */
+export type FrontmatterAudioSaving = "default" | "always" | "never";
+
+function parseAudioSaving(value: string): FrontmatterAudioSaving | null {
+  const normalized = value.trim().toLowerCase();
+  return normalized === "default" || normalized === "always" || normalized === "never"
+    ? normalized
+    : null;
+}
+
 export interface ManagedFrontmatter {
   /** `undefined` means the key was not present at all — distinct from an explicit empty string. */
   name?: string;
@@ -47,6 +57,8 @@ export interface ManagedFrontmatter {
   model?: string;
   /** The profile's icon name, as the renderer's catalog spells it (`folder`, `users`, …). */
   icon?: string;
+  /** `audioSaving: always|never`; absent (or `default`) follows the global switch. */
+  audioSaving?: FrontmatterAudioSaving;
 }
 
 export interface ParsedFrontmatter {
@@ -127,6 +139,13 @@ export function parseFrontmatter(raw: string): ParsedMarkdownDocument {
       managed.model = value;
     } else if (key === "icon") {
       managed.icon = value;
+    } else if (key === "audioSaving") {
+      const parsed = parseAudioSaving(value);
+      if (parsed === null) {
+        unknownLines.push(original);
+      } else {
+        managed.audioSaving = parsed;
+      }
     } else if (key === "confidential") {
       const parsed = parseBoolean(value);
       if (parsed === null) {
@@ -166,6 +185,9 @@ export function serializeFrontmatter(input: SerializeFrontmatterInput): string {
   }
   if (input.managed.model !== undefined) lines.push(`model: ${input.managed.model}`);
   if (input.managed.icon !== undefined) lines.push(`icon: ${input.managed.icon}`);
+  if (input.managed.audioSaving !== undefined) {
+    lines.push(`audioSaving: ${input.managed.audioSaving}`);
+  }
 
   for (const line of input.unknownLines ?? []) lines.push(line);
 

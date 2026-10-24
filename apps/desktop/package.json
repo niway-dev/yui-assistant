@@ -67,6 +67,7 @@
     "electron-vite": "^5.0.0",
     "jsdom": "catalog:",
     "lucide-react": "^1.43.0",
+    "mediabunny": "1.62.1",
     "pngjs": "^7.0.0",
     "react": "catalog:",
     "react-dom": "catalog:",

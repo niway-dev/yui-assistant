@@ -135,3 +135,38 @@
   align-items: center;
   gap: 5px;
 }
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-pill);
+  background: var(--ov-quiet);
+}
+
+.segment {
+  padding: 4px 11px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color var(--dur-hover) var(--ease);
+}
+
+.segment[aria-checked="true"] {
+  background: var(--ov-hover);
+  color: var(--foreground);
+}
+
+.segment:disabled {
+  opacity: 0.5;
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

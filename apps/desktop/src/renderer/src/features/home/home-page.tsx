@@ -43,11 +43,13 @@ import { useAccount } from "@renderer/features/account/use-account";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { usePermissionStatuses } from "@renderer/features/onboarding/use-permission-statuses";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
+import { CONTINUE_REFUSAL_KEY } from "@renderer/features/session/continue-refusal";
 import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { BringPanel, type BringSnapshot } from "./bring-panel";
 import { checklistLines } from "./checklist-lines";
+import { useContinueSuggestion } from "./continue-suggestion";
 import styles from "./home.module.css";
 import { lastUsedByProfile, orderByRecent } from "./profile-order";
 import { ProfilePicker, QUICK_SELECTION } from "./profile-picker";
@@ -183,10 +185,12 @@ export function HomePage({
     refresh: refreshProfiles,
   } = useProfiles();
   const { sessions } = useSessionHistory();
-  const { start, error } = useSession();
+  const { start, continueCall, currentSession, error } = useSession();
   const { captureVisible, canHide, setCaptureVisible } = useCaptureVisibility();
   // Open while Home asks whether to start a call that is visible in screen share (ADR-0066).
   const [confirmingVisibleStart, setConfirmingVisibleStart] = useState(false);
+  // The call the visible-start question is about when it came from Continue (ADR-0083), not Start.
+  const [pendingContinue, setPendingContinue] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
 
@@ -388,6 +392,50 @@ export function HomePage({
     t,
   ]);
 
+  // "Continue <profile>?" (ADR-0083): the last call that ended within 2 h.
+  const suggestion = useContinueSuggestion(sessions, currentSession !== null);
+  const suggestionProfile = suggestion
+    ? suggestion.call.profileSlug === QUICK_CALL_SLUG
+      ? t("history.quickCall")
+      : (profiles.find((profile) => profile.slug === suggestion.call.profileSlug)?.name ??
+        suggestion.call.profileSlug)
+    : null;
+
+  const handleContinue = useCallback(
+    async (sessionId: string): Promise<void> => {
+      const call = sessions.find((session) => session.sessionId === sessionId);
+      if (!call) return;
+      // The picker follows the call being continued, so Home names its profile.
+      if (call.profileSlug === QUICK_CALL_SLUG) setQuickPicked(true);
+      else {
+        setQuickPicked(false);
+        setProfileSlug(call.profileSlug);
+      }
+      setRefusal(null);
+      setStarting(true);
+      try {
+        const result = await continueCall(sessionId);
+        if (result && !result.ok) setRefusal(t(CONTINUE_REFUSAL_KEY[result.reason]));
+      } finally {
+        setStarting(false);
+      }
+    },
+    [sessions, setProfileSlug, continueCall, t],
+  );
+
+  const requestContinue = useCallback(
+    (sessionId: string): void => {
+      if (starting || confirmingVisibleStart) return;
+      if (captureVisible && canHide) {
+        setPendingContinue(sessionId);
+        setConfirmingVisibleStart(true);
+        return;
+      }
+      void handleContinue(sessionId);
+    },
+    [starting, confirmingVisibleStart, captureVisible, canHide, handleContinue],
+  );
+
   // Every Start — the button, Quick call, ⌘⏎ — comes through here. While
   // "Visible in screen share" is on, the call would show in the user's share
   // from its first second, so Home asks first (ADR-0066); hidden, it starts at
@@ -402,18 +450,29 @@ export function HomePage({
     void handleStart();
   }, [canStart, confirmingVisibleStart, captureVisible, canHide, handleStart]);
 
+  // The visible-start question answers for a Continue as well as a Start.
+  const proceed = useCallback(
+    (): Promise<void> => (pendingContinue ? handleContinue(pendingContinue) : handleStart()),
+    [pendingContinue, handleContinue, handleStart],
+  );
+
   const startVisible = useCallback((): void => {
     setConfirmingVisibleStart(false);
-    void handleStart();
-  }, [handleStart]);
+    setPendingContinue(null);
+    void proceed();
+  }, [proceed]);
 
   const hideAndStart = useCallback(async (): Promise<void> => {
     setConfirmingVisibleStart(false);
+    setPendingContinue(null);
     await setCaptureVisible(false);
-    await handleStart();
-  }, [handleStart, setCaptureVisible]);
+    await proceed();
+  }, [proceed, setCaptureVisible]);
 
-  const cancelVisibleStart = useCallback((): void => setConfirmingVisibleStart(false), []);
+  const cancelVisibleStart = useCallback((): void => {
+    setConfirmingVisibleStart(false);
+    setPendingContinue(null);
+  }, []);
 
   // ⌘⏎ (Ctrl+Enter elsewhere) starts the call from anywhere on Home — the
   // chord printed on the button. Window-local, not a global shortcut.
@@ -541,11 +600,15 @@ export function HomePage({
             <CallTile
               icon={Mic}
               label={t("home.tileAudio")}
-              value={
+              value={`${
                 microphoneLabel
                   ? t(AUDIO_TILE_KEYS[draft.settings.audioMode], { mic: microphoneLabel })
                   : t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])
-              }
+              } · ${
+                draft.settings.saveCallAudio === true
+                  ? t("home.audioSaving")
+                  : t("home.audioNotSaving")
+              }`}
               tone={toneFor(permissions.statuses.microphone)}
               onClick={() => onOpenSettings("audio")}
               testId="home-tile-audio"
@@ -578,6 +641,24 @@ export function HomePage({
               testId="home-share-fact"
             />
           </div>
+          {/* Beside Start, never instead of it: the last call, resumable for 2 h (ADR-0083). */}
+          {suggestion && suggestionProfile !== null && (
+            <Button
+              type="button"
+              variant="secondary"
+              className={styles.continueButton}
+              data-testid="home-continue"
+              disabled={starting}
+              onClick={() => requestContinue(suggestion.call.sessionId)}
+            >
+              <span className={styles.continueTitle}>
+                {t("home.continueSuggestion", { profile: suggestionProfile })}
+              </span>
+              <span className={styles.continueMeta}>
+                {t("home.continueEnded", { minutes: suggestion.minutesAgo })}
+              </span>
+            </Button>
+          )}
           {/* The one primary action on the screen, and the only place on this
               page the brand fill appears. */}
           <Button

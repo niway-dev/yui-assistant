@@ -44,6 +44,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     localModelId: DEFAULT_LLM_MODEL_ID,
   },
   microphoneDeviceId: null,
+  saveCallAudio: false,
+  callAudioConsentAcknowledged: false,
+  callAudioRetentionDays: 30,
 };
 
 /**

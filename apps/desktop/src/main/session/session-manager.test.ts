@@ -87,6 +87,9 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     transcriptionMode: "local-parakeet",
     answers: GEMINI_ANSWERS,
     microphoneDeviceId: null,
+    saveCallAudio: false,
+    callAudioConsentAcknowledged: false,
+    callAudioRetentionDays: 30,
     ...overrides,
   };
 }
@@ -107,7 +110,13 @@ describe("sessionSettingsFrom", () => {
       captureDisplayId: null,
       transcriptionMode: "local-parakeet",
       answers,
+      saveCallAudio: false,
     });
+  });
+
+  it("copies saveCallAudio so a caller that starts without a draft records the global default, and a later switch cannot reach the call", () => {
+    expect(sessionSettingsFrom(appSettings({ saveCallAudio: true })).saveCallAudio).toBe(true);
+    expect(sessionSettingsFrom(appSettings({ saveCallAudio: false })).saveCallAudio).toBe(false);
   });
 });
 
@@ -1285,5 +1294,61 @@ describe("SessionManager — a running last attempt is never reset, an interrupt
     });
     expect(runDigest).not.toHaveBeenCalled();
     expect(digestAwaitsRetry(mark)).toBe(true);
+  });
+});
+
+describe("SessionManager — the call recap follows the digest (ADR-0082)", () => {
+  it("marks the recap pending at close, then runs it only after the digest finished", async () => {
+    const order: string[] = [];
+    let releaseDigest: (() => void) | null = null;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: () =>
+        new Promise<DigestRunOutcome>((resolve) => {
+          order.push("digest-started");
+          releaseDigest = () => {
+            order.push("digest-finished");
+            resolve({ kind: "complete", summary: "x" });
+          };
+        }),
+      callRecap: {
+        markPendingAtClose: async () => {
+          order.push("recap-marked");
+        },
+        runAfterDigest: async () => {
+          order.push("recap-run");
+        },
+      },
+    });
+    await manager.startSession("interview");
+    const { sessionId } = (await manager.closeSession())!;
+    expect(order).toEqual(["recap-marked", "digest-started"]);
+    expect(manager.isDigestInFlight(sessionId)).toBe(true);
+
+    releaseDigest!();
+    await vi.waitFor(() => expect(order).toContain("recap-run"));
+    expect(order).toEqual(["recap-marked", "digest-started", "digest-finished", "recap-run"]);
+    expect(manager.isDigestInFlight(sessionId)).toBe(false);
+  });
+
+  it("a recap mark that fails to write never fails the close", async () => {
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => ({ kind: "complete", summary: "x" }),
+      callRecap: {
+        markPendingAtClose: async () => {
+          throw new Error("disk full");
+        },
+        runAfterDigest: async () => {},
+      },
+    });
+    await manager.startSession("interview");
+    await expect(manager.closeSession()).resolves.toMatchObject({ sessionId: expect.any(String) });
   });
 });

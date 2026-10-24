@@ -19,6 +19,7 @@ const GAP_REASON_KEY: Record<GapReason, MessageKey> = {
   "input-lost": "thread.gapReason.inputLost",
   "context-stalled": "thread.gapReason.contextStalled",
   "session-closed": "thread.gapReason.sessionClosed",
+  "mac-asleep": "thread.gapReason.macAsleep",
 };
 
 /**

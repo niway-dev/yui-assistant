@@ -10,7 +10,9 @@ the windows; the panel's content is on [its own page](/desktop/flow/panel/).
 
 ## Entry and exit
 
-- **Entry:** Home's Start (see [Home](/desktop/flow/home/)). `router.onSessionStarted()`
+- **Entry:** Home's Start, or Continue on Home or on a call's History page (see
+  [Home](/desktop/flow/home/) and [Ending a session](/desktop/flow/ending-a-session/#continuing-a-call)).
+  `router.onSessionStarted()`
   hides the base app, shows the rail via `showInactive()` (it never steals
   focus), resets the panel to visible and shows it, and unlists the app from
   the Dock and removes the tray icon from the menu bar
@@ -40,7 +42,9 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 1. **Header:** a drag grip (the one region the window can be dragged by), the
    **status control** — Yui's face, a coloured dot and a short label — and the
    elapsed timer (`mm:ss`; hours roll into minutes; frozen while paused,
-   `use-elapsed.ts`). Clicking the status opens the panel when it is hidden;
+   `use-elapsed.ts`). In a continued call it counts the current part from its
+   own start (`CurrentSession.partStartedAt`, ADR-0083), not the whole call;
+   not verified live. Clicking the status opens the panel when it is hidden;
    it never hides it.
 2. **Controls row:** while hidden, the share indicator — a status chip, not a
    control, "Hidden" (ghost, quiet); its accessible description says "Hidden from screen
@@ -51,6 +55,13 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    button; while paused the Resume button takes the brand fill). The mute toggle
    is not here: it lives in the Audio section's ME row (item 5), so where it sits
    says what it mutes.
+   While the call is saving its audio, a chip with a red dot and the words
+   "Saving audio" sits in this row after the share and click-through chips,
+   before Pause (ADR-0081). It is shown in Hidden mode too; while paused it
+   dims and its accessible name becomes "Saving audio, paused". It appears
+   only while the recorder is recording or paused (not while it starts,
+   finishes or has failed), with no tooltip and no cursor change (ADR-0080).
+   Not verified live.
 3. **Notices:** a health notice when transcription is `down`, `degraded` or
    `recovering` (below), while paused "Paused at \{time\}. Nothing is being
    captured." (The muted note is in the Audio section, item 5, not here.)
@@ -100,6 +111,7 @@ Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
 status only) → horizontal grip →
 the status as one glyph (radio icon, pause, a crossed-out microphone for muted, or a warning triangle for degraded,
 down, recovering, failed, stopped; the label is its accessible name, with no hover tooltip) → the timer →
+(while the call saves audio, the red dot alone under the timer, accessible name "Saving audio", also in Hidden mode and dimmed while paused) →
 two 3-bar mini meters (ME, CALL; the ME bars stay flat while muted) → the
 mute toggle (microphone icon, solid light while muted) → divider → Checklist (icon and count, or "—")
 → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
@@ -170,7 +182,11 @@ thread for every span of lost audio (ADR-0037).
 engine run: audio already captured is **flushed, not discarded**, so the words
 said just before Pause are still transcribed. The timer freezes; the rail says
 "Paused" and shows the paused note; health reads `paused`. Resume restarts
-capture with the session's own settings. An Ask made while paused gets a
+capture with the session's own settings. When the call is saving audio,
+pausing also stops recording: the pause becomes a gap in the audio (drawn as
+silence of the real length in the replay) while the session clock keeps
+running. Not verified live. Pause keeps the part; only End, or an
+[auto-close](/desktop/flow/ending-a-session/#auto-close), ends it. An Ask made while paused gets a
 `null` cutoff immediately and proceeds with what is transcribed.
 
 ### Capture rules

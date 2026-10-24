@@ -50,6 +50,7 @@ import {
   gapSeconds,
   gapSpeaker,
   isGapEvent,
+  isPartEvent,
   isSpeechEvent,
   type SessionEvent,
 } from "./session-context";
@@ -108,6 +109,8 @@ export function buildDigestTranscript(events: readonly SessionEvent[]): string {
       if (isGapEvent(event)) {
         return [`[gap: ${gapSeconds(event)} s of ${gapSpeaker(event)} not transcribed]`];
       }
+      // A resumed call (ADR-0083): the model reads where the next part begins.
+      if (isPartEvent(event)) return [`[part ${event.index + 1}: the call resumed]`];
       if (isSpeechEvent(event) && !event.echo) return [`${event.speaker}: ${event.text}`];
       return [];
     });

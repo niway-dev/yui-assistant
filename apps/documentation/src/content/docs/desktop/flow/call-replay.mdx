@@ -1,0 +1,311 @@
+---
+title: Call replay
+description: The page History opens for a past call — two waveform lanes, one playhead, transport and keys, mute and solo, the transcript panel with Review and filters, Subtitles mode, Export, deleting audio or the call, its states, and the files it reads.
+---
+
+A call that saved its audio opens in History as a replay: both voices side by
+side on one timeline, each transcript line a click away from the exact second
+it was said. A call that did not save audio opens the same page without lanes,
+and the transcript is still there to read and export.
+
+**Not verified live.** The page, the recorder and the engine are built and
+unit-tested (ADR-0081, [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md)),
+and the built app opens, but nobody has recorded and replayed a call in the
+running app yet. Real Opus encoding, playback, canvas drawing, seek accuracy
+and the track alignment budget are the unchecked parts. The phase 2 additions
+(Review by stored confidence, karaoke by word time, the two-file voice
+export) are unit-tested only; that real Parakeet replies fill `confidence`
+and `words` on a live call, and that the exported `.opus` files play in other
+players, is not verified live.
+
+## Entry
+
+History → a call → its page (`features/history/call-page.tsx`, see
+[Ending a session](/desktop/flow/ending-a-session/)). The page is always the
+replay (`features/replay/replay-page.tsx`); what it shows depends on the
+call's audio manifest (`callAudioAvailable(manifest)` in
+`shared/types/call-audio.ts`: a manifest that is not `deleted`, with a part that
+has a duration and at least one track — so a continued call's earlier parts stay
+playable while the next one records). Below the replay sits **the recap** (below),
+then the existing Summary card (collapsed behind **"Show summary"**), the
+Answers card, then the full record (the Transcript card with screenshots and
+"Copy transcript"), collapsed behind **"Show"** / **"Hide"** so the words do
+not appear twice.
+
+## Header
+
+- A back link to where the call was opened from: the thread's name, or "Not
+  in a thread".
+- The title, then the existing meta line `duration · profile · thread` and the
+  summary badge. (No answering engine is shown: a stored call does not record
+  one.)
+- A green chip **"Saved on this Mac"**, only when audio is available.
+- **"Subtitles"**, a toggle, only with audio.
+- **"Export ▾"**, an in-DOM menu (never native, ADR-0073), described below.
+- **"Add to thread…"** / **"Remove from thread"** and **"Delete…"** (the
+  existing History actions), and **"Delete audio…"** when audio is available.
+
+## The lanes
+
+One row of 64 px per captured track, drawn on a `<canvas>` from `peaks.bin`;
+the waveform needs no decoding. The left column (164 px) of each lane has a
+dot and the name — **Me** (lavender) or **Them** (cyan) — the source
+underneath (**"Microphone"** or **"Call audio"**; the manifest's device name
+when one is recorded, which phase 1 does not do), `M` and `S` buttons and a
+volume slider (0 to 1).
+
+- Bars before the playhead are brighter than bars after it. A muted lane, or a
+  lane silenced by the other's solo, dims.
+- A tick row above the lanes carries seven time labels (six intervals).
+- A **gap** is drawn as a flat, hatched band of its real length, labelled
+  "Paused", "Audio dropped" or "Not captured". Nothing is played there.
+- **Ask markers.** Each question to Yui is a violet dot on the top edge of the
+  top captured lane. Clicking one seeks there and opens a card "Yui answered at
+  m:ss" with "Based on · Them “…” · m:ss" (the line it followed), the question,
+  the answer and a close button.
+- **Playhead.** One white line with a round head crosses both lanes. Clicking
+  a lane seeks; dragging pauses, seeks at most every 80 ms, and resumes on
+  release if the call was playing. While playing, the view pages to keep the
+  playhead in sight.
+- **Mute, solo, volume** are local to the page and are not saved. Solo on one
+  lane silences the other; mute always wins over solo.
+- A track the call did not capture keeps its row with the note "Not captured
+  for this call" and no `M`, `S` or volume.
+- Lane skeletons show while `peaks.bin` loads.
+
+## Transport and keys
+
+Under the lanes: **⟲ 10 s**, **play/pause** (the one violet control),
+**⟳ 10 s**, the time as `m:ss / m:ss` in mono (`h:mm:ss` from one hour), a
+state hint (`paused`, `looping this segment`, `scrubbing`), speed chips
+**1× 1.5× 2×**, and a zoom slider (logarithmic, from "Fit" down to a 30 s
+view, labelled "Fit" or "m:ss view").
+
+| Key               | Action                                |
+| ----------------- | ------------------------------------- |
+| `space`           | Play or pause                         |
+| `←` / `→`         | Back or forward 5 s                   |
+| `⇧←` / `⇧→`       | Back or forward 30 s                  |
+| `⌥` + mouse wheel | Zoom the lanes, centred on the cursor |
+
+Keys work only when the call has audio, not while typing in a field or while
+a dialog is open. Pressing play or pause clears a segment loop. Speed uses the
+browser's playback rate, so pitch rises at 1.5× and 2×; pitch-preserving
+time-stretch is planned (see "Planned, not built"). Playback reaches the end
+and stops; play again restarts from the beginning.
+
+## The transcript panel
+
+A 400 px column on the right (below the lanes when the page is narrower than
+860 px). At its top, the stats line (for example `42 min · 312 segments · 3
+flagged`; "flagged" counts the lines the person marked plus the lines Review
+suspects), a **Review** toggle and the filter chips **All / Me / Them /
+Flagged**, each with a count. A chip is hidden for a track the audio did not
+capture. Filters change the panel only, never the lanes or the audio.
+
+- **Rows** are grouped into turns: consecutive segments from the same speaker
+  sit under an uppercase header, `ME` or `THEM`. A row shows the mono time and
+  the text.
+- **The active row** has a left border and a tint in its lane's colour. The
+  word being spoken is highlighted: the one whose stored time (the speech
+  event's `words`, `[t + s, t + e)`) holds the playhead, and none in a pause
+  between words. A call recorded before word times were stored, or a line the
+  person edited, falls back to a highlight that advances by elapsed fraction
+  of the segment.
+- **Click a row** (with audio) to seek there and play.
+- **Row actions**, in-DOM, on hover or keyboard focus: **Play this** (with
+  audio; loops the segment), **Mark as wrong** / **Not wrong** (toggles the
+  flag) and **Edit text** (an inline editor: Enter saves, Shift+Enter breaks a
+  line, Escape cancels; **Restore original** appears on an edited line). An
+  edited line is labelled "Edited" with an in-DOM tooltip "Original: …". Flags
+  and edits are saved in `review.json`; the stored transcript is never
+  rewritten.
+- **Review** (amber when on) underlines in dotted amber, with a "May be wrong"
+  icon, the lines that look unreliable. A segment whose speech event stored a
+  `confidence` is suspect when it is below 0.6
+  (`REVIEW_CONFIDENCE_THRESHOLD`), and the confidence alone decides. A segment
+  with no stored confidence (older calls) falls back to a heuristic: shorter
+  than 400 ms with more than 3 words, or a word repeated 3 times in a row. A
+  mic turn marked as an echo is suspect either way. Lines marked wrong are
+  underlined too. The icon's in-DOM tooltip says why: **"Low confidence"**,
+  **"Looks garbled"** (the heuristic), **"Sounds like Them on your mic"** (an
+  echo), or **"You marked this as wrong"**.
+- **Follow.** The panel scrolls to the active row until the person scrolls
+  away (wheel, touch or keys); then a **"Jump to now"** pill appears while
+  playing. With more than 300 rows only the rows on screen are rendered.
+- Toasts at the bottom centre confirm actions: "Marked as wrong · m:ss", "Mark
+  removed · m:ss", "Edit saved", "Original text restored", "Exporting…", "Saved
+  \<file\>", "Audio deleted. The transcript stays.", and the matching failures.
+
+## A call in parts
+
+ADR-0083; not verified live. A continued call (see
+[Ending a session](/desktop/flow/ending-a-session/#continuing-a-call)) replays its
+recorded parts back to back on one timeline; the time between them is not on it
+and is never played.
+
+- **Timeline.** Part 2 begins where part 1's audio ends: its offset is the sum
+  of the parts before it (`features/replay/part-timeline.ts`). Inside a part,
+  time is the event's time minus that part's start. Segments and ask markers
+  are moved onto this timeline (`remapSegments`, `remapMarkers`); a line that
+  lands after its part's audio stopped is held at that part's end. A segment's
+  stored words move with it, so karaoke by word time works in every part.
+- **Separators.** A dashed vertical line across both lanes at each later part's
+  start, labelled "Part 2 · resumed 13:40" (the part's wall-clock start, in the
+  machine's zone), and a divider row with the same label in the transcript
+  panel before that part's first line.
+- **Readout.** The transport's position reads "Part 2 · 0:06" (the part and the
+  time into it) when there is more than one part; the total stays `m:ss` of
+  the whole timeline. A call with one part reads exactly as before.
+- **Playback.** `features/replay/multi-part-engine.ts` holds one engine per
+  part (created through `create-engine.ts`) and maps a global position to
+  (part, local time). At a part's end it seeks the next part to 0 and keeps
+  playing; Play after the last part starts over from part 1. Mute, solo,
+  volume and speed reach every part. A segment loop stays inside its part.
+- **Lanes.** The parts' peaks are laid end to end; a voice one part did not
+  record is a "not captured" band over that part.
+- **Export.** Transcript exports cover the whole call on the concatenated
+  times. "Audio · mixed" and "Audio · Me and Them separately" export the part
+  under the playhead, named for it: `…-part-2.wav`, or the two voices
+  `…-part-2-me.opus` and `…-part-2-them.opus`. "Delete audio" removes every
+  part; its size is their sum.
+- **Recap.** The recap covers every part (its file's `coversParts`). An
+  evidence chip goes through the same timeline as the transcript, so a chip
+  citing a part-2 line reads "Part 2 · 0:05" and seeks into part 2.
+
+## Subtitles mode
+
+The toggle in the header hides the panel and shows one centred card under the
+lanes with the speaker label and the current line, the current word
+highlighted by the same rule as the active row ("…" during silence). It is available only with audio.
+
+## Export
+
+The header's **Export ▾** menu, each item saved through a save dialog main
+opens on the main window (cancel saves nothing). File names start with
+`yui-call-YYYY-MM-DD-HHmm`.
+
+- **Audio · mixed** — "One file, as you heard it." Both tracks decoded and
+  mixed in the renderer to a mono 16-bit `.wav` at the recording's sample
+  rate. Only with audio.
+- **Audio · Me and Them separately** — "Two files, same length." Each voice
+  as its own Ogg Opus file, `<name>-me.opus` then `<name>-them.opus`
+  (`audio/ogg`), one save dialog after the other; cancelling the first skips
+  the second. The Opus packets are copied out of the `.mka` as recorded, no
+  re-encoding (`exportTrackFiles` in `engine/export-audio.ts`), and both
+  tracks run from the call's start, so the two files have the same length.
+  Only when both tracks exist.
+- **Transcript** — "Text with timestamps and speakers", as `.txt`
+  (`[m:ss] Me: …`), `.srt` or `.vtt`, using an edited line's edited text.
+  Always available.
+
+## Delete audio and Delete call
+
+- **Delete audio…** asks first: "The audio files (29 MB) are removed from this
+  Mac. The transcript and summary stay. This cannot be undone." (the size is
+  the manifest's `bytes`). It removes the `part-1/` files; the manifest stays
+  with `status: "deleted"` and `deleteReason: "user"`, so the page can say the
+  audio existed and was removed. Refused while that call is still running.
+- **Delete…** is the existing History action: the whole session folder, audio
+  included.
+
+The same deletion runs on its own after the retention period (see
+[Settings](/desktop/flow/settings/)); the transcript and summary are untouched.
+
+## The recap
+
+`features/replay/recap-card.tsx` with `use-call-recap.ts`, the first card under
+the replay (ADR-0082; how it is generated is in
+[Ending a session](/desktop/flow/ending-a-session/), "The recap"). **Not
+verified live**: no recap has been generated by a real model in the running
+app yet.
+
+- **Header:** "RECAP", then "v\{version\} of \{count\} · \{engine\} · \{date\}" in
+  mono, where the engine is "This Mac · \<model\>", "Yui Cloud · \<model\>" or
+  "Own key · \<model\>". With more than one version, a **version picker**
+  ("v2 ▾", an in-DOM list, never native, ADR-0073) lists "Version \{n\} · latest"
+  and older versions. **"Regenerate"** asks main for a new version with the
+  current effective engine; while one runs it reads **"Generating…"** and is
+  disabled. A finished run shows the new version.
+- **Body:** the summary paragraph, then the sections that have content —
+  **Decisions**; **Open items** and **Action items** with an owner chip
+  (**Me** lavender, **Them** cyan) and, for an action, "Due \{when\}";
+  **Questions asked to Yui** with "Answered" (green) or "Unanswered" (amber);
+  **Checklist** with "Done", "Open" or "Skipped".
+- **Evidence chips:** each point ends with one mono chip per cited segment,
+  "12:53" (the segment's start in the call; "Part 2 · 0:05" on a call in
+  parts, see "A call in parts"). Clicking one seeks the replay
+  there (with audio) and points at the segment in the transcript panel: the
+  filter goes back to All, the panel stops following the playhead, scrolls to
+  the row and outlines it in amber. Without audio the chip only does the
+  second part. A question's chip seeks to when it was asked. A citation that
+  resolves to nothing shows no chip.
+
+| State        | What the card shows                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generating   | "Yui is writing the recap of this call." (or, over an existing version, "Generating a new version…").                                       |
+| Pending      | "Recap waits for the model" and "It runs as soon as the answer engine is available."; with a recorded error, "Last error: …" and **Retry**. |
+| Failed       | "Recap failed", "Last error: …" and **Retry** (a fresh cycle of attempts).                                                                  |
+| Refused      | "Confidential profile: needs a local model" and how to get one.                                                                             |
+| Unstructured | "The model did not return a structured recap. This is its text." and the text as it came.                                                   |
+| Not started  | "No recap for this call yet." and **Generate recap** (a call from before recaps, or with no speech).                                        |
+
+The page lends the card its controls through `ReplayPageContext`
+(`features/replay/replay-page-context.ts`): `hasAudio`, `startedAt`,
+`positionOf(t)` (an instant on the replay timeline, `t − startedAt` for a call
+with one part), `formatPosition(ms)`, `seek(positionMs)`,
+`highlightSegment(key)` and `highlightedKey`.
+
+## States
+
+| State                   | What the page shows                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading                 | Lane skeletons while `peaks.bin` loads.                                                                                                                                                                                                                                                                                                                   |
+| Audio not saved         | No manifest. A dashed card: "Audio wasn’t saved for this call." and "Recorded before saving audio was on. The transcript is complete; you can read it and export it." No lanes, transport, Subtitles, chip, audio export or Delete audio; the transcript, Review, filters and transcript export still work. The same hiding applies to every state below. |
+| Audio deleted           | Manifest `deleted` by the person: "This call's audio was deleted." and "The transcript is complete…". Deleted by retention: the same title with "It was removed when the time you chose to keep audio ran out…".                                                                                                                                          |
+| Audio not finished      | Manifest still `recording` (a crash before the next launch's recovery) or no playable part: "This call's audio was not finished." and "Saving stopped before the call ended…". No Delete audio.                                                                                                                                                           |
+| Only one voice captured | One lane; the other row reads "Not captured for this call" with no `M`/`S`; that speaker's filter chip is hidden. "Audio · Me and Them separately" is absent.                                                                                                                                                                                             |
+| Nothing flagged         | The Flagged filter shows "Nothing flagged" and "Every segment came through with good confidence. Turn on Review to double-check anyway."                                                                                                                                                                                                                  |
+| No word times           | A call recorded before speech events stored `confidence` and `words`: Review uses the heuristic and the word highlight advances by elapsed fraction. Nothing else changes.                                                                                                                                                                                |
+| Nothing said            | "Nothing was said on this call."                                                                                                                                                                                                                                                                                                                          |
+
+## Data
+
+`userData/sessions/<id>/`:
+
+```
+audio/
+  manifest.json        version, status (recording | complete | deleted), codec, sampleRate, bitrate, peaksPerSecond,
+                       parts[] { index, startedAt, durationMs, tracks[], gaps[], bytes, audioBytes, peaksBytes },
+                       deletedAt?, deleteReason? (user | retention)
+  part-1/audio.mka     Matroska (append-only clusters), Opus mono, one track per captured channel: me before them
+  part-1/peaks.bin     Int8 peaks, 50 per second per track, interleaved by track in the order of parts[].tracks
+  part-2/…             a continued call's next part, its startedAt the part's own start (ADR-0083)
+review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "<t>:<speaker>": "text" } }
+```
+
+- Every time is milliseconds since the part's `startedAt` (the session's
+  `startedAt` for the first part). A speech event's stored time minus its
+  part's start is where its segment starts on both tracks of that part.
+- Segments are the `speech` events in `events.jsonl`; the ask markers are the
+  `ask` events. The page reads them through `session:get-events`. A speech
+  event's optional `confidence` (0..1) and `words` (`[{w, s, e}]`, ms from its
+  `t`) drive Review and the word highlight; a malformed value is ignored, as
+  if absent (see [Transcription pipeline](/desktop/transcription-pipeline/)).
+- `review.json` is keyed by the speech event's time and speaker. It is
+  written by `sessionReview.patch` (`main/ipc/session-review.ipc.ts`,
+  atomic, one patch at a time); the original text always stays in
+  `events.jsonl`.
+- The page reads files only through main (`callAudio.read` by range, 8 MiB at
+  most per call), never the whole file; the renderer never touches Node. The
+  engine (`features/replay/engine/`) decodes both tracks with mediabunny and
+  WebCodecs against one `AudioContext`, keeps about 4 s decoded per track, and
+  reads the playhead from the audio clock.
+
+## Planned, not built
+
+From [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md),
+not in this change: pitch-preserving 1.5× and 2×, "skip silences", the
+device name on a lane, a
+"Keep" mark that excludes a call from retention, and the "Remind me to say I'm
+recording" reminder. Phase 1 also defers the reference-tone alignment test.

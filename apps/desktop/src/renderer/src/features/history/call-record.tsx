@@ -8,6 +8,7 @@ import {
   type SessionSummary,
 } from "@shared/types";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
+import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import { Button } from "@renderer/ui/button";
@@ -78,14 +79,18 @@ export function TranscriptSection({
   events,
   shown,
   loading,
+  collapsible = false,
 }: {
   events: readonly SessionEvent[];
   shown: readonly SessionEvent[];
   loading: boolean;
+  /** Starts closed behind Show/Hide (the Call replay already shows the words above it). */
+  collapsible?: boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(!collapsible);
   // Resets the "Copied" mark after a moment, and drops the timer if the card
   // closes first.
   useEffect(() => {
@@ -102,6 +107,8 @@ export function TranscriptSection({
       aboutTheCall: t("panel.aboutTheCall"),
       screenshot: t("thread.screenshotLabel"),
       recap: t("ask.recap"),
+      part: (index: number, at: number) =>
+        t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
     });
     await navigator.clipboard?.writeText(text);
     setCopied(true);
@@ -130,8 +137,18 @@ export function TranscriptSection({
           )}
           {copied ? t("history.copied") : t("history.copyTranscript")}
         </Button>
+        {collapsible && (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? t("history.hideTranscript") : t("history.showTranscript")}
+          </Button>
+        )}
       </div>
-      {loading ? (
+      {!open ? null : loading ? (
         <p className={styles.loadingHint}>
           <YuiFace state="looking" size={28} />
           {t("history.loading")}
@@ -155,14 +172,18 @@ export function SummarySection({
   busy,
   onGenerateDigest,
   onSummarizeAgain,
+  collapsible = false,
 }: {
   call: SessionSummary;
   actionKey: ReturnType<typeof digestActionKey>;
   busy: boolean;
   onGenerateDigest: () => void;
   onSummarizeAgain: () => void;
+  /** Starts closed behind Show/Hide summary (the call page shows the recap first, ADR-0082). */
+  collapsible?: boolean;
 }) {
   const t = useTranslations();
+  const [open, setOpen] = useState(!collapsible);
   const { text, loading } = useSessionDigest(call.sessionId, call.digest.status);
   // Summarized before per-call summaries were kept: nothing on disk to show,
   // so the way forward is a fresh summary, not a dead-end note.
@@ -206,16 +227,26 @@ export function SummarySection({
             {t("history.summarizeAgain")}
           </Button>
         )}
+        {collapsible && (
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? t("history.hideSummary") : t("history.showSummary")}
+          </Button>
+        )}
       </div>
       {/* The recorded `lastError` is shown whenever one is on file — failed,
           refused and pending-with-error alike; a `pending` digest with no
           error is genuinely queued and has nothing to report. */}
-      {call.digest.lastError && call.digest.status !== "refused" && (
+      {open && call.digest.lastError && call.digest.status !== "refused" && (
         <p className={styles.digestError}>
           {t("history.digestLastError", { message: call.digest.lastError })}
         </p>
       )}
-      {body}
+      {open && body}
     </section>
   );
 }

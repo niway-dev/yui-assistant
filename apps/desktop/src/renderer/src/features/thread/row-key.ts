@@ -30,6 +30,8 @@ export function rowKey(row: ThreadRow): string {
       return `recap-${row.recapId}`;
     case "gap":
       return `gap-${row.channel}-${row.t}`;
+    case "part":
+      return `part-${row.index}`;
     default: {
       const exhaustive: never = row;
       throw new Error(`row-key: unhandled row kind: ${JSON.stringify(exhaustive)}`);
