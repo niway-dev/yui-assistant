@@ -1,5 +1,6 @@
 /*
- * The own-key panel and the recap card's lock note.
+ * The own-key panel (provider and model side by side, then the key row) and
+ * the recap card's lock note. Every colour is a theme token.
  */
 .keyPanel {
   display: flex;
@@ -11,11 +12,18 @@
   background: var(--ov-plane);
 }
 
-.providerField {
+.selects {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.providerField,
+.modelField {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 220px;
+  min-width: 0;
   font-size: 12px;
   color: var(--ov-t3);
 }

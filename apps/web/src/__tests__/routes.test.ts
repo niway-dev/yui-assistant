@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const getAuthSession = vi.fn();
@@ -12,9 +13,13 @@ import { Route as PrivacyRoute } from "@/routes/privacy";
 import { Route as TermsRoute } from "@/routes/terms";
 
 type Loader = (ctx: Record<string, unknown>) => unknown;
+// One query cache per test, as one per page load in the app; `run` shares it between calls.
+let queryClient: QueryClient;
 const run = (route: { options: object }, ctx: Record<string, unknown> = {}) =>
   Promise.resolve()
-    .then(() => (route.options as { beforeLoad: Loader }).beforeLoad(ctx))
+    .then(() =>
+      (route.options as { beforeLoad: Loader }).beforeLoad({ context: { queryClient }, ...ctx }),
+    )
     .then(
       () => undefined,
       (thrown: unknown) => thrown,
@@ -24,7 +29,10 @@ const validate = (route: { options: object }, search: Record<string, unknown>) =
     search,
   );
 
-beforeEach(() => getAuthSession.mockReset());
+beforeEach(() => {
+  getAuthSession.mockReset();
+  queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+});
 
 describe("/dashboard layout guard", () => {
   it("renders on the client only", () => {
@@ -50,6 +58,33 @@ describe("/dashboard layout guard", () => {
   it("lets a signed-in visitor through", async () => {
     getAuthSession.mockResolvedValue({ user: { id: "u1" }, session: {} });
     expect(await run(LayoutRoute, { location: { href: "/dashboard" } })).toBeUndefined();
+  });
+
+  it("reuses a confirmed session on the next tab change instead of asking again", async () => {
+    getAuthSession.mockResolvedValue({ user: { id: "u1" }, session: {} });
+    await run(LayoutRoute, { location: { href: "/dashboard/plan" } });
+    await run(LayoutRoute, { location: { href: "/dashboard/macs" } });
+    expect(getAuthSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again after a signed-out answer", async () => {
+    getAuthSession.mockResolvedValueOnce(null);
+    getAuthSession.mockResolvedValueOnce({ user: { id: "u1" }, session: {} });
+    await run(LayoutRoute, { location: { href: "/dashboard" } });
+    expect(await run(LayoutRoute, { location: { href: "/dashboard" } })).toBeUndefined();
+  });
+
+  it("retries a failed check once and lets a signed-in visitor through", async () => {
+    getAuthSession.mockRejectedValueOnce(new Error("Session check failed with status 503"));
+    getAuthSession.mockResolvedValueOnce({ user: { id: "u1" }, session: {} });
+    expect(await run(LayoutRoute, { location: { href: "/dashboard" } })).toBeUndefined();
+  });
+
+  it("never reads a failed check as signed out", async () => {
+    getAuthSession.mockRejectedValue(new Error("Session check failed with status 503"));
+    const thrown = await run(LayoutRoute, { location: { href: "/dashboard" } });
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toHaveProperty("options.to", "/login");
   });
 });
 

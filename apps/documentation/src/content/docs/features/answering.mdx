@@ -1,7 +1,7 @@
 ---
 title: Answering
 description: Where answers run (Cloud, This Mac or an own key), which vendor and model, and how that choice is stored, enforced and shown.
-lastVerified: 2026-10-21
+lastVerified: 2026-10-24
 tags: [desktop, domain]
 ---
 
@@ -14,9 +14,8 @@ vendor, model and model options (effort per request kind). One typed registry in
 `packages/domain` says what each node is and whether it can be chosen; both screens, Home's
 footer and main read it, so nothing is allowed in one place and refused in another.
 
-**Status:** on `feat/answering-registry`, not yet on `main`; not verified in the running app. Yui
-Cloud has no model yet, credit metering is only proposed (ADR-0070) and the two effort selects are
-drawn disabled.
+**Status:** on `main`. Yui Cloud has no model yet, credit metering is only proposed (ADR-0070)
+and effort is not editable: the wizard draws the two selects disabled, Settings draws none.
 
 ## Where it lives
 
@@ -45,7 +44,8 @@ What each screen shows: [Settings](/desktop/flow/settings), [Onboarding](/deskto
    `disabled`) and the effort per request kind (Ask `low`, Explain `high`, recap and digest
    `medium`, key test `low`).
 2. **Stored shape.** `settings.json` holds `answers`: `{ version, tier, vendor, modelId,
-localModelId, options?, recap? }`. It never holds a key; keys stay in `credentials.json`.
+localModelId, byokVendor?, options?, recap? }`. It never holds a key; keys stay in
+   `credentials.json`: the read-back copies field by field, so an extra key in a stored blob is dropped.
 3. **Read-back.** A stored `answers` is checked against the registry and the catalog on every
    read (`readStoredAnswerPreferences`): a stale field is corrected on its own and reported in the
    `settings.answers.corrected` log event; a value with no usable tier or vendor falls back to the
@@ -56,7 +56,8 @@ localModelId, options?, recap? }`. It never holds a key; keys stay in `credentia
    `session:start` refuses a selection the tree does not allow, and provider resolution uses the
    tree's effective choice.
 6. **The bridge.** Vendor ports still speak `ReasoningMode`; the bridge maps a selection to one.
-7. **Surfaces.** Settings and onboarding draw the same `TierCards`; Home reads the stored choice.
+7. **Surfaces.** Settings and onboarding draw the same `TierCards` and `ApiKeyRow`; Home reads
+   the stored choice. Settings offers recaps as "Same as answers" (no `recap`) or "On this Mac".
 
 ## Why it is this way
 
@@ -70,8 +71,9 @@ localModelId, options?, recap? }`. It never holds a key; keys stay in `credentia
 
 ## Development override
 
-In `bun run dev` only, `VITE_YUI_ANSWER_TIERS` (for example `cloud:available,byok:disabled`)
-overrides a tier's status; a packaged build ignores it. `cloud:available` enables the Cloud card
+In `bun run dev` only (`import.meta.env.DEV` gates it in main and the renderer alike),
+`VITE_YUI_ANSWER_TIERS` (for example `cloud:available,byok:disabled`) overrides a tier's status; a
+packaged build ignores it. `cloud:available` enables the Cloud card
 in Settings and onboarding, but choosing it does nothing until Cloud has a model.
 
 ## Gotchas
@@ -81,17 +83,16 @@ in Settings and onboarding, but choosing it does nothing until Cloud has a model
   resolves to `localModelId` at run time, its card is not drawn, and it only comes from the dev override.
 - **`localModelId` is separate from `modelId`.** It is the local model used whenever answers run on
   this Mac, including a confidential profile on an Own key tier. `LOCAL` implies the two are equal.
+- **`byokVendor` is the vendor Own key last ran on.** It survives a move to This Mac, so choosing
+  Own key again returns to it instead of to the first vendor with a key. `BYOK` implies it equals
+  `vendor`; the read-back fills it from a `BYOK` selection and corrects a disagreeing one.
 - **A missing `recap` means "same as answers".** A new Own key user's recaps follow their vendor
-  until they choose a recap engine, which is then stored even when it equals the main choice.
+  until they choose "On this Mac"; choosing "Same as answers" drops a stored recap again.
 - **A stale recap model is corrected, never dropped.** A LOCAL recap follows `localModelId`
   (also when the local model changes in Settings); a BYOK recap takes the vendor's model. Dropping
   it would make recaps silently follow a cloud main selection.
-- **Keys never go in `answers`.** The read-back copies field by field, so an extra key in a stored
-  blob is dropped.
 - **The reference page is not edited by hand.** `bun run verify` fails when it differs from
   `bun run docs:answering`.
-- **The dev override reads only in development.** `import.meta.env.DEV` gates it in main and the
-  renderer alike.
 
 ## Not verified live
 

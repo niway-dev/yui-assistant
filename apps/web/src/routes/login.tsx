@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { AccountPage } from "@/components/account/account-page";
 import type { AccountMode } from "@/components/account/copy";
-import { getAuthSession } from "@/lib/auth/get-auth-session";
+import { loadAuthSession } from "@/lib/auth/session-query";
 import { safeNext } from "@/lib/auth/safe-next";
 
 /**
@@ -27,8 +27,8 @@ export const Route = createFileRoute("/login")({
       ...(error ? { error } : {}),
     };
   },
-  beforeLoad: async ({ search }) => {
-    const session = await getAuthSession();
+  beforeLoad: async ({ context, search }) => {
+    const session = await loadAuthSession(context.queryClient);
     if (session) {
       throw redirect({ href: search.next ?? "/dashboard" });
     }
