@@ -1,12 +1,13 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { getAuthSession } from "@/lib/auth/get-auth-session";
+import { loadAuthSession } from "@/lib/auth/session-query";
 import { signOutAndRedirect } from "@/lib/auth/sign-out";
 
 /**
  * Layout for every signed-in page: `/dashboard/plan`, `/dashboard/macs`,
  * `/dashboard/billing`, `/dashboard/how`, `/dashboard/settings`. A session is
- * required; without one the visitor goes to `/login?next=<where they were going>`.
+ * required; without one the visitor goes to `/login?next=<where they were going>`. A confirmed
+ * session is reused across tab changes for a few minutes (`loadAuthSession`).
  *
  * `ssr: false` (ADR-0055): the dashboard is private, personalised and
  * interactive, so the server sends only the document shell and the browser
@@ -17,8 +18,8 @@ import { signOutAndRedirect } from "@/lib/auth/sign-out";
  */
 export const Route = createFileRoute("/dashboard")({
   ssr: false,
-  beforeLoad: async ({ location }) => {
-    const session = await getAuthSession();
+  beforeLoad: async ({ context, location }) => {
+    const session = await loadAuthSession(context.queryClient);
     if (!session) {
       throw redirect({ to: "/login", search: { next: location.href } });
     }

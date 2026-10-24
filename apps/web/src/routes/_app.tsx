@@ -20,7 +20,8 @@ import { getAuthSession } from "@/lib/auth/get-auth-session";
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
   beforeLoad: async () => {
-    const session = await getAuthSession();
+    // The template example treats a failed check as signed out.
+    const session = await getAuthSession().catch(() => null);
     return {
       session: session ?? null,
       isAuthenticated: !!session,
