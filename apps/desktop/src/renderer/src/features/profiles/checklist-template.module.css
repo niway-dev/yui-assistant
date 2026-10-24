@@ -1,0 +1,92 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--ov-t3);
+}
+
+.list {
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 10px;
+  transition: background-color var(--dur-hover) var(--ease);
+}
+
+.row + .row {
+  border-top: 1px solid var(--ov-line);
+}
+
+.row:hover {
+  background: var(--ov-quiet);
+}
+
+.grip {
+  flex: none;
+  opacity: 0.3;
+  color: var(--foreground);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 2px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.input::placeholder {
+  color: var(--ov-t3);
+}
+
+.input:focus-visible {
+  box-shadow: 0 1px 0 var(--ring);
+}
+
+.input:disabled {
+  opacity: 0.6;
+}
+
+.action {
+  min-height: 26px;
+  padding: 4px;
+  color: var(--ov-t2);
+  cursor: pointer;
+}
+
+.action:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.remove:hover:not(:disabled) {
+  color: var(--status-danger);
+}

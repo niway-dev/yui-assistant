@@ -115,6 +115,8 @@ export interface ProfileSummary {
   confidential: boolean;
   model?: string;
   icon?: string;
+  /** How many notes `listNotes` would return for this profile (`context/*.md`). */
+  noteCount: number;
 }
 
 export interface ProfileNote {
@@ -246,15 +248,19 @@ export async function writeHistory(
   return writeAtomicRevisioned(filePath, content, expectedRevision);
 }
 
-export async function listNotes(profilesRoot: string, slug: string): Promise<ProfileNote[]> {
+async function listNoteFilenames(profilesRoot: string, slug: string): Promise<string[]> {
   const dir = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME);
-  let filenames: string[];
   try {
-    filenames = (await readdir(dir)).filter(isValidNoteFilename).sort();
+    return (await readdir(dir)).filter(isValidNoteFilename).sort();
   } catch (error) {
     if (isEnoent(error)) return [];
     throw error;
   }
+}
+
+export async function listNotes(profilesRoot: string, slug: string): Promise<ProfileNote[]> {
+  const dir = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME);
+  const filenames = await listNoteFilenames(profilesRoot, slug);
 
   const notes: ProfileNote[] = [];
   for (const filename of filenames) {
@@ -340,6 +346,7 @@ export async function listProfiles(profilesRoot: string): Promise<ProfileSummary
       confidential: doc.confidential,
       model: doc.model,
       icon: doc.icon,
+      noteCount: (await listNoteFilenames(profilesRoot, entry.name)).length,
     });
   }
 

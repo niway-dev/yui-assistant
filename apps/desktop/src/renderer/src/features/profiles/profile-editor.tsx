@@ -1,28 +1,39 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useTranslations } from "@invisible-assistant/i18n";
+import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
+import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
   DEFAULT_PROFILE_ICON,
   PROFILE_ICONS,
-  llmCatalogEntry,
   type ProfileChecklistDto,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
   type ProfileNoteDto,
 } from "@shared/types";
+import { formatSessionDate } from "@renderer/features/home/session-meta";
+import { StatusPill, type StatusPillTone } from "@renderer/features/settings/settings-primitives";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
-import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
+import { ChecklistTemplate } from "./checklist-template";
 import { ConfirmDialog } from "./confirm-dialog";
-import { NoteEditor } from "./note-editor";
-import { PROFILE_ICON_GLYPHS } from "./profile-icon";
+import { PROFILE_ICON_GLYPHS, ProfileIconGlyph } from "./profile-icon";
+import { ProfileAnswersCard } from "./profile-answers-card";
+import { ProfileMenu } from "./profile-menu";
+import { ReferenceMaterial } from "./reference-material";
 import { SaveStatus } from "./save-status";
-import { useAutosaveRegion } from "./use-autosave-region";
+import type { ProfileUsage } from "./profiles-sidebar";
+import { useAutosaveRegion, type AutosaveState } from "./use-autosave-region";
 import styles from "./profiles.module.css";
+import editor from "./profile-editor.module.css";
 
 export interface ProfileEditorProps {
   slug: string;
+  usage: ProfileUsage | null;
   onDeleted: () => void;
+  /** After Duplicate created the copy: select it. */
+  onDuplicated: (slug: string) => void;
+  onStartCall: (slug: string) => void;
+  /** After the document or a note was saved: the list shows the name, icon, lock and file count. */
+  onSaved?: () => void;
 }
 
 /**
@@ -33,8 +44,16 @@ export interface ProfileEditorProps {
  * region inside it) fresh whenever the selected profile changes, so no
  * state from a previously-open profile can leak into the next one.
  */
-export function ProfileEditor({ slug, onDeleted }: ProfileEditorProps) {
+export function ProfileEditor({
+  slug,
+  usage,
+  onDeleted,
+  onDuplicated,
+  onStartCall,
+  onSaved,
+}: ProfileEditorProps) {
   const t = useTranslations();
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [snapshot, setSnapshot] = useState<ProfileEditorSnapshotDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,7 +72,7 @@ export function ProfileEditor({ slug, onDeleted }: ProfileEditorProps) {
     return () => {
       cancelled = true;
     };
-  }, [slug, t]);
+  }, [slug, t, reloadNonce]);
 
   if (loading)
     return (
@@ -66,23 +85,51 @@ export function ProfileEditor({ slug, onDeleted }: ProfileEditorProps) {
     return <p className={styles.saveStatusError}>{loadError ?? t("profiles.notFound")}</p>;
   }
 
-  return <ProfileEditorForm key={slug} slug={slug} snapshot={snapshot} onDeleted={onDeleted} />;
+  return (
+    <ProfileEditorForm
+      key={slug}
+      slug={slug}
+      snapshot={snapshot}
+      usage={usage}
+      onDeleted={onDeleted}
+      onDuplicated={onDuplicated}
+      onStartCall={onStartCall}
+      onSaved={onSaved}
+      onReread={() => setReloadNonce((nonce) => nonce + 1)}
+    />
+  );
 }
 
-interface ProfileEditorFormProps {
-  slug: string;
+interface ProfileEditorFormProps extends ProfileEditorProps {
   snapshot: ProfileEditorSnapshotDto;
-  onDeleted: () => void;
+  /** Reload from disk when a conflict carried no on-disk value: load the profile again. */
+  onReread: () => void;
 }
 
-function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps) {
+const PILL_TONE: Record<AutosaveState, StatusPillTone> = {
+  idle: "ok",
+  saved: "ok",
+  saving: "neutral",
+  error: "danger",
+  conflict: "warn",
+};
+
+function ProfileEditorForm({
+  slug,
+  snapshot,
+  usage,
+  onDeleted,
+  onDuplicated,
+  onStartCall,
+  onSaved,
+  onReread,
+}: ProfileEditorFormProps) {
   const t = useTranslations();
+  const locale = useLocale();
   const [notes, setNotes] = useState<ProfileNoteDto[]>(snapshot.notes);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [newNoteFilename, setNewNoteFilename] = useState("");
-  const [newNoteError, setNewNoteError] = useState<string | null>(null);
-  const [creatingNote, setCreatingNote] = useState(false);
+  const [pickingIcon, setPickingIcon] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // The visible name/model/confidential/instructions fields all live in one
   // profile.md document, so they share exactly one autosave region — every
@@ -91,8 +138,12 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
   // (D30) — see use-autosave-region.ts's own doc comment for the mechanism.
   const documentRegion = useAutosaveRegion<ProfileDocumentDto>({
     initialValue: snapshot.document,
-    save: (value) =>
-      window.api.profiles.updateDocument({
+    save: async (value) => {
+      // An empty name is never written: the draft stays, the footer says why.
+      if (!value.name.trim()) {
+        return { ok: false, error: { kind: "invalid", message: t("profiles.nameRequired") } };
+      }
+      const result = await window.api.profiles.updateDocument({
         slug: value.slug,
         name: value.name,
         confidential: value.confidential,
@@ -101,132 +152,173 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
         instructions: value.instructions,
         unknownFrontmatterLines: value.unknownFrontmatterLines,
         expectedRevision: value.revision,
-      }),
+      });
+      if (result.ok) onSaved?.();
+      return result;
+    },
+    // Typing during a write keeps the newer text and takes only the new revision.
+    rebase: (local, saved) => ({ ...local, revision: saved.revision }),
   });
 
   const checklistRegion = useAutosaveRegion<ProfileChecklistDto>({
     initialValue: snapshot.checklist,
-    save: (value) =>
-      window.api.profiles.updateChecklist({
+    save: async (value) => {
+      const result = await window.api.profiles.updateChecklist({
         slug,
         text: value.text,
         expectedRevision: value.revision,
-      }),
+      });
+      // The main process re-serialises the checklist (trims, drops empty
+      // bullets); keep the local text so typing is not fought, take the revision.
+      if (!result.ok) return result;
+      return { ok: true, value: { text: value.text, revision: result.value.revision } };
+    },
+    rebase: (local, saved) => ({ ...local, revision: saved.revision }),
   });
 
-  const handleDeleteProfile = async (): Promise<void> => {
+  const draft = documentRegion.draft;
+  const documentConflict = documentRegion.state === "conflict";
+  const checklistConflict = checklistRegion.state === "conflict";
+  const nameEmpty = draft.name.trim() === "";
+
+  const handleDelete = async (): Promise<void> => {
     setConfirmingDelete(false);
     const result = await window.api.profiles.delete({ slug, confirmed: true });
     if (result.ok) onDeleted();
-    else setDeleteError(result.error.message);
+    else setActionError(result.error.message);
   };
 
-  const handleAddNote = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    const trimmed = newNoteFilename.trim();
-    if (!trimmed) return;
-    const filename = trimmed.endsWith(".md") ? trimmed : `${trimmed}.md`;
-
-    setCreatingNote(true);
-    setNewNoteError(null);
+  // Duplicate = create the copy, then carry the checklist and every note over.
+  const handleDuplicate = async (): Promise<void> => {
+    setActionError(null);
+    // A first copy is "<name> copy"; a taken name retries "copy 2", "copy 3"…
+    const suffix = t("profiles.duplicateSuffix");
+    const base = draft.name.trim() ? `${draft.name}${suffix}` : suffix.trim();
+    let copySlug: string | null = null;
     try {
-      const result = await window.api.profiles.updateNote({
-        slug,
-        filename,
-        content: "",
-        expectedRevision: null,
-      });
-      if (result.ok) {
-        setNotes((current) => [...current, result.value]);
-        setNewNoteFilename("");
-      } else {
-        setNewNoteError(result.error.message);
+      for (let attempt = 1; attempt <= 10 && copySlug === null; attempt += 1) {
+        const created = await window.api.profiles.create({
+          name: attempt === 1 ? base : `${base} ${attempt}`,
+          confidential: draft.confidential,
+          model: draft.model,
+          icon: draft.icon,
+          instructions: draft.instructions,
+        });
+        if (created.ok) {
+          copySlug = created.value.slug;
+        } else if (created.error.kind !== "collision" || attempt === 10) {
+          setActionError(created.error.message);
+          return;
+        }
       }
+      if (copySlug === null) return;
+      if (checklistRegion.draft.text) {
+        // `create` already wrote an empty checklist.md, so the write needs the
+        // revision of that file, not `null` (which would read as a conflict).
+        const fresh = await window.api.profiles.get(copySlug);
+        const checklist = await window.api.profiles.updateChecklist({
+          slug: copySlug,
+          text: checklistRegion.draft.text,
+          expectedRevision: fresh?.checklist.revision ?? null,
+        });
+        if (!checklist.ok) {
+          setActionError(checklist.error.message);
+          onDuplicated(copySlug);
+          return;
+        }
+      }
+      for (const note of notes) {
+        const copied = await window.api.profiles.updateNote({
+          slug: copySlug,
+          filename: note.filename,
+          content: note.content,
+          expectedRevision: null,
+        });
+        if (!copied.ok) {
+          setActionError(copied.error.message);
+          onDuplicated(copySlug);
+          return;
+        }
+      }
+      onDuplicated(copySlug);
     } catch (error) {
-      // main rejects a malformed filename instead of returning a result.
-      setNewNoteError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCreatingNote(false);
+      setActionError(error instanceof Error ? error.message : String(error));
+      // The copy exists even if a later write threw: show the half-copy.
+      if (copySlug !== null) onDuplicated(copySlug);
     }
   };
 
-  const handleNoteDeleted = (filename: string): void => {
-    setNotes((current) => current.filter((note) => note.filename !== filename));
-  };
+  const pillLabel = nameEmpty
+    ? t("profiles.badgeUnsaved")
+    : documentRegion.state === "saving"
+      ? t("profiles.badgeSaving")
+      : documentRegion.state === "error"
+        ? t("profiles.badgeFailed")
+        : documentRegion.state === "conflict"
+          ? t("profiles.badgeConflict")
+          : documentRegion.dirty
+            ? t("profiles.badgeUnsaved")
+            : t("profiles.badgeSaved");
+  const pillTone: StatusPillTone = nameEmpty
+    ? "warn"
+    : documentRegion.dirty && documentRegion.state === "idle"
+      ? "warn"
+      : PILL_TONE[documentRegion.state];
+  const showCheck =
+    !nameEmpty &&
+    !documentRegion.dirty &&
+    (documentRegion.state === "saved" || documentRegion.state === "idle");
 
   return (
-    <div className={styles.editor}>
-      <Card title={t("profiles.documentTitle")} description={t("profiles.documentDescription")}>
-        <div className={styles.editorHeaderRow}>
-          <SaveStatus
-            state={documentRegion.state}
-            lastSavedAt={documentRegion.lastSavedAt}
-            errorMessage={documentRegion.errorMessage}
-          />
-        </div>
-
-        {documentRegion.state === "conflict" && documentRegion.conflictCurrent && (
-          <div className={styles.conflictBanner} role="alert">
-            <p>{t("profiles.conflictDocument")}</p>
-            <div className={styles.confirmActions}>
-              <Button type="button" variant="secondary" onClick={documentRegion.reloadFromDisk}>
-                {t("profiles.reload")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(documentRegion.draft.instructions)
-                }
-              >
-                {t("profiles.copyDraft")}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.name")}</span>
-          <TextField
-            value={documentRegion.draft.name}
-            disabled={documentRegion.state === "conflict"}
+    <div className={editor.root}>
+      <div className={editor.scroll}>
+        <div className={editor.headerRow}>
+          <button
+            type="button"
+            className={editor.iconButton}
+            aria-label={t("profiles.icon")}
+            aria-expanded={pickingIcon}
+            onClick={() => setPickingIcon((open) => !open)}
+          >
+            <ProfileIconGlyph icon={draft.icon} />
+          </button>
+          <input
+            className={editor.nameInput}
+            aria-label={t("profiles.name")}
+            placeholder={t("profiles.namePlaceholder")}
+            value={draft.name}
+            disabled={documentConflict}
             onChange={(event) => documentRegion.update({ name: event.target.value })}
             onBlur={() => void documentRegion.flush()}
           />
-        </label>
-
-        <div className={styles.field}>
-          <span className={styles.label}>{t("profiles.slug")}</span>
-          {/* Slug immutability (D30): shown, never editable — "renaming" only ever edits `name`. */}
-          <span className={styles.slugValue}>{slug}</span>
+          <span className={editor.pillSlot}>
+            <StatusPill tone={pillTone}>
+              {showCheck && <Check size={11} aria-hidden="true" />}
+              {pillLabel}
+            </StatusPill>
+          </span>
+          <ProfileMenu
+            onDuplicate={() => void handleDuplicate()}
+            onStartCall={() => onStartCall(slug)}
+            onDelete={() => setConfirmingDelete(true)}
+          />
         </div>
 
-        {/* The glyph Home draws on this profile's card. Toggles drawn in the
-            DOM, not a native <select> (ADR-0073). A stored value the catalog
-            does not know leaves none pressed and is kept until one is picked. */}
-        <div className={styles.field}>
-          <span className={styles.label} id="profile-icon-label">
-            {t("profiles.icon")}
-          </span>
-          <div
-            className={styles.iconPicker}
-            role="group"
-            aria-labelledby="profile-icon-label"
-            aria-describedby="profile-icon-hint"
-          >
+        {/* Toggles drawn in the DOM, not a native <select> (ADR-0073). A stored
+            value the catalog does not know leaves none pressed until one is picked. */}
+        {pickingIcon && (
+          <div className={editor.iconPicker} role="group" aria-label={t("profiles.icon")}>
             {PROFILE_ICONS.map((icon) => {
               const { icon: Glyph, labelKey } = PROFILE_ICON_GLYPHS[icon];
-              const pressed = (documentRegion.draft.icon ?? DEFAULT_PROFILE_ICON) === icon;
               return (
                 <button
                   key={icon}
                   type="button"
-                  className={styles.iconOption}
-                  aria-pressed={pressed}
+                  className={editor.iconOption}
+                  aria-pressed={(draft.icon ?? DEFAULT_PROFILE_ICON) === icon}
                   aria-label={t(labelKey)}
-                  disabled={documentRegion.state === "conflict"}
-                  // Debounced like the checkbox: a flush right here would save
-                  // the draft from before this click (`draftRef` updates on the next render).
+                  disabled={documentConflict}
+                  // Debounced: a flush here would save the draft from before this click.
                   onClick={() => documentRegion.update({ icon })}
                 >
                   <Glyph aria-hidden="true" />
@@ -234,163 +326,136 @@ function ProfileEditorForm({ slug, snapshot, onDeleted }: ProfileEditorFormProps
               );
             })}
           </div>
-          <p id="profile-icon-hint" className={styles.iconHint}>
-            {t("profiles.iconHint")}
-          </p>
-        </div>
+        )}
 
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.model")}</span>
-          <TextField
-            value={documentRegion.draft.model ?? ""}
-            placeholder={t("profiles.modelPlaceholder")}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ model: event.target.value || undefined })}
-            onBlur={() => void documentRegion.flush()}
-            aria-describedby={
-              looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model)
-                ? "profile-model-note"
-                : undefined
-            }
-          />
-        </label>
-        {/* Outside the <label> above, not inside it: a <label>'s content
-            model is phrasing content, which a <p> is not, and nesting it
-            there also made clicking the note activate the label. Tied to
-            the field with aria-describedby instead, which does not care
-            about DOM position — see N2, task-5-rereview.md. `.fieldNote`,
-            not `.hint` (its own doc comment, profiles.module.css) — spaced
-            to read as attached to the input above it rather than the
-            confidential checkbox below (New 2, task-5-rereview-2.md). */}
-        {looksLikeAnUnresolvedLocalModelTypo(documentRegion.draft.model) && (
-          <p id="profile-model-note" className={styles.fieldNote}>
-            {t("profiles.modelUnknownLocalId")}
+        <p className={editor.usage}>
+          {usage && usage.calls > 0 && usage.lastAt !== null
+            ? t("profiles.usedIn", {
+                count: usage.calls,
+                when: formatSessionDate(locale, usage.lastAt),
+              })
+            : t("profiles.notUsed")}
+        </p>
+        {actionError && (
+          <p className={editor.error} role="alert">
+            {actionError}
           </p>
         )}
 
-        <label className={styles.checkboxField}>
-          <input
-            type="checkbox"
-            checked={documentRegion.draft.confidential}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ confidential: event.target.checked })}
-          />
-          <span>{t("profiles.confidential")}</span>
-        </label>
-
-        <label className={styles.field}>
-          <span className={styles.label}>{t("profiles.instructions")}</span>
-          <textarea
-            className={styles.instructionsTextarea}
-            value={documentRegion.draft.instructions}
-            disabled={documentRegion.state === "conflict"}
-            onChange={(event) => documentRegion.update({ instructions: event.target.value })}
-            onBlur={() => void documentRegion.flush()}
-          />
-        </label>
-      </Card>
-
-      <Card title={t("profiles.checklistTitle")} description={t("profiles.checklistDescription")}>
-        <SaveStatus
-          state={checklistRegion.state}
-          lastSavedAt={checklistRegion.lastSavedAt}
-          errorMessage={checklistRegion.errorMessage}
-        />
-        {checklistRegion.state === "conflict" && checklistRegion.conflictCurrent && (
-          <div className={styles.conflictBanner} role="alert">
-            <p>{t("profiles.conflictChecklist")}</p>
-            <div className={styles.confirmActions}>
-              <Button type="button" variant="secondary" onClick={checklistRegion.reloadFromDisk}>
+        {documentConflict && (
+          <div className={editor.conflict} role="alert">
+            <p>{t("profiles.conflictDocument")}</p>
+            <div className={editor.conflictActions}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={documentRegion.conflictCurrent ? documentRegion.reloadFromDisk : onReread}
+              >
                 {t("profiles.reload")}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => void navigator.clipboard?.writeText(checklistRegion.draft.text)}
+                onClick={() => void navigator.clipboard?.writeText(draft.instructions)}
               >
                 {t("profiles.copyDraft")}
               </Button>
             </div>
           </div>
         )}
-        <textarea
-          className={styles.checklistTextarea}
-          aria-label={t("profiles.checklistTitle")}
-          value={checklistRegion.draft.text}
-          disabled={checklistRegion.state === "conflict"}
-          onChange={(event) => checklistRegion.update({ text: event.target.value })}
-          onBlur={() => void checklistRegion.flush()}
-        />
-      </Card>
 
-      <Card title={t("profiles.notesTitle")} description={t("profiles.notesDescription")}>
-        {notes.map((note) => (
-          <NoteEditor key={note.filename} slug={slug} note={note} onDeleted={handleNoteDeleted} />
-        ))}
-        <form className={styles.addNoteForm} onSubmit={(event) => void handleAddNote(event)}>
-          <TextField
-            placeholder={t("profiles.newNotePlaceholder")}
-            value={newNoteFilename}
-            onChange={(event) => setNewNoteFilename(event.target.value)}
+        <div className={editor.body}>
+          <label className={editor.field}>
+            <span className={editor.fieldTitle}>{t("profiles.helpTitle")}</span>
+            <textarea
+              className={editor.textarea}
+              rows={4}
+              placeholder={t("profiles.helpPlaceholder")}
+              value={draft.instructions}
+              disabled={documentConflict}
+              onChange={(event) => documentRegion.update({ instructions: event.target.value })}
+              onBlur={() => void documentRegion.flush()}
+            />
+            <span className={editor.fieldMeta}>
+              <span>{t("profiles.helpSent")}</span>
+              <span className={editor.mono}>
+                {t("profiles.helpChars", { count: draft.instructions.length })}
+              </span>
+            </span>
+          </label>
+
+          <ReferenceMaterial
+            slug={slug}
+            notes={notes}
+            onNotesChange={(next) => {
+              setNotes(next);
+              onSaved?.();
+            }}
           />
-          <Button type="submit" variant="secondary" disabled={creatingNote}>
-            {t("profiles.addNote")}
-          </Button>
-        </form>
-        {newNoteError && <p className={styles.saveStatusError}>{newNoteError}</p>}
-      </Card>
 
-      <div className={styles.dangerZone}>
-        <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
-          {t("profiles.deleteProfile")}
-        </Button>
-        {deleteError && <p className={styles.saveStatusError}>{deleteError}</p>}
+          {checklistConflict && (
+            <div className={editor.conflict} role="alert">
+              <p>{t("profiles.conflictChecklist")}</p>
+              <div className={editor.conflictActions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={
+                    checklistRegion.conflictCurrent ? checklistRegion.reloadFromDisk : onReread
+                  }
+                >
+                  {t("profiles.reload")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void navigator.clipboard?.writeText(checklistRegion.draft.text)}
+                >
+                  {t("profiles.copyDraft")}
+                </Button>
+              </div>
+            </div>
+          )}
+          <ChecklistTemplate
+            text={checklistRegion.draft.text}
+            disabled={checklistConflict}
+            onChange={(text) => checklistRegion.update({ text })}
+            onFlush={() => void checklistRegion.flush()}
+          />
+
+          <ProfileAnswersCard
+            model={draft.model}
+            confidential={draft.confidential}
+            disabled={documentConflict}
+            onModelChange={(model) => documentRegion.update({ model })}
+            onConfidentialChange={(confidential) => documentRegion.update({ confidential })}
+            onFlush={() => void documentRegion.flush()}
+          />
+        </div>
+      </div>
+
+      <div className={editor.footer}>
+        <span className={nameEmpty ? editor.footerError : undefined}>
+          {nameEmpty ? t("profiles.nameRequired") : t("profiles.footerAutosave")}
+        </span>
+        {!nameEmpty && documentRegion.state === "error" && (
+          <SaveStatus
+            state={documentRegion.state}
+            lastSavedAt={documentRegion.lastSavedAt}
+            errorMessage={documentRegion.errorMessage}
+          />
+        )}
       </div>
 
       {confirmingDelete && (
         <ConfirmDialog
           title={t("profiles.deleteProfileConfirmTitle")}
-          description={t("profiles.deleteProfileConfirmDescription", {
-            name: documentRegion.draft.name,
-          })}
+          description={t("profiles.deleteProfileConfirmDescription", { name: draft.name })}
           confirmLabel={t("profiles.deleteProfile")}
-          onConfirm={() => void handleDeleteProfile()}
+          onConfirm={() => void handleDelete()}
           onCancel={() => setConfirmingDelete(false)}
         />
       )}
     </div>
   );
-}
-
-/**
- * Catches a typo'd local model id at the moment it is typed — the fix for
- * the finding `reasoning-provider.ts`'s `resolveLocalModelId` doc comment
- * used to (wrongly) claim a `console.warn` already covered: that warn sits
- * behind two early returns that are always taken in every build this task
- * ships, so it reaches nobody (see that function's own doc comment). This
- * is the real catch.
- *
- * D12's `model:` field is shared across both reasoning modes (a profile can
- * ordinarily carry a Gemini id while running under `local-llama` — D13
- * forces that mode for a confidential profile regardless), so this must
- * never flag a legitimate Gemini id as wrong. There is no closed catalog of
- * Gemini model ids in this app to check against (unlike `LLM_CATALOG`,
- * which is closed and versioned) and inventing one here would be exactly
- * the kind of guessing at unmeasured data this plan refuses to do
- * elsewhere. Google's own Gemini model ids are conventionally
- * `gemini-*` (`DEFAULT_GEMINI_MODEL_ID` is `"gemini-3.8-flash"`), so a value
- * starting with that prefix is treated as an ordinary Gemini id and never
- * flagged — only a value that both fails to resolve as a local catalog
- * entry *and* does not look like a Gemini id gets the note, which is
- * exactly the shape of a genuine local-id typo. OpenAI's ids (`gpt-*`) and
- * Anthropic's (`claude-*`) get the same treatment since their modes exist.
- */
-function looksLikeAnUnresolvedLocalModelTypo(model: string | undefined): boolean {
-  const trimmed = model?.trim();
-  if (!trimmed) return false;
-  // A cloud provider's own id (`gemini-*`, `gpt-*` for OpenAI, ADR-0030, or
-  // `claude-*` for Anthropic, ADR-0031) is an ordinary override, never a
-  // local typo.
-  if (/^(gemini|gpt-|claude-)/i.test(trimmed)) return false;
-  return llmCatalogEntry(trimmed) === null;
 }

@@ -160,6 +160,24 @@ describe("createProfile", () => {
     ]);
   });
 
+  it("reports how many context notes each profile holds, 0 when context/ is missing", async () => {
+    await createProfile(profilesRoot, { name: "Two Notes" });
+    await createProfile(profilesRoot, { name: "No Notes" });
+    await createProfile(profilesRoot, { name: "No Dir" });
+    await writeNote(profilesRoot, "two-notes", "a.md", "A", null);
+    await writeNote(profilesRoot, "two-notes", "b.md", "B", null);
+    await writeFile(join(profilesRoot, "two-notes", "context", "ignored.txt"), "x", "utf8");
+    await rm(join(profilesRoot, "no-dir", "context"), { recursive: true, force: true });
+
+    const summaries = await listProfiles(profilesRoot);
+    expect(summaries.map((s) => [s.slug, s.noteCount])).toEqual([
+      ["no-dir", 0],
+      ["no-notes", 0],
+      ["two-notes", 2],
+    ]);
+    expect((await listNotes(profilesRoot, "two-notes")).length).toBe(2);
+  });
+
   it("rejects an empty name", async () => {
     await expect(createProfile(profilesRoot, { name: "   " })).rejects.toThrow(/non-empty name/);
   });

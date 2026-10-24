@@ -1,0 +1,148 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.addLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ring);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.addLink:hover:not(:disabled) {
+  color: var(--primary);
+}
+
+.addLink:disabled {
+  opacity: 0.45;
+}
+
+.list {
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.listDragging {
+  border-color: var(--ring);
+  background: var(--ov-quiet);
+}
+
+.item + .item {
+  border-top: 1px solid var(--ov-line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 10px 14px;
+}
+
+.icon {
+  flex: none;
+  color: var(--ov-t2);
+}
+
+.name {
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: 0.71875rem;
+  color: var(--ov-t3);
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ov-t2);
+  cursor: pointer;
+}
+
+.remove:hover:not(:disabled) {
+  color: var(--status-danger);
+}
+
+.remove:disabled {
+  opacity: 0.45;
+}
+
+.editor {
+  padding: 0 14px 12px;
+}
+
+.empty {
+  display: block;
+  width: calc(100% - 20px);
+  margin: 10px;
+  padding: 18px 14px;
+  border: 1px dashed var(--ov-border);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ov-t3);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.empty:hover:not(:disabled) {
+  color: var(--ov-t2);
+}
+
+.form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 10px 14px;
+  border-top: 1px solid var(--ov-line);
+}
+
+.form > :first-child {
+  flex: 1;
+}
+
+.error {
+  margin: 0;
+  padding: 0 14px 10px;
+  font-size: 0.75rem;
+  color: var(--status-danger);
+}

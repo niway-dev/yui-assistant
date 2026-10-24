@@ -39,10 +39,9 @@ export interface BaseAppProps {
  * state it replaces — a router would earn its place once the app has deep
  * links or more than a handful of screens.
  *
- * Home and History lay themselves out to fill the column (Home's header and
- * footer stay put; History is two panes that scroll on their own), so they
- * are mounted without the centred, scrolling `.content` wrapper the other
- * pages share. Home also
+ * Every page lays itself out to fill the column (Home's header and footer
+ * stay put; History and Profiles are two panes that scroll on their own;
+ * Settings has its own rail), so `.main` never scrolls. Home also
  * links out — "Change defaults" to Settings, and a previous session to
  * History with that session open — through the two callbacks it takes,
  * rather than by knowing about `BasePage` at all.
@@ -108,12 +107,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           <span className={styles.topBarEyebrow}>{t(TOP_BAR_EYEBROW[page])}</span>
           <ShareVisibilityIndicator variant="bar" />
         </header>
-        <main
-          className={styles.main}
-          data-layout={
-            page === "home" || page === "history" || page === "settings" ? "fill" : undefined
-          }
-        >
+        <main className={styles.main} data-layout="fill">
           {page === "home" ? (
             <HomePage
               onOpenSettings={openSettings}
@@ -126,9 +120,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
           ) : page === "settings" ? (
             <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
           ) : (
-            <div className={styles.content}>
-              <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
-            </div>
+            <ProfilesPage startCreating={profilesCreate} onOpenHome={() => navigate("home")} />
           )}
         </main>
       </div>

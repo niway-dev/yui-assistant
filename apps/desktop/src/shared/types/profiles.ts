@@ -63,7 +63,7 @@ export interface ProfileSummaryDto {
   /** As stored in `profile.md`; may be a value outside {@link PROFILE_ICONS} when hand-edited. */
   icon?: string;
   /** How many `context/*.md` notes the profile holds; the Profiles list names it. */
-  noteCount?: number;
+  noteCount: number;
 }
 
 export interface ProfileDocumentDto {
