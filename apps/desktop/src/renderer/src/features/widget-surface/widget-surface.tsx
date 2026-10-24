@@ -3,6 +3,7 @@ import { useClickThrough } from "@renderer/app/click-through-context";
 import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
+import { useCallRecordingIndicator } from "@renderer/features/recording/session-recorder";
 import { useSession } from "@renderer/features/session/session-context";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Widget } from "@renderer/features/widget/widget";
@@ -68,6 +69,7 @@ function runHealthAction(action: HealthAction, health: TranscriptionHealth): voi
 export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
+  const audioRecording = useCallRecordingIndicator();
   const elapsed = useElapsed(currentSession?.startedAt ?? null, capture.paused);
   const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
@@ -117,6 +119,7 @@ export function WidgetSurface() {
         processing={processing}
         health={engine.health}
         saving={capture.saving}
+        audioRecording={audioRecording}
         onHealthAction={(action) => runHealthAction(action, engine.health)}
         // The panel is an OS window, so its visibility is main's to report and
         // main's to change: this button, the panel's own collapse and the

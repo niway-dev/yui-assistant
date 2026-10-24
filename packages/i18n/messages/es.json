@@ -887,6 +887,8 @@
     "call": "CALL",
     "paused": "En pausa",
     "pausedNote": "En pausa desde {time}. No se está capturando nada.",
+    "savingAudio": "Guardando audio",
+    "savingAudioPaused": "Guardando audio, en pausa",
     "mute": "Dejar de transcribir mi voz",
     "unmute": "Transcribir mi voz de nuevo",
     "unmuteShort": "Reactivar",

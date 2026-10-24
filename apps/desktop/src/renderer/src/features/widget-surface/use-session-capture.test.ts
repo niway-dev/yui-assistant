@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
+import { sessionRecorder } from "@renderer/features/recording/session-recorder";
 import { SessionProvider } from "@renderer/features/session/session-context";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { useSessionCapture } from "./use-session-capture";
@@ -48,6 +49,39 @@ describe("useSessionCapture", () => {
         session: { sessionId: "s1", engineRunId: "run-1" },
       }),
     );
+  });
+
+  it("finishes the call audio before the session closes, so History lists it complete", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "p" },
+      transcriptionState: { status: "ready", engineRunId: "run-1" },
+    });
+    const order: string[] = [];
+    vi.spyOn(captureEngine, "start").mockResolvedValue(undefined);
+    vi.spyOn(captureEngine, "stop").mockImplementation(async () => {
+      order.push("capture.stop");
+    });
+    const begin = vi.spyOn(sessionRecorder, "begin");
+    const pause = vi.spyOn(sessionRecorder, "pause");
+    vi.spyOn(sessionRecorder, "end").mockImplementation(async () => {
+      order.push("recorder.end");
+    });
+    const close = window.api.session.close;
+    vi.spyOn(window.api.session, "close").mockImplementation(async () => {
+      order.push("session.close");
+      return close();
+    });
+
+    const { result } = renderHook(() => useSessionCapture(), { wrapper: SessionProvider });
+    await waitFor(() =>
+      expect(begin).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" })),
+    );
+    act(() => result.current.pause());
+    expect(pause).toHaveBeenCalled();
+    order.length = 0;
+
+    await act(() => result.current.stop());
+    expect(order.slice(0, 3)).toEqual(["capture.stop", "recorder.end", "session.close"]);
   });
 
   it("pause stops capture, resume restarts it, stop stops capture then closes the session", async () => {
