@@ -1,0 +1,50 @@
+/*
+ * A segmented control: one quiet pill holding the options, the chosen one
+ * raised to the inverse surface so it reads at a glance even while the
+ * cursor is not Yui's to change. Every colour is a theme token.
+ */
+.group {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 3px;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-quiet);
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  border: none;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--ov-t2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--dur-hover) var(--ease),
+    color var(--dur-hover) var(--ease);
+}
+
+.option:hover:not([aria-checked="true"]):not(:disabled) {
+  color: var(--foreground);
+}
+
+.option[aria-checked="true"] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.option:disabled {
+  opacity: 0.45;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

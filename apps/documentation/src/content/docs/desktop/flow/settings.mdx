@@ -108,46 +108,65 @@ The session token is kept in `userData/account.enc`, encrypted with `safeStorage
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
-### Answers — "Where answers are generated."
+### Answers — "Which AI writes Yui's answers."
 
-`features/settings/answers-section.tsx`. Three cards in a radio group ("Where
-answers run"), drawn by the same `TierCards` the wizard uses from the answering
-tree (ADR-0069), then only the chosen tier's details, then the effort fields,
-then a card with the recap engine. The tiers come in one order everywhere:
+Subtitle: "Which AI writes Yui's answers. Listening and transcription always
+stay on this Mac." `features/settings/answers-section.tsx`. Three cards in a
+radio group ("Where answers run"), drawn by the same `TierCards` the wizard uses
+from the answering tree (ADR-0069), then only the chosen tier's details, then a
+card with the recap choice and the confidential-profile rule. No effort selects
+here (ADR-0071, amended 2026-10-24: nothing is editable yet, so Settings does
+not draw them; the wizard still does). The tiers come in one order everywhere:
 Cloud, This Mac, Own key.
 
-| Card       | Description                                                 | Stored `settings.answers`                                                                                                                                                                       | Status line                                              |
-| ---------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| "Cloud"    | "Easiest and best quality. One sign-in, no keys to manage." | Never chosen: the card is disabled with a "Coming soon" tag                                                                                                                                     | "Coming soon"                                            |
-| "This Mac" | "Private. Runs on this Mac."                                | `LOCAL` / `LLAMA_CPP` / the selected catalog model (default)                                                                                                                                    | The selected local model id (`answers.localModelId`)     |
-| "Own key"  | "Your provider, your bill."                                 | `BYOK` plus a vendor: Gemini, OpenAI or Anthropic. Picking the card keeps the current vendor if it is one; otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini | "\{provider\} · key saved" / "\{provider\} · no key yet" |
+| Card       | Description                                                 | Stored `settings.answers`                                                                                                                                                                                                                                                                            | Status line                                                                                                                     |
+| ---------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| "Cloud"    | "Easiest and best quality. One sign-in, no keys to manage." | Never chosen: the card is disabled with a "Coming soon" tag                                                                                                                                                                                                                                          | "Coming soon"                                                                                                                   |
+| "This Mac" | "Private. Runs on this Mac."                                | `LOCAL` / `LLAMA_CPP` / the selected catalog model (default)                                                                                                                                                                                                                                         | The selected local model id (`answers.localModelId`)                                                                            |
+| "Own key"  | "Your provider, your bill."                                 | `BYOK` plus a vendor: Gemini, OpenAI or Anthropic. Picking the card keeps the current vendor if it is one; otherwise the vendor Own key last ran on (`answers.byokVendor`, kept while answers run on This Mac); otherwise the first of Gemini, OpenAI, Anthropic with a stored key; otherwise Gemini | "\{provider\} · key saved" / "\{provider\} · no key yet", naming the chosen or last-used vendor even while This Mac is selected |
 
 Under the cards, "Yui Cloud is coming soon. Until then, answers run on this Mac
 or with your own key." (the tier's own message, shown once for every tier the
 tree draws disabled).
 
 - **This Mac** shows the "Language model" list below.
-- **Own key** shows a panel with a "Provider" select (Gemini, OpenAI,
-  Anthropic), a "Model" select that is disabled and holds the vendor's one model
-  (`gemini-3.8-flash`, `gpt-6.1-sol` or `claude-sonnet-5-5`), and that vendor's
-  `ApiKeyRow` in full: "Paste your API key", "Save", "Remove", "Test" →
-  "Testing…" then "Works · \{model\}" or the provider's friendly error; status
-  "Set" / "Not set"; hint "Stored encrypted on this device. Sent only to
-  Google/OpenAI/Anthropic when you test the key or ask a question." (one
-  provider named per row). Switching provider remounts the row, so the draft and
-  the test verdict reset.
-- **Effort fields** (`effort-fields.tsx`): for Own key, the note "Short answers
-  run at low effort; explanations go up to high. You can change this later."
-  and two selects, "Short answers" and "Explanations" (Low, Medium, High), both
-  **disabled** with a "Coming soon" tag: they show the registry's effort (low and
-  high) but nothing is stored from them yet. For This Mac: "Not adjustable for
-  this model".
-- "Recap engine" ("Manual recaps run on this engine. Local costs no tokens.") is
-  a select with "This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic
-  (cloud)" and a disabled "Cloud — Coming soon". It stores `answers.recap` as chosen,
-  even when it equals the main one. **A missing `recap` means "same as
-  answers"**: a new Own key user's recaps run on their vendor until they choose
-  a recap engine here. Changing the local model moves a local recap with it.
+- **Own key** shows one card: a "Provider" select (Gemini, OpenAI, Anthropic)
+  and, beside it, a "Model" select that is disabled and holds the vendor's one
+  model (`gemini-3.8-flash`, `gpt-6.1-sol` or `claude-sonnet-5-5`); under them
+  that vendor's `ApiKeyRow` (`features/settings/api-key-row.tsx`, shared with
+  the wizard). The row's title ("\{Provider\} API key") carries a status pill:
+  "Not set", "Saved on this Mac" (lock), "Testing…", "Verified" (check) or
+  "Rejected" (cross). **Without a key:** a password field "Paste your key ·
+  starts with \{prefix\}" (`AIza`, `sk-`, `sk-ant-`) and a violet "Save",
+  enabled as soon as the draft is not empty; a draft that does not start with
+  the prefix gets the amber advisory "Keys from this provider usually start
+  with \{prefix\}. Check you copied the right one." and still saves. **With a
+  key:** a saved-key card — key tile, a masked `••••••••••••••••` (the key never
+  crosses back from main, so nothing of it is drawn), "Never shown again.
+  Replace it to use a different key.", then "Test", "Replace" and a trash
+  button named "Remove". "Test" → "Testing…" then the green line "Works ·
+  \{model\}" (plus any fallback warning) or the provider's own message in
+  red, verbatim. "Replace" opens the field over the card with "Save new key" and
+  "Cancel"; "Remove" clears the key. Under the row: "Stored encrypted on this
+  Mac and never sent to Yui. Each answer sends your question, recent
+  transcript, profile notes and any screenshot to Google/OpenAI/Anthropic,
+  billed by them." Switching provider remounts the row, so the draft and the
+  test verdict reset.
+- **"Session recaps"** is a two-way segmented control, "Same as answers" |
+  "On this Mac", with a description that follows it: "The end-of-session
+  summary uses the same AI as your answers." or "The end-of-session summary is
+  written on this Mac, even when answers use a cloud provider. Slower, nothing
+  sent." "Same as answers" stores **no** `answers.recap` (**absent means "same
+  as answers"**, ADR-0069 decision 6); "On this Mac" stores a `LOCAL` recap on
+  `localModelId`. A cloud recap stored by an earlier build that differs from
+  the answers presses neither option and is named: "Recaps run on \{engine\},
+  a choice made before this setting existed. Pick where they should run."
+  Changing the local model moves a local recap with it.
+- The lock note under it names the confidential profiles: "\{name\} is marked
+  confidential, so its answers always run on This Mac, whatever is chosen
+  here." (several: "\{names\} are marked confidential, so their answers…", the
+  names joined by the locale's list format), or "Confidential profiles always
+  answer on This Mac, whatever is chosen here." when there is none.
 - A lock note under it: "Confidential profiles always answer on This Mac,
   whatever is chosen here."
 - Opening Settings from another screen (`geminiKey`, `openaiKey`,

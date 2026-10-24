@@ -134,7 +134,7 @@ describe("SettingsPage", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Answers" })).toBeInTheDocument();
       expect(
         screen.getByText(
-          "Where answers are generated. Transcription is separate and always local.",
+          "Which AI writes Yui's answers. Listening and transcription always stay on this Mac.",
         ),
       ).toBeInTheDocument();
       await waitFor(() => expect(screen.getByLabelText("OpenAI API key")).toHaveFocus());
@@ -569,6 +569,37 @@ describe("SettingsPage", () => {
       expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
     });
 
+    it("Own key returns to the provider it last ran on, not to the first with a key", async () => {
+      const user = userEvent.setup();
+      // Anthropic was chosen under Own key, then answers moved to This Mac. Both keys are stored.
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: { ...answersFor("local-llama"), byokVendor: "ANTHROPIC" } }),
+      );
+      await openSection(user, "Answers");
+      const card = screen.getByRole("radio", { name: /^Own key/ });
+      await waitFor(() => expect(card).toHaveTextContent("Anthropic · key saved"));
+      await user.click(card);
+      expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
+      expect(state.settings.answers.byokVendor).toBe("ANTHROPIC");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+    });
+
+    it("This Mac keeps the Own key provider, so the round trip lands back on it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("anthropic") }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
+      expect(state.settings.answers).toMatchObject({ tier: "LOCAL", byokVendor: "ANTHROPIC" });
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
+    });
+
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();
@@ -673,22 +704,6 @@ describe("SettingsPage", () => {
       ).toBeNull();
     });
 
-    it("Recap engine lists This Mac and the three BYOK vendors, Cloud disabled", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
-
-      await openSection(user, "Answers");
-      const select = await openSelect(user, screen.getByLabelText("Recap engine"));
-      for (const name of ["This Mac", "Gemini (cloud)", "OpenAI (cloud)", "Anthropic (cloud)"]) {
-        expect(select.getByRole("option", { name })).not.toHaveAttribute("aria-disabled");
-      }
-      expect(select.getByRole("option", { name: "Cloud — Coming soon" })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-      await user.keyboard("{Escape}");
-    });
-
     it("Answers shows three cards; choosing Own key stores tier BYOK with the first vendor's model", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ settings: { answers: answersFor("local-llama") } });
@@ -733,7 +748,9 @@ describe("SettingsPage", () => {
 
       await selectOption(user, screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
       const empty = within(await screen.findByTestId("api-key-row-anthropic"));
-      expect(await empty.findByPlaceholderText("Paste your API key")).toBeInTheDocument();
+      expect(
+        await empty.findByPlaceholderText("Paste your key · starts with sk-ant-"),
+      ).toBeInTheDocument();
       expect(empty.getByRole("button", { name: "Save" })).toBeInTheDocument();
     });
 
@@ -752,29 +769,15 @@ describe("SettingsPage", () => {
       expect(model).toHaveTextContent("claude-sonnet-5-5");
     });
 
-    it("the effort fields are shown under the cards", async () => {
+    it("draws no effort selects: nothing is editable there yet, so Settings does not show them", async () => {
       const user = userEvent.setup();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
         settings({ answers: answersFor("gemini") }),
       );
       await openSection(user, "Answers");
-
-      const fields = within(screen.getByTestId("effort-fields"));
-      expectSelectValue(fields.getByRole("combobox", { name: "Short answers" }), "low");
-      expectSelectValue(fields.getByRole("combobox", { name: "Explanations" }), "high");
-    });
-
-    it("says the effort is not adjustable while answers run on this Mac", async () => {
-      const user = userEvent.setup();
-      renderWithProviders(
-        <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ answers: answersFor("local-llama") }),
-      );
-      await openSection(user, "Answers");
-      expect(screen.getByTestId("effort-fields")).toHaveTextContent(
-        "Not adjustable for this model",
-      );
+      expect(screen.queryByTestId("effort-fields")).not.toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "Short answers" })).not.toBeInTheDocument();
     });
 
     it("marks Answers with Key while BYOK is chosen and the vendor has no key", async () => {
@@ -808,7 +811,7 @@ describe("SettingsPage", () => {
         );
         const row = within(screen.getByTestId(`api-key-row-${id}`));
         expect(row.queryByText("Coming soon")).toBeNull();
-        expect(row.getByPlaceholderText("Paste your API key")).toBeInTheDocument();
+        expect(row.getByPlaceholderText(/^Paste your key · starts with /)).toBeInTheDocument();
         expect(row.getByRole("button", { name: "Save" })).toBeInTheDocument();
       }
     });
@@ -826,27 +829,74 @@ describe("SettingsPage", () => {
       ).toHaveTextContent(/^Local models answer noticeably slower than cloud ones/);
     });
 
-    it("shows the persisted recap engine and persists a change to it through the bridge", async () => {
+    it("Session recaps: 'Same as answers' drops the stored recap, 'On this Mac' stores a local one", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();
       renderWithProviders(
         <SettingsPage onReplayOnboarding={vi.fn()} />,
-        settings({ answers: answersFor("local-llama") }),
+        settings({ answers: answersFor("gemini") }),
       );
-
       await openSection(user, "Answers");
 
-      expectSelectValue(screen.getByLabelText("Recap engine"), "local-llama");
+      const group = within(screen.getByRole("radiogroup", { name: "Session recaps" }));
+      expect(group.getByRole("radio", { name: "Same as answers" })).toBeChecked();
+      expect(
+        screen.getByText("The end-of-session summary uses the same AI as your answers."),
+      ).toBeInTheDocument();
 
-      await selectOption(user, screen.getByLabelText("Recap engine"), "gemini");
+      await user.click(group.getByRole("radio", { name: "On this Mac" }));
       expect(state.settings.answers.recap).toEqual({
-        tier: "BYOK",
-        vendor: "GEMINI",
-        modelId: "gemini-3.8-flash",
+        tier: "LOCAL",
+        vendor: "LLAMA_CPP",
+        modelId: DEFAULT_LLM_MODEL_ID,
       });
+      expect(group.getByRole("radio", { name: "On this Mac" })).toBeChecked();
+      expect(
+        screen.getByText(/^The end-of-session summary is written on this Mac/),
+      ).toBeInTheDocument();
+
+      await user.click(group.getByRole("radio", { name: "Same as answers" }));
+      expect(state.settings.answers.recap).toBeUndefined();
     });
 
-    it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Set'", async () => {
+    it("Session recaps names a cloud recap stored by an earlier build that follows neither option", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({
+          answers: {
+            ...answersFor("anthropic"),
+            recap: { tier: "BYOK", vendor: "GEMINI", modelId: "gemini-3.8-flash" },
+          },
+        }),
+      );
+      await openSection(user, "Answers");
+
+      const group = within(screen.getByRole("radiogroup", { name: "Session recaps" }));
+      expect(group.getByRole("radio", { name: "Same as answers" })).not.toBeChecked();
+      expect(group.getByRole("radio", { name: "On this Mac" })).not.toBeChecked();
+      expect(screen.getByText(/^Recaps run on Gemini, a choice made before/)).toBeInTheDocument();
+    });
+
+    it("names the confidential profiles that always answer on This Mac", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        profiles: [
+          { name: "Interview", confidential: true },
+          { name: "Team meeting", confidential: false },
+        ],
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+      await waitFor(() =>
+        expect(screen.getByTestId("confidential-note")).toHaveTextContent(
+          "Interview is marked confidential, so its answers always run on This Mac, whatever is chosen here.",
+        ),
+      );
+    });
+
+    it("shows 'Not set' with no Gemini key configured, and saving one flips it to 'Saved on this Mac'", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: false });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
@@ -857,17 +907,24 @@ describe("SettingsPage", () => {
       await user.type(screen.getByLabelText("Gemini API key"), "a-fake-key");
       await user.click(within(geminiRow()).getByRole("button", { name: "Save" }));
 
-      await waitFor(() => expect(within(geminiRow()).getByText("Set")).toBeInTheDocument());
+      await waitFor(() =>
+        expect(within(geminiRow()).getByText("Saved on this Mac")).toBeInTheDocument(),
+      );
       expect(state.geminiHasKey).toBe(true);
     });
 
-    it("shows 'Set' with a key already configured, and Remove clears it", async () => {
+    it("shows the saved-key card with a key already configured, and Remove clears it", async () => {
       const user = userEvent.setup();
       const state = installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
       await openSection(user, "Answers");
-      await waitFor(() => expect(within(geminiRow()).getByText("Set")).toBeInTheDocument());
+      await waitFor(() =>
+        expect(within(geminiRow()).getByText("Saved on this Mac")).toBeInTheDocument(),
+      );
+      expect(screen.getByTestId("api-key-saved-gemini")).toBeInTheDocument();
+      // The key itself never crosses back from main, so nothing of it is drawn.
+      expect(screen.queryByText(/a-fake-key|AIza/)).not.toBeInTheDocument();
 
       await user.click(within(geminiRow()).getByRole("button", { name: "Remove" }));
 
@@ -975,6 +1032,53 @@ describe("SettingsPage", () => {
       expect(within(geminiRow()).queryByRole("button", { name: "Test" })).not.toBeInTheDocument();
     });
 
+    it("Replace opens the field over the stored key; Cancel keeps the key, 'Save new key' swaps it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Replace" }));
+      expect(screen.getByLabelText("Gemini API key")).toBeInTheDocument();
+      expect(screen.queryByTestId("api-key-saved-gemini")).not.toBeInTheDocument();
+
+      await user.click(within(geminiRow()).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByTestId("api-key-saved-gemini")).toBeInTheDocument();
+      expect(state.geminiHasKey).toBe(true);
+
+      await user.click(within(geminiRow()).getByRole("button", { name: "Replace" }));
+      await user.type(screen.getByLabelText("Gemini API key"), "AIza-new-key");
+      await user.click(within(geminiRow()).getByRole("button", { name: "Save new key" }));
+      expect(screen.getByTestId("api-key-saved-gemini")).toBeInTheDocument();
+      expect(state.geminiHasKey).toBe(true);
+    });
+
+    it("warns, without blocking Save, when the draft does not start the way the provider's keys do", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ geminiHasKey: false });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+
+      await user.type(screen.getByLabelText("Gemini API key"), "sk-ant-pasted-the-wrong-one");
+      expect(
+        within(geminiRow()).getByText(/^Keys from this provider usually start with AIza/),
+      ).toBeInTheDocument();
+      expect(within(geminiRow()).getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+
+    it("a refused key is badged Rejected beside the provider's own message", async () => {
+      const user = userEvent.setup();
+      installFakeApi({
+        geminiHasKey: true,
+        geminiVerifyResult: { ok: false, message: "API key not valid." },
+      });
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Answers");
+      await user.click(await within(geminiRow()).findByRole("button", { name: "Test" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("API key not valid.");
+      expect(within(geminiRow()).getByText("Rejected")).toBeInTheDocument();
+    });
+
     it("lands on the key row, input focused, when opened for it from another screen", async () => {
       const scrollIntoView = vi.fn();
       Element.prototype.scrollIntoView = scrollIntoView;
@@ -1001,7 +1105,7 @@ describe("SettingsPage", () => {
       const row = screen.getByTestId("api-key-row-anthropic");
       await user.type(screen.getByLabelText("Anthropic API key"), "sk-ant-fake");
       await user.click(within(row).getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(within(row).getByText("Set")).toBeInTheDocument());
+      await waitFor(() => expect(within(row).getByText("Saved on this Mac")).toBeInTheDocument());
       expect(state.anthropicHasKey).toBe(true);
 
       await user.click(within(row).getByRole("button", { name: "Test" }));

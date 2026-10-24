@@ -233,7 +233,9 @@ and a mono status line (ADR-0069):
 2. **This Mac** — "Private. Runs on this Mac." Status line: the local model id.
 3. **Own key** — "Your provider, your bill." Status line: "\{provider\} · key
    saved" or "\{provider\} · no key yet" (just the provider's name while the key is
-   being read).
+   being read). Picking the card lands on the vendor already chosen or last used
+   (`answers.byokVendor`), else the first with a stored key, else Gemini — the
+   same rule as [Settings](/desktop/flow/settings/).
 
 Under the cards, the disabled tier's own message: "Yui Cloud is coming soon.
 Until then, answers run on this Mac or with your own key."
@@ -280,9 +282,12 @@ Mac works harder while they do: it may get warm and the fans may spin up."
 **Own key — selected:** a "Provider" select (Gemini, OpenAI, Anthropic), a "Model"
 select that is disabled and holds the vendor's one model (`gemini-3.8-flash`,
 `gpt-6.1-sol` or `claude-sonnet-5-5`), and under them the same API key row
-Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor: "Paste
-your API key", "Save", "Remove", "Test", status "Set"/"Not set", "Testing…",
-"Works · \{model\}". Then the note "Stored encrypted on this Mac. You pay
+Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor, as
+[Settings › Answers](/desktop/flow/settings/) describes it: the status pill
+("Not set", "Saved on this Mac", "Testing…", "Verified", "Rejected"), the
+"Paste your key · starts with \{prefix\}" field and "Save", or the saved-key
+card with "Test", "Replace" and "Remove" and the "Works · \{model\}" verdict.
+Then the note "Stored encrypted on this Mac. You pay
 \{provider\} directly. Each request sends the question, relevant transcript text,
 your notes and any screenshot you include to \{provider\}. Saved as soon as you
 press Save, not when you finish setup." Switching provider remounts the row (draft
@@ -455,8 +460,8 @@ practice call), in one `settings:update` through `saveSetupDefaults`
 `local-parakeet`), `answers`, `microphoneDeviceId`, and
 `setupVersion: CURRENT_SETUP_VERSION`. These are _defaults for new calls_.
 `answers` is the whole `AnswerPreferences` of the draft (This Mac with the local
-model, or Own key with the vendor and its one model); `localModelId` is kept
-whatever the tier. Cloud is never in the draft, so it is never written by the
+model, or Own key with the vendor and its one model); `localModelId` and
+`byokVendor` are kept whatever the tier. Cloud is never in the draft, so it is never written by the
 wizard. A failed write shows "Your setup could not be saved: \{message\}" on
 the practice screen and keeps the wizard open.
 

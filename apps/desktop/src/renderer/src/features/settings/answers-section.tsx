@@ -1,54 +1,40 @@
 import { Lock } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocale, useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import {
-  REASONING_MODES,
-  isReasoningMode,
-  toReasoningMode,
   type AnswerPreferences,
   type AnswerTier,
   type AnswerVendor,
   type ModelNode,
   type TierNode,
 } from "@shared/types";
-import { withByokVendor, withLocalAnswers, withRecapMode } from "@renderer/app/answers-edit";
+import {
+  recapChoiceOf,
+  withByokVendor,
+  withLocalAnswers,
+  withRecapFollowingAnswers,
+  withRecapMode,
+} from "@renderer/app/answers-edit";
 import { useSettings } from "@renderer/app/settings-store";
-import { EffortFields } from "@renderer/features/answering/effort-fields";
 import { TierCards } from "@renderer/features/answering/tier-cards";
 import {
   defaultByokVendor,
   isByokVendor,
   KEYED_VENDORS,
+  rememberedByokVendor,
   type AnswersFocus,
   type ByokVendor,
   type KeyedProvider,
 } from "@renderer/features/answering/keyed-vendors";
+import { vendorNode } from "@renderer/features/answering/tree-lookup";
 import { useAnsweringTree } from "@renderer/features/answering/use-answering-tree";
-import { Select, SelectOption } from "@renderer/ui/select";
+import { useProfiles } from "@renderer/features/profiles/use-profiles";
+import { Segmented } from "@renderer/ui/segmented";
+import { Select } from "@renderer/ui/select";
 import { ApiKeyRow } from "./api-key-row";
 import { LanguageModelSection } from "./language-model-section";
 import { SettingsCard, SettingsRow } from "./settings-primitives";
 import styles from "./answers-section.module.css";
-
-const REASONING_MODE_LABEL = {
-  gemini: "settings.reasoningModeGemini",
-  openai: "settings.reasoningModeOpenai",
-  anthropic: "settings.reasoningModeAnthropic",
-  "local-llama": "settings.reasoningModeLocalLlama",
-} as const;
-
-/**
- * The recap-engine options. A function, not a component: `Select` reads its
- * direct children to draw the list, so the options must be elements it can
- * see, not a component that renders them.
- */
-function reasoningModeOptions(t: (key: MessageKey) => string) {
-  return REASONING_MODES.map((mode) => (
-    <SelectOption key={mode} value={mode}>
-      {t(REASONING_MODE_LABEL[mode])}
-    </SelectOption>
-  ));
-}
 
 export type { AnswersFocus, KeyedProvider };
 
@@ -64,7 +50,7 @@ function initialPanel(
   focus: AnswersFocus | null,
   answers: AnswerPreferences,
 ): { tier: AnswerTier; vendor: ByokVendor } {
-  const vendor = isByokVendor(answers.vendor) ? answers.vendor : "GEMINI";
+  const vendor = rememberedByokVendor(answers) ?? "GEMINI";
   if (focus === "localModel") return { tier: "LOCAL", vendor };
   const linked = (Object.keys(KEYED_VENDORS) as ByokVendor[]).find(
     (candidate) => KEYED_VENDORS[candidate].focus === focus,
@@ -73,13 +59,14 @@ function initialPanel(
   return { tier: answers.tier === "BYOK" ? "BYOK" : "LOCAL", vendor };
 }
 
-/** Settings › Answers: where answers run, only that choice's details, and which engine recaps. */
+/** Settings › Answers: where answers run, only that choice's details, and where recaps run. */
 export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProps) {
   const t = useTranslations();
+  const locale = useLocale();
   const { settings, setAnswers } = useSettings();
   const tree = useAnsweringTree();
+  const { profiles } = useProfiles();
   const answers = settings.answers;
-  const recapMode = toReasoningMode(answers.recap ?? answers);
   /** Whether each provider has a stored key; absent until its answer arrives. */
   const [hasKey, setHasKey] = useState<Partial<Record<KeyedProvider, boolean>>>({});
   /**
@@ -127,8 +114,8 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
       ? undefined
       : panelVendor.models[0];
   const keyed = KEYED_VENDORS[panel.vendor];
-  /** The vendor the Own key card speaks about: the stored one, else the one open. */
-  const cardVendor = isByokVendor(answers.vendor) ? answers.vendor : panel.vendor;
+  /** The vendor the Own key card speaks about: the chosen or last-used one, else the one open. */
+  const cardVendor = rememberedByokVendor(answers) ?? panel.vendor;
 
   const statusLine = (tier: TierNode): string => {
     if (tier.id === "LOCAL") return answers.localModelId;
@@ -139,6 +126,40 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
     if (stored === undefined) return name;
     return t(stored ? "answering.keySaved" : "answering.keyMissing", { provider: name });
   };
+
+  // Recaps: follow the answers, or run on this Mac. A cloud recap stored by an
+  // earlier build that differs from the answers fits neither, and is named.
+  const recapChoice = recapChoiceOf(answers);
+  const recapOptions = [
+    { value: "same" as const, label: t("settings.recapSame") },
+    { value: "local" as const, label: t("settings.recapLocal") },
+  ];
+  const recapHint = (): string => {
+    if (recapChoice === "same") return t("settings.recapSameHint");
+    if (recapChoice === "local") return t("settings.recapLocalHint");
+    const recap = answers.recap;
+    const engine =
+      recap === undefined
+        ? ""
+        : (t(vendorNode(tree, recap.vendor)?.labelKey as MessageKey) ?? recap.vendor);
+    return t("settings.recapOtherHint", { engine });
+  };
+  const chooseRecap = (choice: "same" | "local"): void => {
+    void setAnswers(
+      choice === "same"
+        ? withRecapFollowingAnswers(answers)
+        : withRecapMode(answers, "local-llama"),
+    );
+  };
+
+  // The profiles that always answer on this Mac, named, so the rule is concrete.
+  const confidentialNote = useMemo(() => {
+    const names = profiles.filter((profile) => profile.confidential).map((profile) => profile.name);
+    if (names.length === 0) return t("settings.confidentialLocalNote");
+    if (names.length === 1) return t("settings.confidentialProfileNoteOne", { name: names[0] });
+    const list = new Intl.ListFormat(locale, { type: "conjunction" }).format(names);
+    return t("settings.confidentialProfileNoteMany", { names: list });
+  }, [profiles, locale, t]);
 
   return (
     <>
@@ -154,34 +175,36 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
         <LanguageModelSection focus={focus === "localModel"} />
       ) : (
         <div className={styles.keyPanel} data-testid="own-key-panel">
-          <label className={styles.providerField}>
-            {t("answering.vendorLabel")}
-            <Select
-              value={panel.vendor}
-              aria-label={t("answering.vendorLabel")}
-              onChange={(event) => {
-                const next = event.target.value as AnswerVendor;
-                if (isByokVendor(next)) chooseVendor(next);
-              }}
-            >
-              {byokVendors.map((vendor) => (
-                <option key={vendor.id} value={vendor.id}>
-                  {t(vendor.labelKey as MessageKey)}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className={styles.providerField}>
-            {t("answering.modelLabel")}
-            <Select
-              value={panelModel?.id ?? ""}
-              aria-label={t("answering.modelLabel")}
-              disabled
-              onChange={() => undefined}
-            >
-              {panelModel !== undefined && <option value={panelModel.id}>{panelModel.id}</option>}
-            </Select>
-          </label>
+          <div className={styles.selects}>
+            <label className={styles.providerField}>
+              {t("answering.vendorLabel")}
+              <Select
+                value={panel.vendor}
+                aria-label={t("answering.vendorLabel")}
+                onChange={(event) => {
+                  const next = event.target.value as AnswerVendor;
+                  if (isByokVendor(next)) chooseVendor(next);
+                }}
+              >
+                {byokVendors.map((vendor) => (
+                  <option key={vendor.id} value={vendor.id}>
+                    {t(vendor.labelKey as MessageKey)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className={styles.modelField}>
+              {t("answering.modelLabel")}
+              <Select
+                value={panelModel?.id ?? ""}
+                aria-label={t("answering.modelLabel")}
+                disabled
+                onChange={() => undefined}
+              >
+                {panelModel !== undefined && <option value={panelModel.id}>{panelModel.id}</option>}
+              </Select>
+            </label>
+          </div>
           {/* Remounting on a provider switch resets the draft and the test verdict. */}
           <ApiKeyRow
             key={keyed.id}
@@ -189,40 +212,29 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
             api={keyed.api}
             titleKey={keyed.titleKey}
             hintKey={keyed.hintKey}
+            keyPrefix={keyed.keyPrefix}
             focus={focus === keyed.focus}
             onKeyChange={(stored) => keyChanged(keyed.id, stored)}
           />
         </div>
       )}
 
-      <EffortFields
-        model={panel.tier === "BYOK" ? (panelModel ?? null) : null}
-        value={answers.options}
-      />
-
       <SettingsCard>
         <SettingsRow
-          title={t("settings.recapReasoningMode")}
-          description={t("settings.recapReasoningModeHint")}
+          title={t("settings.recapTitle")}
+          description={recapHint()}
           control={
-            <Select
-              value={recapMode}
-              aria-label={t("settings.recapReasoningMode")}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (isReasoningMode(next)) void setAnswers(withRecapMode(answers, next));
-              }}
-            >
-              {reasoningModeOptions(t)}
-              <SelectOption value="cloud" disabled>
-                {`${t("answering.tierCloudTitle")} — ${t("common.comingSoon")}`}
-              </SelectOption>
-            </Select>
+            <Segmented
+              options={recapOptions}
+              value={recapChoice}
+              onChange={chooseRecap}
+              aria-label={t("settings.recapTitle")}
+            />
           }
         />
         <div className={styles.lock} data-testid="confidential-note">
           <Lock size={14} aria-hidden="true" className={styles.lockIcon} />
-          {t("settings.confidentialLocalNote")}
+          {confidentialNote}
         </div>
       </SettingsCard>
     </>

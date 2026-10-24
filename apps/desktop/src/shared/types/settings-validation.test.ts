@@ -69,6 +69,26 @@ describe("validateSettingsPatch — answers", () => {
     ).toThrow(/Invalid value for settings field "answers"/);
   });
 
+  it("accepts a BYOK answer whose byokVendor matches, and a LOCAL answer that remembers one", () => {
+    const byok = { ...BYOK_GEMINI, byokVendor: "GEMINI" } as const;
+    expect(validateSettingsPatch({ answers: byok })).toEqual({ answers: byok });
+    const local = {
+      version: 1,
+      tier: "LOCAL",
+      vendor: "LLAMA_CPP",
+      modelId: DEFAULT_LLM_MODEL_ID,
+      localModelId: DEFAULT_LLM_MODEL_ID,
+      byokVendor: "ANTHROPIC",
+    } as const;
+    expect(validateSettingsPatch({ answers: local })).toEqual({ answers: local });
+  });
+
+  it("refuses a BYOK answer whose byokVendor disagrees with its vendor", () => {
+    expect(() =>
+      validateSettingsPatch({ answers: { ...BYOK_GEMINI, byokVendor: "OPENAI" } }),
+    ).toThrow(/Invalid value for settings field "answers"/);
+  });
+
   it("refuses a BYOK answer whose localModelId the catalog does not know", () => {
     expect(() =>
       validateSettingsPatch({ answers: { ...BYOK_GEMINI, localModelId: "not-a-real-model" } }),

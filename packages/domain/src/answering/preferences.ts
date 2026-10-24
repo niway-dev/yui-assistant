@@ -1,5 +1,5 @@
 import { EFFORT_LEVELS, type EffortLevel } from "./options";
-import { ANSWER_TIER_INFO, type TierInfo } from "./registry";
+import { ANSWER_TIER_INFO, BYOK_MODEL_ID_BY_VENDOR, type TierInfo } from "./registry";
 import { isAnswerTier, type AnswerTier } from "./tiers";
 import { isAnswerVendor, type AnswerVendor } from "./vendors";
 
@@ -11,6 +11,13 @@ export interface AnswerSelection {
   modelId: string;
 }
 
+/** A vendor of the BYOK tier: one whose key the person keeps on this device. */
+export type ByokVendor = keyof typeof BYOK_MODEL_ID_BY_VENDOR;
+
+export function isByokVendor(vendor: unknown): vendor is ByokVendor {
+  return typeof vendor === "string" && vendor in BYOK_MODEL_ID_BY_VENDOR;
+}
+
 export interface AnswerPreferences extends AnswerSelection {
   version: 1;
   /**
@@ -19,6 +26,12 @@ export interface AnswerPreferences extends AnswerSelection {
    * chosen vendor's model. Invariant: `tier === "LOCAL"` implies `modelId === localModelId`.
    */
   localModelId: string;
+  /**
+   * The vendor Own key last ran on, kept while answers run elsewhere so that choosing Own
+   * key again lands back on it rather than on a default. Absent until Own key is first
+   * chosen. Invariant: `tier === "BYOK"` implies `byokVendor === vendor`.
+   */
+  byokVendor?: ByokVendor;
   options?: Partial<Record<"shortAnswer" | "explanation", { effort?: EffortLevel }>>;
   recap?: AnswerSelection;
 }
@@ -67,6 +80,7 @@ export function isAnswerPreferences(value: unknown): value is AnswerPreferences 
   if (!isRecord(value) || value.version !== ANSWER_PREFERENCES_VERSION) return false;
   if (!isAnswerSelection(value)) return false;
   if (typeof value.localModelId !== "string" || value.localModelId.length === 0) return false;
+  if (value.byokVendor !== undefined && !isByokVendor(value.byokVendor)) return false;
   if (value.options !== undefined && !hasValidOptions(value.options)) return false;
   if (value.recap !== undefined && !isAnswerSelection(value.recap)) return false;
   return true;

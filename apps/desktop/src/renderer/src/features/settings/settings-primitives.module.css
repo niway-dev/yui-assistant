@@ -119,3 +119,19 @@
   background: var(--ov-warn-quiet);
   color: var(--ov-warn-text);
 }
+
+/* A refusal (a rejected key): the danger hue on a tint of itself, never a saturated fill. */
+.pill[data-tone="danger"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--status-danger-quiet);
+  color: var(--status-danger);
+}
+
+/* A pill with an icon keeps the glyph and the word on one line. */
+.pill[data-tone="neutral"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
