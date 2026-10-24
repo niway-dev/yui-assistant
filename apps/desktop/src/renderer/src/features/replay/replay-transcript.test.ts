@@ -3,17 +3,20 @@ import { emptySessionReview, type SessionEvent } from "@shared/types";
 import {
   activeSegmentAt,
   askMarkersFromEvents,
+  karaokeParts,
   formatBytes,
   formatClock,
   needsReview,
   segmentBefore,
   segmentsFromEvents,
   splitAtWord,
+  suspectReason,
   suspectSegment,
   toSrt,
   toTxt,
   toVtt,
   turnsOf,
+  wordIndexAt,
   type ReplaySegment,
 } from "./replay-transcript";
 
@@ -24,7 +27,7 @@ function speech(
   atMs: number,
   speaker: "me" | "them",
   text: string,
-  extra: { durationMs?: number; echo?: true } = {},
+  extra: { durationMs?: number; echo?: true; confidence?: number; words?: unknown } = {},
 ): SessionEvent {
   return { t: T0 + atMs, kind: "speech", speaker, text, ...extra } as SessionEvent;
 }
@@ -38,6 +41,7 @@ function seg(startMs: number, endMs: number, track: "me" | "them" = "me"): Repla
     text: "hello there",
     flagged: false,
     suspect: false,
+    suspectReason: null,
     echo: false,
   };
 }
@@ -217,5 +221,159 @@ describe("formatting", () => {
     expect(formatBytes(29_400_000, "en")).toBe("29 MB");
     expect(formatBytes(1_240_000_000, "en")).toBe("1.2 GB");
     expect(formatBytes(850_000, "en")).toBe("850 KB");
+  });
+});
+
+describe("Review by stored confidence", () => {
+  const base = { startMs: 0, endMs: 2_000, text: "the the the rate holds", echo: false };
+
+  it("flags a segment whose stored confidence is under 0.6, and says it was low confidence", () => {
+    expect(suspectReason({ ...base, text: "fine words here", confidence: 0.59 })).toBe(
+      "low-confidence",
+    );
+    expect(suspectSegment({ ...base, text: "fine words here", confidence: 0.6 })).toBe(false);
+  });
+
+  it("trusts a confident segment over the text heuristic, so a real 'the the the' is not flagged", () => {
+    expect(suspectSegment({ ...base, confidence: 0.95 })).toBe(false);
+  });
+
+  it("falls back to the text heuristic when the event stored no confidence", () => {
+    expect(suspectReason(base)).toBe("garbled");
+    expect(suspectReason({ ...base, text: "fine words here" })).toBeNull();
+  });
+
+  it("still flags an echo-flagged mic turn, however confident", () => {
+    expect(suspectReason({ ...base, echo: true, confidence: 0.99 })).toBe("echo");
+  });
+
+  it("reads confidence off the stored event and feeds the Flagged count", () => {
+    const segments = segmentsFromEvents(
+      [
+        speech(0, "them", "clear", { confidence: 0.9 }),
+        speech(3_000, "me", "mumbled", { confidence: 0.3 }),
+        speech(6_000, "me", "the the the old call"),
+      ],
+      T0,
+      emptySessionReview(),
+    );
+    expect(segments.map((s) => s.suspectReason)).toEqual([null, "low-confidence", "garbled"]);
+    expect(segments.filter(needsReview)).toHaveLength(2);
+    expect(segments[1]!.confidence).toBe(0.3);
+  });
+
+  it("ignores a malformed stored confidence instead of flagging on it", () => {
+    const [segment] = segmentsFromEvents(
+      [speech(0, "them", "fine words", { confidence: 7 })],
+      T0,
+      emptySessionReview(),
+    );
+    expect(segment!.confidence).toBeUndefined();
+    expect(segment!.suspect).toBe(false);
+  });
+});
+
+describe("word times on the replay timeline", () => {
+  const words = [
+    { text: "one", startMs: 1_000, endMs: 1_200 },
+    { text: "two", startMs: 1_200, endMs: 1_500 },
+    { text: "three", startMs: 1_700, endMs: 2_000 },
+  ];
+
+  it("finds the word whose [start, end) holds the playhead", () => {
+    expect(wordIndexAt(words, 1_000)).toBe(0);
+    expect(wordIndexAt(words, 1_199)).toBe(0);
+    expect(wordIndexAt(words, 1_200)).toBe(1);
+    expect(wordIndexAt(words, 1_999)).toBe(2);
+  });
+
+  it("finds no word before the first, in a pause, or at the end", () => {
+    expect(wordIndexAt(words, 999)).toBe(-1);
+    expect(wordIndexAt(words, 1_600)).toBe(-1);
+    expect(wordIndexAt(words, 2_000)).toBe(-1);
+    expect(wordIndexAt([], 0)).toBe(-1);
+  });
+
+  it("finds the right word in a long turn (binary search, not a scan from the start)", () => {
+    const many = Array.from({ length: 1_000 }, (_, i) => ({
+      text: `w${i}`,
+      startMs: i * 100,
+      endMs: i * 100 + 100,
+    }));
+    expect(wordIndexAt(many, 73_450)).toBe(734);
+  });
+
+  it("puts stored {w, s, e} offsets on the session clock, relative to the event's t", () => {
+    const [segment] = segmentsFromEvents(
+      [
+        speech(5_000, "them", "hi there", {
+          durationMs: 1_000,
+          words: [
+            { w: "hi", s: 100, e: 400 },
+            { w: "there", s: 400, e: 1_000 },
+          ],
+        }),
+      ],
+      T0,
+      emptySessionReview(),
+    );
+    expect(segment!.words).toEqual([
+      { text: "hi", startMs: 5_100, endMs: 5_400 },
+      { text: "there", startMs: 5_400, endMs: 6_000 },
+    ]);
+  });
+
+  it("drops a malformed word list rather than highlighting the wrong word", () => {
+    const [segment] = segmentsFromEvents(
+      [
+        speech(0, "them", "a b", {
+          words: [
+            { w: "a", s: 0, e: 100 },
+            { w: "b", s: "x" },
+          ],
+        }),
+      ],
+      T0,
+      emptySessionReview(),
+    );
+    expect(segment!.words).toBeUndefined();
+  });
+});
+
+describe("karaokeParts", () => {
+  const timed: ReplaySegment = {
+    ...seg(1_000, 3_000),
+    text: "one two three",
+    words: [
+      { text: "one", startMs: 1_000, endMs: 1_200 },
+      { text: "two", startMs: 1_200, endMs: 2_600 },
+      { text: "three", startMs: 2_600, endMs: 3_000 },
+    ],
+  };
+
+  it("highlights the word being spoken by its own time, not by the elapsed fraction", () => {
+    // At 1.3 s the fraction split would say "one" (15% of the line); the
+    // stored times say "two", which runs from 1.2 s to 2.6 s.
+    expect(karaokeParts(timed, 1_300)).toEqual({ before: "one ", word: "two", after: " three" });
+    expect(splitAtWord("one two three", 0.15).word).toBe("one");
+  });
+
+  it("highlights nothing in a pause between words", () => {
+    const paused = {
+      ...timed,
+      words: [
+        { text: "one", startMs: 1_000, endMs: 1_200 },
+        { text: "two", startMs: 1_500, endMs: 2_600 },
+        { text: "three", startMs: 2_600, endMs: 3_000 },
+      ],
+    };
+    expect(karaokeParts(paused, 1_300)).toEqual({ before: "one two three", word: "", after: "" });
+  });
+
+  it("falls back to the elapsed fraction without stored words, or after an edit", () => {
+    const { words: _words, ...untimed } = timed;
+    expect(karaokeParts(untimed, 2_900).word).toBe("three");
+    const edited = { ...timed, editedText: "uno dos tres cuatro" };
+    expect(karaokeParts(edited, 1_300)).toEqual(splitAtWord("uno dos tres cuatro", 0.15));
   });
 });

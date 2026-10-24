@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,9 +15,10 @@ import type { CallAudioTrack } from "@shared/types";
 import {
   displayText,
   formatClock,
+  karaokeParts,
   needsReview,
-  splitAtWord,
   type ReplaySegment,
+  type SuspectReason,
 } from "./replay-transcript";
 import styles from "./replay.module.css";
 
@@ -391,17 +393,19 @@ function TranscriptRow({
   const text = displayText(segment);
   const flaggedForReview = review && needsReview(segment);
   const time = formatClock(segment.startMs);
+  const reasonId = useId();
 
   let body: ReactNode = text;
   if (active) {
-    const span = Math.max(1, segment.endMs - segment.startMs);
-    const parts = splitAtWord(text, (positionMs - segment.startMs) / span);
-    body = (
+    const parts = karaokeParts(segment, positionMs);
+    body = parts.word ? (
       <>
         {parts.before}
         <mark className={styles.word}>{parts.word}</mark>
         {parts.after}
       </>
+    ) : (
+      parts.before
     );
   }
 
@@ -433,8 +437,19 @@ function TranscriptRow({
           <div className={styles.rowMain}>{content}</div>
         )}
         {flaggedForReview && (
-          <span className={styles.rowAlert} role="img" aria-label={t("replay.mayBeWrong")}>
+          // In-DOM tooltip, never a `title` (ADR-0073): why Review flags it.
+          <span
+            className={styles.rowAlert}
+            role="img"
+            tabIndex={0}
+            aria-label={t("replay.mayBeWrong")}
+            aria-describedby={reasonId}
+            data-reason={reasonOf(segment)}
+          >
             <CircleAlert size={12} aria-hidden="true" />
+            <span id={reasonId} className={styles.tooltip} role="tooltip">
+              {t(REASON_KEYS[reasonOf(segment)])}
+            </span>
           </span>
         )}
       </div>
@@ -481,6 +496,18 @@ function TranscriptRow({
       )}
     </li>
   );
+}
+
+const REASON_KEYS = {
+  "low-confidence": "replay.suspectLowConfidence",
+  garbled: "replay.suspectGarbled",
+  echo: "replay.suspectEcho",
+  person: "replay.suspectMarked",
+} as const satisfies Record<SuspectReason | "person", string>;
+
+/** The engine's reason first; a line only the person flagged says so. */
+function reasonOf(segment: ReplaySegment): SuspectReason | "person" {
+  return segment.suspectReason ?? "person";
 }
 
 function InlineEditor({

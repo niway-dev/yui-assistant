@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { Button } from "@renderer/ui/button";
 import { createIpcAudioSource } from "./audio-source";
-import { exportMixedAudio, exportTrackFile } from "./create-engine";
+import { exportMixedAudio, exportTrackFilesOf } from "./create-engine";
 import { ExportMenu, type ExportChoice, type TranscriptFormat } from "./export-menu";
 import {
   clampView,
@@ -336,7 +336,7 @@ export function ReplayPage({
     suggestedName: string,
     mimeType: string,
     bytes: Uint8Array,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const { savedTo } = await window.api.callAudio.saveExport({
       sessionId,
       kind,
@@ -345,6 +345,7 @@ export function ReplayPage({
       bytes,
     });
     if (savedTo) showToast(t("replay.exportSaved", { name: suggestedName }));
+    return savedTo !== null;
   };
 
   const onExport = (choice: ExportChoice): void => {
@@ -372,8 +373,12 @@ export function ReplayPage({
         const bytes = await exportMixedAudio(source, manifest, part.index);
         await saveFile("audio-mixed", `${baseName}.wav`, "audio/wav", bytes);
       } else {
-        const bytes = await exportTrackFile(source);
-        await saveFile("audio-tracks", `${baseName}.mka`, "audio/x-matroska", bytes);
+        // One save dialog per voice, one after the other: `-me`, then `-them`.
+        // Cancelling one dialog stops the rest rather than asking again.
+        for (const file of await exportTrackFilesOf(source, manifest, part.index)) {
+          const name = `${baseName}-${file.track}.opus`;
+          if (!(await saveFile("audio-tracks", name, "audio/ogg", file.bytes))) break;
+        }
       }
     };
     void run().catch((error: unknown) =>

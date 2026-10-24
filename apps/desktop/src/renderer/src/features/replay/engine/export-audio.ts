@@ -1,11 +1,17 @@
 /**
- * The replay's audio exports: one mixed WAV "as you heard it", or the part's
- * `.mka` exactly as recorded (both tracks, same length). The UI hands the
- * bytes to `window.api.callAudio.saveExport`.
+ * The replay's audio exports: one mixed WAV "as you heard it", or each voice
+ * as its own Ogg Opus file (both run from `sessionMs` 0, so they are the same
+ * length). The UI hands the bytes to `window.api.callAudio.saveExport`.
  */
 
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
-import type { CallAudioManifest, ReplayAudioSource } from "@shared/types/call-audio";
+import {
+  callAudioTrackPosition,
+  CALL_AUDIO_TRACKS,
+  type CallAudioManifest,
+  type CallAudioTrack,
+  type ReplayAudioSource,
+} from "@shared/types/call-audio";
 import type { DecodedBlock, OpenReplayDecoder } from "./decoder";
 
 const defaultOpenDecoder: OpenReplayDecoder = async (source) => {
@@ -72,7 +78,11 @@ export async function renderMixedWav(
 /** Range-read chunk for the copy; bounded so one IPC message stays small. */
 const COPY_CHUNK_BYTES = 4 * 1024 * 1024;
 
-/** The part's `.mka` bytes as recorded: both tracks in one Matroska file. */
+/**
+ * The part's `.mka` bytes as recorded: both tracks in one Matroska file. No
+ * longer offered in the Export menu (most players play only the first track
+ * of a Matroska file); kept for a raw backup path and its tests.
+ */
 export async function copyTracksFile(source: ReplayAudioSource): Promise<Uint8Array> {
   const size = await source.size();
   const out = new Uint8Array(size);
@@ -84,4 +94,80 @@ export async function copyTracksFile(source: ReplayAudioSource): Promise<Uint8Ar
     offset += Math.min(chunk.byteLength, size - offset);
   }
   return offset === size ? out : out.slice(0, offset);
+}
+
+/** Demuxer byte cache for the per-voice export; reads are local IPC. */
+const EXPORT_CACHE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Each recorded voice of the part as its own Ogg Opus file, in `me`, `them`
+ * order. The Opus packets are copied out of the `.mka` as they are (no
+ * decode, no re-encode), so the files are exactly what was recorded, and
+ * fast to produce. Needs no WebCodecs: demuxing and muxing are plain
+ * JavaScript in mediabunny. Holds each output in memory (about 15 MB per
+ * hour per voice at 32 kbps).
+ */
+export async function exportTrackFiles(
+  source: ReplayAudioSource,
+  manifest: CallAudioManifest,
+  partIndex: number,
+): Promise<{ track: CallAudioTrack; bytes: Uint8Array }[]> {
+  const part = manifest.parts.find((p) => p.index === partIndex) ?? manifest.parts[partIndex];
+  if (!part) throw new Error(`The call has no audio part ${partIndex + 1}.`);
+  const {
+    BufferTarget,
+    CustomSource,
+    EncodedAudioPacketSource,
+    EncodedPacketSink,
+    Input,
+    MATROSKA,
+    OggOutputFormat,
+    Output,
+    WEBM,
+  } = await import("mediabunny");
+  const input = new Input({
+    formats: [MATROSKA, WEBM],
+    source: new CustomSource({
+      getSize: () => source.size(),
+      // mediabunny passes an exclusive end.
+      read: (start, end) => source.read(start, end - start),
+      maxCacheSize: EXPORT_CACHE_BYTES,
+      prefetchProfile: "fileSystem",
+    }),
+  });
+  try {
+    const audioTracks = await input.getAudioTracks();
+    const files: { track: CallAudioTrack; bytes: Uint8Array }[] = [];
+    for (const track of CALL_AUDIO_TRACKS) {
+      const position = callAudioTrackPosition(part, track);
+      if (position < 0) continue;
+      const inputTrack = audioTracks[position];
+      if (!inputTrack) throw new Error(`The audio file has no track for ${track}.`);
+      const codec = await inputTrack.getCodec();
+      if (codec !== "opus")
+        throw new Error(`The ${track} track is not Opus (${codec ?? "unknown"}).`);
+      const decoderConfig = await inputTrack.getDecoderConfig();
+      const target = new BufferTarget();
+      const output = new Output({ format: new OggOutputFormat(), target });
+      const packets = new EncodedAudioPacketSource("opus");
+      output.addAudioTrack(packets);
+      await output.start();
+      let first = true;
+      for await (const packet of new EncodedPacketSink(inputTrack).packets()) {
+        await packets.add(packet, first && decoderConfig ? { decoderConfig } : undefined);
+        first = false;
+      }
+      if (first) {
+        await output.cancel();
+        throw new Error(`The ${track} track has no audio.`);
+      }
+      await output.finalize();
+      if (!target.buffer) throw new Error(`The ${track} file was not written.`);
+      files.push({ track, bytes: new Uint8Array(target.buffer) });
+    }
+    if (files.length === 0) throw new Error("The call recorded no voice to export.");
+    return files;
+  } finally {
+    input.dispose();
+  }
 }

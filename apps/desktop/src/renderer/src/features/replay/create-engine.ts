@@ -7,8 +7,13 @@
  * back `engine/mock-replay-engine.ts`, so nothing in the page depends on
  * WebCodecs being available.
  */
-import type { CallAudioManifest, ReplayAudioSource, ReplayEngine } from "@shared/types";
-import { copyTracksFile, renderMixedWav } from "./engine/export-audio";
+import type {
+  CallAudioManifest,
+  CallAudioTrack,
+  ReplayAudioSource,
+  ReplayEngine,
+} from "@shared/types";
+import { exportTrackFiles, renderMixedWav } from "./engine/export-audio";
 import { createReplayEngine } from "./engine/replay-engine";
 
 export interface CreateEngineInput {
@@ -30,7 +35,11 @@ export function exportMixedAudio(
   return renderMixedWav(source, manifest, partIndex);
 }
 
-/** "Audio · Me and Them separately": the recorded `.mka` with its two tracks, as is (`audio/x-matroska`). */
-export function exportTrackFile(source: ReplayAudioSource): Promise<Uint8Array> {
-  return copyTracksFile(source);
+/** "Audio · Me and Them separately": one Ogg Opus file per voice, packets as recorded (`audio/ogg`). */
+export function exportTrackFilesOf(
+  source: ReplayAudioSource,
+  manifest: CallAudioManifest,
+  partIndex: number,
+): Promise<{ track: CallAudioTrack; bytes: Uint8Array }[]> {
+  return exportTrackFiles(source, manifest, partIndex);
 }

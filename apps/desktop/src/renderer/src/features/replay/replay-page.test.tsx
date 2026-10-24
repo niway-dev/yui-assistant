@@ -30,7 +30,10 @@ vi.mock("./create-engine", async () => {
       return holder.engine;
     }),
     exportMixedAudio: vi.fn(async () => new Uint8Array([1, 2, 3])),
-    exportTrackFile: vi.fn(async () => new Uint8Array([4])),
+    exportTrackFilesOf: vi.fn(async () => [
+      { track: "me", bytes: new Uint8Array([4]) },
+      { track: "them", bytes: new Uint8Array([5]) },
+    ]),
   };
 });
 
@@ -346,6 +349,47 @@ describe("Call replay with audio", () => {
     expect(state.saveExportCalls[0]).toMatchObject({ kind: "audio-mixed", mimeType: "audio/wav" });
   });
 
+  it("saves each voice as its own Ogg Opus file, Me first then Them", async () => {
+    const user = userEvent.setup();
+    const state = install();
+    renderPage();
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    const item = screen.getByRole("menuitem", { name: /Audio · Me and Them separately/ });
+    expect(item).toHaveTextContent("Two files, same length");
+    await user.click(item);
+
+    await waitFor(() => expect(state.saveExportCalls).toHaveLength(2));
+    const [me, them] = state.saveExportCalls;
+    expect(me).toMatchObject({ kind: "audio-tracks", mimeType: "audio/ogg" });
+    expect(me!.suggestedName).toMatch(/^yui-call-.*-me\.opus$/);
+    expect(Array.from(me!.bytes)).toEqual([4]);
+    expect(them!.suggestedName).toMatch(/^yui-call-.*-them\.opus$/);
+    expect(Array.from(them!.bytes)).toEqual([5]);
+  });
+
+  it("does not open the Them save dialog after the person cancels the Me one", async () => {
+    const user = userEvent.setup();
+    const audio = manifest();
+    const state = installFakeApi({
+      callAudioManifests: { s1: audio },
+      callAudioFiles: { s1: { peaks: new Uint8Array(peaksByteLength(DURATION, 2)).fill(40) } },
+      saveExportResult: { savedTo: null },
+    });
+    renderPage();
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(screen.getByRole("menuitem", { name: /Audio · Me and Them separately/ }));
+
+    await waitFor(() => expect(state.saveExportCalls).toHaveLength(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(state.saveExportCalls).toHaveLength(1);
+  });
+
   it("names the audio size before deleting it, and keeps the transcript after", async () => {
     const user = userEvent.setup();
     const state = install();
@@ -392,6 +436,59 @@ describe("Call replay transcript and review", () => {
     const flagged = within(panel).getAllByRole("img", { name: "May be wrong" });
     expect(flagged).toHaveLength(1);
     expect(flagged[0]!.closest("li")).toHaveTextContent("the the the rate holds");
+  });
+
+  it("highlights the word being spoken by its stored time, in the active row and the Subtitles card", async () => {
+    const user = userEvent.setup();
+    install();
+    // "pick" is spoken from 1.2 s to 2.5 s of a 3 s turn: at 1.3 s the even
+    // split would still be on the second word ("we").
+    const timed = {
+      ...(speech(1_000, "them", "Shall we pick up the renewal") as object),
+      words: [
+        { w: "Shall", s: 0, e: 100 },
+        { w: "we", s: 100, e: 200 },
+        { w: "pick", s: 200, e: 1_500 },
+        { w: "up", s: 1_500, e: 1_800 },
+        { w: "the", s: 1_800, e: 2_000 },
+        { w: "renewal", s: 2_000, e: 3_000 },
+      ],
+    } as SessionEvent;
+    renderPage([timed, ...EVENTS.slice(1)]);
+    await audioReady();
+
+    await act(async () => {
+      await engine().seek(1_300);
+    });
+    const row = rowFor("renewal");
+    expect(row.querySelector("mark")).toHaveTextContent(/^pick$/);
+
+    await user.click(screen.getByRole("button", { name: "Subtitles" }));
+    const card = screen.getByRole("region", { name: "Subtitles" });
+    expect(card.querySelector("mark")).toHaveTextContent(/^pick$/);
+    expect(card).toHaveTextContent("Shall we pick up the renewal");
+  });
+
+  it("says why Review flags a line: low confidence from the engine, or garbled text on an old call", async () => {
+    const user = userEvent.setup();
+    install();
+    const lowConfidence = {
+      ...(speech(5_000, "me", "Yes I pulled the pricing sheet") as object),
+      confidence: 0.4,
+    } as SessionEvent;
+    renderPage([EVENTS[0]!, lowConfidence, ...EVENTS.slice(2)]);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+    await user.click(within(panel).getByRole("button", { name: "Review" }));
+
+    const flagged = within(panel).getAllByRole("img", { name: "May be wrong" });
+    expect(flagged).toHaveLength(2);
+    expect(rowFor("pricing sheet").querySelector('[role="tooltip"]')).toHaveTextContent(
+      "Low confidence",
+    );
+    expect(rowFor("the rate holds").querySelector('[role="tooltip"]')).toHaveTextContent(
+      "Looks garbled",
+    );
+    expect(flagged[0]).toHaveAccessibleDescription("Low confidence");
   });
 
   it("says nothing is flagged when the Flagged filter is empty", async () => {

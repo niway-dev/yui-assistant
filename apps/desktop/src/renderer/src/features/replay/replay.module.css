@@ -915,9 +915,15 @@ button.rowMain {
 }
 
 .rowAlert {
+  position: relative;
   display: flex;
   margin-top: 3px;
   color: var(--replay-amber);
+}
+
+.rowAlert .tooltip {
+  right: 0;
+  left: auto;
 }
 
 .rowActions {
@@ -991,7 +997,9 @@ button.rowMain {
 }
 
 .editedBadge:hover .tooltip,
-.editedBadge:focus-visible .tooltip {
+.editedBadge:focus-visible .tooltip,
+.rowAlert:hover .tooltip,
+.rowAlert:focus-visible .tooltip {
   visibility: visible;
   opacity: 1;
 }

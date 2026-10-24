@@ -75,7 +75,7 @@ the summary can still be refused or fail.
 ```
 userData/sessions/<id>/
   session.json     sessionId, profileSlug, startedAt, endedAt, meetingSlug? (the thread; absent or null = "Not in a thread"), confidential? (true when the profile was confidential at start), settings (frozen), digest { status, attempts, lastError?, completedAt? }, recap? { latestVersion, status, attempts, lastError?, completedAt? } (absent on older calls = not-started)
-  events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap
+  events.jsonl     every event, append-only: speech, screen, ask, explanation, recap, checklist, gap; speech events carry confidence (0..1) and words [{w, s, e}] when the engine reported them
   transcript.md    derived on close (and on demand); never a source of truth
   digest.md        the call's whole summary, written when its digest completes; absent otherwise
   recaps/v<N>.json the call's structured recap, one file per version, never overwritten (ADR-0082)

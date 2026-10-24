@@ -25,6 +25,27 @@ const flaggedSpeech: SessionEvent = {
 };
 
 describe("isValidSessionEvent", () => {
+  it("keeps a speech event that carries confidence and words, and one with a malformed extra field", () => {
+    // The two fields are display data for the Call replay: a reader that
+    // dropped the whole line over one of them would lose the spoken text.
+    expect(
+      isValidSessionEvent({
+        t: 1,
+        kind: "speech",
+        speaker: "them",
+        text: "hi there",
+        confidence: 0.93,
+        words: [
+          { w: "hi", s: 0, e: 200 },
+          { w: "there", s: 200, e: 600 },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      isValidSessionEvent({ t: 1, kind: "speech", speaker: "me", text: "hi", words: "nope" }),
+    ).toBe(true);
+  });
+
   it.each([
     ["speech", speech],
     ["screen", screen],
