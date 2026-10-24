@@ -1,7 +1,8 @@
 # ADR 0028 — The assistant is called Yui; its identity on disk does not move
 
 - **Status:** accepted by the product owner. Implemented on branch
-  `feat/yui-display-name`.
+  `feat/yui-display-name`. Amended 2026-10-23: the bundle's display name is
+  "Yui Invisible Assistant"; the identity on disk still does not move.
 - **Date:** 2026-09-30
 - **Depends on:** ADR-0006 (no automatic data import, ever). **Touches, without
   changing:** ADR-0024's `appId`/`productName` split in `electron-builder.yml`.
@@ -149,3 +150,25 @@ wanted (for example, consolidating a `userData` directory per user request
 rather than per this ADR's fixed name) would need its own ADR, reviewed
 against ADR-0006 first, since it is exactly the kind of automatic import
 that ADR was written to forbid.
+
+## Amendment (2026-10-23): the bundle is named "Yui Invisible Assistant"
+
+The product owner asked that Spotlight and Finder find the app by "Yui",
+"invisible" or "assistant", not only by "Yui". `electron-builder.yml`'s
+`productName` becomes `Yui Invisible Assistant`, so the `.app` name,
+`CFBundleName`, `CFBundleDisplayName`, the Dock, the menu bar's application
+menu and `CFBundleExecutable` all carry the long form. Nothing else from the
+decision above moves: `appId` stays `com.invisibleassistant.desktop`,
+`userData` stays pinned to `desktop`, and the assistant is still "Yui" in
+every string the app shows (`common.appName`, window titles, the tray
+tooltip, the macOS usage descriptions, the `yui://` sign-in scheme).
+
+Because electron-builder names the macOS update zip after `productName`, the
+long form would put spaces into the R2 keys and `latest-mac.yml` (ADR-0061).
+`mac.artifactName` is therefore pinned to `${name}-${version}-${arch}-mac.${ext}`
+(`desktop-<version>-arm64-mac.zip`), the stem the DMG already uses. The feed
+URL, the `download/latest/yui-arm64.dmg` alias and the updater cache
+directory are unchanged, so an installed 0.4.0 updates into the renamed
+bundle through the normal feed. Not verified live until the next desktop
+release runs: whether Squirrel.Mac also renames the `.app` on disk for an
+in-place update, or the long name shows only on a fresh install from the DMG.
