@@ -146,6 +146,27 @@ export type {
   PartEndReason,
   SessionPart,
 } from "./call-parts";
+export { evidenceSegmentKey, isUnstructuredRecapBody, onsetOfKey } from "./call-recap";
+export type {
+  CallRecapEngine,
+  CallRecapEnsureResult,
+  CallRecapFile,
+  CallRecapFinishedPayload,
+  CallRecapRegenerateResult,
+  CallRecapRunOutcome,
+  CallRecapState,
+  CallRecapStatus,
+  CallRecapView,
+  RecapActionItem,
+  RecapBody,
+  RecapChecklistEntry,
+  RecapChecklistStatus,
+  RecapDecision,
+  RecapOpenItem,
+  RecapOwner,
+  RecapQuestion,
+  UnstructuredRecapBody,
+} from "./call-recap";
 export type { UpdateStatus } from "./updates";
 export type {
   AccountEntitlements,

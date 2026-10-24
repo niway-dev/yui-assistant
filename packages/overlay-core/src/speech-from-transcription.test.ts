@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speechFromTranscription } from "./speech-from-transcription";
+import { confidenceFromMeanLogProb, speechFromTranscription } from "./speech-from-transcription";
 import type { TranscriptionResponse } from "./transcription-port";
 
 const response = (
@@ -205,5 +205,105 @@ describe("speechFromTranscription", () => {
         ),
       ).toBeNull();
     });
+  });
+});
+
+describe("confidence and words on the speech event", () => {
+  const sherpa = (
+    meanTokenLogProb: number | undefined,
+    words?: { text: string; startMs: number; endMs: number }[],
+  ): TranscriptionResponse => ({
+    text: "hello world",
+    segments: [{ text: " hello world ", meanTokenLogProb, ...(words ? { words } : {}) }],
+    language: undefined,
+  });
+
+  it("turns the mean token log probability into a 0..1 confidence", () => {
+    const event = speechFromTranscription(
+      { channel: "system", startedAt: 0, closedAt: 1_000, response: sherpa(Math.log(0.8)) },
+      [],
+    );
+    expect(event?.confidence).toBeCloseTo(0.8, 10);
+  });
+
+  it("clamps a confidence a rounding engine pushed above 1, and maps very low scores near 0", () => {
+    expect(confidenceFromMeanLogProb(0.001)).toBe(1);
+    expect(confidenceFromMeanLogProb(-50)).toBeGreaterThanOrEqual(0);
+    expect(confidenceFromMeanLogProb(-50)).toBeLessThan(1e-20);
+    expect(confidenceFromMeanLogProb(Number.NaN)).toBeUndefined();
+    expect(confidenceFromMeanLogProb(undefined)).toBeUndefined();
+  });
+
+  it("writes no confidence when the engine gave no score, so old and whisper-shaped results stay as they were", () => {
+    const event = speechFromTranscription(
+      { channel: "system", startedAt: 0, closedAt: 1_000, response: sherpa(undefined) },
+      [],
+    );
+    expect(event).toEqual({
+      t: 0,
+      kind: "speech",
+      speaker: "them",
+      text: "hello world",
+      durationMs: 1_000,
+    });
+  });
+
+  it("carries word times as whole ms relative to the event's t, in the stored {w, s, e} shape", () => {
+    const event = speechFromTranscription(
+      {
+        channel: "system",
+        startedAt: 50_000,
+        closedAt: 51_000,
+        response: sherpa(-0.01, [
+          { text: "hello", startMs: 120.4, endMs: 480.6 },
+          { text: "world", startMs: 480.6, endMs: 1_000 },
+        ]),
+      },
+      [],
+    );
+    expect(event?.t).toBe(50_000);
+    expect(event?.words).toEqual([
+      { w: "hello", s: 120, e: 481 },
+      { w: "world", s: 481, e: 1_000 },
+    ]);
+  });
+
+  it("does not change what the hallucination gate drops: a low score still removes the turn", () => {
+    const event = speechFromTranscription(
+      {
+        channel: "system",
+        startedAt: 0,
+        closedAt: 1_000,
+        response: sherpa(-0.9, [{ text: "ghost", startMs: 0, endMs: 500 }]),
+      },
+      [],
+    );
+    expect(event).toBeNull();
+  });
+
+  it("keeps confidence and words on an echo-flagged mic turn", () => {
+    const phrase = "we can ship on friday if the security review passes";
+    const event = speechFromTranscription(
+      {
+        channel: "mic",
+        startedAt: 10_000,
+        closedAt: 12_000,
+        response: {
+          text: phrase,
+          segments: [
+            {
+              text: phrase,
+              meanTokenLogProb: -0.05,
+              words: [{ text: "we", startMs: 0, endMs: 100 }],
+            },
+          ],
+          language: undefined,
+        },
+      },
+      [{ t: 4_000, speaker: "them", text: phrase }],
+    );
+    expect(event?.echo).toBe(true);
+    expect(event?.confidence).toBeCloseTo(Math.exp(-0.05), 10);
+    expect(event?.words).toEqual([{ w: "we", s: 0, e: 100 }]);
   });
 });

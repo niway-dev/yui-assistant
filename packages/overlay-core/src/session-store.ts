@@ -32,6 +32,7 @@ import {
   type SessionEvent,
   type SessionPart,
 } from "./session-context";
+import type { CallRecapState } from "./call-recap";
 import { renderTranscriptMarkdown } from "./transcript-md";
 
 export const SESSION_METADATA_FILENAME = "session.json";
@@ -91,6 +92,12 @@ export interface SessionMetadata {
    */
   parts?: SessionPart[];
   digest: SessionDigestState;
+  /**
+   * The structured call recap (ADR-0082, `call-recap.ts`): its state and the
+   * newest version under `recaps/`. Absent on sessions written before
+   * recaps existed, which reads as `not-started`.
+   */
+  recap?: CallRecapState;
 }
 
 export type SessionSummary = SessionMetadata;

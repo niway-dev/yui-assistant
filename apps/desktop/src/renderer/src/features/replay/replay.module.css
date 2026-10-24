@@ -859,6 +859,12 @@
   background: color-mix(in srgb, var(--lane-color) 10%, transparent);
 }
 
+/* A segment a recap evidence chip points at. */
+.row[data-highlighted] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--replay-amber) 70%, transparent);
+  background: color-mix(in srgb, var(--replay-amber) 10%, transparent);
+}
+
 .rowLine {
   display: flex;
   align-items: flex-start;
@@ -909,9 +915,15 @@ button.rowMain {
 }
 
 .rowAlert {
+  position: relative;
   display: flex;
   margin-top: 3px;
   color: var(--replay-amber);
+}
+
+.rowAlert .tooltip {
+  right: 0;
+  left: auto;
 }
 
 .rowActions {
@@ -985,7 +997,9 @@ button.rowMain {
 }
 
 .editedBadge:hover .tooltip,
-.editedBadge:focus-visible .tooltip {
+.editedBadge:focus-visible .tooltip,
+.rowAlert:hover .tooltip,
+.rowAlert:focus-visible .tooltip {
   visibility: visible;
   opacity: 1;
 }

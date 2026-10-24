@@ -428,6 +428,23 @@ export const IPC_CHANNELS = {
   sessionReviewGet: "session:review-get",
   /** renderer -> main: flag/unflag or edit one segment; returns the whole review after the change. */
   sessionReviewPatch: "session:review-patch",
+  /**
+   * Call recaps (`call-recap.ts`, ADR-0082): the structured recap of a closed
+   * call, one file per version under `sessions/<id>/recaps/`. Main validates
+   * every id; the renderer never sees a path.
+   */
+  /** renderer -> main: the recap state and one version (the latest when none is named). */
+  callRecapGet: "call-recap:get",
+  /** renderer -> main: every version on disk, ascending. */
+  callRecapListVersions: "call-recap:list-versions",
+  /** renderer -> main: a new version with the current effective engine; refused while one runs. */
+  callRecapRegenerate: "call-recap:regenerate",
+  /** renderer -> main: queue every pending recap (History opening). */
+  callRecapEnsure: "call-recap:ensure",
+  /** main -> all windows: a recap run started for a call. */
+  callRecapStarted: "call-recap:started",
+  /** main -> all windows: a recap run ended, with its outcome. */
+  callRecapFinished: "call-recap:finished",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

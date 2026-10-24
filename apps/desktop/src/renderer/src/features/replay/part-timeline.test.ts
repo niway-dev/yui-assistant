@@ -45,6 +45,7 @@ function segment(startMs: number, key = String(startMs)): ReplaySegment {
     text: "x",
     flagged: false,
     suspect: false,
+    suspectReason: null,
     echo: false,
   };
 }
@@ -87,6 +88,32 @@ describe("the concatenated timeline", () => {
       timeline,
     );
     expect(markers[0]?.atMs).toBe(65_000);
+  });
+
+  it("moves a segment's words with it and keeps its confidence and suspect reason", () => {
+    const callStartedAt = 1_000_000;
+    const later: ReplaySegment = {
+      ...segment(3_610_000, "b"),
+      confidence: 0.42,
+      suspect: true,
+      suspectReason: "low-confidence",
+      words: [
+        { text: "back", startMs: 3_610_000, endMs: 3_610_400 },
+        { text: "again", startMs: 3_610_500, endMs: 3_611_200 },
+      ],
+    };
+    const [moved] = remapSegments([later], callStartedAt, timeline);
+    expect(moved).toMatchObject({
+      startMs: 70_000,
+      endMs: 72_000,
+      confidence: 0.42,
+      suspect: true,
+      suspectReason: "low-confidence",
+      words: [
+        { text: "back", startMs: 70_000, endMs: 70_400 },
+        { text: "again", startMs: 70_500, endMs: 71_200 },
+      ],
+    });
   });
 
   it("leaves a one-part call exactly as phase 1 placed it", () => {

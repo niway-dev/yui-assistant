@@ -40,6 +40,27 @@ export interface SpeechEvent extends BaseSessionEvent {
    * Absent (not `false`) on an event that was never evaluated for echo.
    */
   echo?: true;
+  /**
+   * How sure the engine was of this turn, 0..1: `exp(mean token log
+   * probability)` over the kept text (Parakeet via sherpa-onnx). Absent when
+   * the engine gave no per-token scores, and on events written before the
+   * field existed; absent is "no opinion", never 0.
+   */
+  confidence?: number;
+  /**
+   * The turn's words with their times, ms relative to `t` (`s` start, `e`
+   * end, `e >= s`). Absent when the engine reported no per-token times, and
+   * on older events. Only the engine's output: a person's edit in the Call
+   * replay (`review.json`) never touches it.
+   */
+  words?: SpeechWord[];
+}
+
+/** One word of a speech turn: `w` the word, `[s, e)` its span in ms from the event's `t`. */
+export interface SpeechWord {
+  w: string;
+  s: number;
+  e: number;
 }
 
 export interface ScreenEvent extends BaseSessionEvent {

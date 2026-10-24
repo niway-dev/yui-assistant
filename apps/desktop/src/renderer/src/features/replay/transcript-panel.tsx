@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,9 +15,10 @@ import type { CallAudioTrack } from "@shared/types";
 import {
   displayText,
   formatClock,
+  karaokeParts,
   needsReview,
-  splitAtWord,
   type ReplaySegment,
+  type SuspectReason,
 } from "./replay-transcript";
 import styles from "./replay.module.css";
 
@@ -57,6 +59,9 @@ export interface TranscriptPanelProps {
   onSaveEdit: (segment: ReplaySegment, editedText: string | null) => void;
   /** Where each later part of a resumed call begins (ADR-0083): a divider row before its first line. */
   separators?: readonly { atMs: number; label: string }[];
+  /** A segment to point at (a recap evidence chip): marked, and scrolled to each time `highlightNonce` changes. */
+  highlightKey?: string | null;
+  highlightNonce?: number;
 }
 
 function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
@@ -207,6 +212,8 @@ function TranscriptList({
   empty,
   activeKey,
   playing,
+  highlightKey = null,
+  highlightNonce = 0,
   ...rowProps
 }: TranscriptPanelProps & { items: ListItem[]; rowCount: number; empty: ReactNode }) {
   const t = useTranslations();
@@ -262,20 +269,33 @@ function TranscriptList({
     if (element && virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
   };
 
-  const scrollToActive = useCallback(() => {
-    const element = scrollerRef.current;
-    if (!element || !activeKey) return;
-    const index = items.findIndex((item) => item.key === activeKey);
-    if (index < 0) return;
-    let top: number;
-    if (virtual) top = offsets[index]!;
-    else {
-      const row = element.querySelector<HTMLElement>(`[data-key="${CSS.escape(activeKey)}"]`);
-      top = row ? row.offsetTop : 0;
-    }
-    element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
-    if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
-  }, [activeKey, items, offsets, virtual]);
+  const scrollToKey = useCallback(
+    (key: string | null) => {
+      const element = scrollerRef.current;
+      if (!element || !key) return;
+      const index = items.findIndex((item) => item.key === key);
+      if (index < 0) return;
+      let top: number;
+      if (virtual) top = offsets[index]!;
+      else {
+        const row = element.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+        top = row ? row.offsetTop : 0;
+      }
+      element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
+      if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
+    },
+    [items, offsets, virtual],
+  );
+  const scrollToActive = useCallback(() => scrollToKey(activeKey), [scrollToKey, activeKey]);
+
+  // A recap chip points at a segment: stop following the playhead and go there.
+  useLayoutEffect(() => {
+    if (highlightNonce === 0 || !highlightKey) return;
+    setFollow(false);
+    scrollToKey(highlightKey);
+    // Each click (a new nonce) scrolls again, even to the same segment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightNonce]);
 
   useLayoutEffect(() => {
     if (follow) scrollToActive();
@@ -335,6 +355,7 @@ function TranscriptList({
                   rowRef={measure(item.key)}
                   segment={item.segment}
                   active={item.key === activeKey}
+                  highlighted={item.key === highlightKey}
                   editing={editing === item.key}
                   onEdit={(on) => setEditing(on ? item.key : null)}
                   {...rowProps}
@@ -372,6 +393,7 @@ function TranscriptRow({
   rowRef,
   segment,
   active,
+  highlighted = false,
   editing,
   onEdit,
   positionMs,
@@ -388,6 +410,7 @@ function TranscriptRow({
   rowRef: (element: HTMLLIElement | null) => void;
   segment: ReplaySegment;
   active: boolean;
+  highlighted?: boolean;
   editing: boolean;
   onEdit: (on: boolean) => void;
 }) {
@@ -395,17 +418,19 @@ function TranscriptRow({
   const text = displayText(segment);
   const flaggedForReview = review && needsReview(segment);
   const time = formatClock(segment.startMs);
+  const reasonId = useId();
 
   let body: ReactNode = text;
   if (active) {
-    const span = Math.max(1, segment.endMs - segment.startMs);
-    const parts = splitAtWord(text, (positionMs - segment.startMs) / span);
-    body = (
+    const parts = karaokeParts(segment, positionMs);
+    body = parts.word ? (
       <>
         {parts.before}
         <mark className={styles.word}>{parts.word}</mark>
         {parts.after}
       </>
+    ) : (
+      parts.before
     );
   }
 
@@ -425,6 +450,7 @@ function TranscriptRow({
       data-key={segment.key}
       data-track={segment.track}
       data-active={active || undefined}
+      data-highlighted={highlighted || undefined}
       aria-current={active ? "true" : undefined}
     >
       <div className={styles.rowLine}>
@@ -436,8 +462,19 @@ function TranscriptRow({
           <div className={styles.rowMain}>{content}</div>
         )}
         {flaggedForReview && (
-          <span className={styles.rowAlert} role="img" aria-label={t("replay.mayBeWrong")}>
+          // In-DOM tooltip, never a `title` (ADR-0073): why Review flags it.
+          <span
+            className={styles.rowAlert}
+            role="img"
+            tabIndex={0}
+            aria-label={t("replay.mayBeWrong")}
+            aria-describedby={reasonId}
+            data-reason={reasonOf(segment)}
+          >
             <CircleAlert size={12} aria-hidden="true" />
+            <span id={reasonId} className={styles.tooltip} role="tooltip">
+              {t(REASON_KEYS[reasonOf(segment)])}
+            </span>
           </span>
         )}
       </div>
@@ -484,6 +521,18 @@ function TranscriptRow({
       )}
     </li>
   );
+}
+
+const REASON_KEYS = {
+  "low-confidence": "replay.suspectLowConfidence",
+  garbled: "replay.suspectGarbled",
+  echo: "replay.suspectEcho",
+  person: "replay.suspectMarked",
+} as const satisfies Record<SuspectReason | "person", string>;
+
+/** The engine's reason first; a line only the person flagged says so. */
+function reasonOf(segment: ReplaySegment): SuspectReason | "person" {
+  return segment.suspectReason ?? "person";
 }
 
 function InlineEditor({

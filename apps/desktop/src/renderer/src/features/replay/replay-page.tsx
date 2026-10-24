@@ -15,7 +15,7 @@ import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { Button } from "@renderer/ui/button";
 import { createIpcAudioSource } from "./audio-source";
-import { exportMixedAudio, exportTrackFile } from "./create-engine";
+import { exportMixedAudio, exportTrackFilesOf } from "./create-engine";
 import { ExportMenu, type ExportChoice, type TranscriptFormat } from "./export-menu";
 import {
   clampView,
@@ -40,6 +40,7 @@ import {
   type AskMarker,
   type ReplaySegment,
 } from "./replay-transcript";
+import { ReplayPageContext, type ReplayPageControls } from "./replay-page-context";
 import styles from "./replay.module.css";
 import { SubtitleCard } from "./subtitle-card";
 import { TranscriptPanel, type TranscriptFilter } from "./transcript-panel";
@@ -52,6 +53,7 @@ import {
   timelineFromAudio,
   timelineFromCall,
   timelinePartAt,
+  toTimelineMs,
 } from "./part-timeline";
 import {
   playableParts,
@@ -260,6 +262,38 @@ export function ReplayPage({
     [],
   );
 
+  // ---------------------------------------------------------------- highlight (recap evidence)
+
+  const [highlight, setHighlight] = useState<{ key: string; nonce: number } | null>(null);
+  const highlightSegment = useCallback((key: string) => {
+    // Every speaker, so the segment is on the list to scroll to.
+    setFilter("all");
+    setHighlight((current) => ({ key, nonce: (current?.nonce ?? 0) + 1 }));
+  }, []);
+  const multiPart = timeline.parts.length > 1;
+  const controls = useMemo<ReplayPageControls>(
+    () => ({
+      hasAudio,
+      startedAt: call.startedAt,
+      // The same mapping `remapSegments` puts the transcript on.
+      positionOf: (t: number) => (multiPart ? toTimelineMs(timeline, t) : t - call.startedAt),
+      formatPosition: (ms: number) => (multiPart ? formatPosition(ms) : formatClock(ms)),
+      seek,
+      highlightSegment,
+      highlightedKey: highlight?.key ?? null,
+    }),
+    [
+      hasAudio,
+      call.startedAt,
+      multiPart,
+      timeline,
+      formatPosition,
+      seek,
+      highlightSegment,
+      highlight?.key,
+    ],
+  );
+
   const togglePlay = useCallback(() => {
     if (!engine) return;
     engine.setLoop(null);
@@ -359,7 +393,7 @@ export function ReplayPage({
     suggestedName: string,
     mimeType: string,
     bytes: Uint8Array,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const { savedTo } = await window.api.callAudio.saveExport({
       sessionId,
       kind,
@@ -368,6 +402,7 @@ export function ReplayPage({
       bytes,
     });
     if (savedTo) showToast(t("replay.exportSaved", { name: suggestedName }));
+    return savedTo !== null;
   };
 
   const onExport = (choice: ExportChoice): void => {
@@ -399,8 +434,13 @@ export function ReplayPage({
         const bytes = await exportMixedAudio(source, manifest, exported.index);
         await saveFile("audio-mixed", `${name}.wav`, "audio/wav", bytes);
       } else {
-        const bytes = await exportTrackFile(source);
-        await saveFile("audio-tracks", `${name}.mka`, "audio/x-matroska", bytes);
+        // One save dialog per voice, one after the other: `-me`, then `-them`.
+        // Cancelling one dialog stops the rest rather than asking again.
+        // A resumed call's are named for the part: `<base>-part-2-me.opus`.
+        for (const file of await exportTrackFilesOf(source, manifest, exported.index)) {
+          const fileName = `${name}-${file.track}.opus`;
+          if (!(await saveFile("audio-tracks", fileName, "audio/ogg", file.bytes))) break;
+        }
       }
     };
     void run().catch((error: unknown) =>
@@ -518,7 +558,7 @@ export function ReplayPage({
                 rate={snapshot?.rate ?? 1}
                 zoom={zoom}
                 spanMs={view.spanMs}
-                formatPosition={timeline.parts.length > 1 ? formatPosition : undefined}
+                formatPosition={multiPart ? formatPosition : undefined}
                 onPlayPause={togglePlay}
                 onSkip={skip}
                 onRate={(rate: ReplayRate) => engine?.setRate(rate)}
@@ -593,11 +633,13 @@ export function ReplayPage({
             onToggleFlag={toggleFlag}
             onSaveEdit={saveEdit}
             separators={separators}
+            highlightKey={highlight?.key ?? null}
+            highlightNonce={highlight?.nonce ?? 0}
           />
         )}
       </div>
 
-      {children}
+      <ReplayPageContext.Provider value={controls}>{children}</ReplayPageContext.Provider>
 
       {confirmingDeleteAudio && part && (
         <ConfirmDialog

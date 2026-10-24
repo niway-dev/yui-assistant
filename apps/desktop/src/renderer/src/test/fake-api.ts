@@ -67,6 +67,9 @@ import {
   type SaveExportInput,
   type SessionReview,
   type SessionReviewPatch,
+  type CallRecapFile,
+  type CallRecapFinishedPayload,
+  type CallRecapState,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
@@ -347,6 +350,12 @@ export function installFakeApi(
     saveExportResult?: { savedTo: string | null };
     /** Seeds `sessionReview.get(sessionId)` per session id. */
     sessionReviews?: Record<string, SessionReview>;
+    /** Seeds `callRecap.get(sessionId)`'s state per session id. Left out, `not-started`. */
+    callRecapStates?: Record<string, CallRecapState>;
+    /** Seeds the recap versions on disk per session id. */
+    callRecapFiles?: Record<string, CallRecapFile[]>;
+    /** What `callRecap.regenerate()` answers. Defaults to `{ started: true }`. */
+    callRecapRegenerateStarts?: boolean;
     /** Seeds `railPopover.getState()` — what the popover window draws. Defaults to closed (`null`). */
     railPopoverState?: RailPopoverState | null;
     /** What `railPopover.open()` resolves with. Defaults to `true`; `false` is main refusing a click that only dismissed that menu. */
@@ -582,6 +591,20 @@ export function installFakeApi(
   sessionReviews: Record<string, SessionReview>;
   /** Every `sessionReview.patch()` input, in order. */
   sessionReviewPatches: SessionReviewPatch[];
+  /** Recap states by session id; `regenerate` turns one `generating`. */
+  callRecapStates: Record<string, CallRecapState>;
+  /** Recap versions on disk by session id. */
+  callRecapFiles: Record<string, CallRecapFile[]>;
+  /** Every `callRecap.get()` call, in order. */
+  callRecapGetCalls: { sessionId: string; version?: number }[];
+  /** Every session id `callRecap.regenerate()` received, in order. */
+  callRecapRegenerateCalls: string[];
+  /** Every `callRecap.ensure()` argument, in order. */
+  callRecapEnsureCalls: (string[] | undefined)[];
+  /** Publishes a `call-recap:started` event. */
+  emitCallRecapStarted: (sessionId: string) => void;
+  /** Publishes a `call-recap:finished` event. */
+  emitCallRecapFinished: (payload: CallRecapFinishedPayload) => void;
 } {
   const state = {
     callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
@@ -590,6 +613,17 @@ export function installFakeApi(
     callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
     sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
     sessionReviewPatches: [] as SessionReviewPatch[],
+    callRecapStates: { ...initial.callRecapStates } as Record<string, CallRecapState>,
+    callRecapFiles: { ...initial.callRecapFiles } as Record<string, CallRecapFile[]>,
+    callRecapGetCalls: [] as { sessionId: string; version?: number }[],
+    callRecapRegenerateCalls: [] as string[],
+    callRecapEnsureCalls: [] as (string[] | undefined)[],
+    emitCallRecapStarted: (sessionId: string): void => {
+      for (const listener of callRecapStartedListeners) listener(sessionId);
+    },
+    emitCallRecapFinished: (payload: CallRecapFinishedPayload): void => {
+      for (const listener of callRecapFinishedListeners) listener(payload);
+    },
     settings: {
       locale: "en",
       theme: "system",
@@ -889,6 +923,8 @@ export function installFakeApi(
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const historyChangedListeners = new Set<() => void>();
   const callAudioChangedListeners = new Set<(sessionId: string) => void>();
+  const callRecapStartedListeners = new Set<(sessionId: string) => void>();
+  const callRecapFinishedListeners = new Set<(payload: CallRecapFinishedPayload) => void>();
   const meetingsChangedListeners = new Set<() => void>();
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -1890,6 +1926,54 @@ export function installFakeApi(
         const next: SessionReview = { version: 1, flagged, edits };
         state.sessionReviews[input.sessionId] = next;
         return next;
+      },
+    },
+    callRecap: {
+      get: async (sessionId: string, version?: number) => {
+        state.callRecapGetCalls = [
+          ...state.callRecapGetCalls,
+          version === undefined ? { sessionId } : { sessionId, version },
+        ];
+        const recapState = state.callRecapStates[sessionId] ?? {
+          latestVersion: 0,
+          status: "not-started" as const,
+          attempts: 0,
+        };
+        const files = state.callRecapFiles[sessionId] ?? [];
+        const wanted = version ?? recapState.latestVersion;
+        return {
+          state: recapState,
+          recap: files.find((file) => file.version === wanted) ?? null,
+          versions: files.map((file) => file.version).sort((a, b) => a - b),
+        };
+      },
+      listVersions: async (sessionId: string) =>
+        (state.callRecapFiles[sessionId] ?? []).map((file) => file.version).sort((a, b) => a - b),
+      regenerate: async (sessionId: string) => {
+        state.callRecapRegenerateCalls = [...state.callRecapRegenerateCalls, sessionId];
+        const started = initial.callRecapRegenerateStarts ?? true;
+        if (started) {
+          const current = state.callRecapStates[sessionId] ?? {
+            latestVersion: 0,
+            status: "not-started" as const,
+            attempts: 0,
+          };
+          state.callRecapStates[sessionId] = { ...current, status: "generating", attempts: 0 };
+          for (const listener of callRecapStartedListeners) listener(sessionId);
+        }
+        return { started };
+      },
+      ensure: async (sessionIds?: string[]) => {
+        state.callRecapEnsureCalls = [...state.callRecapEnsureCalls, sessionIds];
+        return { queued: [] };
+      },
+      onStarted: (listener: (sessionId: string) => void) => {
+        callRecapStartedListeners.add(listener);
+        return () => callRecapStartedListeners.delete(listener);
+      },
+      onFinished: (listener: (payload: CallRecapFinishedPayload) => void) => {
+        callRecapFinishedListeners.add(listener);
+        return () => callRecapFinishedListeners.delete(listener);
       },
     },
   };

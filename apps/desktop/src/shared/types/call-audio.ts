@@ -248,6 +248,14 @@ export function speechSegmentKey(event: { t: number; speaker: "me" | "them" }): 
   return `${event.t}:${event.speaker}`;
 }
 
+/**
+ * Review flags a segment whose stored `confidence` (0..1, `exp` of the
+ * engine's mean token log probability) is below this. Segments with no
+ * stored confidence (older calls) fall back to the text heuristic in
+ * `replay-transcript.ts`. Spec open point N1.
+ */
+export const REVIEW_CONFIDENCE_THRESHOLD = 0.6;
+
 export interface SessionReviewPatch {
   sessionId: string;
   key: string;

@@ -125,7 +125,8 @@ export function partSeparators(timeline: CallTimeline): PartSeparator[] {
 
 /**
  * Segments built on the call's `startedAt` (`segmentsFromEvents`) moved onto
- * the concatenated timeline. A segment keeps its length. Unchanged for one part.
+ * the concatenated timeline. A segment keeps its length, and its words move
+ * with it. Unchanged for one part.
  */
 export function remapSegments(
   segments: readonly ReplaySegment[],
@@ -136,7 +137,22 @@ export function remapSegments(
   return segments
     .map((segment) => {
       const startMs = toTimelineMs(timeline, callStartedAt + segment.startMs);
-      return { ...segment, startMs, endMs: startMs + (segment.endMs - segment.startMs) };
+      // Its words (also `sessionMs`) move by the same amount, so the karaoke stays on them.
+      const shift = startMs - segment.startMs;
+      return {
+        ...segment,
+        startMs,
+        endMs: segment.endMs + shift,
+        ...(segment.words
+          ? {
+              words: segment.words.map((word) => ({
+                ...word,
+                startMs: word.startMs + shift,
+                endMs: word.endMs + shift,
+              })),
+            }
+          : {}),
+      };
     })
     .sort((a, b) => a.startMs - b.startMs || a.track.localeCompare(b.track));
 }

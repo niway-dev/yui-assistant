@@ -177,4 +177,44 @@ describe("SessionManager.continueSession", () => {
     expect(stored?.digest).toEqual({ status: "pending", attempts: 0 });
     expect(digestRuns).toEqual([sessionId]);
   });
+
+  it("stops the recap of the earlier part and leaves its state alone; the next close re-marks it", async () => {
+    const calls: string[] = [];
+    const m = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => {
+        throw new Error("not used");
+      }),
+      runDigest: async () => ({ kind: "complete", summary: "x" }) as DigestRunOutcome,
+      defaultSettings: () => SETTINGS,
+      getCallAudioMs: async () => 0,
+      now: () => clock,
+      callRecap: {
+        markPendingAtClose: async (id) => {
+          calls.push(`mark:${id}`);
+        },
+        runAfterDigest: async () => {},
+        cancel: (id) => calls.push(`cancel:${id}`),
+      },
+    });
+    const sessionId = await endedCall(m);
+    await updateSessionMetadata(sessionsRoot, sessionId, (current) => ({
+      ...current,
+      recap: { latestVersion: 1, status: "complete", attempts: 1 },
+    }));
+    clock += 60_000;
+    calls.length = 0;
+
+    await m.continueSession(sessionId);
+    expect(calls).toEqual([`cancel:${sessionId}`]);
+    expect((await readSessionMetadata(sessionsRoot, sessionId))?.recap).toEqual({
+      latestVersion: 1,
+      status: "complete",
+      attempts: 1,
+    });
+
+    await m.closeSession("ended");
+    expect(calls).toEqual([`cancel:${sessionId}`, `mark:${sessionId}`]);
+  });
 });

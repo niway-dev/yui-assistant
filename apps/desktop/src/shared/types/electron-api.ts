@@ -12,6 +12,12 @@ import type {
   SessionReview,
   SessionReviewPatch,
 } from "./call-audio";
+import type {
+  CallRecapEnsureResult,
+  CallRecapFinishedPayload,
+  CallRecapRegenerateResult,
+  CallRecapView,
+} from "./call-recap";
 import type { CaptureVisibilityStatus } from "./capture-visibility";
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
@@ -539,5 +545,17 @@ export interface DesktopApi {
   sessionReview: {
     get(sessionId: string): Promise<SessionReview>;
     patch(input: SessionReviewPatch): Promise<SessionReview>;
+  };
+  /** The structured recap of a closed call (ADR-0082), beside the digest. */
+  callRecap: {
+    /** The state and one version: the latest when `version` is left out. */
+    get(sessionId: string, version?: number): Promise<CallRecapView>;
+    listVersions(sessionId: string): Promise<number[]>;
+    /** A new version with the current effective engine; `started: false` while one is queued or running. */
+    regenerate(sessionId: string): Promise<CallRecapRegenerateResult>;
+    /** Queues every pending recap, or only those of the named calls. */
+    ensure(sessionIds?: string[]): Promise<CallRecapEnsureResult>;
+    onStarted(listener: (sessionId: string) => void): () => void;
+    onFinished(listener: (payload: CallRecapFinishedPayload) => void): () => void;
   };
 }
