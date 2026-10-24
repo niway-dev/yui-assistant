@@ -224,6 +224,8 @@ export function fakeManifest(
         })),
         gaps: [],
         bytes: 1_000,
+        audioBytes: 1_000,
+        peaksBytes: 0,
       },
     ],
   };
