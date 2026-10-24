@@ -193,7 +193,7 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
     assertSessionId(sessionId);
     const manifest = await readManifest(sessionId);
     if (!manifest) return null;
-    for (const part of [...openParts.values()]) {
+    for (const part of openParts.values()) {
       if (part.sessionId === sessionId) await closePart(part, false);
     }
     for (const part of manifest.parts) {
@@ -398,7 +398,7 @@ export function createCallAudioStore(sessionsRoot: string): CallAudioStore {
     },
 
     closeAll: async () => {
-      for (const part of [...openParts.values()]) await closePart(part, false);
+      for (const part of openParts.values()) await closePart(part, false);
     },
   };
 }
