@@ -48,6 +48,13 @@ const PENDING_SESSION: SessionSummary = {
 };
 
 const MIN = 60_000;
+
+/** The call page's full record (ThreadView, screenshots) starts closed under the replay. */
+async function openFullRecord(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  const transcript = await screen.findByRole("region", { name: "Transcript" });
+  await user.click(within(transcript).getByRole("button", { name: "Show" }));
+  return transcript;
+}
 const WEEKLY: MeetingDto = { slug: "weekly", name: "Weekly sync", createdAt: 1 };
 
 /** A finished call of `minutes`, started `at` ms after a fixed day. */
@@ -457,6 +464,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     renderWithProviders(<HistoryPage />);
 
     await user.click(await screen.findByText("interview", { exact: false }));
+    await openFullRecord(user);
 
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
@@ -464,6 +472,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
   });
 
   it("shows a call's own summary apart from its transcript", async () => {
+    const user = userEvent.setup();
     installFakeApi({
       sessionHistory: [COMPLETE_SESSION],
       sessionEventsBySessionId: {
@@ -479,7 +488,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     ).toBeInTheDocument();
     expect(summary).not.toHaveTextContent("the stored transcript line");
 
-    const transcript = screen.getByRole("region", { name: "Transcript" });
+    const transcript = await openFullRecord(user);
     expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
     expect(transcript).not.toHaveTextContent("Alice will send the deck");
   });
@@ -585,9 +594,11 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
   });
 
   it("offers nothing to retry for a digest genuinely in flight (pending, no error)", async () => {
+    const user = userEvent.setup();
     installFakeApi({ sessionHistory: [PENDING_SESSION] });
     renderWithProviders(<HistoryPage initialSessionId="s4" />);
 
+    await openFullRecord(user);
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry summary/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /generate summary/i })).not.toBeInTheDocument();
@@ -826,7 +837,7 @@ describe("HistoryPage — a call on its own page", () => {
     expect(await within(answers).findByText("What now?")).toBeInTheDocument();
     expect(within(answers).getByText("Say yes.")).toBeInTheDocument();
 
-    const transcript = screen.getByRole("region", { name: "Transcript" });
+    const transcript = await openFullRecord(user);
     expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
     expect(transcript).not.toHaveTextContent("What now?");
     expect(transcript).not.toHaveTextContent("Say yes.");

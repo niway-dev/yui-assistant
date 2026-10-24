@@ -107,6 +107,10 @@ export interface CallAudioPart {
   gaps: CallAudioGap[];
   /** Sum of both files' bytes, for "Delete audio (29 MB)". `null` while recording. */
   bytes: number | null;
+  /** Size of `audio.mka` in bytes, for range reads. `null` while recording. */
+  audioBytes: number | null;
+  /** Size of `peaks.bin` in bytes. `null` while recording. */
+  peaksBytes: number | null;
 }
 
 /** `recording` while the rail writes; `complete` after End; `deleted` keeps the record that audio existed and was removed. */
