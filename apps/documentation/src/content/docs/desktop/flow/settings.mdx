@@ -104,7 +104,8 @@ paste-code path that development builds rely on (the app registers `yui://` only
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
 
-The session token is kept in `userData/account.enc`, encrypted with `safeStorage` (the macOS Keychain),
+The session token is kept in `userData/account-<host>.enc`, one file per web origin, encrypted with
+`safeStorage` (the macOS Keychain),
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
@@ -429,7 +430,7 @@ launch; the wizard says so.
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
-`credentials.json`, encrypted. The account session lives in `account.enc`
+`credentials.json`, encrypted. The account session lives in `account-<host>.enc`
 (an encrypted blob, not a setting). "Visible in screen share" and click-through
 are live window state and are never written anywhere.
 
