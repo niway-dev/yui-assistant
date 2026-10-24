@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import type { CaptureVisibilityStatus } from "@shared/types";
 
 interface CaptureVisibilityContextValue {
@@ -53,14 +60,31 @@ export function CaptureVisibilityProvider({
 }) {
   const [status, setStatus] = useState(initialStatus);
 
-  useEffect(() => window.api.overlay.onCaptureVisibilityChanged(setStatus), []);
+  // Every status from main goes through here: the `<html>` attribute is set
+  // the moment the status arrives, before React renders or paints, because a
+  // passive effect would run after a paint and the cursor over a window that
+  // just became hidden must not be non-default for even one frame (issue #279).
+  const commitStatus = (next: CaptureVisibilityStatus): void => {
+    applyCaptureHiddenAttribute(next.visible);
+    setStatus(next);
+  };
 
-  // `main.tsx` already set the attribute from the initial status before the
-  // first paint; this keeps it following every later change from main.
-  useEffect(() => applyCaptureHiddenAttribute(status.visible), [status.visible]);
+  useEffect(
+    () =>
+      window.api.overlay.onCaptureVisibilityChanged((next) => {
+        applyCaptureHiddenAttribute(next.visible);
+        setStatus(next);
+      }),
+    [],
+  );
+
+  // Safety net, before paint: `main.tsx` sets the attribute for the initial
+  // status, and `commitStatus` / the listener for every later one; this keeps
+  // the attribute equal to the rendered status if a path ever misses it.
+  useLayoutEffect(() => applyCaptureHiddenAttribute(status.visible), [status.visible]);
 
   const setCaptureVisible = async (visible: boolean): Promise<void> => {
-    setStatus(await window.api.overlay.setCaptureVisible(visible));
+    commitStatus(await window.api.overlay.setCaptureVisible(visible));
   };
 
   return (

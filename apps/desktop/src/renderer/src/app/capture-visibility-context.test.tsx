@@ -86,4 +86,15 @@ describe("CaptureVisibilityProvider and the <html> attribute", () => {
     expect(result.current.captureVisible).toBe(false);
     expect(hasFlag()).toBe(true);
   });
+
+  it("sets the attribute as soon as main's status arrives, before React renders", () => {
+    setup({ visible: true, canHide: true });
+    expect(hasFlag()).toBe(false);
+
+    // Called outside `act` on purpose: the listener runs synchronously, React
+    // has not rendered, and a passive effect has not run yet. Issue #279: the
+    // cursor must be default from the moment the window becomes hidden.
+    void window.api.overlay.setCaptureVisible(false);
+    expect(hasFlag()).toBe(true);
+  });
 });
