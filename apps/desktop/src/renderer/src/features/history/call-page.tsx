@@ -13,6 +13,7 @@ import { SummarySection, TranscriptSection, digestActionKey, digestStatusKey } f
 import { useCallText } from "./call-text";
 import styles from "./history.module.css";
 import { ReplayPage } from "@renderer/features/replay/replay-page";
+import { useContinueCall } from "./continue-call";
 import { AddToThreadDialog } from "./thread-dialogs";
 import { useSessionEvents } from "./use-session-history";
 
@@ -55,6 +56,7 @@ export function CallPage({
   const [error, setError] = useState<string | null>(null);
 
   const { label, meta } = callText(call);
+  const continueCall = useContinueCall(call, profiles);
 
   const asks = useMemo(
     () =>
@@ -103,6 +105,7 @@ export function CallPage({
       }
       actions={
         <>
+          {continueCall.actions}
           {thread ? (
             <Button
               type="button"
@@ -124,11 +127,14 @@ export function CallPage({
         </>
       }
       notice={
-        error && (
-          <p className={styles.digestError} role="alert">
-            {error}
-          </p>
-        )
+        <>
+          {error && (
+            <p className={styles.digestError} role="alert">
+              {error}
+            </p>
+          )}
+          {continueCall.notice}
+        </>
       }
     >
       <div className={styles.callGrid}>
@@ -194,6 +200,7 @@ export function CallPage({
           }}
         />
       )}
+      {continueCall.dialog}
       {confirmingDelete && (
         <ConfirmDialog
           title={t("history.deleteCallsTitle", { count: 1 })}

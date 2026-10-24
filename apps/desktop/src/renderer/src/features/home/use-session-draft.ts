@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   resolveSaveCallAudio,
+  type AppSettings,
   type AudioMode,
+  type ProfileAudioSaving,
   type SessionSettings,
   type TranscriptionMode,
 } from "@shared/types";
@@ -22,6 +24,27 @@ export interface SessionDraft {
    */
   setTranscription(mode: TranscriptionMode): void;
   setCaptureDisplayId(id: string | null): void;
+}
+
+/**
+ * The settings a new call on a profile runs with: the stored defaults, with
+ * `saveCallAudio` resolved against the profile's override. Home's draft and
+ * History's "New call with this profile" share it.
+ */
+export function draftSessionSettings(
+  settings: Pick<
+    AppSettings,
+    "audioMode" | "captureDisplayId" | "transcriptionMode" | "answers" | "saveCallAudio"
+  >,
+  audioSaving: ProfileAudioSaving | undefined,
+): SessionSettings {
+  return {
+    audioMode: settings.audioMode,
+    captureDisplayId: settings.captureDisplayId,
+    transcriptionMode: settings.transcriptionMode,
+    answers: settings.answers,
+    saveCallAudio: resolveSaveCallAudio(settings.saveCallAudio, audioSaving),
+  };
 }
 
 /**
@@ -84,13 +107,7 @@ export function useSessionDraft(): SessionDraft {
   // (`always`/`never` beat the global switch), then frozen into the session.
   const audioSaving = profiles.find((profile) => profile.slug === profileSlug)?.audioSaving;
   const sessionSettings = useMemo<SessionSettings>(
-    () => ({
-      audioMode: settings.audioMode,
-      captureDisplayId: settings.captureDisplayId,
-      transcriptionMode: settings.transcriptionMode,
-      answers: settings.answers,
-      saveCallAudio: resolveSaveCallAudio(settings.saveCallAudio, audioSaving),
-    }),
+    () => draftSessionSettings(settings, audioSaving),
     [settings, audioSaving],
   );
 
