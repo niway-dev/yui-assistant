@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-10-24)
+
+
+### Features
+
+* **desktop:** name the app bundle "Yui Invisible Assistant" ([52a2af8](https://github.com/csdev19/invisible-assistant/commit/52a2af89443d368b0d8b674216b854bc5b68d085))
+* **desktop:** name the app bundle "Yui Invisible Assistant" ([23ebb85](https://github.com/csdev19/invisible-assistant/commit/23ebb851a525c526ebce79d3d68d739fc40b4616))
+
 ## [0.4.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.3.2...desktop-v0.4.0) (2026-10-24)
 
 
