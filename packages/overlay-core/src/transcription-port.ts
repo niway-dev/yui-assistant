@@ -16,6 +16,20 @@
 export interface TranscriptionSegmentResult {
   text: string;
   meanTokenLogProb: number | undefined;
+  /**
+   * The segment's words with their times, in ms from the start of the audio
+   * that was submitted. Absent when the engine reported no per-token times.
+   * `logProb` is the mean of the word's own token log probabilities, when
+   * the engine sent them.
+   */
+  words?: TranscribedWord[];
+}
+
+export interface TranscribedWord {
+  text: string;
+  startMs: number;
+  endMs: number;
+  logProb?: number;
 }
 
 export interface TranscriptionResponse {
