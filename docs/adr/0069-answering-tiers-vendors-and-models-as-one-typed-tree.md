@@ -4,7 +4,7 @@
   conversation; recorded by `docs/specs/2026-10-21-answering-tiers-vendors-models-design.md`, backlog
   csdev19/invisible-assistant#235); before this branch `main` stored `reasoningMode` and gated every
   cloud choice on ADR-0068's `CLOUD_ANSWERS_AVAILABLE`. Amended 2026-10-21: `AnswerPreferences`
-  gained `localModelId` (see Amendment).
+  gained `localModelId` (see Amendment). Amended 2026-10-24: it gained `byokVendor` (see Amendment).
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0068](0068-answers-run-locally-until-the-hosted-cloud-model-ships.md)
   — its decision 1 ("answers run on local models only") and the part of decision 2 that draws Own key
@@ -203,3 +203,16 @@ reporting it as `settings.answers.corrected`. `SessionSettings` requires `answer
 record without it is read as having no settings, so its digest resolves on the global
 preferences. The earlier amendment's legacy-recap rule goes with it; "a recap is stored as chosen,
 even when it equals the main choice" and "a stale recap model is corrected, not dropped" stand.
+
+## Amendment (2026-10-24): `AnswerPreferences` gained `byokVendor`
+
+The shape held the Own key vendor only while the tier was `BYOK`: a move to This Mac rewrote
+`vendor` to `LLAMA_CPP`, so choosing Own key again had nothing to return to and landed on "the
+first vendor with a stored key, else Gemini". A person on Anthropic with a Gemini key also stored
+came back on Gemini (observed live in 0.4.0, 2026-10-24). The preferences therefore carry one more
+optional field, `byokVendor`: the vendor Own key last ran on, kept while answers run elsewhere, absent
+until Own key was ever chosen. Invariant: `tier === "BYOK"` implies `byokVendor === vendor`. The
+read-back fills it from a `BYOK` selection written before the field existed (unreported), replaces
+one that disagrees with a `BYOK` selection (reported as `answers.byokVendor`), and drops an unknown
+value (reported). Settings, the wizard and the Own key card's status line read it through one
+helper, `rememberedByokVendor`. Nothing else in the decisions changes.

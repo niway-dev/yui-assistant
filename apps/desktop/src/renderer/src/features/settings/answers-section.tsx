@@ -19,6 +19,7 @@ import {
   defaultByokVendor,
   isByokVendor,
   KEYED_VENDORS,
+  rememberedByokVendor,
   type AnswersFocus,
   type ByokVendor,
   type KeyedProvider,
@@ -64,7 +65,7 @@ function initialPanel(
   focus: AnswersFocus | null,
   answers: AnswerPreferences,
 ): { tier: AnswerTier; vendor: ByokVendor } {
-  const vendor = isByokVendor(answers.vendor) ? answers.vendor : "GEMINI";
+  const vendor = rememberedByokVendor(answers) ?? "GEMINI";
   if (focus === "localModel") return { tier: "LOCAL", vendor };
   const linked = (Object.keys(KEYED_VENDORS) as ByokVendor[]).find(
     (candidate) => KEYED_VENDORS[candidate].focus === focus,
@@ -127,8 +128,8 @@ export function AnswersSection({ focus = null, onKeyChange }: AnswersSectionProp
       ? undefined
       : panelVendor.models[0];
   const keyed = KEYED_VENDORS[panel.vendor];
-  /** The vendor the Own key card speaks about: the stored one, else the one open. */
-  const cardVendor = isByokVendor(answers.vendor) ? answers.vendor : panel.vendor;
+  /** The vendor the Own key card speaks about: the chosen or last-used one, else the one open. */
+  const cardVendor = rememberedByokVendor(answers) ?? panel.vendor;
 
   const statusLine = (tier: TierNode): string => {
     if (tier.id === "LOCAL") return answers.localModelId;

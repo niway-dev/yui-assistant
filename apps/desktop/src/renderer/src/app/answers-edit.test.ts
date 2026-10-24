@@ -35,3 +35,12 @@ describe("withLocalModel", () => {
     expect(withLocalModel(answers, "llama-big").recap?.vendor).toBe("GEMINI");
   });
 });
+
+describe("withByokVendor", () => {
+  it("remembers the vendor, and a move to This Mac keeps it", () => {
+    const byok = withByokVendor(defaultAnswerPreferences("qwen"), "ANTHROPIC");
+    expect(byok).toMatchObject({ tier: "BYOK", vendor: "ANTHROPIC", byokVendor: "ANTHROPIC" });
+    const local = withLocalAnswers(byok, "qwen");
+    expect(local).toMatchObject({ tier: "LOCAL", vendor: "LLAMA_CPP", byokVendor: "ANTHROPIC" });
+  });
+});

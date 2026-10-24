@@ -12,6 +12,7 @@ import { EffortFields } from "@renderer/features/answering/effort-fields";
 import {
   isByokVendor,
   KEYED_VENDORS,
+  rememberedByokVendor,
   type ByokVendor,
 } from "@renderer/features/answering/keyed-vendors";
 import { TierCards } from "@renderer/features/answering/tier-cards";
@@ -60,7 +61,7 @@ export function AnswersStep({
   const byokVendors = (tree.tiers.find((tier) => tier.id === "BYOK")?.vendors ?? []).filter(
     (vendor) => isByokVendor(vendor.id),
   );
-  const vendorId: ByokVendor = isByokVendor(answers.vendor) ? answers.vendor : "GEMINI";
+  const vendorId: ByokVendor = rememberedByokVendor(answers) ?? "GEMINI";
   const vendor = vendorNode(tree, vendorId);
   const vendorName = vendor === undefined ? vendorId : t(vendor.labelKey as MessageKey);
   const model: ModelNode | undefined =

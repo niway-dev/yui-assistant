@@ -1,5 +1,5 @@
 import type { MessageKey } from "@invisible-assistant/i18n";
-import type { AnswerPreferences, AnswerVendor } from "@shared/types";
+import { isByokVendor, type AnswerPreferences, type ByokVendor } from "@shared/types";
 import {
   ANTHROPIC_KEY_API,
   GEMINI_KEY_API,
@@ -13,7 +13,7 @@ export type KeyedProvider = "gemini" | "openai" | "anthropic";
 /** A row inside Settings › Answers another screen can land on. */
 export type AnswersFocus = "geminiKey" | "openaiKey" | "anthropicKey" | "localModel";
 
-export type ByokVendor = Extract<AnswerVendor, "GEMINI" | "OPENAI" | "ANTHROPIC">;
+export { isByokVendor, type ByokVendor };
 
 /** What each Own key provider needs to draw its key row, keyed by registry vendor. */
 export const KEYED_VENDORS: Record<
@@ -49,19 +49,25 @@ export const KEYED_VENDORS: Record<
   },
 };
 
-export function isByokVendor(vendor: AnswerVendor): vendor is ByokVendor {
-  return vendor in KEYED_VENDORS;
+/**
+ * The Own key vendor the preferences speak about: the chosen one while answers
+ * run on it, else the one Own key last ran on. Undefined until Own key was
+ * ever chosen.
+ */
+export function rememberedByokVendor(answers: AnswerPreferences): ByokVendor | undefined {
+  return isByokVendor(answers.vendor) ? answers.vendor : answers.byokVendor;
 }
 
 /**
- * The vendor Own key opens on: the one already chosen, else the first with a
- * stored key, else Gemini.
+ * The vendor Own key opens on: the one chosen or last used, else the first
+ * with a stored key, else Gemini.
  */
 export function defaultByokVendor(
   answers: AnswerPreferences,
   hasKey: Partial<Record<KeyedProvider, boolean>>,
 ): ByokVendor {
-  if (isByokVendor(answers.vendor)) return answers.vendor;
+  const remembered = rememberedByokVendor(answers);
+  if (remembered !== undefined) return remembered;
   const withKey = (Object.keys(KEYED_VENDORS) as ByokVendor[]).find(
     (vendor) => hasKey[KEYED_VENDORS[vendor].id],
   );

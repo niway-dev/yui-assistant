@@ -569,6 +569,37 @@ describe("SettingsPage", () => {
       expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "OPENAI");
     });
 
+    it("Own key returns to the provider it last ran on, not to the first with a key", async () => {
+      const user = userEvent.setup();
+      // Anthropic was chosen under Own key, then answers moved to This Mac. Both keys are stored.
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: { ...answersFor("local-llama"), byokVendor: "ANTHROPIC" } }),
+      );
+      await openSection(user, "Answers");
+      const card = screen.getByRole("radio", { name: /^Own key/ });
+      await waitFor(() => expect(card).toHaveTextContent("Anthropic · key saved"));
+      await user.click(card);
+      expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
+      expect(state.settings.answers.byokVendor).toBe("ANTHROPIC");
+      expectSelectValue(screen.getByRole("combobox", { name: "Provider" }), "ANTHROPIC");
+    });
+
+    it("This Mac keeps the Own key provider, so the round trip lands back on it", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ geminiHasKey: true, anthropicHasKey: true });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ answers: answersFor("anthropic") }),
+      );
+      await openSection(user, "Answers");
+      await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
+      expect(state.settings.answers).toMatchObject({ tier: "LOCAL", byokVendor: "ANTHROPIC" });
+      await user.click(screen.getByRole("radio", { name: /^Own key/ }));
+      expect(toReasoningMode(state.settings.answers)).toBe("anthropic");
+    });
+
     it("Own key lands on Gemini when no key is stored anywhere", async () => {
       const user = userEvent.setup();
       const state = installFakeApi();

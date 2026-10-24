@@ -1,5 +1,6 @@
 import {
   BYOK_MODEL_ID_BY_VENDOR,
+  isByokVendor,
   selectionFromReasoningMode,
   type AnswerPreferences,
   type ReasoningMode,
@@ -24,17 +25,37 @@ export function withLocalModel(answers: AnswerPreferences, modelId: string): Ans
   };
 }
 
-/** Answers on the given local model, moving the tier to LOCAL with it. */
+/**
+ * Answers on the given local model, moving the tier to LOCAL with it. An Own
+ * key vendor being left is remembered, so choosing Own key again returns to it.
+ */
 export function withLocalAnswers(answers: AnswerPreferences, modelId: string): AnswerPreferences {
-  return { ...answers, tier: "LOCAL", vendor: "LLAMA_CPP", modelId, localModelId: modelId };
+  const byokVendor = isByokVendor(answers.vendor) ? answers.vendor : answers.byokVendor;
+  return {
+    ...answers,
+    tier: "LOCAL",
+    vendor: "LLAMA_CPP",
+    modelId,
+    localModelId: modelId,
+    ...(byokVendor === undefined ? {} : { byokVendor }),
+  };
 }
 
-/** Own key answers on a vendor's one model, moving the tier to BYOK with it. */
+/**
+ * Own key answers on a vendor's one model, moving the tier to BYOK with it and
+ * remembering the vendor, so a later trip through This Mac comes back to it.
+ */
 export function withByokVendor(
   answers: AnswerPreferences,
   vendor: keyof typeof BYOK_MODEL_ID_BY_VENDOR,
 ): AnswerPreferences {
-  return { ...answers, tier: "BYOK", vendor, modelId: BYOK_MODEL_ID_BY_VENDOR[vendor] };
+  return {
+    ...answers,
+    tier: "BYOK",
+    vendor,
+    modelId: BYOK_MODEL_ID_BY_VENDOR[vendor],
+    byokVendor: vendor,
+  };
 }
 
 /** The recap choice moved to a legacy reasoning mode; stored as chosen, even when it equals the main selection. */

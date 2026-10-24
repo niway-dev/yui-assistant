@@ -233,7 +233,9 @@ and a mono status line (ADR-0069):
 2. **This Mac** — "Private. Runs on this Mac." Status line: the local model id.
 3. **Own key** — "Your provider, your bill." Status line: "\{provider\} · key
    saved" or "\{provider\} · no key yet" (just the provider's name while the key is
-   being read).
+   being read). Picking the card lands on the vendor already chosen or last used
+   (`answers.byokVendor`), else the first with a stored key, else Gemini — the
+   same rule as [Settings](/desktop/flow/settings/).
 
 Under the cards, the disabled tier's own message: "Yui Cloud is coming soon.
 Until then, answers run on this Mac or with your own key."
@@ -455,8 +457,8 @@ practice call), in one `settings:update` through `saveSetupDefaults`
 `local-parakeet`), `answers`, `microphoneDeviceId`, and
 `setupVersion: CURRENT_SETUP_VERSION`. These are _defaults for new calls_.
 `answers` is the whole `AnswerPreferences` of the draft (This Mac with the local
-model, or Own key with the vendor and its one model); `localModelId` is kept
-whatever the tier. Cloud is never in the draft, so it is never written by the
+model, or Own key with the vendor and its one model); `localModelId` and
+`byokVendor` are kept whatever the tier. Cloud is never in the draft, so it is never written by the
 wizard. A failed write shows "Your setup could not be saved: \{message\}" on
 the practice screen and keeps the wizard open.
 

@@ -28,6 +28,7 @@ describe("readStoredAnswerPreferences", () => {
       vendor: "OPENAI",
       modelId: "gpt-6.1-sol",
       localModelId: "llama-big",
+      byokVendor: "OPENAI",
       options: { explanation: { effort: "medium" } },
       recap: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "llama-big" },
     };
@@ -75,6 +76,49 @@ describe("readStoredAnswerPreferences", () => {
     );
     expect(result.preferences.modelId).toBe(BYOK_MODEL_ID_BY_VENDOR.OPENAI);
     expect(result.corrected).toBe("answers.modelId:gpt-old");
+  });
+
+  it("keeps the vendor Own key last ran on while answers run on this Mac", () => {
+    const result = readStoredAnswerPreferences({ ...LOCAL, byokVendor: "ANTHROPIC" }, deps);
+    expect(result.preferences.byokVendor).toBe("ANTHROPIC");
+    expect(result.corrected).toBeNull();
+  });
+
+  it("fills byokVendor from a BYOK selection written before the field existed, unreported", () => {
+    const result = readStoredAnswerPreferences(
+      {
+        version: 1,
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+        localModelId: "llama-big",
+      },
+      deps,
+    );
+    expect(result.preferences.byokVendor).toBe("OPENAI");
+    expect(result.corrected).toBeNull();
+  });
+
+  it("a byokVendor that disagrees with a BYOK selection follows the selection, reported", () => {
+    const result = readStoredAnswerPreferences(
+      {
+        version: 1,
+        tier: "BYOK",
+        vendor: "OPENAI",
+        modelId: "gpt-6.1-sol",
+        localModelId: "llama-big",
+        byokVendor: "GEMINI",
+      },
+      deps,
+    );
+    expect(result.preferences.byokVendor).toBe("OPENAI");
+    expect(result.corrected).toBe("answers.byokVendor:GEMINI");
+  });
+
+  it("drops an unknown byokVendor and reports it", () => {
+    const result = readStoredAnswerPreferences({ ...LOCAL, byokVendor: "LLAMA_CPP" }, deps);
+    expect(result.preferences.byokVendor).toBeUndefined();
+    expect(result.corrected).toBe("answers.byokVendor:LLAMA_CPP");
   });
 
   it("forces a LOCAL main selection's modelId to localModelId, reporting it", () => {
