@@ -21,7 +21,7 @@
  * on macOS, acrylic on Windows 11 — and the page's own grounds become light
  * tints over it, so the blurred desktop clearly shows through. The material
  * already blurs and darkens the backdrop, so these sit far below the
- * overlays' 0.80 (which have no blur): the page at 0.55, the sidebar a touch
+ * overlays' 0.85 (which have no blur): the page at 0.55, the sidebar a touch
  * more opaque at 0.62 (`--main-ghost-*` in theme.css). To keep text readable
  * on them, tertiary and secondary text are brighter in glass, and cards and
  * inputs take a slightly stronger white fill so they do not dissolve.
