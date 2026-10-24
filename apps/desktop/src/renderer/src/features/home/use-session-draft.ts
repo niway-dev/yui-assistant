@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type AudioMode, type SessionSettings, type TranscriptionMode } from "@shared/types";
+import {
+  resolveSaveCallAudio,
+  type AudioMode,
+  type SessionSettings,
+  type TranscriptionMode,
+} from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 
@@ -75,14 +80,18 @@ export function useSessionDraft(): SessionDraft {
   // (`src/main/session/session-manager.ts`) copies into `session.json`. That
   // function is not imported here: the renderer never imports main-process
   // code, so these are the same fields, copied rather than shared.
+  // `saveCallAudio` is resolved against the picked profile's override
+  // (`always`/`never` beat the global switch), then frozen into the session.
+  const audioSaving = profiles.find((profile) => profile.slug === profileSlug)?.audioSaving;
   const sessionSettings = useMemo<SessionSettings>(
     () => ({
       audioMode: settings.audioMode,
       captureDisplayId: settings.captureDisplayId,
       transcriptionMode: settings.transcriptionMode,
       answers: settings.answers,
+      saveCallAudio: resolveSaveCallAudio(settings.saveCallAudio, audioSaving),
     }),
-    [settings],
+    [settings, audioSaving],
   );
 
   return {

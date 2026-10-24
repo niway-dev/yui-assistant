@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -225,6 +225,42 @@ describe("readProfileDocument / writeProfileDocument", () => {
       icon: "handshake",
       instructions: "Updated instructions.",
     });
+  });
+
+  it("audioSaving defaults to 'default' and writes no key until a profile chooses Always or Never", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    expect(created.audioSaving).toBe("default");
+    const raw = await readFile(join(profilesRoot, created.slug, "profile.md"), "utf8");
+    expect(raw).not.toContain("audioSaving");
+  });
+
+  it.each(["always", "never"] as const)("round-trips audioSaving: %s", async (audioSaving) => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    await writeProfileDocument(
+      profilesRoot,
+      created.slug,
+      {
+        name: "Interview",
+        confidential: false,
+        audioSaving,
+        instructions: created.instructions,
+        unknownFrontmatterLines: created.unknownFrontmatterLines,
+      },
+      created.revision,
+    );
+
+    expect((await readProfileDocument(profilesRoot, created.slug))?.audioSaving).toBe(audioSaving);
+    const summaries = await listProfiles(profilesRoot);
+    expect(summaries[0]?.audioSaving).toBe(audioSaving);
+  });
+
+  it("an unrecognised audioSaving value reads as 'default' and survives as an unmanaged line", async () => {
+    const created = await createProfile(profilesRoot, { name: "Interview" });
+    const path = join(profilesRoot, created.slug, "profile.md");
+    await writeFile(path, "---\nname: Interview\naudioSaving: sometimes\n---\nBody", "utf8");
+    const odd = await readProfileDocument(profilesRoot, created.slug);
+    expect(odd?.audioSaving).toBe("default");
+    expect(odd?.unknownFrontmatterLines).toContain("audioSaving: sometimes");
   });
 
   it("preserves an unknown hand-written frontmatter key across an app-driven write", async () => {

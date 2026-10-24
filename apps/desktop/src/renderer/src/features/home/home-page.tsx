@@ -541,11 +541,15 @@ export function HomePage({
             <CallTile
               icon={Mic}
               label={t("home.tileAudio")}
-              value={
+              value={`${
                 microphoneLabel
                   ? t(AUDIO_TILE_KEYS[draft.settings.audioMode], { mic: microphoneLabel })
                   : t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])
-              }
+              } · ${
+                draft.settings.saveCallAudio === true
+                  ? t("home.audioSaving")
+                  : t("home.audioNotSaving")
+              }`}
               tone={toneFor(permissions.statuses.microphone)}
               onClick={() => onOpenSettings("audio")}
               testId="home-tile-audio"

@@ -42,6 +42,7 @@ import {
   parakeetTotalBytes,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type ProfileAudioSaving,
   type MainWindowMode,
   type AskCutoffReply,
   type AskCutoffRequest,
@@ -247,6 +248,7 @@ export interface FakeProfileSeed {
   confidential?: boolean;
   model?: string;
   icon?: string;
+  audioSaving?: ProfileAudioSaving;
   instructions?: string;
   notes?: { filename: string; content: string }[];
   checklistText?: string;
@@ -816,6 +818,7 @@ export function installFakeApi(
         confidential: seed.confidential ?? false,
         model: seed.model,
         icon: seed.icon,
+        audioSaving: seed.audioSaving,
         instructions: seed.instructions ?? "",
         unknownFrontmatterLines: [],
         revision: nextRevision(),
@@ -994,6 +997,7 @@ export function installFakeApi(
             confidential: record.document.confidential,
             model: record.document.model,
             icon: record.document.icon,
+            audioSaving: record.document.audioSaving,
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),
 
@@ -1067,6 +1071,7 @@ export function installFakeApi(
           confidential: input.confidential,
           model: input.model,
           icon: input.icon,
+          audioSaving: input.audioSaving,
           instructions: input.instructions,
           unknownFrontmatterLines: input.unknownFrontmatterLines,
           revision: nextRevision(),

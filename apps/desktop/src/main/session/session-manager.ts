@@ -47,6 +47,8 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     answers: settings.answers,
+    // Frozen like the rest: a Settings change mid-call cannot start or stop recording.
+    saveCallAudio: settings.saveCallAudio,
     // No `transcriptionModelId`: the only engine ships one checkpoint
     // (ADR-0022/0025), so a new session has nothing to record. The field
     // stays on `SessionSettings` for records written before that.

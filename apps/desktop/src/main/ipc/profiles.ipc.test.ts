@@ -166,6 +166,7 @@ describe("registerProfilesIpc — full round trip through the registered handler
         slug: "interview",
         name: "Interview (renamed)",
         confidential: true,
+        audioSaving: "never",
         instructions: "New instructions.",
         unknownFrontmatterLines: [],
         expectedRevision: created.value.revision,
@@ -175,6 +176,9 @@ describe("registerProfilesIpc — full round trip through the registered handler
     if (!updatedDoc.ok) throw new Error("unreachable");
     expect(updatedDoc.value.name).toBe("Interview (renamed)");
     expect(updatedDoc.value.confidential).toBe(true);
+    expect(updatedDoc.value.audioSaving).toBe("never");
+    const afterSave = await invoke<ProfileSummaryDto[]>("profiles:list");
+    expect(afterSave[0]?.audioSaving).toBe("never");
 
     const updatedChecklist = await invoke<ProfileOperationResult<ProfileChecklistDto>>(
       "profiles:update-checklist",
