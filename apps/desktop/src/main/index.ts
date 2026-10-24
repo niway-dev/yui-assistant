@@ -56,6 +56,7 @@ import { shouldEnableContentProtection } from "./overlay/content-protection-gate
 import { canHideFromCapture } from "./overlay/capture-visibility";
 import { registerPermissionsIpc } from "./ipc/permissions.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
+import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
@@ -526,6 +527,10 @@ async function bootstrap(): Promise<void> {
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
   });
+
+  // Call replay's transcript corrections (flags and edits) in each stored
+  // call's own `review.json`; the event log is never rewritten.
+  registerSessionReviewIpc({ sessionsRoot });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.
