@@ -1406,7 +1406,7 @@
     "exportMixed": "Audio · mixed",
     "exportMixedHint": "One file, as you heard it",
     "exportTracks": "Audio · Me and Them separately",
-    "exportTracksHint": "Two files, same length",
+    "exportTracksHint": "One file, each voice on its own track",
     "exportTranscript": "Transcript",
     "exportTranscriptHint": "Text with timestamps and speakers",
     "exportTranscriptAs": "Transcript as {format}",

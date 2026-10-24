@@ -30,7 +30,10 @@ Renderer `use-session-capture.ts` (`stop`) → `session:close`
 1. **Flush.** The rail's window stops capture with `flush: true`: the open audio
    is submitted to the engine and acknowledged **before** the close IPC, so the
    last words reach main while the run is still valid. The rail shows "Saving
-   the last words…".
+   the last words…". When the call saves audio, the recorder then finishes its
+   file (encoders flushed, the Matroska finalised, the manifest marked
+   `complete`, waiting at most 10 s) **before** the close IPC, so History lists
+   the call with its audio ready (ADR-0081; not verified live).
 2. **Abort in-flight work** (`onClosing`): every recap is aborted; every Ask is
    aborted with reason `session-closed` and given up to **1 s** to write its
    row (an answer the provider already finished is still saved; one still

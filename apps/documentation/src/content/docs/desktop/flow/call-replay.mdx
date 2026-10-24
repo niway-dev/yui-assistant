@@ -1,6 +1,6 @@
 ---
 title: Call replay
-description: The page History opens for a past call when its audio was saved — two waveform lanes, one playhead, transport and keys, mute and solo, the transcript panel with Review and filters, Subtitles mode, Export, deleting audio or the call, its states, and the files it reads.
+description: The page History opens for a past call — two waveform lanes, one playhead, transport and keys, mute and solo, the transcript panel with Review and filters, Subtitles mode, Export, deleting audio or the call, its states, and the files it reads.
 ---
 
 A call that saved its audio opens in History as a replay: both voices side by
@@ -8,60 +8,72 @@ side on one timeline, each transcript line a click away from the exact second
 it was said. A call that did not save audio opens the same page without lanes,
 and the transcript is still there to read and export.
 
-**Not verified live.** This page describes the design built for phase 1 of
-[the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md)
-(ADR-0081) from the work plan; nobody has recorded and replayed a call in the
-running app yet, so every behaviour below is "by design" until the coordinator
-confirms it. Real Opus encoding, playback, seek accuracy and the track
-alignment budget are the unchecked parts.
+**Not verified live.** The page, the recorder and the engine are built and
+unit-tested (ADR-0081, [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md)),
+and the built app opens, but nobody has recorded and replayed a call in the
+running app yet. Real Opus encoding, playback, canvas drawing, seek accuracy
+and the track alignment budget are the unchecked parts.
 
 ## Entry
 
 History → a call → its page (`features/history/call-page.tsx`, see
-[Ending a session](/desktop/flow/ending-a-session/)). When the call is listed
-as audio-available (`callAudioAvailable(manifest)` in
+[Ending a session](/desktop/flow/ending-a-session/)). The page is always the
+replay (`features/replay/replay-page.tsx`); what it shows depends on the
+call's audio manifest (`callAudioAvailable(manifest)` in
 `shared/types/call-audio.ts`: manifest `complete` with a part that has a
-duration and at least one track), the page is the replay
-(`features/replay/replay-page.tsx`). The Summary and Answers cards stay on the
-page as the layout allows. A call with no manifest, or one whose audio was
-deleted, shows the "audio not saved" state below.
+duration and at least one track). Below the replay sit the existing Summary and
+Answers cards, then the full record (the Transcript card with screenshots and
+"Copy transcript"), collapsed behind **"Show"** / **"Hide"** so the words do
+not appear twice.
 
 ## Header
 
-- A back link "History".
-- The title, then a meta line: profile · date · duration · "Answers in
-  \<engine\>".
+- A back link to where the call was opened from: the thread's name, or "Not
+  in a thread".
+- The title, then the existing meta line `duration · profile · thread` and the
+  summary badge. (No answering engine is shown: a stored call does not record
+  one.)
 - A green chip **"Saved on this Mac"**, only when audio is available.
 - **"Subtitles"**, a toggle, only with audio.
 - **"Export ▾"**, an in-DOM menu (never native, ADR-0073), described below.
-- **"Delete audio"** and **"Delete call"**, described below.
+- **"Add to thread…"** / **"Remove from thread"** and **"Delete…"** (the
+  existing History actions), and **"Delete audio…"** when audio is available.
 
 ## The lanes
 
-Two rows of 64 px drawn on a `<canvas>` from `peaks.bin`; the waveform needs
-no decoding. The left column (164 px) of each lane has a dot and the name —
-**Me** (lavender) or **Them** (cyan) — the source underneath (the device name
-from the manifest, for example the microphone's, or "Call audio"), `M` and `S`
-buttons and a thin volume bar (0 to 1, drag).
+One row of 64 px per captured track, drawn on a `<canvas>` from `peaks.bin`;
+the waveform needs no decoding. The left column (164 px) of each lane has a
+dot and the name — **Me** (lavender) or **Them** (cyan) — the source
+underneath (**"Microphone"** or **"Call audio"**; the manifest's device name
+when one is recorded, which phase 1 does not do), `M` and `S` buttons and a
+volume slider (0 to 1).
 
-- Bars before the playhead are brighter than bars after it. A muted lane dims.
-- A tick row above the lanes carries six time labels.
-- A **gap** (a pause, a dropout) is drawn as a flat, hatched band of its real
-  length. Nothing is played there.
+- Bars before the playhead are brighter than bars after it. A muted lane, or a
+  lane silenced by the other's solo, dims.
+- A tick row above the lanes carries seven time labels (six intervals).
+- A **gap** is drawn as a flat, hatched band of its real length, labelled
+  "Paused", "Audio dropped" or "Not captured". Nothing is played there.
 - **Ask markers.** Each question to Yui is a violet dot on the top edge of the
-  Me lane. Clicking one opens a card "Yui answered at mm:ss" with the
-  question, the answer and the transcript line it followed.
+  top captured lane. Clicking one seeks there and opens a card "Yui answered at
+  m:ss" with "Based on · Them “…” · m:ss" (the line it followed), the question,
+  the answer and a close button.
 - **Playhead.** One white line with a round head crosses both lanes. Clicking
-  or dragging anywhere on the lanes seeks (an 80 ms debounce while dragging).
+  a lane seeks; dragging pauses, seeks at most every 80 ms, and resumes on
+  release if the call was playing. While playing, the view pages to keep the
+  playhead in sight.
 - **Mute, solo, volume** are local to the page and are not saved. Solo on one
-  lane silences the other.
+  lane silences the other; mute always wins over solo.
+- A track the call did not capture keeps its row with the note "Not captured
+  for this call" and no `M`, `S` or volume.
+- Lane skeletons show while `peaks.bin` loads.
 
 ## Transport and keys
 
 Under the lanes: **⟲ 10 s**, **play/pause** (the one violet control),
-**⟳ 10 s**, the time as `mm:ss / mm:ss` in mono, a state hint (`paused`,
-`looping this segment`, `scrubbing`), speed chips **1× 1.5× 2×**, and a zoom
-slider labelled "Fit".
+**⟳ 10 s**, the time as `m:ss / m:ss` in mono (`h:mm:ss` from one hour), a
+state hint (`paused`, `looping this segment`, `scrubbing`), speed chips
+**1× 1.5× 2×**, and a zoom slider (logarithmic, from "Fit" down to a 30 s
+view, labelled "Fit" or "m:ss view").
 
 | Key               | Action                                |
 | ----------------- | ------------------------------------- |
@@ -70,16 +82,20 @@ slider labelled "Fit".
 | `⇧←` / `⇧→`       | Back or forward 30 s                  |
 | `⌥` + mouse wheel | Zoom the lanes, centred on the cursor |
 
-Speed uses the browser's playback rate, so pitch rises at 1.5× and 2×.
-Pitch-preserving time-stretch is planned (see "Planned, not built").
+Keys work only when the call has audio, not while typing in a field or while
+a dialog is open. Pressing play or pause clears a segment loop. Speed uses the
+browser's playback rate, so pitch rises at 1.5× and 2×; pitch-preserving
+time-stretch is planned (see "Planned, not built"). Playback reaches the end
+and stops; play again restarts from the beginning.
 
 ## The transcript panel
 
-A 400 px column on the right. At its top, the stats line (for example `42 min
-· 312 segments · 3 flagged`), a **Review** toggle and the filter chips
-**All / Me / Them / Flagged**, each with a count. "Them" is hidden when that
-track was not captured. Filters change the panel only, never the lanes or the
-audio.
+A 400 px column on the right (below the lanes when the page is narrower than
+860 px). At its top, the stats line (for example `42 min · 312 segments · 3
+flagged`; "flagged" counts the lines the person marked plus the lines Review
+suspects), a **Review** toggle and the filter chips **All / Me / Them /
+Flagged**, each with a count. A chip is hidden for a track the audio did not
+capture. Filters change the panel only, never the lanes or the audio.
 
 - **Rows** are grouped into turns: consecutive segments from the same speaker
   sit under an uppercase header, `ME` or `THEM`. A row shows the mono time and
@@ -87,61 +103,72 @@ audio.
 - **The active row** has a left border and a tint in its lane's colour. A word
   highlight advances across it by elapsed fraction of the segment; the
   transcriber gives no word timestamps, so this is an approximation.
-- **Click a row** to seek there and keep playing both tracks.
-- **Hover actions**, in-DOM: **Play this** (loops the segment), **Mark as
-  wrong** (toggles the flag) and **Edit text** (an inline editor; the original
-  text appears in an in-DOM tooltip). Flags and edits are saved in
-  `review.json`; the stored transcript is never rewritten.
-- **Review** (amber when on) underlines in dotted amber, with a `circle-alert`
+- **Click a row** (with audio) to seek there and play.
+- **Row actions**, in-DOM, on hover or keyboard focus: **Play this** (with
+  audio; loops the segment), **Mark as wrong** / **Not wrong** (toggles the
+  flag) and **Edit text** (an inline editor: Enter saves, Shift+Enter breaks a
+  line, Escape cancels; **Restore original** appears on an edited line). An
+  edited line is labelled "Edited" with an in-DOM tooltip "Original: …". Flags
+  and edits are saved in `review.json`; the stored transcript is never
+  rewritten.
+- **Review** (amber when on) underlines in dotted amber, with a "May be wrong"
   icon, the lines that look unreliable. There is no confidence score on stored
   segments, so the test is a heuristic: a segment shorter than 400 ms with
-  more than 3 words, a word repeated 3 times, or a segment marked as an echo.
-  Flagged lines are underlined too.
+  more than 3 words, a word repeated 3 times in a row, or a segment marked as
+  an echo. Lines marked wrong are underlined too.
 - **Follow.** The panel scrolls to the active row until the person scrolls
-  away; then a **"Jump to now"** pill returns to it. With more than 300 rows
-  the list is virtualised.
+  away (wheel, touch or keys); then a **"Jump to now"** pill appears while
+  playing. With more than 300 rows only the rows on screen are rendered.
+- Toasts at the bottom centre confirm actions: "Marked as wrong · m:ss", "Mark
+  removed · m:ss", "Edit saved", "Original text restored", "Exporting…", "Saved
+  <file>", "Audio deleted. The transcript stays.", and the matching failures.
 
 ## Subtitles mode
 
-The toggle in the header collapses the panel and shows one centred card under
-the lanes with the speaker label and the current line, the current word
-highlighted. It is available only with audio.
+The toggle in the header hides the panel and shows one centred card under the
+lanes with the speaker label and the current line, the current word
+highlighted ("…" during silence). It is available only with audio.
 
 ## Export
 
-The header's **Export ▾** menu, each item saved through a native save dialog
-chosen by main:
+The header's **Export ▾** menu, each item saved through a save dialog main
+opens on the main window (cancel saves nothing). File names start with
+`yui-call-YYYY-MM-DD-HHmm`.
 
-- **Audio · mixed** — "One file, as you heard it." Both tracks mixed in the
-  renderer to a WAV.
-- **Audio · Me and Them separately** — "Two files, same length." Hidden when
-  only one track exists. In phase 1 this is the stored `.mka` as is.
+- **Audio · mixed** — "One file, as you heard it." Both tracks decoded and
+  mixed in the renderer to a mono 16-bit `.wav` at the recording's sample
+  rate. Only with audio.
+- **Audio · Me and Them separately** — "One file, each voice on its own
+  track." The stored `.mka` as is (two Opus tracks). Only when both tracks
+  exist.
 - **Transcript** — "Text with timestamps and speakers", as `.txt`
-  (`[mm:ss] Me: …`), `.srt` or `.vtt`, with an edited line's edited text.
-
-A toast at the bottom centre confirms an export or an edit. Audio items are
-absent in the "audio not saved" state; the transcript export always works.
+  (`[m:ss] Me: …`), `.srt` or `.vtt`, using an edited line's edited text.
+  Always available.
 
 ## Delete audio and Delete call
 
-- **Delete audio** removes `audio.mka` and `peaks.bin` and keeps the
-  transcript and summary. The confirmation names the size (from the manifest,
-  for example "29 MB"). The manifest stays with `status: "deleted"`, so the
-  page can say the audio existed and was removed. It cannot be undone.
-- **Delete call** is the existing History action: the whole session folder,
-  audio included.
+- **Delete audio…** asks first: "The audio files (29 MB) are removed from this
+  Mac. The transcript and summary stay. This cannot be undone." (the size is
+  the manifest's `bytes`). It removes the `part-1/` files; the manifest stays
+  with `status: "deleted"` and `deleteReason: "user"`, so the page can say the
+  audio existed and was removed. Refused while that call is still running.
+- **Delete…** is the existing History action: the whole session folder, audio
+  included.
 
 The same deletion runs on its own after the retention period (see
 [Settings](/desktop/flow/settings/)); the transcript and summary are untouched.
 
 ## States
 
-| State            | What the page shows                                                                                                                                                                                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading          | Lane skeletons while `peaks.bin` loads.                                                                                                                                                                                                                                    |
-| Audio not saved  | A dashed card: "Audio wasn't saved for this call." and "Recorded before saving audio was on. The transcript is complete; you can read it and export it." No lanes, transport, Subtitles or audio export; the transcript, Review, filters and transcript export still work. |
-| Only Me captured | One lane; the other is a note "Not captured for this call"; `M`/`S` are hidden; the "Them" filter is hidden.                                                                                                                                                               |
-| Nothing flagged  | The Flagged filter shows "Nothing flagged" and "Every segment came through with good confidence. Turn on Review to double-check anyway."                                                                                                                                   |
+| State                   | What the page shows                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading                 | Lane skeletons while `peaks.bin` loads.                                                                                                                                                                                                                                                                                                                   |
+| Audio not saved         | No manifest. A dashed card: "Audio wasn’t saved for this call." and "Recorded before saving audio was on. The transcript is complete; you can read it and export it." No lanes, transport, Subtitles, chip, audio export or Delete audio; the transcript, Review, filters and transcript export still work. The same hiding applies to every state below. |
+| Audio deleted           | Manifest `deleted` by the person: "This call's audio was deleted." and "The transcript is complete…". Deleted by retention: the same title with "It was removed when the time you chose to keep audio ran out…".                                                                                                                                          |
+| Audio not finished      | Manifest still `recording` (a crash before the next launch's recovery) or no playable part: "This call's audio was not finished." and "Saving stopped before the call ended…". No Delete audio.                                                                                                                                                           |
+| Only one voice captured | One lane; the other row reads "Not captured for this call" with no `M`/`S`; that speaker's filter chip is hidden. "Audio · Me and Them separately" is absent.                                                                                                                                                                                             |
+| Nothing flagged         | The Flagged filter shows "Nothing flagged" and "Every segment came through with good confidence. Turn on Review to double-check anyway."                                                                                                                                                                                                                  |
+| Nothing said            | "Nothing was said on this call."                                                                                                                                                                                                                                                                                                                          |
 
 ## Data
 
@@ -149,9 +176,11 @@ The same deletion runs on its own after the retention period (see
 
 ```
 audio/
-  manifest.json        status (recording | complete | deleted), codec, sample rate, bitrate, parts[] with duration, tracks, gaps, bytes
-  part-1/audio.mka     Matroska, Opus mono: track 0 = me (mic), track 1 = them (system audio)
-  part-1/peaks.bin     Int8 peaks, 50 per second per track, interleaved by track
+  manifest.json        version, status (recording | complete | deleted), codec, sampleRate, bitrate, peaksPerSecond,
+                       parts[] { index, startedAt, durationMs, tracks[], gaps[], bytes, audioBytes, peaksBytes },
+                       deletedAt?, deleteReason? (user | retention)
+  part-1/audio.mka     Matroska (append-only clusters), Opus mono, one track per captured channel: me before them
+  part-1/peaks.bin     Int8 peaks, 50 per second per track, interleaved by track in the order of parts[].tracks
 review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "<t>:<speaker>": "text" } }
 ```
 
@@ -160,16 +189,21 @@ review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "
 - Segments are the `speech` events in `events.jsonl`; the ask markers are the
   `ask` events. The page reads them through `session:get-events`.
 - `review.json` is keyed by the speech event's time and speaker. It is
-  written by `sessionReview.patch`; the original text always stays in
+  written by `sessionReview.patch` (`main/ipc/session-review.ipc.ts`,
+  atomic, one patch at a time); the original text always stays in
   `events.jsonl`.
-- The page reads files only through main (`callAudio.read` by range), never
-  the whole file; the renderer never touches Node.
+- The page reads files only through main (`callAudio.read` by range, 8 MiB at
+  most per call), never the whole file; the renderer never touches Node. The
+  engine (`features/replay/engine/`) decodes both tracks with mediabunny and
+  WebCodecs against one `AudioContext`, keeps about 4 s decoded per track, and
+  reads the playhead from the audio clock.
 
 ## Planned, not built
 
 From [the spec](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-24-call-audio-replay-and-recaps.md),
 not in this change: per-segment confidence for Review (open point N1), word
 timestamps for true karaoke, pitch-preserving 1.5× and 2×, "skip silences",
+two separate files for the per-voice export, the device name on a lane,
 recaps with evidence chips, resuming a call in parts with a part separator, a
 "Keep" mark that excludes a call from retention, and the "Remind me to say I'm
 recording" reminder. Phase 1 also defers the reference-tone alignment test.
