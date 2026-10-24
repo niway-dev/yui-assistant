@@ -219,10 +219,9 @@
   },
   "languageModel": {
     "title": "Modelo de lenguaje",
-    "hint": "Responde tus preguntas a partir de lo que le diste — se ejecuta en esta máquina, una vez descargado un modelo.",
-    "nextSession": "La próxima sesión razona con: {model}",
+    "hint": "Las respuestas se escriben en esta Mac. No se envía nada a ningún sitio.",
     "select": "Usar {model} en la próxima sesión",
-    "onDisk": "En esta máquina",
+    "onDisk": "Instalado",
     "notDownloaded": "Sin descargar",
     "unverified": "Tamaño aún no verificado",
     "blockedBySession": "La selección espera mientras hay una sesión activa.",
@@ -234,7 +233,9 @@
     "suggestedOption": "{model} (sugerido)",
     "multilingual": "Todos los idiomas",
     "languages": "Idiomas: {languages}",
-    "slowNote": "Los modelos locales responden bastante más lento que los de la nube, y tu Mac trabaja más mientras tanto: puede calentarse y es posible que se enciendan los ventiladores."
+    "slowNote": "Los modelos locales responden bastante más lento que los de la nube, y tu Mac trabaja más mientras tanto: puede calentarse y es posible que se enciendan los ventiladores.",
+    "header": "Modelo de lenguaje · esta Mac tiene {memory}",
+    "inUse": "En uso"
   },
   "overlay": {
     "clickThroughBanner": "◇ Clic a través activo — los clics pasan a la app de detrás"
