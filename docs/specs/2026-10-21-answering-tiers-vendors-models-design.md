@@ -4,11 +4,13 @@
 running app. Built: the registry and tree (§3, §4), the stored shape and lossless migration (§5), both
 surfaces and Home's footer (§6), the generated reference page (§8). Not built: Yui Cloud itself (the
 `YUI` vendor has no model), credit metering (§7, ADR-0070, still proposed; `creditWeight` exists in the
-registry and no model sets it), editable effort (the two selects are drawn disabled with "Coming
-soon"), and the rename plan in §9 (its own later PR). One change to §5 as designed: `AnswerPreferences`
+registry and no model sets it), editable effort (the wizard draws the two selects disabled with "Coming
+soon"; Settings dropped them on 2026-10-24, ADR-0071's amendment), and the rename plan in §9 (its own later PR). One change to §5 as designed: `AnswerPreferences`
 gained `localModelId` (2026-10-21), the local model used whenever answers run on this Mac, with
 `modelId === localModelId` on `LOCAL`; without it a BYOK user with a confidential profile answered on
-the catalog default and the migration lost their downloaded model (see ADR-0069's Amendment). The
+the catalog default and the migration lost their downloaded model (see ADR-0069's Amendment). A
+second change to §5: it gained `byokVendor` (2026-10-24), the vendor Own key last ran on, kept while
+answers run on This Mac so that Own key returns to it (ADR-0069's last amendment). The
 body below stays as designed. Decision 7's lossless migration (§5) was retired the same day it
 shipped: no user ever had the old shape (ADR-0069's last amendment). Backlog:
 csdev19/invisible-assistant#235. Supersedes in part ADR-0068
