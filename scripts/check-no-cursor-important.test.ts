@@ -12,6 +12,17 @@ describe("findImportantCursors (ADR-0080)", () => {
     expect(findImportantCursors("x.ts", ts)).toHaveLength(1);
   });
 
+  it("flags an important cursor in a React style object, cssText or a style attribute string", () => {
+    for (const source of [
+      `<div style={{ cursor: "pointer !important" }} />`,
+      `<div style={{cursor:'grab !important'}} />`,
+      `el.style.cssText = "cursor: pointer !important; color: red";`,
+      `el.setAttribute("style", "cursor: text !important");`,
+    ]) {
+      expect(findImportantCursors("x.tsx", source)).toHaveLength(1);
+    }
+  });
+
   it("lets plain cursor declarations through: they are the visible-mode affordances", () => {
     const css = ".a {\n  cursor: pointer;\n}\n.b {\n  cursor: grab;\n  color: red !important;\n}\n";
     expect(findImportantCursors("x.css", css)).toEqual([]);
