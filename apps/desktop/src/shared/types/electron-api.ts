@@ -1,4 +1,16 @@
 import type { UpdateStatus } from "./updates";
+import type {
+  CallAudioBeginPartInput,
+  CallAudioBeginPartResult,
+  CallAudioEndPartInput,
+  CallAudioManifest,
+  CallAudioReadInput,
+  CallAudioWriteInput,
+  SaveExportInput,
+  SaveExportResult,
+  SessionReview,
+  SessionReviewPatch,
+} from "./call-audio";
 import type { CaptureVisibilityStatus } from "./capture-visibility";
 import type { SessionChecklistSnapshot } from "./checklist";
 import type {
@@ -500,5 +512,29 @@ export interface DesktopApi {
       fields?: LogFields;
       err?: LogRecord["err"];
     }): void;
+  };
+  /**
+   * Call audio (`call-audio.ts`). The rail window is the only writer, for the
+   * active session only; any window may read a stored call's audio.
+   */
+  callAudio: {
+    beginPart(input: CallAudioBeginPartInput): Promise<CallAudioBeginPartResult>;
+    write(input: CallAudioWriteInput): Promise<void>;
+    endPart(input: CallAudioEndPartInput): Promise<void>;
+    /** `null` when the call never saved audio. */
+    getManifest(sessionId: string): Promise<CallAudioManifest | null>;
+    /** Fewer bytes than asked at the end of the file; empty past it. */
+    read(input: CallAudioReadInput): Promise<Uint8Array>;
+    /** Removes the audio files, keeps transcript and summary. Ask the person first. */
+    delete(sessionId: string): Promise<void>;
+    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled. */
+    saveExport(input: SaveExportInput): Promise<SaveExportResult>;
+    /** main -> all windows: a call's manifest changed. */
+    onChanged(listener: (sessionId: string) => void): () => void;
+  };
+  /** A person's corrections to a stored transcript (`review.json`); the event log is never rewritten. */
+  sessionReview: {
+    get(sessionId: string): Promise<SessionReview>;
+    patch(input: SessionReviewPatch): Promise<SessionReview>;
   };
 }

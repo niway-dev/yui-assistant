@@ -61,6 +61,7 @@ import {
   DEFAULT_LLM_MODEL_ID,
   digestAwaitsRetry,
   type DesktopApi,
+  emptySessionReview,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
@@ -569,6 +570,9 @@ export function installFakeApi(
         localModelId: DEFAULT_LLM_MODEL_ID,
       },
       microphoneDeviceId: null,
+      saveCallAudio: false,
+      callAudioConsentAcknowledged: false,
+      callAudioRetentionDays: 30,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -1762,6 +1766,22 @@ export function installFakeApi(
       record: (input) => {
         state.logRecords = [...state.logRecords, input];
       },
+    },
+    // Call audio (`call-audio.ts`): a store-less fake. No call has audio and
+    // every write is accepted; a test that needs a manifest overrides these.
+    callAudio: {
+      beginPart: async () => ({ partIndex: 0 }),
+      write: async () => {},
+      endPart: async () => {},
+      getManifest: async () => null,
+      read: async () => new Uint8Array(0),
+      delete: async () => {},
+      saveExport: async () => ({ savedTo: null }),
+      onChanged: () => () => {},
+    },
+    sessionReview: {
+      get: async () => emptySessionReview(),
+      patch: async () => emptySessionReview(),
     },
   };
 

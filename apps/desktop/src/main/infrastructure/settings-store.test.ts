@@ -56,6 +56,9 @@ describe("SettingsStore", () => {
       localModelId: DEFAULT_LLM_MODEL_ID,
     },
     microphoneDeviceId: null,
+    saveCallAudio: false,
+    callAudioConsentAcknowledged: false,
+    callAudioRetentionDays: 30,
   } as const;
 
   it("starts from defaults when no file exists", () => {

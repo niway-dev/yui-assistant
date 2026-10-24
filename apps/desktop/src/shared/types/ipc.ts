@@ -401,6 +401,31 @@ export const IPC_CHANNELS = {
    * `invoke` — a renderer must never await a log.
    */
   logRecord: "log:record",
+  /**
+   * Call audio (`call-audio.ts`): the rail window records both voices into
+   * `sessions/<id>/audio/`; History reads them back for the Call replay page.
+   * Main validates every id and resolves every path; the renderer never sees one.
+   */
+  /** rail -> main: open a part's files for the active session. Refused for any other session. */
+  callAudioBeginPart: "call-audio:begin-part",
+  /** rail -> main: bytes for `audio.mka` or `peaks.bin`, appended or at a position. */
+  callAudioWrite: "call-audio:write",
+  /** rail -> main: the part is finished; writes duration, gaps and sizes into the manifest. */
+  callAudioEndPart: "call-audio:end-part",
+  /** renderer -> main: a stored call's `manifest.json`, or `null` when it never saved audio. */
+  callAudioGetManifest: "call-audio:get-manifest",
+  /** renderer -> main: a byte range of a part's file, for the replay engine's on-demand decoding. */
+  callAudioRead: "call-audio:read",
+  /** renderer -> main: remove a call's audio files for good, keep the transcript. Ask the person first. */
+  callAudioDelete: "call-audio:delete",
+  /** renderer -> main: save a file the renderer produced (export) where the person picks. */
+  callAudioSaveExport: "call-audio:save-export",
+  /** main -> all windows: a call's audio manifest changed (finished, deleted, retention). */
+  callAudioChanged: "call-audio:changed",
+  /** renderer -> main: a stored call's `review.json` (flags and edits), or the empty review. */
+  sessionReviewGet: "session:review-get",
+  /** renderer -> main: flag/unflag or edit one segment; returns the whole review after the change. */
+  sessionReviewPatch: "session:review-patch",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

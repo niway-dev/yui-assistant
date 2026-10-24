@@ -87,6 +87,9 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     transcriptionMode: "local-parakeet",
     answers: GEMINI_ANSWERS,
     microphoneDeviceId: null,
+    saveCallAudio: false,
+    callAudioConsentAcknowledged: false,
+    callAudioRetentionDays: 30,
     ...overrides,
   };
 }

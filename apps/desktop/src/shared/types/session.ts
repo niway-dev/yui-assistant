@@ -41,6 +41,13 @@ export interface SessionSettings {
    * field says nothing about it.
    */
   transcriptionModelId?: string;
+  /**
+   * Whether this call saves its audio (`call-audio.ts`): the global switch
+   * resolved against the profile's override at start (`resolveSaveCallAudio`),
+   * frozen here so a Settings change mid-call never starts or stops a
+   * recording. Absent on sessions stored before it existed = `false`.
+   */
+  saveCallAudio?: boolean;
 }
 
 export function isSessionSettings(value: unknown): value is SessionSettings {
@@ -51,7 +58,8 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
     isAnswerPreferences(v["answers"]) &&
-    (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
+    (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string") &&
+    (v["saveCallAudio"] === undefined || typeof v["saveCallAudio"] === "boolean")
   );
 }
 
@@ -79,6 +87,9 @@ export function recordableSessionSettings(settings: SessionSettings): SessionSet
   };
   if (settings.transcriptionModelId !== undefined) {
     recorded.transcriptionModelId = settings.transcriptionModelId;
+  }
+  if (settings.saveCallAudio !== undefined) {
+    recorded.saveCallAudio = settings.saveCallAudio;
   }
   return recorded;
 }

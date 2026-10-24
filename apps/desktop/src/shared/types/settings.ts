@@ -2,6 +2,7 @@ import type { Locale } from "@invisible-assistant/i18n";
 import type { AnswerPreferences } from "@invisible-assistant/domain/answering";
 import type { TranscriptionMode } from "./ai";
 import type { AudioMode } from "./capture";
+import type { CallAudioRetentionDays } from "./call-audio";
 import type { ShortcutSettings } from "./shortcuts";
 
 /** Theme preference. "system" follows the OS; the renderer resolves it to light/dark. */
@@ -99,4 +100,24 @@ export interface AppSettings {
    * starts, capture falls back to the default rather than failing.
    */
   microphoneDeviceId: string | null;
+  /**
+   * "Save call audio" (Settings → Audio and screen). The default for new
+   * calls; a profile's "Save audio: Always/Never" overrides it per call and a
+   * session freezes the result as `SessionSettings.saveCallAudio`. Off by
+   * default: listening (transcribing) and recording are two different things
+   * and the second is opt-in (spec D4).
+   */
+  saveCallAudio: boolean;
+  /**
+   * `true` once the person has seen the one-time sheet that explains what
+   * saving audio stores, where, for how long, and that telling participants
+   * is their responsibility. Shown the first time `saveCallAudio` turns on.
+   */
+  callAudioConsentAcknowledged: boolean;
+  /**
+   * "Keep call audio for" (Settings → Privacy and data): days before the
+   * retention job deletes a call's audio files, transcript untouched; `null`
+   * = until deleted by hand. Independent of transcript retention.
+   */
+  callAudioRetentionDays: CallAudioRetentionDays;
 }

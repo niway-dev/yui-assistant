@@ -2,16 +2,18 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { DEFAULT_LOCALE, normalizeLocale } from "@invisible-assistant/i18n";
 import {
+  DEFAULT_CALL_AUDIO_RETENTION_DAYS,
   DEFAULT_LLM_MODEL_ID,
   DEFAULT_TRANSCRIPTION_MODE,
+  defaultAnswerPreferences,
   isAliasDeviceId,
   isAudioMode,
+  isCallAudioRetentionDays,
   isSetupVersion,
   isThemePreference,
-  defaultAnswerPreferences,
-  readStoredAnswerPreferences,
-  migrateTranscriptionMode,
   llmCatalogEntry,
+  migrateTranscriptionMode,
+  readStoredAnswerPreferences,
   RETIRED_DEFAULT_SHORTCUTS,
   SHORTCUT_ACTIONS,
   type AppSettings,
@@ -52,6 +54,9 @@ export class SettingsStore {
       transcriptionMode: DEFAULT_TRANSCRIPTION_MODE,
       answers: defaultAnswerPreferences(DEFAULT_LLM_MODEL_ID),
       microphoneDeviceId: null,
+      saveCallAudio: false,
+      callAudioConsentAcknowledged: false,
+      callAudioRetentionDays: DEFAULT_CALL_AUDIO_RETENTION_DAYS,
     };
     this.cache = this.read();
   }
@@ -126,6 +131,12 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
       typeof value.microphoneDeviceId === "string" && !isAliasDeviceId(value.microphoneDeviceId)
         ? value.microphoneDeviceId
         : defaults.microphoneDeviceId,
+    // Recording is opt-in (spec D4): anything but an explicit `true` reads as off.
+    saveCallAudio: value.saveCallAudio === true,
+    callAudioConsentAcknowledged: value.callAudioConsentAcknowledged === true,
+    callAudioRetentionDays: isCallAudioRetentionDays(value.callAudioRetentionDays)
+      ? value.callAudioRetentionDays
+      : defaults.callAudioRetentionDays,
   };
 }
 

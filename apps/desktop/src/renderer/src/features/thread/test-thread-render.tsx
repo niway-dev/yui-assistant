@@ -49,6 +49,9 @@ export const TEST_SETTINGS: AppSettings = {
     localModelId: DEFAULT_LLM_MODEL_ID,
   },
   microphoneDeviceId: null,
+  saveCallAudio: false,
+  callAudioConsentAcknowledged: false,
+  callAudioRetentionDays: 30,
 };
 
 // Seeded once at module scope, the way `main.tsx` seeds before its first

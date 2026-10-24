@@ -79,6 +79,9 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
       localModelId: "qwen3.5-4b-instruct",
     },
     microphoneDeviceId: null,
+    saveCallAudio: false,
+    callAudioConsentAcknowledged: false,
+    callAudioRetentionDays: 30,
     ...patch,
   };
 }
