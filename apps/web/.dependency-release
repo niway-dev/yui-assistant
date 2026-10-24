@@ -1,0 +1,4 @@
+# Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
+# release-please counts commits by directory, so a line here carries that change into the
+# next release. Safe to truncate to the last ~20 lines. See ADR 0078.
+fb21fe3e 2026-10-24T02:23:34.613Z packages/i18n
