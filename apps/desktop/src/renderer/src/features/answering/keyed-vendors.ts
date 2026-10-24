@@ -23,6 +23,8 @@ export const KEYED_VENDORS: Record<
     api: ApiKeyApi;
     titleKey: MessageKey;
     hintKey: MessageKey;
+    /** What the provider's keys start with today; named in the paste field and checked advisorily. */
+    keyPrefix: string;
     focus: AnswersFocus;
   }
 > = {
@@ -31,6 +33,7 @@ export const KEYED_VENDORS: Record<
     api: GEMINI_KEY_API,
     titleKey: "settings.geminiApiKeyTitle",
     hintKey: "settings.geminiApiKeyHint",
+    keyPrefix: "AIza",
     focus: "geminiKey",
   },
   OPENAI: {
@@ -38,6 +41,7 @@ export const KEYED_VENDORS: Record<
     api: OPENAI_KEY_API,
     titleKey: "settings.openaiApiKeyTitle",
     hintKey: "settings.openaiApiKeyHint",
+    keyPrefix: "sk-",
     focus: "openaiKey",
   },
   ANTHROPIC: {
@@ -45,6 +49,7 @@ export const KEYED_VENDORS: Record<
     api: ANTHROPIC_KEY_API,
     titleKey: "settings.anthropicApiKeyTitle",
     hintKey: "settings.anthropicApiKeyHint",
+    keyPrefix: "sk-ant-",
     focus: "anthropicKey",
   },
 };

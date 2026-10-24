@@ -62,3 +62,25 @@ export function withByokVendor(
 export function withRecapMode(answers: AnswerPreferences, mode: ReasoningMode): AnswerPreferences {
   return { ...answers, recap: selectionFromReasoningMode(mode, answers.localModelId) };
 }
+
+/**
+ * Recaps follow the answers: the recap is dropped, since an absent `recap`
+ * means "same as answers" (ADR-0069 decision 6). A stored copy of the main
+ * selection would go stale the moment the main selection moved.
+ */
+export function withRecapFollowingAnswers(answers: AnswerPreferences): AnswerPreferences {
+  const { recap: _recap, ...rest } = answers;
+  return rest;
+}
+
+/** The recap choice a two-way control can show: following the answers, on this Mac, or a legacy cloud choice neither describes (`null`). */
+export function recapChoiceOf(answers: AnswerPreferences): "same" | "local" | null {
+  const { recap } = answers;
+  if (recap === undefined) return "same";
+  if (recap.tier === "LOCAL") return "local";
+  const same =
+    recap.tier === answers.tier &&
+    recap.vendor === answers.vendor &&
+    recap.modelId === answers.modelId;
+  return same ? "same" : null;
+}

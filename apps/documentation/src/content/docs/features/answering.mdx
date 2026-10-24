@@ -15,7 +15,7 @@ vendor, model and model options (effort per request kind). One typed registry in
 footer and main read it, so nothing is allowed in one place and refused in another.
 
 **Status:** on `main`. Yui Cloud has no model yet, credit metering is only proposed (ADR-0070)
-and the two effort selects are drawn disabled.
+and effort is not editable: the wizard draws the two selects disabled, Settings draws none.
 
 ## Where it lives
 
@@ -56,7 +56,8 @@ localModelId, byokVendor?, options?, recap? }`. It never holds a key; keys stay 
    `session:start` refuses a selection the tree does not allow, and provider resolution uses the
    tree's effective choice.
 6. **The bridge.** Vendor ports still speak `ReasoningMode`; the bridge maps a selection to one.
-7. **Surfaces.** Settings and onboarding draw the same `TierCards`; Home reads the stored choice.
+7. **Surfaces.** Settings and onboarding draw the same `TierCards` and `ApiKeyRow`; Home reads
+   the stored choice. Settings offers recaps as "Same as answers" (no `recap`) or "On this Mac".
 
 ## Why it is this way
 
@@ -86,7 +87,7 @@ in Settings and onboarding, but choosing it does nothing until Cloud has a model
   Own key again returns to it instead of to the first vendor with a key. `BYOK` implies it equals
   `vendor`; the read-back fills it from a `BYOK` selection and corrects a disagreeing one.
 - **A missing `recap` means "same as answers".** A new Own key user's recaps follow their vendor
-  until they choose a recap engine, which is then stored even when it equals the main choice.
+  until they choose "On this Mac"; choosing "Same as answers" drops a stored recap again.
 - **A stale recap model is corrected, never dropped.** A LOCAL recap follows `localModelId`
   (also when the local model changes in Settings); a BYOK recap takes the vendor's model. Dropping
   it would make recaps silently follow a cloud main selection.

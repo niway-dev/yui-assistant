@@ -1,12 +1,19 @@
 /*
- * One provider's key panel: the key field (or the stored-key actions), a
- * status badge beside the buttons, then the privacy line. Every colour is a
- * theme token.
+ * One provider's key panel: the title with its status pill, then either the
+ * paste field or the saved-key card (key tile, masked key, Test, Replace,
+ * remove), then the verdict of the last test and the privacy line. Every
+ * colour is a theme token.
  */
 .panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .title {
@@ -16,7 +23,7 @@
 
 .field {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 
 .input {
@@ -42,33 +49,74 @@
   outline-offset: 2px;
 }
 
-.actions {
+/* Advisory: the draft does not start the way the provider's keys usually do. */
+.formatHint {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.spacer {
-  flex: 1;
-}
-
-/* What is true of the key right now: not set, stored, being tested, or the verdict of the last test. */
-.badge {
+  gap: 6px;
+  margin: 0;
+  color: var(--status-warn);
   font-size: 12px;
+}
+
+/* The stored key, never shown: a tile, the mask, and the three things one can do with it. */
+.saved {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ov-border);
+  border-radius: 10px;
+  background: var(--ov-quiet);
+}
+
+.keyTile {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--status-live-quiet);
+  color: var(--status-live);
+  place-items: center;
+}
+
+.savedText {
+  flex: 1;
+  min-width: 0;
+}
+
+.masked {
+  color: var(--ov-t2);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  letter-spacing: 0.04em;
+}
+
+.savedMeta {
+  margin-top: 3px;
+  color: var(--ov-t3);
+  font-size: 12px;
+}
+
+.remove {
   color: var(--ov-t3);
 }
 
-.badge[data-state="set"] {
-  color: var(--ov-t2);
+.remove:hover:not(:disabled) {
+  background: var(--status-danger-quiet);
+  color: var(--status-danger);
 }
 
-.badge[data-state="works"] {
+/* The verdict of one real call: which model answered. */
+.works {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
   color: var(--status-live);
+  font-size: 12.5px;
   font-weight: 500;
-}
-
-.badge[data-state="testing"] {
-  color: var(--ov-t2);
 }
 
 .note {
@@ -78,10 +126,19 @@
   line-height: 1.45;
 }
 
-/* A failing fallback does not fail the key; it is only a heads-up. */
+/* The provider's own refusal, verbatim. */
 .error {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   margin: 0;
   color: var(--status-danger);
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.error > svg {
+  flex: none;
+  margin-top: 2px;
 }

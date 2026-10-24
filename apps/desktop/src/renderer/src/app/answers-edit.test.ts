@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { defaultAnswerPreferences } from "@shared/types";
-import { withByokVendor, withLocalAnswers, withLocalModel, withRecapMode } from "./answers-edit";
+import {
+  recapChoiceOf,
+  withByokVendor,
+  withLocalAnswers,
+  withLocalModel,
+  withRecapFollowingAnswers,
+  withRecapMode,
+} from "./answers-edit";
 
 describe("withRecapMode", () => {
   it("stores a recap equal to the main selection explicitly", () => {
@@ -42,5 +49,29 @@ describe("withByokVendor", () => {
     expect(byok).toMatchObject({ tier: "BYOK", vendor: "ANTHROPIC", byokVendor: "ANTHROPIC" });
     const local = withLocalAnswers(byok, "qwen");
     expect(local).toMatchObject({ tier: "LOCAL", vendor: "LLAMA_CPP", byokVendor: "ANTHROPIC" });
+  });
+});
+
+describe("recap choice", () => {
+  it("an absent recap follows the answers; a LOCAL one is 'On this Mac'", () => {
+    const byok = withByokVendor(defaultAnswerPreferences("qwen"), "GEMINI");
+    expect(recapChoiceOf(byok)).toBe("same");
+    expect(recapChoiceOf(withRecapMode(byok, "local-llama"))).toBe("local");
+  });
+
+  it("a stored recap equal to the answers reads as 'same'; a different cloud one fits neither", () => {
+    const byok = withByokVendor(defaultAnswerPreferences("qwen"), "GEMINI");
+    expect(recapChoiceOf(withRecapMode(byok, "gemini"))).toBe("same");
+    expect(recapChoiceOf(withRecapMode(byok, "openai"))).toBeNull();
+  });
+
+  it("following the answers drops the stored recap and nothing else", () => {
+    const byok = withRecapMode(
+      withByokVendor(defaultAnswerPreferences("qwen"), "GEMINI"),
+      "openai",
+    );
+    const next = withRecapFollowingAnswers(byok);
+    expect("recap" in next).toBe(false);
+    expect(next).toMatchObject({ tier: "BYOK", vendor: "GEMINI", byokVendor: "GEMINI" });
   });
 });

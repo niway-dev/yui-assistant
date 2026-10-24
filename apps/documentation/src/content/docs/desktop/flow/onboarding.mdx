@@ -282,9 +282,12 @@ Mac works harder while they do: it may get warm and the fans may spin up."
 **Own key — selected:** a "Provider" select (Gemini, OpenAI, Anthropic), a "Model"
 select that is disabled and holds the vendor's one model (`gemini-3.8-flash`,
 `gpt-6.1-sol` or `claude-sonnet-5-5`), and under them the same API key row
-Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor: "Paste
-your API key", "Save", "Remove", "Test", status "Set"/"Not set", "Testing…",
-"Works · \{model\}". Then the note "Stored encrypted on this Mac. You pay
+Settings uses (`features/settings/api-key-row.tsx`) for the chosen vendor, as
+[Settings › Answers](/desktop/flow/settings/) describes it: the status pill
+("Not set", "Saved on this Mac", "Testing…", "Verified", "Rejected"), the
+"Paste your key · starts with \{prefix\}" field and "Save", or the saved-key
+card with "Test", "Replace" and "Remove" and the "Works · \{model\}" verdict.
+Then the note "Stored encrypted on this Mac. You pay
 \{provider\} directly. Each request sends the question, relevant transcript text,
 your notes and any screenshot you include to \{provider\}. Saved as soon as you
 press Save, not when you finish setup." Switching provider remounts the row (draft

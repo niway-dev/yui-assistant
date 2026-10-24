@@ -132,6 +132,7 @@ export function AnswersStep({
               api={keyed.api}
               titleKey={keyed.titleKey}
               hintKey={keyed.hintKey}
+              keyPrefix={keyed.keyPrefix}
               onKeyChange={onKeyChange}
             />
           </div>
