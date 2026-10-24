@@ -7,6 +7,7 @@ import { installGlobalErrorReporting } from "./lib/log";
 import { App } from "./app/app";
 import {
   applyCaptureHiddenAttribute,
+  blockDragWhileCaptureHidden,
   CaptureVisibilityProvider,
 } from "./app/capture-visibility-context";
 import { ClickThroughProvider } from "./app/click-through-context";
@@ -63,6 +64,8 @@ async function bootstrap(): Promise<void> {
   // for even one frame (issue #279). `CaptureVisibilityProvider` keeps it in
   // sync afterwards.
   applyCaptureHiddenAttribute(captureVisibility.visible);
+  // Also while hidden: no drag may start, its OS-drawn ghost would show in a share.
+  blockDragWhileCaptureHidden();
 
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

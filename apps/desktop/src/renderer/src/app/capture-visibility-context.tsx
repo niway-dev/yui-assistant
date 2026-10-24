@@ -35,6 +35,22 @@ export function applyCaptureHiddenAttribute(
   else root.dataset.captureHidden = "";
 }
 
+/**
+ * While hidden, cancels every drag the page starts. Selected text in an input
+ * or textarea can be dragged out, and the OS draws that drag's ghost image and
+ * cursor outside the window's content protection, so a share would capture
+ * them (issue #279). Selecting, typing and copying never start a `dragstart`,
+ * so they keep working. Reads the `<html>` attribute at event time, so it
+ * follows every status change without being re-installed. Returns the remover.
+ */
+export function blockDragWhileCaptureHidden(doc: Document = document): () => void {
+  const onDragStart = (event: DragEvent): void => {
+    if (doc.documentElement.hasAttribute("data-capture-hidden")) event.preventDefault();
+  };
+  doc.addEventListener("dragstart", onDragStart, true);
+  return () => doc.removeEventListener("dragstart", onDragStart, true);
+}
+
 const CaptureVisibilityContext = createContext<CaptureVisibilityContextValue | null>(null);
 
 /**

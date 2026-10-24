@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import {
   applyCaptureHiddenAttribute,
+  blockDragWhileCaptureHidden,
   CaptureVisibilityProvider,
   useCaptureVisibility,
 } from "./capture-visibility-context";
@@ -96,5 +97,31 @@ describe("CaptureVisibilityProvider and the <html> attribute", () => {
     // cursor must be default from the moment the window becomes hidden.
     void window.api.overlay.setCaptureVisible(false);
     expect(hasFlag()).toBe(true);
+  });
+});
+
+describe("blockDragWhileCaptureHidden", () => {
+  const dragStart = (): boolean => {
+    const event = new Event("dragstart", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("cancels a drag while hidden and lets it through while visible", () => {
+    const remove = blockDragWhileCaptureHidden();
+    try {
+      applyCaptureHiddenAttribute(false);
+      expect(dragStart()).toBe(true);
+      applyCaptureHiddenAttribute(true);
+      expect(dragStart()).toBe(false);
+    } finally {
+      remove();
+    }
+  });
+
+  it("stops cancelling once removed", () => {
+    blockDragWhileCaptureHidden()();
+    applyCaptureHiddenAttribute(false);
+    expect(dragStart()).toBe(false);
   });
 });

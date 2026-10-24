@@ -143,6 +143,6 @@ rule is keyed on capture state, not on screen: while capture-hidden nothing OS-d
 Yui, and visible mode is untouched. It is enforced in two places: `<html data-capture-hidden>`
 (set in `main.tsx` before the first render, kept by `CaptureVisibilityProvider`) with the matching
 block in `assets/base.css` (default cursor everywhere, no text-field I-beam, no textarea grip, no image
-drag), and `setResizable(false)` from main's `onStatusChanged` on the main window and the panel (the
+drag, and `dragstart` cancelled so selected text cannot be dragged out), and `setResizable(false)` from main's `onStatusChanged` on the main window and the panel (the
 rail never resizes). Not verified live: the cursor over the drag-region grip, the OS drag ghost,
 and the viewer side of a Meet or Zoom share.

@@ -317,8 +317,9 @@ rounded corners in a live test).
 **Mouse.** Hidden also means the OS default cursor over every Yui window (a share
 captures the cursor, not the window) and no window resizing: the main window and
 the panel lock their edges (the rail never resizes), and the renderer forces the
-arrow, no text-field I-beam, no textarea grip, and no image drag (ADR-0073
-amendment, issue #279). Visible changes none of this. Not verified in a share.
+arrow, no text-field I-beam, no textarea grip, and no drag at all (images and selected text: `dragstart` is
+cancelled; selecting, typing and copying still work; ADR-0073 amendment, issue
+#279). Visible changes none of this. Not verified in a share.
 
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
