@@ -67,11 +67,14 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    **First saved call:** under this row, once ever, a note with a red dot:
    "Saving audio. Say so to the people on the call if you need to." and a
    "Got it" link (`features/widget/use-first-save-note.ts`). It shows for the
-   first 10 s of the first call that saves audio, then hides; Got it hides it
-   at once. Either way `callAudioFirstStartNoteSeen` becomes `true` and it
-   never shows again. A call that saves nothing never shows it and does not use
-   it up; a saving call that ends before 10 s leaves it for the next one. The
-   slim rail never shows it (its red dot says the same). No tooltip; Got it is a
+   first 10 s the expanded rail is on screen during the first call that saves
+   audio, then hides; Got it hides it at once. Either way
+   `callAudioFirstStartNoteSeen` becomes `true` and it never shows again. A
+   call that saves nothing never shows it and does not use it up; a saving
+   call that ends before the 10 s leaves it for the next one. The slim rail
+   never shows it (its red dot says the same) and its clock does not run
+   there: a saved call that starts collapsed keeps the note for the moment the
+   rail expands. No tooltip; Got it is a
    plain in-DOM button. Not verified live.
 3. **Notices:** a health notice when transcription is `down`, `degraded` or
    `recovering` (below), while paused "Paused at \{time\}. Nothing is being

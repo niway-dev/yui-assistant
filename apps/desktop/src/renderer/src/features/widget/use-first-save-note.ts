@@ -12,15 +12,24 @@ export const FIRST_SAVE_NOTE_MS = 10_000;
  * (`callAudioFirstStartNoteSeen`). A call that saves nothing never shows it
  * and never uses it up; a call that ends before the 10 s leaves it for the
  * next one.
+ *
+ * `shown` is whether the rail can display the note right now (the expanded
+ * rail; the slim rail keeps only the red dot). The clock runs only while it
+ * is on screen: a saved call that starts with the rail collapsed keeps the
+ * note for the moment the rail expands, instead of using it up unseen.
  */
-export function useFirstSaveNote(recording: CallRecordingIndicator): {
+export function useFirstSaveNote(
+  recording: CallRecordingIndicator,
+  shown: boolean,
+): {
   visible: boolean;
   dismiss: () => void;
 } {
   const { settings, dismissCallAudioFirstStartNote } = useSettings();
   // Hidden here at once; the write reaches every window through main.
   const [dismissed, setDismissed] = useState(false);
-  const visible = recording !== "off" && !settings.callAudioFirstStartNoteSeen && !dismissed;
+  const visible =
+    shown && recording !== "off" && !settings.callAudioFirstStartNoteSeen && !dismissed;
 
   const dismiss = useCallback((): void => {
     setDismissed(true);

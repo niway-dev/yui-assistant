@@ -71,13 +71,14 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const audioRecording = useCallRecordingIndicator();
-  const firstSaveNote = useFirstSaveNote(audioRecording);
+  const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
+  // Only the expanded rail draws the note, so only there does its 10 s run.
+  const firstSaveNote = useFirstSaveNote(audioRecording, layout.widget === "expanded");
   // A resumed call (ADR-0083) times its current part, not the whole call.
   const elapsed = useElapsed(
     currentSession?.partStartedAt ?? currentSession?.startedAt ?? null,
     capture.paused,
   );
-  const { layout, setWidget, toggleWidget, reportContentHeight } = useWindowLayout();
   const panelVisible = usePanelVisibility();
   const panelTab = usePanelTab();
   const side = useRailSide();
