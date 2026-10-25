@@ -1,5 +1,0 @@
-{
-  "permissions": {
-    "deny": ["Bash", "Read(//proc/**)", "Grep(//proc/**)", "Glob(//proc/**)"]
-  }
-}
