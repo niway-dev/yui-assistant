@@ -1,4 +1,4 @@
-import { AudioLines, Mic, Monitor, Volume2 } from "lucide-react";
+import { Disc, Mic, Monitor, Volume2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
@@ -14,7 +14,7 @@ import { PERMISSION_STATUS_LABEL_KEY } from "@renderer/features/onboarding/permi
 import { Button } from "@renderer/ui/button";
 import { Select } from "@renderer/ui/select";
 import styles from "./audio-section.module.css";
-import { CallAudioConsentSheet } from "./call-audio-consent-sheet";
+import { CallAudioConsentSheet, useRetentionLabel } from "./call-audio-consent-sheet";
 import { SettingsCard, SettingsFootnote, SettingsRow, Switch } from "./settings-primitives";
 
 /** Message keys, mapped explicitly so a new value fails to compile until translated. */
@@ -57,10 +57,22 @@ function PermissionStatusLabel({ state }: { state: PermissionState | undefined }
   );
 }
 
-function Tile({ children }: { children: ReactNode }) {
+function Tile({ children, recording = false }: { children: ReactNode; recording?: boolean }) {
   return (
-    <span className={styles.tile} aria-hidden="true">
+    <span className={styles.tile} data-recording={recording || undefined} aria-hidden="true">
       {children}
+    </span>
+  );
+}
+
+/** "On" in the recording red while audio is kept; nothing at all otherwise (App 7 design: red means "kept right now"). */
+function SaveCallAudioBadge({ on }: { on: boolean }) {
+  const t = useTranslations();
+  if (!on) return null;
+  return (
+    <span className={styles.saveBadge} data-on="true" data-testid="save-call-audio-badge">
+      <span className={styles.saveBadgeDot} aria-hidden="true" />
+      {t("settings.saveCallAudioBadgeOn")}
     </span>
   );
 }
@@ -79,6 +91,7 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
   const t = useTranslations();
   const { settings, setAudioMode, setCaptureDisplayId, setSaveCallAudio } = useSettings();
   const [consenting, setConsenting] = useState(false);
+  const retention = useRetentionLabel(settings.callAudioRetentionDays);
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
   useEffect(() => {
     void window.api.capture.listDisplays().then(setDisplays);
@@ -147,17 +160,33 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
         />
 
         {/* Off by default. The first time it goes on, the consent sheet comes
-          first; turning it off never asks. */}
+          first; turning it off never asks. The "On" badge is the only red on the
+          page and exists only while audio is kept; the retention line is
+          always there, so "off" still says what "on" would mean. */}
         <SettingsRow
           data-testid="settings-audio-save"
           leading={
-            <Tile>
-              <AudioLines size={15} />
+            <Tile recording={settings.saveCallAudio}>
+              <Disc size={15} />
             </Tile>
           }
-          title={<RowTitle state={null}>{t("settings.saveCallAudioTitle")}</RowTitle>}
+          title={
+            <span className={styles.titleLine}>
+              {t("settings.saveCallAudioTitle")}
+              <SaveCallAudioBadge on={settings.saveCallAudio} />
+            </span>
+          }
           description={
-            settings.saveCallAudio ? t("settings.saveCallAudioOn") : t("settings.saveCallAudioOff")
+            <>
+              <span className={styles.helperLine}>
+                {settings.saveCallAudio
+                  ? t("settings.saveCallAudioOn")
+                  : t("settings.saveCallAudioOff")}
+              </span>
+              <span className={styles.helperLine}>
+                {t("settings.saveCallAudioKept", { retention })}
+              </span>
+            </>
           }
           control={
             <Switch
@@ -220,6 +249,9 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
       {consenting && (
         <CallAudioConsentSheet
           retentionDays={settings.callAudioRetentionDays}
+          title={t("settings.consentTitle")}
+          confirmLabel={t("settings.consentConfirm")}
+          declineLabel={t("settings.consentDecline")}
           onDecline={() => setConsenting(false)}
           onConfirm={() => {
             setConsenting(false);

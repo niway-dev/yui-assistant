@@ -311,16 +311,20 @@
 
 /* "Saving audio": the call's audio is being written to this Mac. A plain red
    dot, the recording convention; dimmed (not hidden) while capture is paused. */
+/* "Saving audio": the one red on the rail, reserved for "audio is being kept
+   right now" (--status-recording). A pill, its dot pulsing; listening and
+   transcribing stay green elsewhere. */
 .savingAudio {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--ov-t2);
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  background: var(--status-recording-quiet);
+  color: var(--status-recording-text);
   font-size: 0.71875rem;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -336,11 +340,52 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--status-danger);
+  background: var(--status-recording);
+  animation: statusBreathe 1.6s ease-in-out infinite;
 }
 
 .savingAudio[data-state="paused"] {
   opacity: 0.45;
+}
+
+.savingAudio[data-state="paused"] .savingAudioDot {
+  animation: none;
+}
+
+/* The first saved call's one-time note, under the controls. */
+.firstSaveNote {
+  display: flex;
+  gap: 9px;
+  margin: 0.625rem 0.75rem 0;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.firstSaveNote .savingAudioDot {
+  margin-top: 5px;
+  animation: none;
+}
+
+.firstSaveNoteText {
+  flex: 1;
+  margin: 0;
+  color: var(--ov-t1);
+  font-size: 0.78125rem;
+  line-height: 1.45;
+}
+
+.firstSaveNoteLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ov-accent);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .squareButton {

@@ -433,6 +433,38 @@ describe("Widget — Saving audio", () => {
     await renderWidget(widgetProps());
     expect(screen.queryByTestId("widget-saving-audio")).not.toBeInTheDocument();
   });
+
+  it("shows the first saved call's note under the controls, with Got it", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const onDismissFirstSaveNote = vi.fn();
+    await renderWidget(
+      widgetProps({ audioRecording: "recording", firstSaveNote: true, onDismissFirstSaveNote }),
+    );
+
+    const note = screen.getByTestId("widget-first-save-note");
+    expect(note).toHaveTextContent(
+      "Saving audio. Say so to the people on the call if you need to.",
+    );
+    expect(note).not.toHaveAttribute("title");
+    await user.click(within(note).getByRole("button", { name: "Got it" }));
+    expect(onDismissFirstSaveNote).toHaveBeenCalledTimes(1);
+  });
+
+  it("never shows the note on a call that does not save audio", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ audioRecording: "off", firstSaveNote: true }));
+    expect(screen.queryByTestId("widget-first-save-note")).not.toBeInTheDocument();
+  });
+
+  it("keeps the slim rail to the red dot: no note there", async () => {
+    installSessionApi();
+    await renderWidget(
+      widgetProps({ state: "collapsed", audioRecording: "recording", firstSaveNote: true }),
+    );
+    expect(screen.getByTestId("widget-saving-audio")).toBeInTheDocument();
+    expect(screen.queryByTestId("widget-first-save-note")).not.toBeInTheDocument();
+  });
 });
 
 describe("Widget — pause and stop", () => {

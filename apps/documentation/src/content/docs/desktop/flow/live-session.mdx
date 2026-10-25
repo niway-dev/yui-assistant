@@ -55,13 +55,27 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    button; while paused the Resume button takes the brand fill). The mute toggle
    is not here: it lives in the Audio section's ME row (item 5), so where it sits
    says what it mutes.
-   While the call is saving its audio, a chip with a red dot and the words
-   "Saving audio" sits in this row after the share and click-through chips,
-   before Pause (ADR-0081). It is shown in Hidden mode too; while paused it
-   dims and its accessible name becomes "Saving audio, paused". It appears
-   only while the recorder is recording or paused (not while it starts,
-   finishes or has failed), with no tooltip and no cursor change (ADR-0080).
-   Not verified live.
+   While the call is saving its audio, a pill with a pulsing red dot and the
+   words "Saving audio" sits in this row after the share and click-through
+   chips, before Pause (ADR-0081). Red here is the recording red
+   (`--status-recording`, `#ff4d57`, on a 14 % tint), reserved for "audio is
+   being kept right now"; transcribing stays green. It is shown in Hidden mode
+   too; while paused it dims, its dot stops pulsing, and its accessible name
+   becomes "Saving audio, paused". It appears only while the recorder is
+   recording or paused (not while it starts, finishes or has failed), with no
+   tooltip and no cursor change (ADR-0080). Not verified live.
+   **First saved call:** under this row, once ever, a note with a red dot:
+   "Saving audio. Say so to the people on the call if you need to." and a
+   "Got it" link (`features/widget/use-first-save-note.ts`). It shows for the
+   first 10 s the expanded rail is on screen during the first call that saves
+   audio, then hides; Got it hides it at once. Either way
+   `callAudioFirstStartNoteSeen` becomes `true` and it never shows again. A
+   call that saves nothing never shows it and does not use it up; a saving
+   call that ends before the 10 s leaves it for the next one. The slim rail
+   never shows it (its red dot says the same) and its clock does not run
+   there: a saved call that starts collapsed keeps the note for the moment the
+   rail expands. No tooltip; Got it is a
+   plain in-DOM button. Not verified live.
 3. **Notices:** a health notice when transcription is `down`, `degraded` or
    `recovering` (below), while paused "Paused at \{time\}. Nothing is being
    captured." (The muted note is in the Audio section, item 5, not here.)
@@ -336,13 +350,16 @@ The rail reads: `session:get-current` and `session:changed`,
 and `panel:visibility-changed`, `panel:tab-changed`, `session-window:get-side`
 and `session-window:side-changed`, `checklist:changed`, `ask:chunk` (first
 event and terminal only, for Yui's status), `thread:screenshot-captured`, the
-settings mirror (shortcut labels), the capture engine's own snapshot.
+settings mirror (shortcut labels, `callAudioFirstStartNoteSeen`), the capture
+engine's own snapshot.
 
 It writes: `session-window:set-layout` (state and measured height),
 `capture:set-session-display`, `rail-popover:*`, `panel:collapse`,
 `panel:show-tab`, `ask:run-about-the-call`, `thread:capture-screenshot`,
 `transcription:submit-segment` and `transcription:report-capture-state` (the
-capture owner's duties), `ask:cutoff-reply`, `session:close`.
+capture owner's duties), `ask:cutoff-reply`, `session:close`, and
+`settings:update` with `callAudioFirstStartNoteSeen: true` once the first-save
+note is dismissed or times out.
 
 Nothing on the rail is stored except the window position and the per-display
 placement.

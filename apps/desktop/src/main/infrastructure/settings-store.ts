@@ -57,6 +57,8 @@ export class SettingsStore {
       saveCallAudio: false,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: DEFAULT_CALL_AUDIO_RETENTION_DAYS,
+      callAudioPromptSeen: false,
+      callAudioFirstStartNoteSeen: false,
     };
     this.cache = this.read();
   }
@@ -137,6 +139,10 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     callAudioRetentionDays: isCallAudioRetentionDays(value.callAudioRetentionDays)
       ? value.callAudioRetentionDays
       : defaults.callAudioRetentionDays,
+    // One-time prompts: anything but an explicit `true` shows them again,
+    // which errs toward putting the facts in front of the person.
+    callAudioPromptSeen: value.callAudioPromptSeen === true,
+    callAudioFirstStartNoteSeen: value.callAudioFirstStartNoteSeen === true,
   };
 }
 

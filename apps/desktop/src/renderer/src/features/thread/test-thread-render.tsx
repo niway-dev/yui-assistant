@@ -52,6 +52,8 @@ export const TEST_SETTINGS: AppSettings = {
   saveCallAudio: false,
   callAudioConsentAcknowledged: false,
   callAudioRetentionDays: 30,
+  callAudioPromptSeen: true,
+  callAudioFirstStartNoteSeen: true,
 };
 
 // Seeded once at module scope, the way `main.tsx` seeds before its first

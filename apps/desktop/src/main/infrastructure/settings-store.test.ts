@@ -59,6 +59,8 @@ describe("SettingsStore", () => {
     saveCallAudio: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
+    callAudioPromptSeen: false,
+    callAudioFirstStartNoteSeen: false,
   } as const;
 
   it("starts from defaults when no file exists", () => {
@@ -434,6 +436,35 @@ describe("SettingsStore", () => {
 
       store().update({ microphoneDeviceId: null });
       expect(store().get().microphoneDeviceId).toBeNull();
+    });
+  });
+
+  describe("the one-time call-audio prompts", () => {
+    it("default to unseen, so an updated install still meets the call-audio question once", () => {
+      writeFileSync(filePath, JSON.stringify({ hasCompletedOnboarding: true, setupVersion: 1 }));
+
+      expect(store().get()).toMatchObject({
+        saveCallAudio: false,
+        callAudioPromptSeen: false,
+        callAudioFirstStartNoteSeen: false,
+      });
+    });
+
+    it("read anything but an explicit true as unseen", () => {
+      writeFileSync(
+        filePath,
+        JSON.stringify({ callAudioPromptSeen: "yes", callAudioFirstStartNoteSeen: 1 }),
+      );
+
+      expect(store().get().callAudioPromptSeen).toBe(false);
+      expect(store().get().callAudioFirstStartNoteSeen).toBe(false);
+    });
+
+    it("persist once answered and reload in a new instance", () => {
+      store().update({ callAudioPromptSeen: true, callAudioFirstStartNoteSeen: true });
+
+      expect(store().get().callAudioPromptSeen).toBe(true);
+      expect(store().get().callAudioFirstStartNoteSeen).toBe(true);
     });
   });
 });

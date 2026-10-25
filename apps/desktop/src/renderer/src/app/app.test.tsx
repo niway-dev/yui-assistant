@@ -82,6 +82,8 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     saveCallAudio: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
+    callAudioPromptSeen: true,
+    callAudioFirstStartNoteSeen: true,
     ...patch,
   };
 }
@@ -358,7 +360,7 @@ describe("App account gate", () => {
 
     expect(await screen.findByTestId("setup-wizard")).toBeInTheDocument();
     expect(screen.queryByTestId("welcome-screen")).not.toBeInTheDocument();
-    expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Stage 1 of 4")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Where should answers run?" })).toBeInTheDocument();
   });
 

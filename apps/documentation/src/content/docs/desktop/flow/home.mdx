@@ -94,6 +94,29 @@ When a downloaded update is waiting (ADR-0061), a notice under the header reads 
 ready. Restart to apply it." with "Restart to update". Ignoring it is fine: the update installs
 when Yui quits.
 
+### The one-time "Save call audio" sheet
+
+For people who finished (or put off) setup before the wizard asked about call audio
+(`hasCompletedOnboarding` and not `callAudioPromptSeen`, and not already
+`callAudioConsentAcknowledged` from Settings), Home opens an in-DOM sheet over itself once
+(`features/home/call-audio-prompt.tsx`, `CallAudioPromptSheet`, App 7 Save Call Audio design):
+
+- A "NEW" pill and the title "New: save call audio", then "Replay any call later, with the
+  words synced to the voices."
+- The same four facts and responsibility line as the wizard's Stage 3, in their compact
+  "Label · value" form (`CallAudioFacts`, `variant="compact"`; see
+  [Onboarding, Stage 3](/desktop/flow/onboarding/#stage-3--save-call-audio-save-call-audio)).
+- The "Save call audio" switch, **on by default**, with its live helper line.
+- "Shown once. Change it any time in Privacy and data." beside the buttons "Not now" and
+  "Turn on". With the switch off the primary reads "Continue".
+
+"Turn on" writes `saveCallAudio: true`, `callAudioConsentAcknowledged: true` and
+`callAudioPromptSeen: true` in one `settings:update`; "Continue" (switch off) writes
+`saveCallAudio: false` and `callAudioPromptSeen: true`; "Not now", Escape and a click outside
+write `callAudioPromptSeen: true` only. The sheet closes at once and never comes back. While it
+is open ⌘⏎ does not start a call. Afterwards the Audio tile reads "… · saving" or
+"… · not saving". Not verified in a running app yet.
+
 ### Header
 
 - Greeting, above the title, with Yui's face (Claude Design "App 5 Settings
@@ -171,8 +194,11 @@ you ask."
     The line ends with "· saving" or "· not saving": whether this call will
     save its audio (the global "Save call audio" switch, or the profile's
     "Save audio" override, where Never wins). For example "Mic + call audio ·
-    saving". The value is frozen into the session's settings at Start. Design
-    of ADR-0081; not verified live.
+    saving". The value is frozen into the session's settings at Start. The word
+    "saving" takes the recording red (`--status-recording-text`, the one red
+    reserved for "audio is being kept"); "not saving" stays the value colour.
+    The dot keeps following the microphone permission. Design of ADR-0081; not
+    verified live.
   - **Screen** → Settings › Audio and screen. The display the session opens on
     (its label) or "Primary display". Green / amber / dim by the Screen & System
     Audio Recording permission, as above.
@@ -286,7 +312,7 @@ own profile, settings and `startedAt`, plus `partIndex` and `partStartedAt`.
 | `profiles.list()`, `profiles.get(slug)` for the bring panel                                                                                           | `profiles.create` for the quick call's reserved profile |
 | `session.listHistory()` for recency and each profile's call count, and the call Continue suggests                                                     | `session.start(slug, settings)`                         |
 | `callAudio.getManifest(id)` for that call's recorded audio (the 8 h limit)                                                                            | `session.continue(id)`                                  |
-| `settings` (stored defaults), `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` |                                                         |
+| `settings` (stored defaults), `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` | `settings:update` with the call-audio sheet's answer    |
 
 ## States
 
@@ -294,6 +320,7 @@ own profile, settings and `startedAt`, plus `partIndex` and `partStartedAt`.
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | Profiles loading                          | Picker hidden; Start disabled                                                                    |
 | No profiles                               | First-call copy, the how-it-fits strip open, quick call preselected, "Create your first profile" |
+| Updated, call-audio question unanswered   | The one-time "New: save call audio" sheet over Home                                              |
 | Readiness unknown                         | "Checking your setup…" under a disabled Start                                                    |
 | Permission or model missing               | The specific reason and "Fix in setup"                                                           |
 | Answers on this Mac                       | The slower-and-warmer note under the defaults line                                               |

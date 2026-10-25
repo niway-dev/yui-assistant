@@ -154,3 +154,16 @@ describe("validateSettingsPatch — microphoneDeviceId", () => {
     expect(() => validateSettingsPatch({ microphoneDeviceId: value })).toThrow();
   });
 });
+
+describe("validateSettingsPatch — the one-time call-audio prompts", () => {
+  it("lets the renderer record that the prompt and the rail note were answered", () => {
+    expect(
+      validateSettingsPatch({ callAudioPromptSeen: true, callAudioFirstStartNoteSeen: false }),
+    ).toEqual({ callAudioPromptSeen: true, callAudioFirstStartNoteSeen: false });
+  });
+
+  it("refuses a non-boolean flag instead of storing a truthy string as seen", () => {
+    expect(() => validateSettingsPatch({ callAudioPromptSeen: "yes" })).toThrow();
+    expect(() => validateSettingsPatch({ callAudioFirstStartNoteSeen: 1 })).toThrow();
+  });
+});

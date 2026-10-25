@@ -71,6 +71,8 @@ const FRESH = {
   ...DEFAULT_SETTINGS,
   hasCompletedOnboarding: false,
   setupVersion: 0,
+  callAudioPromptSeen: false,
+  callAudioFirstStartNoteSeen: false,
   answers: answersFor("local-llama"),
 };
 
@@ -91,11 +93,18 @@ async function chooseThisMac(user: User): Promise<void> {
   await user.click(screen.getByRole("radio", { name: /^This Mac/ }));
 }
 
-/** From a fresh first run to the given stage, through stage 1 on This Mac. */
-async function reach(user: User, stage: "ready" | "conversation"): Promise<void> {
+/**
+ * From a fresh first run to the given stage, through stage 1 on This Mac.
+ * The "Save call audio" stage is passed with its preselected answer (on).
+ */
+async function reach(user: User, stage: "ready" | "audio" | "conversation"): Promise<void> {
   await chooseThisMac(user);
   await user.click(continueButton());
-  if (stage === "conversation") await user.click(continueButton());
+  if (stage === "ready") return;
+  await user.click(continueButton());
+  if (stage === "audio") return;
+  await user.click(continueButton());
+  await screen.findByRole("heading", { name: "What would you like help with?" });
 }
 
 function stubMicrophones(devices: { deviceId: string; label: string }[]): void {
@@ -113,7 +122,12 @@ describe("SetupWizard", () => {
     micLevel.value = { level: 0, status: "listening" };
     micLevel.opened = [];
     installFakeApi({
-      settings: { hasCompletedOnboarding: false, setupVersion: 0 },
+      settings: {
+        hasCompletedOnboarding: false,
+        setupVersion: 0,
+        callAudioPromptSeen: false,
+        callAudioFirstStartNoteSeen: false,
+      },
       permissionStatus: { microphone: "granted", screen: "granted" },
     });
     stubMicrophones([
@@ -127,20 +141,20 @@ describe("SetupWizard", () => {
     Reflect.deleteProperty(navigator, "mediaDevices");
   });
 
-  it("lists the three stages with their hints, starting on Answers", () => {
+  it("lists the four stages with their hints, starting on Answers", () => {
     renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
 
     const nav = screen.getByRole("navigation", { name: "Setup stages" });
     expect(nav).toHaveTextContent(
-      /Answers.*Where they run.*Get ready.*Permissions.*First conversation.*Optional/,
+      /Answers.*Where they run.*Get ready.*Permissions.*Save call audio.*Replay later, on this Mac.*First conversation.*Optional/,
     );
     expect(nav).toHaveTextContent("Hi, I’m Yui.");
     expect(nav).toHaveTextContent("Set up once");
-    expect(nav).toHaveTextContent("Three stages, not three clicks");
+    expect(nav).toHaveTextContent("Four stages, not four clicks");
     expect(nav).toHaveTextContent("Everything here can be changed later in Settings.");
-    expect(SETUP_STAGES).toHaveLength(3);
+    expect(SETUP_STAGES).toHaveLength(4);
     expect(currentStage()).toContain("Answers");
-    expect(screen.getByText("Stage 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Stage 1 of 4")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Where should answers run?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /First conversation/ })).toBeDisabled();
   });
@@ -205,7 +219,8 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
       await user.click(continueButton());
-      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(continueButton());
+      await user.click(await screen.findByRole("button", { name: "Skip personalisation" }));
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
@@ -236,7 +251,8 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
       await user.click(continueButton());
-      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(continueButton());
+      await user.click(await screen.findByRole("button", { name: "Skip personalisation" }));
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
@@ -269,7 +285,8 @@ describe("SetupWizard", () => {
       await waitFor(() => expect(continueButton()).toBeEnabled());
       await user.click(continueButton());
       await user.click(continueButton());
-      await user.click(screen.getByRole("button", { name: "Skip personalisation" }));
+      await user.click(continueButton());
+      await user.click(await screen.findByRole("button", { name: "Skip personalisation" }));
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
 
       await waitFor(() => expect(state.settings.setupVersion).toBeGreaterThan(0));
@@ -806,7 +823,137 @@ describe("SetupWizard", () => {
     });
   });
 
-  describe("Stage 3, First conversation", () => {
+  describe("Stage 3, Save call audio", () => {
+    it("asks before the first conversation with the four facts, the responsibility line and the switch on", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+
+      expect(currentStage()).toContain("Save call audio");
+      expect(screen.getByText("Stage 3 of 4")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Save call audio?" })).toBeInTheDocument();
+      expect(
+        screen.getByText("Replay any call later, with the words synced to the voices."),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("call-audio-facts")).toHaveTextContent(
+        /What is saved.*Where.*Application Support\/Yui\/sessions\/<call>\/audio.*How long.*30 days, then removed.*What never happens.*Nothing is uploaded/,
+      );
+      expect(
+        screen.getByText(
+          "Telling the people on the call that you are recording is your responsibility.",
+        ),
+      ).toBeInTheDocument();
+      const saveSwitch = screen.getByRole("switch", { name: "Save call audio" });
+      expect(saveSwitch).toHaveAttribute("aria-checked", "true");
+      expect(
+        screen.getByText("On: Yui keeps both voices of each call on this Mac."),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("You can turn this off any time in Settings › Audio and screen."),
+      ).toBeInTheDocument();
+    });
+
+    it("Continue with the switch on saves audio, records consent and marks the question seen, in one write", async () => {
+      const user = userEvent.setup();
+      const update = vi.spyOn(window.api.settings, "update");
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+      update.mockClear();
+
+      await user.click(continueButton());
+
+      await screen.findByRole("heading", { name: "What would you like help with?" });
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledWith({
+        saveCallAudio: true,
+        callAudioConsentAcknowledged: true,
+        callAudioPromptSeen: true,
+      });
+    });
+
+    it("⌘⏎ is Continue on this stage, as the button says", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, callAudioPromptSeen: false },
+        permissionStatus: { microphone: "granted", screen: "granted" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+
+      fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+
+      await screen.findByRole("heading", { name: "What would you like help with?" });
+      expect(state.settings.saveCallAudio).toBe(true);
+    });
+
+    it("Skip for now marks the question seen and nothing else, so audio stays off without consent", async () => {
+      const user = userEvent.setup();
+      const update = vi.spyOn(window.api.settings, "update");
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+      update.mockClear();
+
+      await user.click(screen.getByRole("button", { name: "Skip for now" }));
+
+      await screen.findByRole("heading", { name: "What would you like help with?" });
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledWith({ callAudioPromptSeen: true });
+    });
+
+    it("Continue with the switch turned off keeps audio off and records no consent", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({
+        settings: { hasCompletedOnboarding: false, setupVersion: 0, callAudioPromptSeen: false },
+        permissionStatus: { microphone: "granted", screen: "granted" },
+      });
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+
+      await user.click(screen.getByRole("switch", { name: "Save call audio" }));
+      expect(screen.getByText("Off: Yui transcribes but keeps no audio.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Skipping keeps it off. You can turn it on later in Settings."),
+      ).toBeInTheDocument();
+      await user.click(continueButton());
+
+      await screen.findByRole("heading", { name: "What would you like help with?" });
+      expect(state.settings.callAudioPromptSeen).toBe(true);
+      expect(state.settings.saveCallAudio).toBe(false);
+      expect(state.settings.callAudioConsentAcknowledged).toBe(false);
+    });
+
+    it("Back leaves the stage without answering, so nothing is written", async () => {
+      const user = userEvent.setup();
+      const update = vi.spyOn(window.api.settings, "update");
+      renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
+      await reach(user, "audio");
+      update.mockClear();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+
+      expect(currentStage()).toContain("Get ready");
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("a replay after the question was answered starts the switch on the saved choice", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ permissionStatus: { microphone: "granted", screen: "granted" } });
+      renderWithProviders(<SetupWizard mode="replay" onClose={vi.fn()} />, {
+        ...DEFAULT_SETTINGS,
+        answers: answersFor("local-llama"),
+        callAudioPromptSeen: true,
+        saveCallAudio: false,
+      });
+      await user.click(screen.getByRole("button", { name: /Save call audio/ }));
+
+      expect(screen.getByRole("switch", { name: "Save call audio" })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+    });
+  });
+
+  describe("Stage 4, First conversation", () => {
     it("needs a name to create a thread, and examples and the template follow the use case", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
@@ -858,6 +1005,8 @@ describe("SetupWizard", () => {
       const update = vi.spyOn(window.api.settings, "update");
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");
+      // The call-audio stage answered itself on the way; what follows writes nothing more.
+      update.mockClear();
 
       await user.type(
         screen.getByLabelText("Is there a conversation you want to keep coming back to?"),
@@ -944,6 +1093,8 @@ describe("SetupWizard", () => {
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
       await reach(user, "conversation");
+      // The call-audio stage answered itself on the way; what follows writes nothing more.
+      update.mockClear();
       await user.click(screen.getByRole("button", { name: "Try a practice call" }));
       expect(update).not.toHaveBeenCalled();
 
@@ -988,6 +1139,8 @@ describe("SetupWizard", () => {
       const update = vi.spyOn(window.api.settings, "update");
       renderWithProviders(<SetupWizard mode="first-run" onClose={vi.fn()} />, FRESH);
       await reach(user, "conversation");
+      // The call-audio stage answered itself on the way; what follows writes nothing more.
+      update.mockClear();
       await user.click(screen.getByRole("button", { name: "Try a practice call" }));
 
       await user.click(screen.getByRole("button", { name: "Back to setup" }));
@@ -999,10 +1152,10 @@ describe("SetupWizard", () => {
     it("keeps the practice call open with the reason when saving the setup fails", async () => {
       const user = userEvent.setup();
       installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
-      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk full"));
       const onClose = vi.fn();
       renderWithProviders(<SetupWizard mode="first-run" onClose={onClose} />, FRESH);
       await reach(user, "conversation");
+      vi.spyOn(window.api.settings, "update").mockRejectedValue(new Error("disk full"));
       await user.click(screen.getByRole("button", { name: "Try a practice call" }));
 
       await user.click(screen.getByRole("button", { name: "Skip, go to Home" }));
@@ -1060,7 +1213,7 @@ describe("SetupWizard", () => {
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
       await selectOption(user, screen.getByRole("combobox", { name: "Listen to" }), "system");
       await user.click(screen.getByRole("button", { name: "Keep as is" }));
-      expect(currentStage()).toContain("First conversation");
+      expect(currentStage()).toContain("Save call audio");
       await user.click(screen.getByRole("button", { name: /Get ready/ }));
       expectSelectValue(screen.getByRole("combobox", { name: "Listen to" }), "both");
 

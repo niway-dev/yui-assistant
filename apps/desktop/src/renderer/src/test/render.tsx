@@ -47,6 +47,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   saveCallAudio: false,
   callAudioConsentAcknowledged: false,
   callAudioRetentionDays: 30,
+  // A settled person: the call-audio question was already put to them and the
+  // rail's first-save note already dismissed, so neither one-time surface
+  // covers a test about something else. Tests of those surfaces set `false`.
+  callAudioPromptSeen: true,
+  callAudioFirstStartNoteSeen: true,
 };
 
 /**

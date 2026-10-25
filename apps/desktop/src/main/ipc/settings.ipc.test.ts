@@ -144,6 +144,8 @@ describe("settings IPC — settings:update", () => {
       saveCallAudio: true,
       callAudioConsentAcknowledged: true,
       callAudioRetentionDays: 90,
+      callAudioPromptSeen: true,
+      callAudioFirstStartNoteSeen: true,
     };
     const patch: Partial<AppSettings> = Object.fromEntries(
       SETTINGS_PATCH_FIELDS.map((field) => [field, valueFor[field]]),
