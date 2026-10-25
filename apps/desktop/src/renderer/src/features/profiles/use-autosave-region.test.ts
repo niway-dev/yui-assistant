@@ -249,4 +249,116 @@ describe("useAutosaveRegion", () => {
       expect(result.current.state).toBe("saved");
     });
   });
+
+  describe("same-tick flush, unmount, serialising, dirty", () => {
+    type Save = (value: Draft) => Promise<ProfileOperationResult<Draft>>;
+    const initial: Draft = { name: "x", model: "", revision: "r1" };
+
+    it("update then flush in the same tick saves the patched draft", async () => {
+      const save = vi.fn<Save>(async (value) => ({ ok: true, value }));
+      const { result } = renderHook(() =>
+        useAutosaveRegion<Draft>({ initialValue: initial, save }),
+      );
+
+      await act(async () => {
+        result.current.update({ name: "patched" });
+        await result.current.flush();
+      });
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0]![0].name).toBe("patched");
+      expect(result.current.draft.name).toBe("patched");
+    });
+
+    it("writes a pending edit once when the region unmounts", async () => {
+      const save = vi.fn<Save>(async (value) => ({ ok: true, value }));
+      const { result, unmount } = renderHook(() =>
+        useAutosaveRegion<Draft>({ initialValue: initial, save }),
+      );
+
+      act(() => result.current.update({ name: "late edit" }));
+      unmount();
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0]![0].name).toBe("late edit");
+    });
+
+    it("does not save on unmount when nothing is pending", () => {
+      const save = vi.fn<Save>(async (value) => ({ ok: true, value }));
+      const { unmount } = renderHook(() =>
+        useAutosaveRegion<Draft>({ initialValue: initial, save }),
+      );
+      unmount();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("runs a second save after the first, with the revision the first returned", async () => {
+      const releases: Array<() => void> = [];
+      const save = vi.fn<Save>(
+        (value) =>
+          new Promise((resolve) => {
+            releases.push(() =>
+              resolve({ ok: true, value: { ...value, revision: `r${releases.length + 1}` } }),
+            );
+          }),
+      );
+      const { result } = renderHook(() =>
+        useAutosaveRegion<Draft>({
+          initialValue: initial,
+          save,
+          rebase: (local, saved) => ({ ...local, revision: saved.revision }),
+        }),
+      );
+
+      let first!: Promise<void>;
+      let second!: Promise<void>;
+      act(() => {
+        result.current.update({ name: "one" });
+        first = result.current.flush();
+      });
+      act(() => {
+        result.current.update({ name: "two" });
+        second = result.current.flush();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      // Only the first write is in flight; the second waits for it.
+      expect(save).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        releases[0]!();
+        await first;
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(save.mock.calls[1]![0]).toEqual({ name: "two", model: "", revision: "r2" });
+      await act(async () => {
+        releases[1]!();
+        await second;
+      });
+      expect(result.current.state).toBe("saved");
+      expect(result.current.draft.name).toBe("two");
+    });
+
+    it("reports dirty from an edit until its save starts", async () => {
+      const save = vi.fn<Save>(async (value) => ({ ok: true, value }));
+      const { result } = renderHook(() =>
+        useAutosaveRegion<Draft>({ initialValue: initial, save }),
+      );
+      expect(result.current.dirty).toBe(false);
+
+      act(() => result.current.update({ name: "y" }));
+      expect(result.current.dirty).toBe(true);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(800);
+      });
+      expect(result.current.dirty).toBe(false);
+      expect(result.current.state).toBe("saved");
+    });
+  });
 });

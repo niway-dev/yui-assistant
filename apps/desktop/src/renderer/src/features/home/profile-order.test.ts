@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lastUsedByProfile, orderByRecent } from "./profile-order";
 
-const profile = (slug: string) => ({ slug, name: slug, confidential: false });
+const profile = (slug: string) => ({ slug, name: slug, confidential: false, noteCount: 0 });
 
 describe("orderByRecent", () => {
   it("puts the most recently used profile first and keeps unused ones in list order after", () => {

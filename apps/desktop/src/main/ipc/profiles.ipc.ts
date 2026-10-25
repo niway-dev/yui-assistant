@@ -289,6 +289,7 @@ function toProfileSummaryDto(summary: ProfileSummary): ProfileSummaryDto {
     confidential: summary.confidential,
     model: summary.model,
     icon: summary.icon,
+    noteCount: summary.noteCount,
     audioSaving: summary.audioSaving,
   };
 }

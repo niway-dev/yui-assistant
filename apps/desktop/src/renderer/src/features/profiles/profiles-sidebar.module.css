@@ -1,0 +1,168 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 264px;
+  width: 264px;
+  min-height: 0;
+  padding: 1.25rem 0.75rem 1rem 1.25rem;
+  border-right: 1px solid var(--ov-line);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+}
+
+.newButton {
+  height: 30px;
+  background: var(--ov-quiet);
+}
+
+.newIcon {
+  width: 14px;
+  height: 14px;
+}
+
+.hint {
+  margin: 0.375rem 0 0.75rem;
+  color: var(--ov-t3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.createForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.createError {
+  margin: 0;
+  color: var(--status-danger);
+  font-size: 12px;
+}
+
+.search {
+  position: relative;
+  flex: 0 0 auto;
+  margin-bottom: 0.625rem;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+  color: var(--ov-t3);
+  pointer-events: none;
+}
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 30px;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-plane);
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.searchInput::placeholder {
+  color: var(--ov-t3);
+}
+
+.searchInput:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.rows {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.note {
+  margin: 0.5rem 0.25rem;
+  color: var(--ov-t3);
+  font-size: 12.5px;
+}
+
+.row {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--foreground);
+  text-align: left;
+  cursor: default;
+}
+
+.row:hover {
+  background: var(--ov-plane);
+}
+
+.rowSelected,
+.rowSelected:hover {
+  border-color: var(--ov-border);
+  background: var(--ov-quiet);
+}
+
+.rowName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.rowIcon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: var(--ov-t2);
+}
+
+.rowNameText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lock {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--ov-t3);
+}
+
+.rowMeta {
+  padding-left: 23px;
+  color: var(--ov-t3);
+  font-size: 12px;
+}

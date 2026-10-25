@@ -13,63 +13,107 @@ you can still open by hand."
 
 - Sidebar → "Profiles".
 - Home → "New profile" card or "Create your first profile" (opens with the
-  create form showing and focused).
+  "+ New" name field showing and focused).
 - During a session, the rail's "Open profile" arrow brings the base app
   forward — but the editor is **read-only while a session runs**: every
   mutating call returns a `locked` error (`profiles:is-locked`,
   `registerProfilesIpc`'s `isSessionActive`). The UI shows main's message in
   the save status.
 
-## Layout
+## Layout (Settings v2 design, 2026-10-24)
 
-`features/profiles/profiles-page.tsx`, `ProfilesPage`; the editor is
-`profile-editor.tsx`, `ProfileEditor` → `ProfileEditorForm`.
+`features/profiles/profiles-page.tsx`, `ProfilesPage`: two columns that fill
+the content column and scroll on their own — the list (`profiles-sidebar.tsx`)
+on the left, the editor (`profile-editor.tsx`, `ProfileEditor` →
+`ProfileEditorForm`) on the right. The first profile is selected when none is.
 
 **Empty state** (no profiles and not composing): Yui's face, "No profiles yet",
 "A profile is a call you have more than once. Yui keeps its notes, its
-checklist and what was left open.", buttons "Create profile" (reveals the form)
-and "Start a quick call instead" (back to Home).
+checklist and what was left open.", buttons "Create profile" (reveals the name
+field) and "Start a quick call instead" (back to Home).
 
-**List card** "Profiles": one button per profile (its icon, name, "Confidential"
-badge when set), the selected one highlighted; below it the create form — a text
-field "New profile name" and a "New profile" button; a creation error shows
-under it ("a profile with slug … already exists" for a colliding name, from
-main). Creating selects the new profile.
+**Left column** (264px, right hairline): "Profiles" and a quiet "+ New" button;
+the hint "How Yui helps in a kind of call. Pick one before you start."; an
+in-DOM search box "Search profiles" (case-insensitive, by name; "No profile
+matches “\{query\}”." when nothing does); one button per profile: its icon, its
+name, a lock glyph (named "Confidential") when confidential, and a meta line —
+"\{n\} calls · last \{date\} · \{m\} files" from the session history
+(`useSessionHistory`, latest `startedAt` per slug) and the summary's
+`noteCount` (omitted at 0), or "Not used yet". "+ New" opens an inline name
+field ("New profile name", "New profile"); a creation error shows under it
+("a profile with slug … already exists" for a colliding name, from main).
+Creating selects the new profile and closes the field.
 
 **Editor** for the selected profile, remounted fresh per slug so no state leaks
 between profiles:
 
-1. Card **"Profile"** — "Name, model and instructions live in one document —
-   they save together." A save status line ("Saving…", "Saved \{time\}", "Save
-   failed: \{error\}"). Fields: "Name" (text), "Folder (never changes)" (the
-   slug, read-only), "Icon" (a row of eight in-DOM toggles — Folder, People,
-   Work, Study, Presentation, Deal, Conversation, Code — "Shown on the
-   profile's card on Home."; the stored one is pressed, Folder when none is
-   stored, none when the file holds a value the app does not know, which it
-   keeps until one is picked; a click saves through the document's own
-   debounce), "Model override" (text, placeholder "Use the app
-   default"; a value that is neither a known local catalog id nor a
-   `gemini-*`/`gpt-*`/`claude-*` id shows "This doesn't match a local
-   reasoning model id — fine if it names a Gemini model, but check for a typo
-   if you meant local reasoning."), a checkbox "Confidential — never send this
-   profile to the cloud", and "Instructions" (textarea).
-   Also in this card, **"Save audio"** (an in-DOM segmented control: "Use
-   default", "Always", "Never"; stored as `audioSaving` in the profile's
-   frontmatter, absent meaning "Use default"). "Use default" follows Settings ›
-   Audio and screen › "Save call audio"; "Always" saves audio for calls on this
-   profile; "Never" does not, and wins over the global switch. Useful for
-   sensitive profiles. Design of ADR-0081; not verified live.
-2. Card **"Checklist"** — "One item per line — what you must not forget to say
-   or ask." A textarea, one bullet per line, with its own save status.
-3. Card **"Notes"** — "Your own notes, CV, figures and decisions — read whole by
-   the assistant." One editor per note (`note-editor.tsx`: content textarea,
-   save status, "Delete note" with the confirm "Delete this note?" / "\{filename\}
-   will be removed from this profile. This cannot be undone."), then a form
-   "New note filename (e.g. cv.md)" + "Add note". A name without `.md` gets it
-   appended.
-4. **"Delete profile"** (danger) → confirm "Delete this profile?" / "\{name\} and
-   everything in its folder — notes, checklist, history — will be removed. This
-   cannot be undone."
+- **Header**: the profile's icon as a 32px button that opens the in-DOM icon
+  picker (eight toggles — Folder, People, Work, Study, Presentation, Deal,
+  Conversation, Code; the stored one pressed, Folder when none is stored, none
+  when the file holds a value the app does not know, which it keeps until one is
+  picked); the name as a borderless input with a dashed underline (placeholder
+  "Profile name"); a status pill mirroring the document's autosave region —
+  "Saved" (green, check), "Saving…", "Unsaved" (amber, while the name is empty),
+  "Save failed" (red), "Changed on disk" (amber, in conflict); and a "More"
+  ellipsis button opening an in-DOM menu (`profile-menu.tsx`, closed by Escape,
+  an outside click or an item): "Duplicate", "Start a call with this profile",
+  "Delete profile" (red). Under it the usage line "Used in \{n\} calls · last
+  \{date\}" or "Not used yet".
+  - **Duplicate** creates "\{name\} copy" with the same confidential flag,
+    model, icon and instructions, then copies the checklist and every note, and
+    selects the copy; a `collision` (the copy name exists) shows main's message.
+  - **Start a call with this profile** hands the slug to Home through the setup
+    handoff store (`features/onboarding/setup-handoff.ts`): the base app switches
+    to Home with that profile selected.
+  - **Delete profile** → confirm "Delete this profile?" / "\{name\} and
+    everything in its folder — notes, checklist, history — will be removed. This
+    cannot be undone."
+- **"How Yui should help"**: the instructions textarea (placeholder "Purpose,
+  priorities, approach, what to avoid."), under it "Sent with every answer in
+  this profile." and a mono "\{n\} chars".
+- **"Reference material"** (`reference-material.tsx`) with "+ Add Markdown
+  file": one row per `context/*.md` note — file glyph, mono filename, its size
+  ("812 B", "4 KB"), "Edit" (expands the note's own editor inline, its own
+  autosave region and save status; "Done" collapses it) and an × "Delete note
+  \{filename\}" → confirm "Delete this note?" / "“\{filename\}” will be
+  removed from this profile. This cannot be undone." Empty: a dashed drop zone
+  "Drop a .md file here, or click to add. Only Markdown for now." Adding opens
+  an inline field ("Filename, e.g. cv.md"; a name without `.md` gets it
+  appended) and opens the new note for editing. The list accepts dropped `.md`
+  files (read in the renderer, created with their content); another type shows
+  "Only .md files can be added."
+- **"Checklist template"** (`checklist-template.tsx`), "Each session gets its
+  own copy.": one row per item — a decorative grip, a borderless text input,
+  "Move up" / "Move down" (disabled at the ends), "Remove item"; last row "Add
+  an item and press Enter". Items are the lines of `checklist.md` (`-` or `*`
+  bullets, an optional `[ ]`/`[x]` marker stripped) and serialize back as "- item"
+  lines through the checklist's own autosave region.
+- **"Answers for this profile"** card (`profile-answers-card.tsx`): a two-way
+  control "Same as Settings" | "This Mac" over the `model` override — no
+  override presses the first ("Follows Settings → Answers."), a local catalog id
+  presses the second ("Answers for calls with this profile run on This Mac.";
+  choosing it writes the app's current local model id), a cloud id presses
+  neither ("Pinned to \{model\}, a cloud model id set in the override below.");
+  disabled while confidential ("Locked to This Mac by the restriction below.").
+  Row "Model override" (placeholder "Use the app default"; the typo note "This
+  doesn't match a local reasoning model id — fine if it names a Gemini model,
+  but check for a typo if you meant local reasoning." for a value that is
+  neither a catalog id nor `gemini-*`/`gpt-*`/`claude-*`). Row "Keep on this
+  Mac" — the confidential switch, with a green "Restricted" pill when on —
+  "Answers never leave this Mac for calls with this profile, whatever Settings
+  says." Row **"Save audio"** (a two-way-plus-one control "Use default" |
+  "Always" | "Never"; stored as `audioSaving` in the profile's frontmatter,
+  absent meaning "Use default"): "Use default" follows Settings › Audio and
+  screen › "Save call audio"; "Always" saves audio for calls on this profile;
+  "Never" does not, and wins over the global switch. Design of ADR-0081; not
+  verified live.
+- **Footer** (top hairline): "Changes save as you type and apply to new
+  sessions.", or "Give the profile a name to save it." while the name is empty,
+  plus the save error text when a write failed.
+
+Not built from the design: a "Default profile" switch (the product has no
+default profile) and "Export as Markdown". The design's explicit Save / Discard
+buttons were not adopted either: autosave (below) is the product's decision.
 
 ## Autosave and conflicts
 
@@ -80,7 +124,8 @@ erase a newer field (D30). Every read returns a `revision` fingerprint; every
 write sends `expectedRevision`, and main rejects a mismatch with
 `revision-conflict` and the current on-disk value.
 
-In conflict the fields disable and a banner says "This profile changed outside
+In conflict the fields disable, the header pill says "Changed on disk" and a
+banner says "This profile changed outside
 the app. Your unsaved changes are safe — reload to see the current version, or
 copy your draft first." (variants for the checklist and a note), with "Reload
 from disk" and "Copy my draft" (clipboard). Other error kinds: `invalid`

@@ -1,16 +1,20 @@
 .page {
   display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The editor scrolls on its own, beside the sidebar's own scrolling list. */
+.editorColumn {
+  display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 1rem;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
-.hint {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-/* A loading hint paired with Yui's `looking` face — same text as `.hint`,
+/* A loading hint paired with Yui's `looking` face — muted body text,
    laid out as a small centered row instead of bare text. */
 .loadingHint {
   display: flex;
@@ -19,69 +23,6 @@
   margin: 0;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
-}
-
-.list {
-  list-style: none;
-  margin: 0 0 0.75rem;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.listItem {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--foreground);
-  text-align: left;
-  cursor: default;
-}
-
-.listItem:hover {
-  background: var(--ov-quiet);
-}
-
-.listItemName {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.listItemIcon {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  color: var(--muted-foreground);
-}
-
-/* Selection is a state, not an action: a white-alpha lift, not the accent. */
-.listItemActive {
-  border-color: var(--ov-line);
-  background: var(--ov-card-raised);
-}
-
-/*
- * Confidential is a constraint on where the profile may run, not a fault, so
- * it reads as a tag on a tint of its hue rather than as red text.
- */
-.confidentialBadge {
-  padding: 0.0625rem 0.375rem;
-  border-radius: var(--radius-pill);
-  background: var(--status-warn-quiet);
-  color: var(--status-warn);
-  font-size: 0.625rem;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .addNoteForm {
@@ -355,8 +296,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  flex: 1 1 auto;
   gap: 0.75rem;
-  min-height: 60vh;
+  min-height: 0;
   padding: 2.5rem;
   text-align: center;
 }

@@ -140,6 +140,23 @@ describe("registerProfilesIpc — notes the person named by hand", () => {
   });
 });
 
+describe("registerProfilesIpc — profiles:list noteCount", () => {
+  it("reports the number of context notes a profile holds", async () => {
+    await invoke("profiles:create", { name: "Interview" });
+    await invoke("profiles:create", { name: "Empty" });
+    const dir = join(profilesRoot, "interview", "context");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "cv.md"), "one");
+    await writeFile(join(dir, "goals.md"), "two");
+
+    const summaries = await invoke<ProfileSummaryDto[]>("profiles:list");
+    expect(summaries.map((s) => [s.slug, s.noteCount])).toEqual([
+      ["empty", 0],
+      ["interview", 2],
+    ]);
+  });
+});
+
 describe("registerProfilesIpc — full round trip through the registered handlers", () => {
   it("create -> list -> get -> update-document -> update-checklist -> update-note -> delete-note -> delete", async () => {
     const created = await invoke<ProfileOperationResult<ProfileDocumentDto>>("profiles:create", {

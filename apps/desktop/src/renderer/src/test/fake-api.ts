@@ -1070,6 +1070,7 @@ export function installFakeApi(
             confidential: record.document.confidential,
             model: record.document.model,
             icon: record.document.icon,
+            noteCount: record.notes.length,
             audioSaving: record.document.audioSaving,
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),

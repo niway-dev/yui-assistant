@@ -1,23 +1,24 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { Plus } from "lucide-react";
+import type { ProfileOperationResult } from "@shared/types";
+import { useSessionHistory } from "@renderer/features/history/use-session-history";
+import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { Button } from "@renderer/ui/button";
-import { Card } from "@renderer/ui/card";
-import { TextField } from "@renderer/ui/text-field";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { ProfileEditor } from "./profile-editor";
+import { ProfilesSidebar, type ProfileUsage } from "./profiles-sidebar";
 import { useProfiles } from "./use-profiles";
-import { ProfileIconGlyph } from "./profile-icon";
 import styles from "./profiles.module.css";
 
 /**
- * The profile list, "New profile" form, and the editor for whichever
- * profile is selected — all visible at once, side by side, rather than a
- * modal over the list (D30's own rejected alternative: "a modal editor over
- * a profile list... hides the other profiles while you work").
+ * Two columns that scroll on their own: the profile list on the left and the
+ * editor for the selected profile on the right, so the other profiles stay in
+ * view while you work on one (D30's rejected alternative: a modal editor over
+ * the list). `BaseApp` mounts this page in the `fill` layout.
  */
 export interface ProfilesPageProps {
-  /** Open with the create form showing — Home's "New profile" and "Create your first profile" land here. */
+  /** Open with the create field showing — Home's "New profile" and "Create your first profile" land here. */
   startCreating?: boolean;
   /** The empty state's "Start a quick call instead": back to Home, where the quick call lives. */
   onOpenHome?: () => void;
@@ -26,39 +27,52 @@ export interface ProfilesPageProps {
 export function ProfilesPage({ startCreating = false, onOpenHome }: ProfilesPageProps) {
   const t = useTranslations();
   const { profiles, loading, createProfile, refresh } = useProfiles();
+  const { sessions } = useSessionHistory();
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [newProfileName, setNewProfileName] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-  // With no profiles the page is an empty state (design 3i) until the person
-  // chooses to create one; the form is then the same one the list page uses.
+  // With no profiles the page is an empty state until the person chooses to
+  // create one; the sidebar's inline field is then the create form.
   const [composing, setComposing] = useState(startCreating);
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (composing) nameInputRef.current?.focus();
-  }, [composing]);
 
-  const handleCreate = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    const name = newProfileName.trim();
-    if (!name) return;
-
-    setCreating(true);
-    setCreateError(null);
-    const result = await createProfile({ name });
-    setCreating(false);
-
-    if (result.ok) {
-      setNewProfileName("");
-      setSelectedSlug(result.value.slug);
-    } else {
-      setCreateError(result.error.message);
+  const usage = useMemo(() => {
+    const map = new Map<string, ProfileUsage>();
+    for (const session of sessions) {
+      const previous = map.get(session.profileSlug);
+      map.set(session.profileSlug, {
+        calls: (previous?.calls ?? 0) + 1,
+        lastAt: Math.max(previous?.lastAt ?? 0, session.startedAt),
+      });
     }
+    return map;
+  }, [sessions]);
+
+  // The design always shows an editor: until the person picks one, the first
+  // profile (the list's own name order) is the selected one.
+  const activeSlug =
+    selectedSlug !== null && profiles.some((profile) => profile.slug === selectedSlug)
+      ? selectedSlug
+      : (profiles[0]?.slug ?? null);
+
+  const handleCreate = async (name: string): Promise<ProfileOperationResult<{ slug: string }>> => {
+    const result = await createProfile({ name });
+    if (result.ok) setSelectedSlug(result.value.slug);
+    return result;
   };
 
   const handleDeleted = (): void => {
-    setSelectedSlug(null);
-    void refresh();
+    void refresh().then(() => setSelectedSlug(null));
+  };
+
+  // Refresh first: selecting a slug the list does not hold yet would fall back
+  // to the first profile and remount the editor in between (as handleDeleted).
+  const handleDuplicated = (slug: string): void => {
+    void refresh().then(() => setSelectedSlug(slug));
+  };
+
+  // BaseApp watches the handoff: it switches to Home, and Home applies the
+  // profile and clears it. A fresh object each time, so a second start with
+  // the same slug still navigates.
+  const handleStartCall = (slug: string): void => {
+    useSetupHandoff.getState().set({ kind: "profile", slug });
   };
 
   if (!loading && profiles.length === 0 && !composing) {
@@ -84,59 +98,28 @@ export function ProfilesPage({ startCreating = false, onOpenHome }: ProfilesPage
 
   return (
     <div className={styles.page}>
-      <Card title={t("profiles.title")} description={t("profiles.description")}>
-        {loading && profiles.length === 0 ? (
-          <p className={styles.loadingHint}>
-            <YuiFace state="looking" size={28} />
-            {t("profiles.loading")}
-          </p>
-        ) : profiles.length === 0 ? (
-          <p className={styles.hint}>{t("profiles.empty")}</p>
-        ) : (
-          <ul className={styles.list}>
-            {profiles.map((profile) => (
-              <li key={profile.slug}>
-                <button
-                  type="button"
-                  className={[
-                    styles.listItem,
-                    profile.slug === selectedSlug && styles.listItemActive,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  aria-current={profile.slug === selectedSlug ? "true" : undefined}
-                  onClick={() => setSelectedSlug(profile.slug)}
-                >
-                  <span className={styles.listItemName}>
-                    <ProfileIconGlyph icon={profile.icon} className={styles.listItemIcon} />
-                    {profile.name}
-                  </span>
-                  {profile.confidential && (
-                    <span className={styles.confidentialBadge}>
-                      {t("profiles.confidentialBadge")}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form className={styles.addNoteForm} onSubmit={(event) => void handleCreate(event)}>
-          <TextField
-            ref={nameInputRef}
-            placeholder={t("profiles.newProfilePlaceholder")}
-            value={newProfileName}
-            onChange={(event) => setNewProfileName(event.target.value)}
+      <ProfilesSidebar
+        profiles={profiles}
+        loading={loading}
+        selectedSlug={activeSlug}
+        onSelect={setSelectedSlug}
+        onCreate={handleCreate}
+        startCreating={composing}
+        usage={usage}
+      />
+      <div className={styles.editorColumn}>
+        {activeSlug && (
+          <ProfileEditor
+            key={activeSlug}
+            slug={activeSlug}
+            usage={usage.get(activeSlug) ?? null}
+            onDeleted={handleDeleted}
+            onDuplicated={handleDuplicated}
+            onSaved={() => void refresh()}
+            onStartCall={handleStartCall}
           />
-          <Button type="submit" variant="primary" disabled={creating}>
-            {t("profiles.newProfile")}
-          </Button>
-        </form>
-        {createError && <p className={styles.saveStatusError}>{createError}</p>}
-      </Card>
-
-      {selectedSlug && <ProfileEditor slug={selectedSlug} onDeleted={handleDeleted} />}
+        )}
+      </div>
     </div>
   );
 }

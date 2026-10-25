@@ -11,6 +11,10 @@ export interface NoteEditorProps {
   slug: string;
   note: ProfileNoteDto;
   onDeleted: (filename: string) => void;
+  /** Called with the saved note (content + new revision) after every successful save. */
+  onSaved?: (note: ProfileNoteDto) => void;
+  /** Inside a list row: no filename and no delete button, the row owns both. */
+  embedded?: boolean;
 }
 
 /**
@@ -18,20 +22,23 @@ export interface NoteEditorProps {
  * its own "Saving… / Saved HH:MM / Save failed" state), independent of
  * every other note and of `profile.md`'s own document region.
  */
-export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
+export function NoteEditor({ slug, note, onDeleted, onSaved, embedded = false }: NoteEditorProps) {
   const t = useTranslations();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const region = useAutosaveRegion<ProfileNoteDto>({
     initialValue: note,
-    save: (value): Promise<ProfileOperationResult<ProfileNoteDto>> =>
-      window.api.profiles.updateNote({
+    save: async (value): Promise<ProfileOperationResult<ProfileNoteDto>> => {
+      const result = await window.api.profiles.updateNote({
         slug,
         filename: value.filename,
         content: value.content,
         expectedRevision: value.revision,
-      }),
+      });
+      if (result.ok) onSaved?.(result.value);
+      return result;
+    },
   });
 
   const handleDelete = async (): Promise<void> => {
@@ -56,16 +63,18 @@ export function NoteEditor({ slug, note, onDeleted }: NoteEditorProps) {
   return (
     <div className={styles.noteEditor}>
       <div className={styles.noteHeader}>
-        <span className={styles.noteFilename}>{note.filename}</span>
+        {embedded ? <span /> : <span className={styles.noteFilename}>{note.filename}</span>}
         <div className={styles.noteHeaderRight}>
           <SaveStatus
             state={region.state}
             lastSavedAt={region.lastSavedAt}
             errorMessage={region.errorMessage}
           />
-          <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
-            {t("profiles.deleteNote")}
-          </Button>
+          {!embedded && (
+            <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
+              {t("profiles.deleteNote")}
+            </Button>
+          )}
         </div>
       </div>
 

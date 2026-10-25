@@ -38,13 +38,15 @@ export interface AutosaveRegion<T> {
   /** Merges `patch` into the draft and (re)schedules a debounced save. No-op while `state === "conflict"`. */
   update: (patch: Partial<T>) => void;
   state: AutosaveState;
+  /** True from an edit until the save that carries it starts: the edit exists only in memory. */
+  dirty: boolean;
   lastSavedAt: number | null;
   errorMessage: string | null;
   /** The on-disk value a revision conflict returned — populated only while `state === "conflict"`. */
   conflictCurrent: T | null;
   /** Discards the local draft, adopts `conflictCurrent` as the new draft/revision, and un-freezes the region. */
   reloadFromDisk: () => void;
-  /** Saves immediately, bypassing the debounce — used on blur/unmount so a very recent edit is never silently lost. */
+  /** Saves immediately, bypassing the debounce — used on blur so a very recent edit is never silently lost. */
   flush: () => Promise<void>;
 }
 
@@ -52,6 +54,12 @@ export interface UseAutosaveRegionParams<T> {
   initialValue: T;
   save: (value: T) => Promise<ProfileOperationResult<T>>;
   debounceMs?: number;
+  /**
+   * How to adopt a saved value when the person kept typing while the save was
+   * in flight: take what the save settled (revision) without erasing the newer
+   * edits. Without it the saved value replaces the draft.
+   */
+  rebase?: (local: T, saved: T) => T;
 }
 
 const DEFAULT_DEBOUNCE_MS = 800;
@@ -61,81 +69,153 @@ export function useAutosaveRegion<T>(params: UseAutosaveRegionParams<T>): Autosa
 
   const [draft, setDraft] = useState<T>(params.initialValue);
   const [state, setState] = useState<AutosaveState>("idle");
+  const [dirty, setDirty] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [conflictCurrent, setConflictCurrent] = useState<T | null>(null);
 
+  // The draft lives in a ref first and in state second: update() merges here
+  // synchronously, so a flush() in the same tick saves the patched draft.
   const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const editVersionRef = useRef(0);
+  const conflictRef = useRef<T | null>(null);
   const frozenRef = useRef(false);
+  const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRef = useRef(0);
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
   const saveRef = useRef(save);
   saveRef.current = save;
+  const rebaseRef = useRef(params.rebase);
+  rebaseRef.current = params.rebase;
 
-  const performSave = useCallback(async () => {
+  const run = useCallback(async () => {
     if (frozenRef.current) return;
-    setState("saving");
+    const live = (fn: () => void): void => {
+      if (mountedRef.current) fn();
+    };
+    live(() => {
+      setDirty(false);
+      setState("saving");
+    });
+    const versionAtStart = editVersionRef.current;
     try {
       const result = await saveRef.current(draftRef.current);
       if (result.ok) {
-        setDraft(result.value);
-        setState("saved");
-        setLastSavedAt(Date.now());
-        setErrorMessage(null);
+        const edited = editVersionRef.current !== versionAtStart;
+        const next =
+          edited && rebaseRef.current
+            ? rebaseRef.current(draftRef.current, result.value)
+            : result.value;
+        draftRef.current = next;
+        live(() => {
+          setDraft(next);
+          setState(edited ? "idle" : "saved");
+          setLastSavedAt(Date.now());
+          setErrorMessage(null);
+        });
       } else if (result.error.kind === "revision-conflict") {
         frozenRef.current = true;
-        setConflictCurrent(result.current ?? null);
-        setState("conflict");
+        conflictRef.current = result.current ?? null;
+        live(() => {
+          setConflictCurrent(result.current ?? null);
+          setState("conflict");
+        });
       } else {
-        setErrorMessage(result.error.message);
-        setState("error");
+        const message = result.error.message;
+        live(() => {
+          setErrorMessage(message);
+          setState("error");
+        });
       }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
-      setState("error");
+      const message = error instanceof Error ? error.message : String(error);
+      live(() => {
+        setErrorMessage(message);
+        setState("error");
+      });
     }
   }, []);
 
-  const clearTimer = (): void => {
+  // Saves are chained: one requested while another is in flight runs after it,
+  // with the draft and revision as they are by then, never the stale ones.
+  const performSave = useCallback((): Promise<void> => {
+    // Idle chain: start right away, so "saving" shows in the same tick.
+    // `busyRef` counts requested-but-unfinished saves, queued ones included.
+    const idle = busyRef.current === 0;
+    busyRef.current += 1;
+    const next = (idle ? run() : chainRef.current.then(run)).finally(() => {
+      busyRef.current -= 1;
+    });
+    chainRef.current = next;
+    return next;
+  }, [run]);
+
+  const clearTimer = useCallback((): void => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
   const update = useCallback(
     (patch: Partial<T>) => {
       if (frozenRef.current) return;
-      setDraft((current) => ({ ...current, ...patch }));
+      const next = { ...draftRef.current, ...patch };
+      draftRef.current = next;
+      editVersionRef.current += 1;
+      setDraft(next);
       setState("idle");
+      setDirty(true);
       clearTimer();
-      timerRef.current = setTimeout(() => void performSave(), debounceMs);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        void performSave();
+      }, debounceMs);
     },
-    [debounceMs, performSave],
+    [clearTimer, debounceMs, performSave],
   );
 
   const flush = useCallback(async () => {
     clearTimer();
     await performSave();
-  }, [performSave]);
+  }, [clearTimer, performSave]);
 
-  useEffect(() => clearTimer, []);
+  // Unmount (profile switch, Start a call, page change): a pending debounced
+  // edit is written once, fire-and-forget, instead of being lost.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timerRef.current) {
+        clearTimer();
+        void performSave();
+      }
+    };
+  }, [clearTimer, performSave]);
 
   const reloadFromDisk = useCallback(() => {
-    setConflictCurrent((current) => {
-      if (current === null) return current;
-      frozenRef.current = false;
-      setDraft(current);
-      setState("saved");
-      setLastSavedAt(Date.now());
-      return null;
-    });
+    const current = conflictRef.current;
+    if (current === null) {
+      // The file is gone or unreadable: nothing to adopt, so unfreeze and let
+      // the caller re-read it.
+      return;
+    }
+    conflictRef.current = null;
+    frozenRef.current = false;
+    draftRef.current = current;
+    setConflictCurrent(null);
+    setDraft(current);
+    setDirty(false);
+    setState("saved");
+    setLastSavedAt(Date.now());
   }, []);
 
   return {
     draft,
     update,
     state,
+    dirty,
     lastSavedAt,
     errorMessage,
     conflictCurrent,
