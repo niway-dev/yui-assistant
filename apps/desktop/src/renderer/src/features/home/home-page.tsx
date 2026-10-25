@@ -1,5 +1,5 @@
 import { UpdateReadyBanner } from "@renderer/features/updates/update-ready-banner";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
   AudioLines,
@@ -48,6 +48,7 @@ import { useSession } from "@renderer/features/session/session-context";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import { BringPanel, type BringSnapshot } from "./bring-panel";
+import { CallAudioPromptSheet, shouldPromptForCallAudio } from "./call-audio-prompt";
 import { checklistLines } from "./checklist-lines";
 import { useContinueSuggestion } from "./continue-suggestion";
 import styles from "./home.module.css";
@@ -109,7 +110,7 @@ function CallTile({
 }: {
   icon: LucideIcon;
   label: string;
-  value: string;
+  value: ReactNode;
   tone: TileTone;
   onClick: () => void;
   testId: string;
@@ -240,6 +241,10 @@ export function HomePage({
   // OS lists it, else the tile says only the mode.
   const { settings: storedSettings } = useSettings();
   const audioInputs = useAudioInputs();
+  // The one-time call-audio sheet, for people who finished setup before the
+  // wizard asked. Closed locally the moment it is answered.
+  const [callAudioPromptClosed, setCallAudioPromptClosed] = useState(false);
+  const callAudioPromptOpen = !callAudioPromptClosed && shouldPromptForCallAudio(storedSettings);
   const microphoneLabel =
     audioInputs.find((input) => input.deviceId === storedSettings.microphoneDeviceId)?.label ??
     null;
@@ -480,11 +485,13 @@ export function HomePage({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
+      // Never start a call behind the call-audio sheet: it asks first.
+      if (callAudioPromptOpen) return;
       requestStart();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [requestStart]);
+  }, [requestStart, callAudioPromptOpen]);
 
   const howOpen = showHow ?? noProfiles;
 
@@ -600,15 +607,24 @@ export function HomePage({
             <CallTile
               icon={Mic}
               label={t("home.tileAudio")}
-              value={`${
-                microphoneLabel
-                  ? t(AUDIO_TILE_KEYS[draft.settings.audioMode], { mic: microphoneLabel })
-                  : t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])
-              } · ${
-                draft.settings.saveCallAudio === true
-                  ? t("home.audioSaving")
-                  : t("home.audioNotSaving")
-              }`}
+              value={
+                <>
+                  {microphoneLabel
+                    ? t(AUDIO_TILE_KEYS[draft.settings.audioMode], { mic: microphoneLabel })
+                    : t(AUDIO_SUMMARY_KEYS[draft.settings.audioMode])}
+                  {" · "}
+                  {/* Red only while audio will be kept ("saving"). */}
+                  <span
+                    className={styles.tileSaving}
+                    data-saving={draft.settings.saveCallAudio === true}
+                    data-testid="home-tile-audio-saving"
+                  >
+                    {draft.settings.saveCallAudio === true
+                      ? t("home.audioSaving")
+                      : t("home.audioNotSaving")}
+                  </span>
+                </>
+              }
               tone={toneFor(permissions.statuses.microphone)}
               onClick={() => onOpenSettings("audio")}
               testId="home-tile-audio"
@@ -719,6 +735,9 @@ export function HomePage({
           {refusal && <p className={styles.error}>{refusal}</p>}
         </div>
       </footer>
+      {callAudioPromptOpen && (
+        <CallAudioPromptSheet onClose={() => setCallAudioPromptClosed(true)} />
+      )}
       {confirmingVisibleStart && (
         <VisibleStartDialog
           onStartVisible={startVisible}

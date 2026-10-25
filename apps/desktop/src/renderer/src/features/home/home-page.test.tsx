@@ -287,7 +287,9 @@ describe("HomePage", () => {
       const { onOpenSettings } = renderHome();
 
       expect(await screen.findByText("Display 1 (1920×1080)")).toBeInTheDocument();
-      expect(screen.getByText(`${t.audioSummaryBoth} · ${t.audioNotSaving}`)).toBeInTheDocument();
+      expect(screen.getByTestId("home-tile-audio")).toHaveTextContent(
+        `${t.audioSummaryBoth} · ${t.audioNotSaving}`,
+      );
       expect(screen.getByText(`Gemini · ${DEFAULT_GEMINI_MODEL_ID}`)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: t.allSettings }));
@@ -298,14 +300,25 @@ describe("HomePage", () => {
       installFakeApi();
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, saveCallAudio: true } });
 
-      expect(await screen.findByText("Mic + call audio · saving")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-audio")).toHaveTextContent(
+          "Mic + call audio · saving",
+        ),
+      );
+      // Red is reserved for "audio is being kept": only the word says it.
+      expect(screen.getByTestId("home-tile-audio-saving")).toHaveAttribute("data-saving", "true");
     });
 
     it("the Audio tile says 'not saving' for a profile set to Never although the global switch is on", async () => {
       installFakeApi({ profiles: [{ name: "Acme — renewal call", audioSaving: "never" }] });
       renderHome({}, { settings: { ...DEFAULT_SETTINGS, saveCallAudio: true } });
 
-      expect(await screen.findByText("Mic + call audio · not saving")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-audio")).toHaveTextContent(
+          "Mic + call audio · not saving",
+        ),
+      );
+      expect(screen.getByTestId("home-tile-audio-saving")).toHaveAttribute("data-saving", "false");
     });
 
     it("next to answers on this Mac, says what local costs", async () => {
@@ -763,6 +776,140 @@ describe("HomePage", () => {
       expect(screen.getByTestId("home-share-fact")).toHaveTextContent(share.visible);
       expect(screen.getByTestId("home-share-fact")).toHaveAttribute("data-share", "visible");
       expect(screen.queryByText(share.hidden)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("the one-time call-audio sheet", () => {
+    /** Someone who finished setup before the wizard asked about call audio. */
+    const UPDATED: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      hasCompletedOnboarding: true,
+      callAudioPromptSeen: false,
+    };
+
+    function sheet(): HTMLElement {
+      return screen.getByRole("dialog", { name: "New: save call audio" });
+    }
+
+    it("meets a person who updated with the facts and the switch on, before anything else", async () => {
+      installFakeApi({ settings: { callAudioPromptSeen: false } });
+      renderHome({}, { settings: UPDATED });
+
+      const dialog = await screen.findByRole("dialog", { name: "New: save call audio" });
+      expect(dialog).toHaveTextContent("New");
+      expect(within(dialog).getByTestId("call-audio-facts")).toHaveTextContent(
+        /What is saved.*Where.*How long.*What never happens/,
+      );
+      expect(dialog).toHaveTextContent("your responsibility");
+      expect(within(dialog).getByRole("switch", { name: "Save call audio" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      expect(dialog).toHaveTextContent("Shown once. Change it any time in Privacy and data.");
+      expect(within(dialog).getByRole("button", { name: "Not now" })).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Turn on" })).toBeInTheDocument();
+    });
+
+    it("is never shown once the question was answered", async () => {
+      installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+
+      await screen.findByRole("button", { name: /^Acme — renewal call/ });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("is not shown to someone who already consented in Settings", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        settings: { callAudioPromptSeen: false, callAudioConsentAcknowledged: true },
+      });
+      renderHome({}, { settings: { ...UPDATED, callAudioConsentAcknowledged: true } });
+
+      await screen.findByRole("button", { name: /^Acme — renewal call/ });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("Turn on saves audio and records consent in one write, then the tile says saving", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { callAudioPromptSeen: false } });
+      const update = vi.spyOn(window.api.settings, "update");
+      renderHome({}, { settings: UPDATED });
+
+      await user.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn on" }),
+      );
+
+      expect(update).toHaveBeenCalledWith({
+        saveCallAudio: true,
+        callAudioConsentAcknowledged: true,
+        callAudioPromptSeen: true,
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(state.settings.saveCallAudio).toBe(true);
+      await waitFor(() =>
+        expect(screen.getByTestId("home-tile-audio")).toHaveTextContent("· saving"),
+      );
+    });
+
+    it("with the switch turned off the primary reads Continue and keeps audio off", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ settings: { callAudioPromptSeen: false } });
+      renderHome({}, { settings: UPDATED });
+      await screen.findByRole("dialog");
+
+      await user.click(within(sheet()).getByRole("switch", { name: "Save call audio" }));
+      expect(within(sheet()).queryByRole("button", { name: "Turn on" })).not.toBeInTheDocument();
+      await user.click(within(sheet()).getByRole("button", { name: "Continue" }));
+
+      await waitFor(() => expect(state.settings.callAudioPromptSeen).toBe(true));
+      expect(state.settings.saveCallAudio).toBe(false);
+      expect(state.settings.callAudioConsentAcknowledged).toBe(false);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("Not now marks the question seen and nothing else, and the tile says not saving", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { callAudioPromptSeen: false } });
+      const update = vi.spyOn(window.api.settings, "update");
+      renderHome({}, { settings: UPDATED });
+
+      await user.click(
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "Not now" }),
+      );
+
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledWith({ callAudioPromptSeen: true });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByTestId("home-tile-audio")).toHaveTextContent("· not saving");
+    });
+
+    it("Escape counts as Not now", async () => {
+      installFakeApi({ settings: { callAudioPromptSeen: false } });
+      const update = vi.spyOn(window.api.settings, "update");
+      renderHome({}, { settings: UPDATED });
+      await screen.findByRole("dialog");
+
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(update).toHaveBeenCalledWith({ callAudioPromptSeen: true });
+    });
+
+    it("⌘⏎ does not start a call behind the open sheet", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        settings: { callAudioPromptSeen: false },
+      });
+      renderHome({}, { settings: UPDATED });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Start session" })).toBeEnabled(),
+      );
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(state.sessionStarts).toHaveLength(0);
     });
   });
 });

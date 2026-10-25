@@ -302,6 +302,11 @@
   white-space: nowrap;
 }
 
+/* "saving": audio will be kept, in the one red reserved for that (--status-recording). */
+.tileSaving[data-saving="true"] {
+  color: var(--status-recording-text);
+}
+
 /* Yui will be visible in a screen share: the share indicator's violet, as text. */
 .tile[data-share="visible"] .tileValue {
   color: var(--ov-accent);
