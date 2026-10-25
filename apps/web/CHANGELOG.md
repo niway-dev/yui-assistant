@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.9.0...web-v0.10.0) (2026-10-25)
+
+
+### Features
+
+* **web:** social preview cards, X large card, sitemap and structured data ([3b83a59](https://github.com/csdev19/invisible-assistant/commit/3b83a5986e29865f8ed938d566c9ee0f9fc81637))
+* **web:** social preview cards, X large card, sitemap and structured data ([e8d1fe3](https://github.com/csdev19/invisible-assistant/commit/e8d1fe3e60002548ca6d83dfae6698666d2a55e6))
+
+
+### Bug Fixes
+
+* **web:** og:render fails loudly on missing fonts or Chrome; test catches stale cards ([791fb5d](https://github.com/csdev19/invisible-assistant/commit/791fb5de81a95fdff92e544f53343249dd1e1763))
+* **web:** tie the structured data's macOS and price claims to the page copy ([27d8d39](https://github.com/csdev19/invisible-assistant/commit/27d8d396e624ab80c75f505b5eac6612190bcefd))
+
 ## [0.9.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.8.0...web-v0.9.0) (2026-10-25)
 
 
