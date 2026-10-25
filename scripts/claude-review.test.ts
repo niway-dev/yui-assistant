@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   annotateDiff,
   resolveScope,
+  type Finding,
   type PrFile,
   type ReviewOutput,
   buildReview,
@@ -253,16 +254,20 @@ describe("assignThreads", () => {
 });
 
 describe("mergeOutputs", () => {
-  const finding = (severity: "should_fix" | "note", title: string) => ({
+  const finding = (
+    severity: "should_fix" | "note",
+    title: string,
+    category: Finding["category"] = "correctness",
+  ): Finding => ({
     path: "src/a.ts",
     line: 3,
     severity,
-    category: "correctness" as const,
+    category,
     title,
     body: "",
   });
 
-  test("unions coverage, keeps one finding per line, preferring should fix", () => {
+  test("unions coverage, keeps one finding per line and category, preferring should fix", () => {
     const merged = mergeOutputs([
       {
         label: "Batch 1 of 2",
@@ -286,6 +291,38 @@ describe("mergeOutputs", () => {
     expect(merged.files_skipped).toEqual([]);
     expect(merged.findings.map((f) => f.title)).toEqual(["Callee side"]);
     expect(merged.summary).toBe("**Batch 1 of 2.** First.\n\n**Batch 1 of 2, retry.** Second.");
+  });
+
+  test("keeps two findings on one line when their categories differ", () => {
+    const merged = mergeOutputs([
+      {
+        label: "Batch 1 of 1",
+        output: output({
+          files_reviewed: ["src/a.ts"],
+          findings: [
+            finding("should_fix", "Off by one"),
+            finding("note", "Native tooltip", "rules"),
+          ],
+        }),
+      },
+    ]);
+    expect(merged.findings.map((f) => f.title)).toEqual(["Off by one", "Native tooltip"]);
+  });
+
+  test("keeps every whole-file finding of a file, one per category", () => {
+    const whole = (category: Finding["category"], title: string): Finding => ({
+      ...finding("note", title, category),
+      line: 0,
+    });
+    const merged = mergeOutputs([
+      {
+        label: "Batch 1 of 1",
+        output: output({
+          findings: [whole("adr", "Contradicts ADR-0073"), whole("other", "Docs not updated")],
+        }),
+      },
+    ]);
+    expect(merged.findings).toHaveLength(2);
   });
 
   test("keeps a single batch's summary as it is", () => {

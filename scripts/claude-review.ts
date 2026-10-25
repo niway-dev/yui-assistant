@@ -288,8 +288,10 @@ export function assignThreads<T extends { path: string }>(threads: T[], batches:
 }
 
 /**
- * One review from the batches' outputs. A finding two batches report on the same line is kept
- * once, as "should fix" if either said so; a file reviewed in a retry counts as reviewed.
+ * One review from the batches' outputs. A finding two batches report on the same line in the
+ * same category is one defect, kept once, as "should fix" if either said so; two findings on one
+ * line in different categories (a correctness bug and a rule violation on one statement) are
+ * two defects and both stay. A file reviewed in a retry counts as reviewed.
  */
 export function mergeOutputs(parts: { label: string; output: ReviewOutput }[]): ReviewOutput {
   const reviewed = new Set(parts.flatMap((p) => p.output.files_reviewed));
@@ -300,7 +302,7 @@ export function mergeOutputs(parts: { label: string; output: ReviewOutput }[]): 
   const findings = new Map<string, Finding>();
   for (const p of parts)
     for (const f of p.output.findings) {
-      const key = `${f.path}:${f.line}`;
+      const key = `${f.path}:${f.line}:${f.category}`;
       const kept = findings.get(key);
       if (!kept || (kept.severity === "note" && f.severity === "should_fix")) findings.set(key, f);
     }
