@@ -115,7 +115,9 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
   by batch.
 - **Budgets.** $0.75 a batch and $3 a pull request (`CLAUDE_REVIEW_BATCH_BUDGET_USD`,
   `CLAUDE_REVIEW_BUDGET_USD`); past the pull request's budget the remaining batches are named
-  as not reviewed. The job timeout moves from 10 to 30 minutes because batches run in sequence.
+  as not reviewed. An `@claude` question keeps its own $1 (`CLAUDE_REVIEW_ANSWER_BUDGET_USD`),
+  what a whole run had before. The job timeout moves from 10 to 30 minutes because batches run
+  in sequence.
 - **Not built yet from the kit's v2 design:** the YAML configuration, context assembled by code
   for the high-risk batch (callers, decision records), the code-to-doc check, the `edited`
   trigger for retargeted stacks, and the transcript artifact. Decision 4's guards are

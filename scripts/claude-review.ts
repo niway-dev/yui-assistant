@@ -667,7 +667,7 @@ function postReview(repo: string, pr: number, headSha: string, review: Review) {
 }
 
 /** The prompt goes through stdin: a batch's diff in an argument would hit Linux's 128 KB limit. */
-function runClaude(prompt: string, dir: string, schema?: object, budgetUsd?: number) {
+function runClaude(prompt: string, dir: string, budgetUsd: number, schema?: object) {
   const childEnv = { ...process.env };
   delete childEnv.GH_TOKEN;
   delete childEnv.GITHUB_TOKEN;
@@ -676,7 +676,7 @@ function runClaude(prompt: string, dir: string, schema?: object, budgetUsd?: num
     "--model",
     env("CLAUDE_REVIEW_MODEL", "claude-sonnet-5-5"),
     "--max-budget-usd",
-    String(budgetUsd ?? env("CLAUDE_REVIEW_BATCH_BUDGET_USD", "0.75")),
+    String(budgetUsd),
     "--add-dir",
     dir,
     "--allowedTools",
@@ -958,7 +958,7 @@ ${RULES}${repoFocus()}
 ${annotateDiff(files)}
 </diff>`;
 
-  const result = runClaude(prompt, dir, SCHEMA, budgetUsd);
+  const result = runClaude(prompt, dir, budgetUsd, SCHEMA);
   const output = !result.is_error ? result.structured_output : undefined;
   return {
     output,
@@ -986,7 +986,8 @@ ${question}
 
 Answer it. Your final message is posted verbatim as the comment, so it holds the answer and
 nothing else. Write in English.`;
-  const result = runClaude(prompt, dir);
+  // One question is one call, with the budget a whole review had before batches: $1.
+  const result = runClaude(prompt, dir, Number(env("CLAUDE_REVIEW_ANSWER_BUDGET_USD", "1")));
   if (result.is_error || !result.result)
     throw new Error(`Claude did not answer (${result.subtype}).`);
   const body = `${result.result}\n\n<sub>Claude Sonnet 5.5 · $${result.total_cost_usd.toFixed(2)}</sub>`;

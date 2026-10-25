@@ -50,12 +50,14 @@ env:
   # Pinned: the version is part of what was verified to work (see above). Bump it by
   # hand, and re-run a review to check.
   CLAUDE_CODE_VERSION: 2.1.304
-  # Batch size, and the most one batch and one pull request may spend. Past the pull
-  # request's budget the remaining batches are listed as not reviewed. A pull request
-  # edits these for its own `review` run, which the trust assumption above accepts.
+  # Batch size, and the most one batch, one pull request and one `@claude` question may
+  # spend. Past the pull request's budget the remaining batches are listed as not reviewed.
+  # A pull request edits these for its own `review` run, which the trust assumption above
+  # accepts.
   CLAUDE_REVIEW_BATCH_LINES: 1000
   CLAUDE_REVIEW_BATCH_BUDGET_USD: 0.75
   CLAUDE_REVIEW_BUDGET_USD: 3
+  CLAUDE_REVIEW_ANSWER_BUDGET_USD: 1
 
 jobs:
   review:
