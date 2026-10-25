@@ -2,7 +2,8 @@
 
 - **Status:** accepted (2026-10-24, owner spec). Implementation on branch
   `feat/desktop-call-audio-replay`; not verified live. Amended by
-  [ADR 0083](0083-a-call-continues-in-parts-inside-one-session.md) (2026-10-24).
+  [ADR 0083](0083-a-call-continues-in-parts-inside-one-session.md) (2026-10-24), and by the
+  second amendment below (where the opt-in is asked, 2026-10-24).
 - **Date:** 2026-10-24
 - **Relates to:** [spec](../specs/2026-10-24-call-audio-replay-and-recaps.md) (decisions D1–D5 and
   the shape of D7), [plan](../plans/2026-10-24-call-audio-replay.md),
@@ -117,3 +118,22 @@ stamped from the part's own start, not the session's `startedAt` (decision 8 sti
 each part). `callAudioAvailable` is true for any manifest that is not deleted and has a finished
 part, so earlier parts stay playable while the next one records. Built on branch
 `feat/desktop-call-replay-phase4`; not verified live.
+
+## Amendment (2026-10-24): where the opt-in is asked
+
+Decision 3 stands: saving call audio is opt-in, `saveCallAudio` is `false` on disk by default,
+and nothing is recorded until the person says yes with the facts in front of them. What moved is
+where the question is asked. Instead of waiting behind the Settings switch, it is put to the person
+once, preselected on, by whichever surface comes first:
+
+- the setup wizard's new stage "Save call audio" (stage 3 of 4), and
+- for people who finished setup before that stage existed, a one-time "New: save call audio" sheet
+  over Home (not shown to someone who already consented in Settings).
+
+Both reuse the consent sheet's facts and responsibility line from one component, so the four
+surfaces (wizard, Home sheet, Settings sheet, the rail's first-save note) cannot drift. A yes sets
+`saveCallAudio` and `callAudioConsentAcknowledged`; any answer sets the new
+`callAudioPromptSeen`. The rail adds a one-time note on the first call that saves audio
+(`callAudioFirstStartNoteSeen`). Red is reserved for "audio is being kept right now"
+(`--status-recording`). Built on branch `feat/desktop-call-replay-phase5-save-audio-onboarding`;
+not verified live.

@@ -1,6 +1,6 @@
 ---
 title: Onboarding
-description: What a person meets on first launch — the welcome and sign-in screen, then the setup wizard (Answers, Get ready, First conversation, an optional practice call) — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
+description: What a person meets on first launch — the welcome and sign-in screen, then the setup wizard (Answers, Get ready, Save call audio, First conversation, an optional practice call) — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
 ---
 
 A first launch has two full-window screens in the base app window, one after the other:
@@ -10,8 +10,8 @@ starts with the first and then covers the wizard.
 The wizard is a full-window screen inside the base app window
 (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`,
 `SetupWizard`), not a dialog over Home. It has one job: leave the person with answers connected,
-capture ready, and optionally a first thread and a rehearsed first answer — while writing nothing
-until they finish.
+capture ready, the "Save call audio" question answered, and optionally a first thread and a
+rehearsed first answer — while writing nothing else until they finish.
 
 It follows the Claude Design "Onboarding v2" walkthrough. Not everything in that design exists
 behind it yet; this page marks every part that is **simulated** and every part that is
@@ -182,12 +182,14 @@ running app yet.
 
 - Yui's face on a tile, "Hi, I’m Yui." and a sub-line: "Set up once" (first run)
   or "Setup again" (replay).
-- Three numbered steps. Each shows a label and hint: **Answers** / "Where they
-  run"; **Get ready** / "Permissions"; **First conversation** / "Optional". A
+- Four numbered steps. Each shows a label and hint: **Answers** / "Where they
+  run"; **Get ready** / "Permissions"; **Save call audio** / "Replay later, on
+  this Mac"; **First conversation** / "Optional". A
   passed step shows a check mark (`aria-label` "Done") only when it is really
   done: Answers when answers are connected, Get ready when
   both permissions are granted and the transcription model is on disk with its
-  engine present. First conversation never shows a check.
+  engine present, Save call audio once the question was answered
+  (`callAudioPromptSeen`). First conversation never shows a check.
 - A step is clickable when it was already reached and, on a first run, only
   once answers are connected; on a replay every step is clickable.
 - A one-line status for the on-device transcription download, visible on
@@ -195,25 +197,27 @@ running app yet.
   \{received\}/\{total\}", "On-device transcription ready", or, if the
   download failed, "Download failed — retry in Get ready". It shows nothing
   when no download has been attempted (for example after a cancel).
-- Footnote: "Three stages, not three clicks: macOS dialogs and plan activation
+- Footnote: "Four stages, not four clicks: macOS dialogs and plan activation
   add their own steps. Everything here can be changed later in Settings."
   (first run) or "Your current settings stay until you finish." (replay).
 
-**Main column:** a kicker "Stage N of 3", the stage title and description, the
+**Main column:** a kicker "Stage N of 4", the stage title and description, the
 stage body, and a footer with the navigation buttons and a live status note.
 
 Footer buttons by stage and mode:
 
 | Button                 | Shown when                                  | Effect                                                                                                                             |
 | ---------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| "Back"                 | Stage 2 or 3                                | Previous stage, draft kept                                                                                                         |
+| "Back"                 | Stages 2–4                                  | Previous stage, draft kept; leaving Stage 3 by Back writes nothing                                                                 |
 | "Set up later"         | First run only, every stage                 | Closes the wizard and sets `hasCompletedOnboarding: true` so it stops reopening; `setupVersion` stays `0`; nothing else is written |
 | "Keep as is"           | Replay, stages 1–2                          | Drops that stage's draft changes (back to the saved values) and moves on                                                           |
 | "Cancel"               | Replay, every stage                         | Closes; writes nothing                                                                                                             |
 | "Continue"             | Stages 1–2                                  | Next stage. On stage 1 it is disabled until answers are connected; stage 2 never blocks it                                         |
-| "Skip personalisation" | Stage 3                                     | Clears the use case and opens the practice call; creates nothing                                                                   |
-| "Create thread"        | Stage 3, enabled only with a non-empty name | Creates the thread now (see Stage 3); becomes a disabled "Thread created"                                                          |
-| "Try a practice call"  | Stage 3                                     | Opens the practice call                                                                                                            |
+| "Skip for now"         | Stage 3                                     | Writes `callAudioPromptSeen: true` and nothing else (audio stays off), then moves on (see Stage 3)                                 |
+| "Continue ⌘⏎"          | Stage 3 (also ⌘⏎ / Ctrl+Enter)              | Writes the switch's answer at once (see Stage 3), then moves on                                                                    |
+| "Skip personalisation" | Stage 4                                     | Clears the use case and opens the practice call; creates nothing                                                                   |
+| "Create thread"        | Stage 4, enabled only with a non-empty name | Creates the thread now (see Stage 4); becomes a disabled "Thread created"                                                          |
+| "Try a practice call"  | Stage 4                                     | Opens the practice call                                                                                                            |
 
 The footer note under stage 1 reads, for This Mac, "Start the model download, or
 continue and do it later." and, once answers are connected, "Answers connected.
@@ -371,7 +375,49 @@ Behaviour rules:
   or cancelled download is never retried automatically (reopening the wizard
   does not retry either); the person uses "Retry" or "Download" in this panel.
 
-## Stage 3 — First conversation: "What would you like help with?"
+## Stage 3 — Save call audio: "Save call audio?"
+
+Added by the App 7 Save Call Audio design: the call-audio decision meets the person at setup,
+preselected on, instead of only behind a switch in Settings (ADR-0081, amended 2026-10-24).
+`save-audio-stage.tsx` (`SaveAudioStage`) draws the same components Home's sheet and the
+Settings sheet use (`features/settings/call-audio-consent-sheet.tsx`):
+
+- Description: "Replay any call later, with the words synced to the voices."
+- The four facts, always in this order, each with a small icon, an uppercase label and its
+  value (`CallAudioFacts`, `variant="full"`):
+  - **What is saved** · "Both voices of each call, as compact audio inside that call’s folder
+    on this Mac"
+  - **Where** · `Application Support/Yui/sessions/<call>/audio` (mono)
+  - **How long** · "30 days, then removed. Change it any time in Privacy and data." — the
+    current `callAudioRetentionDays` (90 days the same way; "Until you delete it. …" for
+    forever)
+  - **What never happens** · "Nothing is uploaded. The audio never leaves this Mac."
+- The responsibility line, always between the facts and the switch: "Telling the people on
+  the call that you are recording is your responsibility."
+- The switch row (`SaveCallAudioSwitch`): label "Save call audio" (never changes), helper
+  "On: Yui keeps both voices of each call on this Mac." or "Off: Yui transcribes but keeps
+  no audio.". **On by default** until the question has been answered; a replay after that
+  starts on the saved `saveCallAudio`.
+- Footer note: "You can turn this off any time in Settings › Audio and screen." (on) or
+  "Skipping keeps it off. You can turn it on later in Settings." (off).
+- Footer buttons: "Skip for now" and "Continue ⌘⏎" (⌘⏎ / Ctrl+Enter is Continue on this
+  stage only). "Keep as is" is not shown here on a replay.
+
+What each answer writes, at once, in one `settings:update`
+(`answerCallAudioPrompt`, `renderer/src/app/settings-store.ts`):
+
+| Answer                      | Patch                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| Continue with the switch on | `saveCallAudio: true`, `callAudioConsentAcknowledged: true`, `callAudioPromptSeen: true` |
+| Continue with it off        | `saveCallAudio: false`, `callAudioPromptSeen: true` (no consent recorded)                |
+| "Skip for now"              | `callAudioPromptSeen: true` only                                                         |
+
+A failed write keeps the stage open with "Your setup could not be saved: \{message\}" in the
+footer note. The practice call that follows is scripted and captures nothing, so it never
+saves audio whatever the answer; the first real call follows the saved switch. Not verified
+in a running app yet.
+
+## Stage 4 — First conversation: "What would you like help with?"
 
 Description: "Optional. Everything here can be changed later, and skipping it
 never invents a thread or sample history." (`conversation-stage.tsx`,
@@ -446,7 +492,7 @@ The practice call spends nothing and calls no account API: there is no Cloud tri
 move, because no server counts questions yet (ADR-0053). The answer card says where it ran and
 that is all.
 
-"Back to setup" returns to Stage 3 without saving. "Skip, go to Home" (always
+"Back to setup" returns to Stage 4 without saving. "Skip, go to Home" (always
 visible) and "Go to Home" (after the answer) both **finish setup**.
 
 ## Finishing and data
@@ -469,8 +515,10 @@ wizard. A failed write shows "Your setup could not be saved: \{message\}" on
 the practice screen and keeps the wizard open.
 
 **Written immediately, by their own buttons:** an API key (the moment "Save" is
-pressed — a credential, encrypted via `safeStorage`), a model download, and a
-thread ("Create thread").
+pressed — a credential, encrypted via `safeStorage`), a model download, a
+thread ("Create thread"), and the Stage 3 call-audio answer (consent is not a
+reviewed default, so it is not held for "Go to Home"; "Cancel" and "Set up
+later" do not undo it).
 
 **Handoff to Home:** the wizard closes onto Home. It no longer sets a handoff:
 the one-shot store (`features/onboarding/setup-handoff.ts`) is still read by
@@ -487,19 +535,21 @@ previous final step, and Home has nothing to select for a thread.
 | Stage 2 pending rows       | A permission not yet answered, a download in progress                                              |
 | Stage 2 all ready          | Both permissions granted, checkpoint on disk, engine present                                       |
 | Stage 2 relaunch notice    | Screen & System Audio Recording turned granted while the wizard was open                           |
-| Stage 3 blocker line       | Any readiness fact still false                                                                     |
-| Stage 3 thread created     | `meetings.create` succeeded                                                                        |
+| Stage 3 switch on          | Default until the question was answered; a replay after that starts on the saved `saveCallAudio`   |
+| Stage 3 switch off         | The person turned it off: helper and footer note switch to the "off" lines                         |
+| Stage 4 blocker line       | Any readiness fact still false                                                                     |
+| Stage 4 thread created     | `meetings.create` succeeded                                                                        |
 | Practice call phases       | idle → playing → heard → thinking → done, on timers                                                |
 | Saving                     | Finish pressed; buttons disabled until the write returns                                           |
 | Error                      | Settings write or thread creation failed; the wizard stays open with the message                   |
 
 ## Platform notes
 
-| Behaviour                                                       | Mechanism today                                                                                                                                                                                                   | Porting note                                                                                                                                               |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Permission status is the OS's answer, never cached              | `systemPreferences.getMediaAccessStatus("microphone" / "screen")` on macOS (`main/permissions/permissions.ts`); Windows never gates screen, so it reads granted; other platforms read granted for both            | iOS: `AVCaptureDevice.authorizationStatus` for the microphone; there is no "screen and system audio" permission because the capability does not exist      |
-| "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                               |
-| "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                 |
-| Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                      |
-| Sign-in comes before setup                                      | `App` gates the main window on the account snapshot (`MainSurface`); the welcome screen is a full-window React screen, not part of the wizard                                                                     | A native port shows a sign-in screen first and only then the three-stage flow; the browser hand-off (ADR-0051) is the product requirement                  |
-| The wizard is a full-window screen inside the base app window   | A React screen with its own fixed window size, not an OS sheet                                                                                                                                                    | A native port can use a sheet or a full-screen flow; the three-stage structure and the "never write until a final action" rule are the product requirement |
+| Behaviour                                                       | Mechanism today                                                                                                                                                                                                   | Porting note                                                                                                                                              |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permission status is the OS's answer, never cached              | `systemPreferences.getMediaAccessStatus("microphone" / "screen")` on macOS (`main/permissions/permissions.ts`); Windows never gates screen, so it reads granted; other platforms read granted for both            | iOS: `AVCaptureDevice.authorizationStatus` for the microphone; there is no "screen and system audio" permission because the capability does not exist     |
+| "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                              |
+| "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                |
+| Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                     |
+| Sign-in comes before setup                                      | `App` gates the main window on the account snapshot (`MainSurface`); the welcome screen is a full-window React screen, not part of the wizard                                                                     | A native port shows a sign-in screen first and only then the four-stage flow; the browser hand-off (ADR-0051) is the product requirement                  |
+| The wizard is a full-window screen inside the base app window   | A React screen with its own fixed window size, not an OS sheet                                                                                                                                                    | A native port can use a sheet or a full-screen flow; the four-stage structure and the "never write until a final action" rule are the product requirement |
