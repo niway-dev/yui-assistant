@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.0...desktop-v0.6.1) (2026-10-25)
+
+
+### Bug Fixes
+
+* **desktop:** Home's ⌘⏎ listener follows the Start button in the same commit ([c84be0b](https://github.com/csdev19/invisible-assistant/commit/c84be0bab5d6bbb17a6fb675a78f65222f330309))
+* **desktop:** Home's ⌘⏎ listener follows the Start button in the same commit ([12441b9](https://github.com/csdev19/invisible-assistant/commit/12441b9e6e01e05ee7df7a6fe6f354db81207af3))
+* **desktop:** the consent sheet's Escape listener is live from the commit that draws it ([46f086a](https://github.com/csdev19/invisible-assistant/commit/46f086a6fe7d20d4c9d3cf0c9f3e1b54b18c0b72))
+
 ## [0.6.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.5.0...desktop-v0.6.0) (2026-10-25)
 
 
