@@ -1355,7 +1355,10 @@ describe("TranscriptionService gap events (ADR-0037)", () => {
 
   it("coalesces adjacent gaps on a channel into one event, and keeps channels apart", async () => {
     const c = controlledPort();
-    const s = service({ gapCoalesceMs: 40, consecutiveFailureLimit: 10 }, c.port);
+    // A wide window: the adjacent system gaps must still be pending when the next
+    // one arrives, and each `fail` below costs several real event-loop ticks that
+    // a loaded runner can stretch past a few tens of milliseconds.
+    const s = service({ gapCoalesceMs: 500, consecutiveFailureLimit: 10 }, c.port);
     const run = s.start("s1").engineRunId;
     await flush();
     await flush();
@@ -1372,7 +1375,7 @@ describe("TranscriptionService gap events (ADR-0037)", () => {
     await fail("system", 1, 11_500); // starts 0.5 s after the last one ended
     await fail("mic", 0, 12_000);
     await fail("system", 2, 30_000); // far from the others: its own gap
-    await wait(60);
+    await wait(600);
     expect(gaps()).toEqual([
       { t: 10_000, kind: "gap", channel: "system", durationMs: 2_500, reason: "decode-failed" },
       { t: 12_000, kind: "gap", channel: "mic", durationMs: 1_000, reason: "decode-failed" },
