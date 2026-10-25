@@ -75,8 +75,15 @@ export function ThreadDetail({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A rename from elsewhere (or the one just saved) becomes the draft.
-  useEffect(() => setDraft(thread.name), [thread.name]);
+  // A rename from elsewhere (or the one just saved) becomes the draft. Decided
+  // during render against the last name seen, not in an effect: a mount effect
+  // that re-set the draft to `thread.name` could run late, after the person had
+  // already cleared the field, and undo the clear (release gate, 2026-10-25).
+  const [seenName, setSeenName] = useState(thread.name);
+  if (seenName !== thread.name) {
+    setSeenName(thread.name);
+    setDraft(thread.name);
+  }
 
   const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
