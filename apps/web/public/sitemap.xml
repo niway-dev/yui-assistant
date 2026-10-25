@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://askyui.app/en</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://askyui.app/en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://askyui.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://askyui.app/en"/>
+  </url>
+  <url>
+    <loc>https://askyui.app/es</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://askyui.app/en"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://askyui.app/es"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://askyui.app/en"/>
+  </url>
+  <url>
+    <loc>https://askyui.app/en/features</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://askyui.app/en/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://askyui.app/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://askyui.app/en/features"/>
+  </url>
+  <url>
+    <loc>https://askyui.app/es/features</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://askyui.app/en/features"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://askyui.app/es/features"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://askyui.app/en/features"/>
+  </url>
+  <url>
+    <loc>https://askyui.app/privacy</loc>
+  </url>
+  <url>
+    <loc>https://askyui.app/terms</loc>
+  </url>
+</urlset>

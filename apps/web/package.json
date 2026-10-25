@@ -11,7 +11,8 @@
     "wrangler:dev": "wrangler dev --port 3001 --inspector-port 9230",
     "wrangler:types": "wrangler types",
     "check-types": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "og:render": "bun scripts/render-og-images.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",

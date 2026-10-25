@@ -20,6 +20,12 @@ export const DOWNLOAD_URL: string | null =
   "https://updates.askyui.app/download/latest/yui-arm64.dmg";
 
 /**
+ * The oldest macOS the build at `DOWNLOAD_URL` runs on, as verified above. The structured data
+ * states it; a test checks that `landing.closing.releaseRequirements` says the same in each locale.
+ */
+export const MIN_MACOS_VERSION = "13";
+
+/**
  * The site's own public URL, used only for absolute values that SEO requires
  * to be absolute (canonical, hreflang alternates, OG URL). The domain is
  * owner-supplied (2026-10-18); whether the deployed Worker is already served
