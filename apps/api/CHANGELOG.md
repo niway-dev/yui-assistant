@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/csdev19/invisible-assistant/compare/api-v0.5.0...api-v0.5.1) (2026-10-25)
+
+
+### Bug Fixes
+
+* **api:** Own key returns to the vendor it last ran on (packages/domain, e11c9097) ([780edac](https://github.com/csdev19/invisible-assistant/commit/780edacd3ba9c15afc302b2c8f0ae08475c6ef29))
+
 ## [0.5.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.4.1...api-v0.5.0) (2026-10-23)
 
 
