@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SITE_URL } from "@/config";
-import { landingHead } from "../seo";
+import { landingHead, ogCardCopy } from "../seo";
 
 const linkHref = (head: ReturnType<typeof landingHead>, rel: string, hreflang?: string) =>
   head.links.find((l) => l.rel === rel && (hreflang === undefined || l.hreflang === hreflang))
@@ -44,6 +46,14 @@ describe("social previews", () => {
       name: "twitter:image",
       content: `${SITE_URL}/og/home-es.png`,
     });
+  });
+
+  it("has cards rendered from the current hero copy (else run `bun run og:render`)", () => {
+    // Vitest runs from apps/web; jsdom gives `import.meta.url` a non-file scheme.
+    const manifest = join(process.cwd(), "scripts", "og-cards.rendered.json");
+    const rendered = JSON.parse(readFileSync(manifest, "utf8"));
+
+    expect(rendered).toEqual({ en: ogCardCopy("en"), es: ogCardCopy("es") });
   });
 
   it("puts structured data on Home only", () => {

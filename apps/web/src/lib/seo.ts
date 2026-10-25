@@ -13,6 +13,15 @@ export function ogImageUrl(locale: Locale) {
 }
 
 /**
+ * The hero copy printed on a locale's preview card, and the copy its alt text describes.
+ * `scripts/render-og-images.ts` renders the PNG from it.
+ */
+export function ogCardCopy(locale: Locale) {
+  const { eyebrow, headlineLead, headlineAccent, note } = messages[locale].landing.hero;
+  return { eyebrow, headlineLead, headlineAccent, note };
+}
+
+/**
  * Per-route `head()` meta for a public page in one locale: title,
  * description, Open Graph and X card tags with the locale's preview image,
  * the canonical URL and reciprocal en/es hreflang alternates for that same
@@ -29,7 +38,8 @@ export function landingHead(locale: Locale, page: SitePage) {
   const { title, description } = page === "features" ? copy.featuresMeta : copy.meta;
   const canonicalUrl = `${SITE_URL}${pagePath(locale, page)}`;
   const image = ogImageUrl(locale);
-  const imageAlt = `Ask Yui: ${copy.hero.headlineLead} ${copy.hero.headlineAccent}`;
+  const card = ogCardCopy(locale);
+  const imageAlt = `Ask Yui: ${card.headlineLead} ${card.headlineAccent}`;
   const otherLocale: Locale = locale === "es" ? "en" : "es";
 
   return {

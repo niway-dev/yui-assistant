@@ -1,23 +1,40 @@
 /**
  * Renders the social preview cards (`public/og/home-<locale>.png`, 1200×630) that `landingHead`
- * points `og:image` / `twitter:image` at. The copy comes from the i18n catalog (`landing.hero`), so
- * after changing the headline run `bun run og:render` from `apps/web` and commit the PNGs.
+ * points `og:image` / `twitter:image` at. The copy comes from the i18n catalog (`ogCardCopy`), so
+ * after changing it run `bun run og:render` from `apps/web` and commit the PNGs together with
+ * `og-cards.rendered.json`, the copy they were rendered from. A test fails while the two differ.
  *
  * Each card is an HTML page using the site's own fonts and palette, screenshotted by headless
  * Chrome. Set CHROME_PATH when Chrome is not at the macOS default location.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { messages, type Locale } from "@invisible-assistant/i18n";
+import type { Locale } from "@invisible-assistant/i18n";
+import { ogCardCopy } from "../src/lib/seo";
 
 const CHROME =
   process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const FONTS = join(WEB_ROOT, "node_modules");
 const OUT_DIR = join(WEB_ROOT, "public", "og");
+const MANIFEST = join(WEB_ROOT, "scripts", "og-cards.rendered.json");
+const LOCALES = ["en", "es"] as const satisfies readonly Locale[];
+
+if (!existsSync(CHROME)) {
+  throw new Error(`Chrome not found at ${CHROME}. Set CHROME_PATH to a Chrome or Chromium binary.`);
+}
+
+// Chrome falls back to another font without a word when a file is missing, so resolve each one
+// the way Node does (wherever bun linked the package) and stop if it is not there.
+const require = createRequire(import.meta.url);
+function fontUrl(pkg: string, file: string) {
+  const path = join(dirname(require.resolve(`${pkg}/package.json`)), "files", file);
+  if (!existsSync(path)) throw new Error(`Font file missing: ${path}`);
+  return `url("file://${path}")`;
+}
 
 // The mascot's body outline, from `BLOB` in src/components/landing/yui-mascot.tsx.
 const BLOB =
@@ -27,14 +44,13 @@ const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function cardHtml(locale: Locale): string {
-  const { hero } = messages[locale].landing;
-  const font = (pkg: string, file: string) => `url("file://${FONTS}/${pkg}/files/${file}")`;
+  const copy = ogCardCopy(locale);
 
   return `<!doctype html>
 <html lang="${locale}"><head><meta charset="utf-8"><style>
-@font-face { font-family: Geist; font-weight: 100 900; src: ${font("@fontsource-variable/geist", "geist-latin-wght-normal.woff2")}; }
-@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: ${font("@fontsource-variable/geist-mono", "geist-mono-latin-wght-normal.woff2")}; }
-@font-face { font-family: "Instrument Serif"; font-style: italic; src: ${font("@fontsource/instrument-serif", "instrument-serif-latin-400-italic.woff2")}; }
+@font-face { font-family: Geist; font-weight: 100 900; src: ${fontUrl("@fontsource-variable/geist", "geist-latin-wght-normal.woff2")}; }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: ${fontUrl("@fontsource-variable/geist-mono", "geist-mono-latin-wght-normal.woff2")}; }
+@font-face { font-family: "Instrument Serif"; font-style: italic; src: ${fontUrl("@fontsource/instrument-serif", "instrument-serif-latin-400-italic.woff2")}; }
 * { box-sizing: border-box; margin: 0; }
 html, body { width: 1200px; height: 630px; overflow: hidden; }
 body {
@@ -58,9 +74,9 @@ svg { flex: none; filter: drop-shadow(0 12px 40px rgba(108, 43, 255, 0.55)); }
 <div class="brand">Ask <span>Yui</span></div>
 <div class="domain">askyui.app</div>
 <div class="copy">
-  <p class="eyebrow">${escape(hero.eyebrow)}</p>
-  <h1>${escape(hero.headlineLead)}<em>${escape(hero.headlineAccent)}</em></h1>
-  <p class="note">${escape(hero.note)}</p>
+  <p class="eyebrow">${escape(copy.eyebrow)}</p>
+  <h1>${escape(copy.headlineLead)}<em>${escape(copy.headlineAccent)}</em></h1>
+  <p class="note">${escape(copy.note)}</p>
 </div>
 <svg viewBox="-10 -10 208 203" width="300" height="293" aria-hidden="true">
   <path d="${BLOB}" fill="#1a1a1f" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
@@ -76,7 +92,7 @@ svg { flex: none; filter: drop-shadow(0 12px 40px rgba(108, 43, 255, 0.55)); }
 const scratch = mkdtempSync(join(tmpdir(), "yui-og-"));
 mkdirSync(OUT_DIR, { recursive: true });
 
-for (const locale of ["en", "es"] as const) {
+for (const locale of LOCALES) {
   const page = join(scratch, `${locale}.html`);
   const out = join(OUT_DIR, `home-${locale}.png`);
   writeFileSync(page, cardHtml(locale));
@@ -94,3 +110,7 @@ for (const locale of ["en", "es"] as const) {
   if (chrome.status !== 0) throw new Error(`Chrome failed for ${locale}: ${chrome.stderr}`);
   console.log(`wrote ${out}`);
 }
+
+const rendered = Object.fromEntries(LOCALES.map((locale) => [locale, ogCardCopy(locale)]));
+writeFileSync(MANIFEST, `${JSON.stringify(rendered, null, 2)}\n`);
+console.log(`wrote ${MANIFEST}`);
