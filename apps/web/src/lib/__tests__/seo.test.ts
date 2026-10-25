@@ -28,3 +28,29 @@ describe("landingHead", () => {
     });
   });
 });
+
+describe("social previews", () => {
+  it("points Open Graph and X at the locale's own 1200×630 card", () => {
+    const head = landingHead("es", "features");
+
+    expect(head.meta).toContainEqual({
+      property: "og:image",
+      content: `${SITE_URL}/og/home-es.png`,
+    });
+    expect(head.meta).toContainEqual({ property: "og:image:width", content: "1200" });
+    expect(head.meta).toContainEqual({ property: "og:image:height", content: "630" });
+    expect(head.meta).toContainEqual({ name: "twitter:card", content: "summary_large_image" });
+    expect(head.meta).toContainEqual({
+      name: "twitter:image",
+      content: `${SITE_URL}/og/home-es.png`,
+    });
+  });
+
+  it("puts structured data on Home only", () => {
+    const hasLdJson = (page: "home" | "features") =>
+      landingHead("en", page).meta.some((m) => "script:ld+json" in m);
+
+    expect(hasLdJson("home")).toBe(true);
+    expect(hasLdJson("features")).toBe(false);
+  });
+});
