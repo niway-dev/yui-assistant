@@ -388,6 +388,32 @@ export function coverageGaps(expected: string[], reviewed: string[], skipped: st
   return expected.filter((f) => !accounted.has(f));
 }
 
+/** GitHub refuses a review body above 65,536 characters; stay well under it. */
+export const MAX_BODY_CHARS = 60_000;
+
+/**
+ * Joins `items` with ", " in at most `room` characters. When they do not all fit, the list is cut
+ * to what fits and ends with "… and N more (see the Coverage by batch table)".
+ */
+export function fitList(items: string[], room: number): string {
+  const all = items.join(", ");
+  if (all.length <= room) return all;
+  const tail = (left: number) => `… and ${left} more (see the Coverage by batch table)`;
+  const kept: string[] = [];
+  let length = 0;
+  for (const [i, item] of items.entries()) {
+    const next = length + (kept.length > 0 ? 2 : 0) + item.length;
+    // What the list would be if it stopped after this item.
+    const left = items.length - (i + 1);
+    const total = next + (left > 0 ? 2 + tail(left).length : 0);
+    if (total > room) break;
+    kept.push(item);
+    length = next;
+  }
+  const more = tail(items.length - kept.length);
+  return kept.length > 0 ? `${kept.join(", ")}, ${more}` : more;
+}
+
 export function buildReview(input: {
   output: ReviewOutput;
   files: PrFile[];
@@ -419,10 +445,11 @@ export function buildReview(input: {
   const reasons = new Map(output.files_skipped.map((s) => [s.path, s.reason]));
   const scope = since ? `changes since \`${short(since)}\`` : "the whole pull request";
   const parts: string[] = [];
+  const list = notReviewed.map((f) => `\`${f}\`${reasons.has(f) ? ` (${reasons.get(f)})` : ""}`);
+  const fullList = list.join(", ");
   if (notReviewed.length > 0) {
-    const list = notReviewed.map((f) => `\`${f}\`${reasons.has(f) ? ` (${reasons.get(f)})` : ""}`);
     parts.push(
-      `⚠️ **Partial review**: Claude reviewed ${expected.length - notReviewed.length} of ${expected.length} files of ${scope}, at \`${short(headSha)}\`. Not reviewed: ${list.join(", ")}. Ask \`@claude review <paths>\` for the rest.`,
+      `⚠️ **Partial review**: Claude reviewed ${expected.length - notReviewed.length} of ${expected.length} files of ${scope}, at \`${short(headSha)}\`. Not reviewed: ${fullList}. Ask \`@claude review <paths>\` for the rest.`,
     );
   } else {
     parts.push(
@@ -454,7 +481,11 @@ export function buildReview(input: {
   // The next `@claude review` starts from this commit, so only a review that covered everything
   // may move it; a scoped or partial one would leave the rest never reviewed.
   if (!scoped && notReviewed.length === 0) parts.push(marker(headSha));
-  return { body: parts.join("\n\n"), comments };
+  const body = parts.join("\n\n");
+  if (body.length <= MAX_BODY_CHARS || notReviewed.length === 0) return { body, comments };
+  // Only the list of unreviewed files can be long enough to matter: cut it to what fits.
+  const room = MAX_BODY_CHARS - (body.length - fullList.length);
+  return { body: body.replace(fullList, () => fitList(list, Math.max(room, 0))), comments };
 }
 
 /** For a review GitHub refused (422): every inline finding moves to the body. */

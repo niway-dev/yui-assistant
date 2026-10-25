@@ -14,6 +14,8 @@ import {
   commentableLines,
   coverageGaps,
   filterFiles,
+  fitList,
+  MAX_BODY_CHARS,
   assignThreads,
   batchGaps,
   fileKind,
@@ -684,5 +686,55 @@ describe("attempt", () => {
       error: "Error: claude did not run (status 1)",
       costUsd: 0.75,
     });
+  });
+});
+
+describe("fitList", () => {
+  const items = ["`a`", "`b` (binary)", "`c`", "`d`"];
+
+  test("returns the whole list when it fits", () => {
+    expect(fitList(items, 1000)).toBe("`a`, `b` (binary), `c`, `d`");
+  });
+
+  test("cuts to what fits and says how many are left", () => {
+    const long = Array.from({ length: 4 }, (_, n) => `${n}`.repeat(30));
+    const out = fitList(long, 100);
+    expect(out.length).toBeLessThanOrEqual(100);
+    expect(out).toBe(`${"0".repeat(30)}, … and 3 more (see the Coverage by batch table)`);
+  });
+
+  test("keeps only the count when nothing fits", () => {
+    expect(fitList(items, 5)).toBe("… and 4 more (see the Coverage by batch table)");
+  });
+});
+
+describe("buildReview body size", () => {
+  test("keeps a review of thousands of unreviewed files under the ceiling", () => {
+    const names = Array.from({ length: 3000 }, (_, i) => `src/module-${i}/some/long/path/f${i}.ts`);
+    const files = names.map((n) => file(n, 1, 0, "@@ -0,0 +1 @@\n+x"));
+    const review = buildReview({
+      output: output(),
+      files,
+      headSha: "abc1234",
+      since: null,
+      scoped: false,
+      costUsd: 3,
+    });
+    expect(review.body.length).toBeLessThanOrEqual(MAX_BODY_CHARS);
+    expect(review.body).toContain("Partial review");
+    expect(review.body).toMatch(/… and \d+ more \(see the Coverage by batch table\)/);
+    expect(review.body).not.toContain("claude-review sha=");
+  });
+
+  test("leaves a short list untouched", () => {
+    const review = buildReview({
+      output: output(),
+      files: [file("a.ts", 1, 0, "@@ -0,0 +1 @@\n+x")],
+      headSha: "abc1234",
+      since: null,
+      scoped: false,
+      costUsd: 0,
+    });
+    expect(review.body).toContain("Not reviewed: `a.ts`.");
   });
 });
