@@ -6,11 +6,13 @@
  *   bun scripts/claude-review.ts comment <pr>           route the owner's @claude comment, read
  *                                                       from $REQUEST, to a review or an answer
  *
- * Decide before spending. Files nobody reviews (lockfiles, build output, generated code) are
- * dropped first; a pull request still above the size gate gets a review body saying how to scope
- * it, and Claude is never called. Below the gate, one `claude -p` call returns structured output
- * that lists the files it reviewed; a file it does not account for makes the review "partial",
- * on its first line.
+ * Every changed line is read. Files nobody reviews (lockfiles, build output, generated code) are
+ * dropped first. The rest are scored by risk (`riskScore`) and packed into batches of about 1,000
+ * changed lines (`planBatches`), riskiest first; each batch is one `claude -p` call with its diff
+ * inside the prompt, read from stdin. A batch that leaves files unaccounted for is re-run once
+ * with only those files. Money bounds the run, not size: each batch has its own budget, and once
+ * the pull request's budget is spent the remaining batches are listed as not reviewed. A file
+ * that is still not accounted for makes the review "partial", on its first line.
  *
  * Findings become inline review comments on their lines, so the owner can answer each one in its
  * thread; a finding outside the diff goes in the review body. The review is advisory: it never
@@ -24,8 +26,11 @@
  * refuses to post text containing the API key. That is best-effort, not a sandbox: it relies on
  * the consumer repository's trust assumption (only the owner pushes), stated in its workflow.
  *
- * Needs GH_TOKEN, ANTHROPIC_API_KEY, GITHUB_REPOSITORY and `claude` on the PATH.
- * Design: niway-dev/pr-review-engine, docs/specs/2026-10-20-claude-p-review-kit-v1-design.md.
+ * Needs GH_TOKEN, ANTHROPIC_API_KEY, GITHUB_REPOSITORY and `claude` on the PATH. With
+ * CLAUDE_REVIEW_DRY_RUN=1 it reads GitHub but prints the review instead of posting it, and runs
+ * `claude` with whatever login the machine has, so a change to the kit can be tried locally.
+ * Design: niway-dev/pr-review-engine, docs/specs/2026-10-20-claude-p-review-kit-v1-design.md,
+ * with the batches of docs/specs/2026-10-21-review-kit-v2-design.md (its ADR 0004).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -50,6 +55,9 @@ export interface Finding {
   title: string;
   body: string;
 }
+
+/** The only reasons a file may go unreviewed. "Read, nothing to flag" is a reviewed file. */
+export const SKIP_REASONS = ["binary", "no_diff_and_unreadable"] as const;
 
 export interface ReviewOutput {
   files_reviewed: string[];
@@ -126,18 +134,200 @@ export function filterFiles(files: PrFile[], exclude: string[], scope: string[])
   return { kept, dropped };
 }
 
-export function gateCheck(files: PrFile[], limits: { maxLines: number; maxFiles: number }) {
-  const byDirMap = new Map<string, number>();
-  let lines = 0;
+export type FileKind = "code" | "test" | "docs";
+
+const TEST_PATH = [
+  /(^|\/)(__tests__|tests?|fixtures)\//,
+  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /(^|\/)test-[^/]*$/,
+];
+const DOCS_PATH = [
+  /\.(md|mdx|txt|css|scss)$/,
+  /^docs\//,
+  /(^|\/)(messages|locales|i18n)\/[^/]*\.json$/,
+];
+
+/** Production code first, then tests, then documentation, styles and messages. */
+export function fileKind(path: string): FileKind {
+  if (TEST_PATH.some((r) => r.test(path))) return "test";
+  if (DOCS_PATH.some((r) => r.test(path))) return "docs";
+  return "code";
+}
+
+/**
+ * Path rules for `riskScore`, product-agnostic: where a defect costs most in most repositories.
+ * The highest matching weight wins. A test or a document scores its kind's weight whatever its
+ * path, so `ipc/foo.test.ts` does not outrank the IPC code it tests.
+ */
+export const RISK_RULES: { glob: string; weight: number; why: string }[] = [
+  { glob: ".github/workflows/**", weight: 8, why: "CI runs with the repository's secrets" },
+  { glob: "**/ipc/**", weight: 8, why: "a process boundary" },
+  { glob: "**/preload/**", weight: 8, why: "a process boundary" },
+  {
+    glob: "**/*{auth,credential,secret,token,permission,security,crypto}*",
+    weight: 7,
+    why: "credentials or access control",
+  },
+  { glob: "**/package.json", weight: 6, why: "dependencies" },
+  { glob: "**/shared/types/**", weight: 6, why: "a contract more than one side imports" },
+  { glob: "**/{migrations,schema}/**", weight: 6, why: "stored data" },
+  { glob: "**/main/**", weight: 5, why: "a privileged process" },
+];
+const KIND_WEIGHT: Record<FileKind, number> = { code: 4, test: 2, docs: 1 };
+const riskGlobs = RISK_RULES.map((r) => ({ ...r, matcher: new Bun.Glob(r.glob) }));
+
+export function riskScore(path: string): number {
+  const kind = fileKind(path);
+  if (kind !== "code") return KIND_WEIGHT[kind];
+  const weights = riskGlobs.filter((r) => r.matcher.match(path)).map((r) => r.weight);
+  return Math.max(KIND_WEIGHT.code, ...weights);
+}
+
+/** The module a file belongs to, so a batch keeps a module's code, tests and docs together. */
+export function moduleKey(path: string): string {
+  const parts = path.split("/");
+  if (parts[0] === "apps" && parts[2] === "src" && parts.length > 4)
+    return parts.slice(0, 4).join("/");
+  if ((parts[0] === "apps" || parts[0] === "packages") && parts.length > 2)
+    return parts.slice(0, 2).join("/");
+  return parts.length > 1 ? parts[0] : "(root)";
+}
+
+export interface Batch {
+  files: PrFile[];
+  lines: number;
+  maxRisk: number;
+}
+
+const KIND_ORDER: Record<FileKind, number> = { code: 0, test: 1, docs: 2 };
+const sizeOf = (f: PrFile) => f.additions + f.deletions;
+
+/**
+ * Packs the files into batches of at most `maxLines` changed lines and `maxChars` of diff.
+ * Modules are taken riskiest first, so if the budget runs out, the dangerous part was read;
+ * inside a batch, production code comes before tests and documentation. A file larger than
+ * either limit is a batch of its own.
+ */
+export function planBatches(
+  files: PrFile[],
+  limits: { maxLines: number; maxChars: number },
+): Batch[] {
+  const modules = new Map<string, PrFile[]>();
   for (const f of files) {
-    const size = f.additions + f.deletions;
-    lines += size;
-    const dir = f.filename.includes("/") ? f.filename.split("/")[0] : "(root)";
-    byDirMap.set(dir, (byDirMap.get(dir) ?? 0) + size);
+    const key = moduleKey(f.filename);
+    modules.set(key, [...(modules.get(key) ?? []), f]);
   }
-  const byDir = [...byDirMap].sort((a, b) => b[1] - a[1]);
-  const ok = lines <= limits.maxLines && files.length <= limits.maxFiles;
-  return { ok, lines, files: files.length, byDir };
+  const ordered = [...modules.values()]
+    .map((group) =>
+      group.sort(
+        (a, b) =>
+          riskScore(b.filename) - riskScore(a.filename) || a.filename.localeCompare(b.filename),
+      ),
+    )
+    .sort(
+      (a, b) =>
+        riskScore(b[0].filename) - riskScore(a[0].filename) ||
+        a[0].filename.localeCompare(b[0].filename),
+    )
+    .flat();
+
+  const batches: PrFile[][] = [];
+  let current: PrFile[] = [];
+  let lines = 0;
+  let chars = 0;
+  for (const f of ordered) {
+    const size = sizeOf(f);
+    const length = f.patch?.length ?? 0;
+    if (
+      current.length > 0 &&
+      (lines + size > limits.maxLines || chars + length > limits.maxChars)
+    ) {
+      batches.push(current);
+      current = [];
+      lines = 0;
+      chars = 0;
+    }
+    current.push(f);
+    lines += size;
+    chars += length;
+  }
+  if (current.length > 0) batches.push(current);
+
+  return batches.map((group) => ({
+    files: [...group].sort(
+      (a, b) => KIND_ORDER[fileKind(a.filename)] - KIND_ORDER[fileKind(b.filename)],
+    ),
+    lines: group.reduce((n, f) => n + sizeOf(f), 0),
+    maxRisk: Math.max(...group.map((f) => riskScore(f.filename))),
+  }));
+}
+
+/**
+ * The files of a batch the model left unaccounted for. A skip counts only with a closed reason
+ * and only for a file GitHub sent no diff for: a file with a diff in the prompt can always be read.
+ */
+export function batchGaps(files: PrFile[], output: ReviewOutput | undefined): PrFile[] {
+  if (!output) return files;
+  const reviewed = new Set(output.files_reviewed);
+  const skipped = new Set(
+    output.files_skipped
+      .filter((s) => (SKIP_REASONS as readonly string[]).includes(s.reason))
+      .map((s) => s.path),
+  );
+  return files.filter((f) => !reviewed.has(f.filename) && !(skipped.has(f.filename) && !f.patch));
+}
+
+/** Each open thread goes to the batch holding its file; a thread on no batch's file, to the first. */
+export function assignThreads<T extends { path: string }>(threads: T[], batches: Batch[]): T[][] {
+  const out: T[][] = batches.map(() => []);
+  for (const t of threads) {
+    const i = batches.findIndex((b) => b.files.some((f) => f.filename === t.path));
+    out[Math.max(i, 0)]?.push(t);
+  }
+  return out;
+}
+
+/**
+ * One review from the batches' outputs. A finding two batches report on the same line is kept
+ * once, as "should fix" if either said so; a file reviewed in a retry counts as reviewed.
+ */
+export function mergeOutputs(parts: { label: string; output: ReviewOutput }[]): ReviewOutput {
+  const reviewed = new Set(parts.flatMap((p) => p.output.files_reviewed));
+  const skipped = new Map<string, string>();
+  for (const p of parts)
+    for (const s of p.output.files_skipped)
+      if (!reviewed.has(s.path)) skipped.set(s.path, s.reason);
+  const findings = new Map<string, Finding>();
+  for (const p of parts)
+    for (const f of p.output.findings) {
+      const key = `${f.path}:${f.line}`;
+      const kept = findings.get(key);
+      if (!kept || (kept.severity === "note" && f.severity === "should_fix")) findings.set(key, f);
+    }
+  const replies = new Map<number, ReviewOutput["thread_replies"][number]>();
+  for (const p of parts) for (const r of p.output.thread_replies) replies.set(r.comment_id, r);
+  const summaries = parts.filter((p) => p.output.summary.trim() !== "");
+  return {
+    files_reviewed: [...reviewed],
+    files_skipped: [...skipped].map(([path, reason]) => ({ path, reason })),
+    findings: [...findings.values()],
+    thread_replies: [...replies.values()],
+    summary:
+      summaries.length === 1
+        ? summaries[0].output.summary
+        : summaries.map((p) => `**${p.label}.** ${p.output.summary}`).join("\n\n"),
+  };
+}
+
+export interface BatchReport {
+  label: string;
+  files: number;
+  lines: number;
+  maxRisk: number;
+  /** "reviewed", "reviewed after a retry", or why it did not run or finish. */
+  status: string;
+  turns: number;
+  costUsd: number;
 }
 
 /** The new-side line numbers a review comment can target: added and context lines. */
@@ -200,8 +390,9 @@ export function buildReview(input: {
   /** Limited to `@claude review <paths>`. */
   scoped: boolean;
   costUsd: number;
+  batches?: BatchReport[];
 }): Review {
-  const { output, files, headSha, since, scoped, costUsd } = input;
+  const { output, files, headSha, since, scoped, costUsd, batches = [] } = input;
   const commentable = new Map(files.map((f) => [f.filename, commentableLines(f.patch ?? "")]));
   const comments: InlineComment[] = [];
   const outsideDiff: Finding[] = [];
@@ -243,7 +434,17 @@ export function buildReview(input: {
     );
   }
   parts.push("### Summary", output.summary);
-  parts.push(`<sub>Claude Sonnet 5.5 · $${costUsd.toFixed(2)}</sub>`);
+  if (batches.length > 0) {
+    const rows = batches.map(
+      (b) =>
+        `| ${b.label} | ${b.files} | ${b.lines} | ${b.maxRisk} | ${b.status} | ${b.turns} | $${b.costUsd.toFixed(2)} |`,
+    );
+    parts.push(
+      `<details><summary>Coverage by batch</summary>\n\n| Batch | Files | Lines | Highest risk | Status | Turns | Cost |\n| --- | --- | --- | --- | --- | --- | --- |\n${rows.join("\n")}\n\n</details>`,
+    );
+  }
+  const batchCount = batches.length > 1 ? ` · ${batches.length} batches` : "";
+  parts.push(`<sub>Claude Sonnet 5.5${batchCount} · $${costUsd.toFixed(2)}</sub>`);
   // The next `@claude review` starts from this commit, so only a review that covered everything
   // may move it; a scoped or partial one would leave the rest never reviewed.
   if (!scoped && notReviewed.length === 0) parts.push(marker(headSha));
@@ -284,7 +485,7 @@ const SCHEMA = {
         type: "object",
         additionalProperties: false,
         required: ["path", "reason"],
-        properties: { path: { type: "string" }, reason: { type: "string" } },
+        properties: { path: { type: "string" }, reason: { enum: [...SKIP_REASONS] } },
       },
     },
     findings: {
@@ -441,7 +642,14 @@ export function openThreads(repo: string, pr: number) {
   return openBotThreads(JSON.parse(raw).data.repository.pullRequest.reviewThreads.nodes);
 }
 
+const DRY_RUN = process.env.CLAUDE_REVIEW_DRY_RUN === "1";
+
 function postReview(repo: string, pr: number, headSha: string, review: Review) {
+  if (DRY_RUN) {
+    console.log(`--- review at ${short(headSha)} ---\n${review.body}`);
+    for (const c of review.comments) console.log(`--- ${c.path}:${c.line} ---\n${c.body}`);
+    return;
+  }
   const send = (r: Review) =>
     gh(
       ["api", "-X", "POST", `repos/${repo}/pulls/${pr}/reviews`, "--input", "-"],
@@ -456,17 +664,17 @@ function postReview(repo: string, pr: number, headSha: string, review: Review) {
   }
 }
 
-function runClaude(prompt: string, dir: string, schema?: object) {
+/** The prompt goes through stdin: a batch's diff in an argument would hit Linux's 128 KB limit. */
+function runClaude(prompt: string, dir: string, schema?: object, budgetUsd?: number) {
   const childEnv = { ...process.env };
   delete childEnv.GH_TOKEN;
   delete childEnv.GITHUB_TOKEN;
   const args = [
     "-p",
-    prompt,
     "--model",
     env("CLAUDE_REVIEW_MODEL", "claude-sonnet-5-5"),
     "--max-budget-usd",
-    env("CLAUDE_REVIEW_BUDGET_USD", "1"),
+    String(budgetUsd ?? env("CLAUDE_REVIEW_BATCH_BUDGET_USD", "0.75")),
     "--add-dir",
     dir,
     "--allowedTools",
@@ -478,6 +686,7 @@ function runClaude(prompt: string, dir: string, schema?: object) {
     ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
   ];
   const run = spawnSync("claude", args, {
+    input: prompt,
     env: childEnv,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -548,80 +757,124 @@ function review(repo: string, pr: number, words: string[]) {
     );
     return;
   }
-  const limits = {
-    maxLines: Number(env("CLAUDE_REVIEW_MAX_LINES", "3000")),
-    maxFiles: Number(env("CLAUDE_REVIEW_MAX_FILES", "60")),
-  };
-  const gate = gateCheck(kept, limits);
-  if (!gate.ok) {
-    const dirs = gate.byDir.map(([d, n]) => `- \`${d}\`: ${n} lines`).join("\n");
-    bodyOnly(
-      `**Too large to review in one pass**: ${gate.lines} changed lines in ${gate.files} files after filtering (limits: ${limits.maxLines} lines, ${limits.maxFiles} files). Nothing was spent.\n\nBy top-level directory:\n\n${dirs}\n\nSplit the pull request, or review part of it: \`@claude review <path> [path…]\`.`,
-    );
-    return;
-  }
-
-  const dir = mkdtempSync(join(tmpdir(), "claude-review-"));
-  writeFileSync(
-    join(dir, "pr.json"),
-    JSON.stringify({ title: meta.title, body: meta.body, author: meta.author?.login }, null, 2),
-  );
-  writeFileSync(join(dir, "review.diff"), annotateDiff(kept));
+  const totalBudget = Number(env("CLAUDE_REVIEW_BUDGET_USD", "3"));
+  const batchBudget = Number(env("CLAUDE_REVIEW_BATCH_BUDGET_USD", "0.75"));
+  const batches = planBatches(kept, {
+    maxLines: Number(env("CLAUDE_REVIEW_BATCH_LINES", "1000")),
+    // About 40k tokens at 3.5 characters a token.
+    maxChars: Number(env("CLAUDE_REVIEW_BATCH_CHARS", "140000")),
+  });
   const threads = last ? openThreads(repo, pr) : [];
-  writeFileSync(join(dir, "threads.json"), JSON.stringify(threads, null, 2));
+  const threadsByBatch = assignThreads(threads, batches);
+  const everyFile = kept.map((f) => `- ${f.filename} +${f.additions} −${f.deletions}`).join("\n");
+  const context = { pr, repo, headSha, since, paths, dropped: dropped.length, everyFile, meta };
 
-  const list = kept.map((f) => `- ${f.filename} +${f.additions} −${f.deletions}`).join("\n");
-  const prompt = `You are reviewing pull request #${pr} in ${repo}, checked out at its head commit ${headSha}.
-Read CLAUDE.md first: it holds this repository's rules, and the ADRs in docs/adr/ hold its decisions.
+  const parts: { label: string; output: ReviewOutput }[] = [];
+  const reports: BatchReport[] = [];
+  const notRun: string[] = [];
+  let spent = 0;
+  // Below this a batch cannot read its prompt, so it is not started.
+  const MIN_BATCH_USD = 0.05;
+  let budgetError = false;
 
-The pull request's title, body and author are in ${dir}/pr.json. The diff to review is in
-${dir}/review.diff and covers ${since ? `only the changes since commit ${since}, the last reviewed one` : "the whole pull request"}.
-It contains exactly these files${paths.length ? `, limited to ${paths.join(", ")}` : ""}:
-${list}
-${dropped.length} more changed file(s) (lockfiles, build output, generated) were left out on purpose.
+  batches.forEach((batch, i) => {
+    const label = `Batch ${i + 1} of ${batches.length}`;
+    const remaining = () => totalBudget - spent;
+    if (remaining() < MIN_BATCH_USD) {
+      notRun.push(...batch.files.map((f) => f.filename));
+      reports.push({
+        label,
+        files: batch.files.length,
+        lines: batch.lines,
+        maxRisk: batch.maxRisk,
+        status: "not run: budget spent",
+        turns: 0,
+        costUsd: 0,
+      });
+      return;
+    }
+    const first = reviewBatch(
+      context,
+      batch.files,
+      threadsByBatch[i],
+      { index: i + 1, total: batches.length },
+      Math.min(batchBudget, remaining()),
+    );
+    spent += first.costUsd;
+    if (first.output) parts.push({ label, output: first.output });
+    if (first.budget) budgetError = true;
+    let status = first.output
+      ? "reviewed"
+      : first.budget
+        ? "ran out of its budget"
+        : "returned no review";
+    let turns = first.turns;
+    let cost = first.costUsd;
 
-Each diff line starts with its line number in the file at the head commit (blank for removed
-lines). Use that number as a finding's \`line\`, never a position in review.diff.
+    // One retry with only the files the first pass left unaccounted for.
+    const gaps = batchGaps(batch.files, first.output);
+    if (gaps.length > 0 && remaining() >= MIN_BATCH_USD) {
+      const retry = reviewBatch(
+        context,
+        gaps,
+        [],
+        { index: i + 1, total: batches.length, retry: true },
+        Math.min(batchBudget, remaining()),
+      );
+      spent += retry.costUsd;
+      turns += retry.turns;
+      cost += retry.costUsd;
+      if (retry.output) parts.push({ label: `${label}, retry`, output: retry.output });
+      const left = batchGaps(gaps, retry.output);
+      status =
+        left.length === 0 ? "reviewed after a retry" : `${left.length} file(s) left after a retry`;
+    } else if (gaps.length > 0) {
+      status = `${gaps.length} file(s) left: budget spent`;
+    }
+    reports.push({
+      label,
+      files: batch.files.length,
+      lines: batch.lines,
+      maxRisk: batch.maxRisk,
+      status,
+      turns,
+      costUsd: cost,
+    });
+  });
 
-Review every listed file. Read a changed file in full when a finding needs its surroundings; read
-other files only to confirm a finding. Put in files_reviewed only the files you actually reviewed;
-put any listed file you did not review in files_skipped with the reason.
-${
-  threads.length
-    ? `
-Open review threads from earlier rounds, with the owner's replies, are in ${dir}/threads.json. For
-each one, decide whether the current code addresses it and add a thread_replies entry with a short
-reply to the owner. Do not repeat a finding that already has an open thread.
-`
-    : ""
-}
-${RULES}${repoFocus()}`;
-
-  const result = runClaude(prompt, dir, SCHEMA);
-  if (result.is_error || !result.structured_output) {
-    if (/budget/i.test(result.subtype)) {
+  if (parts.length === 0) {
+    if (budgetError) {
       bodyOnly(
-        `**Claude ran out of its $${env("CLAUDE_REVIEW_BUDGET_USD", "1")} budget** after ${result.num_turns} turns, before finishing: nothing here was reviewed reliably. Review part of it: \`@claude review <path> [path…]\`.`,
+        `**Claude ran out of its budget** ($${batchBudget} a batch, $${totalBudget} the pull request) before finishing any batch: nothing here was reviewed reliably. Review part of it: \`@claude review <path> [path…]\`.`,
       );
       return;
     }
-    throw new Error(`Claude did not return a review (${result.subtype}).`);
+    throw new Error("Claude did not return a review for any batch.");
   }
+  const merged = mergeOutputs(parts);
+  for (const path of notRun)
+    merged.files_skipped.push({ path, reason: "not reached: the pull request's budget was spent" });
+
   const built = buildReview({
-    output: result.structured_output,
+    output: merged,
     files: kept,
     headSha,
     since,
     scoped: paths.length > 0,
-    costUsd: result.total_cost_usd,
+    costUsd: spent,
+    batches: reports,
   });
   // Only threads the script handed over: an id the model made up would reply elsewhere.
   const known = new Set(threads.map((t) => t.comment_id));
-  const replies = result.structured_output.thread_replies.filter((r) => known.has(r.comment_id));
+  const replies = merged.thread_replies.filter((r) => known.has(r.comment_id));
   refuseLeak([built.body, ...built.comments.map((c) => c.body), ...replies.map((r) => r.reply)]);
   postReview(repo, pr, headSha, built);
   for (const r of replies) {
     const label = r.status === "addressed" ? "Looks addressed" : "Still open";
+    if (DRY_RUN) {
+      console.log(`--- reply to ${r.comment_id}: ${label} ---\n${r.reply}`);
+      continue;
+    }
     gh([
       "api",
       "-X",
@@ -631,6 +884,86 @@ ${RULES}${repoFocus()}`;
       `body=**${label}** at \`${short(headSha)}\`: ${r.reply}`,
     ]);
   }
+}
+
+interface ReviewContext {
+  pr: number;
+  repo: string;
+  headSha: string;
+  since: string | null;
+  paths: string[];
+  dropped: number;
+  everyFile: string;
+  meta: { title: string; body: string; author?: { login: string } };
+}
+
+/** One `claude -p` over one batch, with the batch's diff inside the prompt. */
+function reviewBatch(
+  ctx: ReviewContext,
+  files: PrFile[],
+  threads: ReturnType<typeof openBotThreads>,
+  part: { index: number; total: number; retry?: boolean },
+  budgetUsd: number,
+) {
+  const dir = mkdtempSync(join(tmpdir(), "claude-review-"));
+  writeFileSync(
+    join(dir, "pr.json"),
+    JSON.stringify(
+      { title: ctx.meta.title, body: ctx.meta.body, author: ctx.meta.author?.login },
+      null,
+      2,
+    ),
+  );
+  writeFileSync(join(dir, "threads.json"), JSON.stringify(threads, null, 2));
+  const list = files.map((f) => `- ${f.filename} +${f.additions} −${f.deletions}`).join("\n");
+  const scope = ctx.since
+    ? `only the changes since commit ${ctx.since}, the last reviewed one`
+    : "the whole pull request";
+  const prompt = `You are reviewing pull request #${ctx.pr} in ${ctx.repo}, checked out at its head commit ${ctx.headSha}.
+Read CLAUDE.md first: it holds this repository's rules, and the ADRs in docs/adr/ hold its decisions.
+
+The pull request's title, body and author are in ${dir}/pr.json. The review covers ${scope}${ctx.paths.length ? `, limited to ${ctx.paths.join(", ")}` : ""}.
+It is split into parts that are reviewed separately; this is part ${part.index} of ${part.total}${part.retry ? ", a second pass over files the first pass did not account for" : ""}.
+Every file the review covers, for orientation (${ctx.dropped} more, lockfiles, build output and generated, were left out on purpose):
+${ctx.everyFile}
+
+This part holds exactly these files, and their diff is at the end of this prompt:
+${list}
+
+Each diff line starts with its line number in the file at the head commit (blank for removed
+lines). Use that number as a finding's \`line\`, never a position in the diff.
+
+Review every file of this part, including tests, stylesheets, documentation and messages: a
+test that asserts the wrong thing or a doc that says something false is a finding. Read a
+changed file in full when a finding needs its surroundings, and read files of other parts or
+callers in the repository to confirm a finding that crosses them. Report findings only on this
+part's files. A file you read and found nothing worth flagging in goes in files_reviewed.
+files_skipped is only for a file whose diff below says GitHub sent none: reason "binary" for a
+binary file, "no_diff_and_unreadable" when you could not read it in the repository either.
+${
+  threads.length
+    ? `
+Open review threads from earlier rounds on this part's files, with the owner's replies, are in
+${dir}/threads.json. For each one, decide whether the current code addresses it and add a
+thread_replies entry with a short reply to the owner. Do not repeat a finding that already has an
+open thread.
+`
+    : ""
+}
+${RULES}${repoFocus()}
+
+<diff>
+${annotateDiff(files)}
+</diff>`;
+
+  const result = runClaude(prompt, dir, SCHEMA, budgetUsd);
+  const output = !result.is_error ? result.structured_output : undefined;
+  return {
+    output,
+    budget: /budget/i.test(result.subtype),
+    turns: result.num_turns,
+    costUsd: result.total_cost_usd ?? 0,
+  };
 }
 
 function answer(repo: string, pr: number, question: string) {
@@ -656,11 +989,15 @@ nothing else. Write in English.`;
     throw new Error(`Claude did not answer (${result.subtype}).`);
   const body = `${result.result}\n\n<sub>Claude Sonnet 5.5 · $${result.total_cost_usd.toFixed(2)}</sub>`;
   refuseLeak([body]);
+  if (DRY_RUN) {
+    console.log(body);
+    return;
+  }
   gh(["pr", "comment", String(pr), "-R", repo, "--body-file", "-"], body);
 }
 
 if (import.meta.main) {
-  env("ANTHROPIC_API_KEY");
+  if (!DRY_RUN) env("ANTHROPIC_API_KEY");
   env("GH_TOKEN");
   const repo = env("GITHUB_REPOSITORY");
   const [mode, prArg, ...rest] = process.argv.slice(2);

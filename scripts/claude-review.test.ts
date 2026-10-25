@@ -8,7 +8,12 @@ import {
   commentableLines,
   coverageGaps,
   filterFiles,
-  gateCheck,
+  assignThreads,
+  batchGaps,
+  fileKind,
+  mergeOutputs,
+  planBatches,
+  riskScore,
   leaksKey,
   marker,
   moveCommentsToBody,
@@ -114,31 +119,177 @@ describe("annotateDiff", () => {
   });
 });
 
-describe("gateCheck", () => {
-  test("passes a pull request under both limits", () => {
-    const gate = gateCheck([file("a.ts", 100, 50)], { maxLines: 3000, maxFiles: 60 });
-    expect(gate).toMatchObject({ ok: true, lines: 150, files: 1 });
+describe("fileKind", () => {
+  test("tells production code from tests and documentation", () => {
+    expect(fileKind("apps/desktop/src/main/session/session-manager.ts")).toBe("code");
+    expect(fileKind("apps/desktop/src/main/session/session-manager.test.ts")).toBe("test");
+    expect(fileKind("apps/desktop/src/renderer/src/test/fake-api.ts")).toBe("test");
+    expect(fileKind("apps/desktop/src/renderer/src/features/thread/test-thread-render.tsx")).toBe(
+      "test",
+    );
+    expect(fileKind("docs/adr/0081-call-audio.md")).toBe("docs");
+    expect(fileKind("apps/documentation/src/content/docs/desktop/flow/home.mdx")).toBe("docs");
+    expect(fileKind("apps/desktop/src/renderer/src/features/home/home.module.css")).toBe("docs");
+    expect(fileKind("packages/i18n/messages/en.json")).toBe("docs");
+  });
+});
+
+describe("riskScore", () => {
+  test("ranks process boundaries and CI above ordinary code, and tests and docs last", () => {
+    const ipc = riskScore("apps/desktop/src/main/ipc/settings.ipc.ts");
+    const workflow = riskScore(".github/workflows/claude-review.yml");
+    const main = riskScore("apps/desktop/src/main/session/session-manager.ts");
+    const renderer = riskScore("apps/desktop/src/renderer/src/features/widget/widget.tsx");
+    const test = riskScore("apps/desktop/src/main/ipc/settings.ipc.test.ts");
+    const doc = riskScore("docs/specs/2026-10-24-call-audio.md");
+    expect(ipc).toBeGreaterThan(main);
+    expect(workflow).toBe(ipc);
+    expect(main).toBeGreaterThan(renderer);
+    expect(renderer).toBeGreaterThan(test);
+    expect(test).toBeGreaterThan(doc);
+  });
+});
+
+describe("planBatches", () => {
+  const limits = { maxLines: 1000, maxChars: 1_000_000 };
+
+  test("keeps a small pull request in one batch, code before tests before docs", () => {
+    const batches = planBatches(
+      [file("apps/x/src/a/a.test.ts", 10), file("docs/a.md", 5), file("apps/x/src/a/a.ts", 20)],
+      limits,
+    );
+    expect(batches).toHaveLength(1);
+    expect(batches[0].files.map((f) => f.filename)).toEqual([
+      "apps/x/src/a/a.ts",
+      "apps/x/src/a/a.test.ts",
+      "docs/a.md",
+    ]);
+    expect(batches[0].lines).toBe(35);
   });
 
-  test("stops a pull request over the line limit and sizes it by top-level directory", () => {
-    const gate = gateCheck(
-      [file("apps/a.ts", 2500), file("apps/b.ts", 400), file("docs/c.md", 200)],
-      {
-        maxLines: 3000,
-        maxFiles: 60,
-      },
+  test("splits by the line limit and puts the riskiest module first", () => {
+    const batches = planBatches(
+      [
+        file("apps/x/src/renderer/view.tsx", 600),
+        file("apps/x/src/renderer/view.test.tsx", 300),
+        file("apps/x/src/main/ipc/channel.ts", 500),
+        file("docs/notes.md", 400),
+      ],
+      limits,
     );
-    expect(gate.ok).toBe(false);
-    expect(gate.lines).toBe(3100);
-    expect(gate.byDir).toEqual([
-      ["apps", 2900],
-      ["docs", 200],
+    expect(batches.map((b) => b.files.map((f) => f.filename))).toEqual([
+      ["apps/x/src/main/ipc/channel.ts"],
+      ["apps/x/src/renderer/view.tsx", "apps/x/src/renderer/view.test.tsx"],
+      ["docs/notes.md"],
+    ]);
+    expect(batches[0].maxRisk).toBeGreaterThan(batches[1].maxRisk);
+    expect(batches.flatMap((b) => b.files)).toHaveLength(4);
+  });
+
+  test("gives a file above the limit a batch of its own", () => {
+    const batches = planBatches([file("src/huge.ts", 5000), file("src/small.ts", 10)], limits);
+    expect(batches.map((b) => b.files.length)).toEqual([1, 1]);
+  });
+
+  test("also closes a batch at the character limit", () => {
+    const long = "x".repeat(600);
+    const batches = planBatches([file("src/a.ts", 1, 0, long), file("src/b.ts", 1, 0, long)], {
+      maxLines: 1000,
+      maxChars: 1000,
+    });
+    expect(batches).toHaveLength(2);
+  });
+});
+
+describe("batchGaps", () => {
+  const files = [file("src/a.ts", 1, 0, "@@"), file("src/b.ts", 1, 0, "@@"), file("img.png", 0)];
+
+  test("treats a missing output as every file unaccounted for", () => {
+    expect(batchGaps(files, undefined)).toHaveLength(3);
+  });
+
+  test("accepts a skip only for a file GitHub sent no diff for", () => {
+    const gaps = batchGaps(
+      files,
+      output({
+        files_reviewed: ["src/a.ts"],
+        files_skipped: [
+          { path: "src/b.ts", reason: "binary" },
+          { path: "img.png", reason: "binary" },
+        ],
+      }),
+    );
+    expect(gaps.map((f) => f.filename)).toEqual(["src/b.ts"]);
+  });
+
+  test("rejects a skip whose reason is not one of the closed list", () => {
+    const gaps = batchGaps(
+      [file("img.png", 0)],
+      output({ files_skipped: [{ path: "img.png", reason: "only CSS" }] }),
+    );
+    expect(gaps).toHaveLength(1);
+  });
+});
+
+describe("assignThreads", () => {
+  test("sends each thread to the batch holding its file, others to the first", () => {
+    const batches = planBatches(
+      [file("apps/x/src/main/ipc/a.ts", 900), file("apps/x/src/renderer/b.tsx", 900)],
+      { maxLines: 1000, maxChars: 1_000_000 },
+    );
+    const out = assignThreads(
+      [
+        { path: "apps/x/src/renderer/b.tsx" },
+        { path: "gone.ts" },
+        { path: "apps/x/src/main/ipc/a.ts" },
+      ],
+      batches,
+    );
+    expect(out.map((t) => t.map((x) => x.path))).toEqual([
+      ["gone.ts", "apps/x/src/main/ipc/a.ts"],
+      ["apps/x/src/renderer/b.tsx"],
     ]);
   });
+});
 
-  test("stops a pull request over the file limit even when it is small", () => {
-    const many = Array.from({ length: 61 }, (_, i) => file(`f${i}.ts`, 1));
-    expect(gateCheck(many, { maxLines: 3000, maxFiles: 60 }).ok).toBe(false);
+describe("mergeOutputs", () => {
+  const finding = (severity: "should_fix" | "note", title: string) => ({
+    path: "src/a.ts",
+    line: 3,
+    severity,
+    category: "correctness" as const,
+    title,
+    body: "",
+  });
+
+  test("unions coverage, keeps one finding per line, preferring should fix", () => {
+    const merged = mergeOutputs([
+      {
+        label: "Batch 1 of 2",
+        output: output({
+          files_reviewed: ["src/a.ts"],
+          files_skipped: [{ path: "src/b.ts", reason: "binary" }],
+          findings: [finding("note", "Caller side")],
+          summary: "First.",
+        }),
+      },
+      {
+        label: "Batch 1 of 2, retry",
+        output: output({
+          files_reviewed: ["src/b.ts"],
+          findings: [finding("should_fix", "Callee side")],
+          summary: "Second.",
+        }),
+      },
+    ]);
+    expect(merged.files_reviewed.sort()).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(merged.files_skipped).toEqual([]);
+    expect(merged.findings.map((f) => f.title)).toEqual(["Callee side"]);
+    expect(merged.summary).toBe("**Batch 1 of 2.** First.\n\n**Batch 1 of 2, retry.** Second.");
+  });
+
+  test("keeps a single batch's summary as it is", () => {
+    expect(mergeOutputs([{ label: "Batch 1 of 1", output: output() }]).summary).toBe("Looks fine.");
   });
 });
 
@@ -255,6 +406,36 @@ describe("buildReview", () => {
       "claude-review sha=",
     );
     expect(buildReview({ ...base, output: output() }).body).not.toContain("claude-review sha=");
+  });
+
+  test("shows coverage by batch when the review ran in batches", () => {
+    const review = buildReview({
+      ...base,
+      output: output({ files_reviewed: ["src/a.ts"] }),
+      batches: [
+        {
+          label: "Batch 1 of 2",
+          files: 1,
+          lines: 2,
+          maxRisk: 8,
+          status: "reviewed",
+          turns: 9,
+          costUsd: 0.3,
+        },
+        {
+          label: "Batch 2 of 2",
+          files: 0,
+          lines: 0,
+          maxRisk: 1,
+          status: "reviewed",
+          turns: 3,
+          costUsd: 0.1,
+        },
+      ],
+    });
+    expect(review.body).toContain("<summary>Coverage by batch</summary>");
+    expect(review.body).toContain("| Batch 1 of 2 | 1 | 2 | 8 | reviewed | 9 | $0.30 |");
+    expect(review.body).toContain("2 batches · $0.07");
   });
 
   test("says what an incremental review covers", () => {

@@ -15,15 +15,17 @@ name: Claude PR review
 #     only those paths; any other `@claude …` comment is a question, answered as a comment.
 #
 # Before Claude is called, `scripts/claude-review.ts` drops lockfiles, build output and
-# generated files, then stops at the size gate below: a larger pull request gets a review
-# body saying how to scope it, and nothing is spent. Below the gate, a file Claude does
-# not account for marks the review "partial" on its first line.
+# generated files, then packs the rest into batches of about 1,000 changed lines, riskiest
+# first, one `claude -p` each with its diff inside the prompt. A batch that leaves files
+# unaccounted for is re-run once with only those files. There is no size gate: the budget
+# below bounds the run, and a file still not accounted for marks the review "partial" on
+# its first line.
 #
 # Comments come from `github-actions[bot]` through the workflow token, so the Claude
 # GitHub App does not need to be installed.
 #
 # Both jobs run `scripts/claude-review.ts`: Claude only reads (files, the PR, its diff),
-# and the script posts the review, capped at $1 a run. That is enough
+# and the script posts the review, capped by the budgets below. That is enough
 # here because only the owner pushes to this private repository, so everything Claude
 # reads is trusted. A public repository needs more before copying this file: fork
 # pull requests, prompt injection, and `.claude/` hooks on the PR head that would run
@@ -48,11 +50,12 @@ env:
   # Pinned: the version is part of what was verified to work (see above). Bump it by
   # hand, and re-run a review to check.
   CLAUDE_CODE_VERSION: 2.1.304
-  # The size gate, after filtering, and the most one review may spend. A pull request
+  # Batch size, and the most one batch and one pull request may spend. Past the pull
+  # request's budget the remaining batches are listed as not reviewed. A pull request
   # edits these for its own `review` run, which the trust assumption above accepts.
-  CLAUDE_REVIEW_MAX_LINES: 3000
-  CLAUDE_REVIEW_MAX_FILES: 60
-  CLAUDE_REVIEW_BUDGET_USD: 1
+  CLAUDE_REVIEW_BATCH_LINES: 1000
+  CLAUDE_REVIEW_BATCH_BUDGET_USD: 0.75
+  CLAUDE_REVIEW_BUDGET_USD: 3
 
 jobs:
   review:
@@ -64,7 +67,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30 # batches run one after another
     concurrency:
       group: claude-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -104,7 +107,7 @@ jobs:
       github.event.comment.author_association == 'OWNER' &&
       contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30 # batches run one after another
     concurrency:
       group: claude-on-demand-${{ github.event.issue.number }}
       cancel-in-progress: true
