@@ -402,6 +402,39 @@ describe("Widget — Ask", () => {
   });
 });
 
+describe("Widget — Saving audio", () => {
+  it("says the call's audio is being saved, in hidden mode as well as visible", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ audioRecording: "recording" }), false);
+    const hidden = screen.getByTestId("widget-saving-audio");
+    expect(hidden).toHaveTextContent(t.savingAudio);
+    expect(hidden).toHaveAttribute("data-state", "recording");
+    expect(hidden).not.toHaveAttribute("title");
+  });
+
+  it("shows the dot alone in the slim rail, still named for assistive tech", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed", audioRecording: "recording" }), true);
+    const dot = screen.getByTestId("widget-saving-audio");
+    expect(dot).toHaveAccessibleName(t.savingAudio);
+    expect(dot).not.toHaveTextContent(t.savingAudio);
+  });
+
+  it("dims while paused instead of disappearing", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ paused: true, audioRecording: "paused" }));
+    const indicator = screen.getByTestId("widget-saving-audio");
+    expect(indicator).toHaveAttribute("data-state", "paused");
+    expect(indicator).toHaveAccessibleName(t.savingAudioPaused);
+  });
+
+  it("shows nothing when the session does not save audio", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+    expect(screen.queryByTestId("widget-saving-audio")).not.toBeInTheDocument();
+  });
+});
+
 describe("Widget — pause and stop", () => {
   it("offers Pause, and only Pause, while running", async () => {
     const user = userEvent.setup();

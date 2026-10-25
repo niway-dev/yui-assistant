@@ -1,4 +1,5 @@
 import type {
+  TranscribedWord,
   TranscriptionPort,
   TranscriptionResponse,
 } from "@invisible-assistant/overlay-core/transcription-port";
@@ -18,6 +19,11 @@ import type {
  * a log probability per emitted token. Its mean is the signal D25 wanted and
  * never got from whisper-server, and it is what `meanTokenLogProb` carries to
  * the filter (ADR-0023).
+ *
+ * The same reply also carries `tokens` (sub-word pieces; a piece that starts a
+ * word begins with a space or SentencePiece's `▁`) and `timestamps` (seconds
+ * per token from the start of the submitted audio). Those become the
+ * segment's `words`, which the Call replay highlights one by one.
  */
 
 const MAX_FRAME_BYTES = 10_240;
@@ -77,7 +83,71 @@ export function meanTokenLogProb(raw: unknown): number | undefined {
   return total / raw.length;
 }
 
-export function parseSherpaResult(raw: string): TranscriptionResponse {
+const WORD_START = /^[\s\u2581]/;
+
+/**
+ * `tokens` + `timestamps` (+ `ys_log_probs`) merged into words, or
+ * `undefined` when the server sent no usable timing: missing arrays, arrays
+ * of different lengths, or an entry that is not a string / finite number.
+ * A word ends where the next one starts; the last ends at `audioMs` (the
+ * submitted audio's length), or at its own start when that is unknown.
+ * Log probabilities are optional: a missing or short `ys_log_probs` only
+ * leaves `logProb` off the words.
+ */
+export function wordsFromTokens(
+  tokensRaw: unknown,
+  timestampsRaw: unknown,
+  logProbsRaw: unknown,
+  audioMs: number | undefined,
+): TranscribedWord[] | undefined {
+  if (!Array.isArray(tokensRaw) || !Array.isArray(timestampsRaw)) return undefined;
+  if (tokensRaw.length === 0 || tokensRaw.length !== timestampsRaw.length) return undefined;
+  if (!tokensRaw.every((token) => typeof token === "string")) return undefined;
+  if (!timestampsRaw.every((time) => typeof time === "number" && Number.isFinite(time)))
+    return undefined;
+  const tokens = tokensRaw as string[];
+  const times = timestampsRaw as number[];
+  const logProbs =
+    Array.isArray(logProbsRaw) &&
+    logProbsRaw.length === tokens.length &&
+    logProbsRaw.every((entry) => typeof entry === "number" && Number.isFinite(entry))
+      ? (logProbsRaw as number[])
+      : undefined;
+
+  const groups: { text: string; startMs: number; logProbs: number[] }[] = [];
+  let lastMs = 0;
+  tokens.forEach((token, index) => {
+    // Timestamps are meant to rise; a stray earlier one must not move a word back.
+    const ms = Math.max(lastMs, Math.round(times[index]! * 1000));
+    lastMs = ms;
+    const current = groups[groups.length - 1];
+    if (!current || WORD_START.test(token)) {
+      groups.push({ text: token, startMs: ms, logProbs: [] });
+    } else current.text += token;
+    if (logProbs) groups[groups.length - 1]!.logProbs.push(logProbs[index]!);
+  });
+
+  const words: TranscribedWord[] = [];
+  groups.forEach((group, index) => {
+    const text = group.text.replace(/\u2581/g, " ").trim();
+    if (!text) return;
+    const next = groups[index + 1];
+    const endMs = next
+      ? next.startMs
+      : Math.max(group.startMs, audioMs === undefined ? group.startMs : Math.round(audioMs));
+    const word: TranscribedWord = { text, startMs: group.startMs, endMs };
+    if (group.logProbs.length > 0)
+      word.logProb = group.logProbs.reduce((sum, value) => sum + value, 0) / group.logProbs.length;
+    words.push(word);
+  });
+  return words.length > 0 ? words : undefined;
+}
+
+/**
+ * `audioMs` is the length of the audio that was submitted, which closes the
+ * last word; `transcribe` always passes it.
+ */
+export function parseSherpaResult(raw: string, audioMs?: number): TranscriptionResponse {
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -89,12 +159,16 @@ export function parseSherpaResult(raw: string): TranscriptionResponse {
     typeof (body as { text?: unknown }).text === "string"
       ? (body as { text: string }).text.trim()
       : "";
-  const confidence = meanTokenLogProb((body as { ys_log_probs?: unknown }).ys_log_probs);
+  const fields = body as { ys_log_probs?: unknown; tokens?: unknown; timestamps?: unknown };
+  const confidence = meanTokenLogProb(fields.ys_log_probs);
+  const words = text
+    ? wordsFromTokens(fields.tokens, fields.timestamps, fields.ys_log_probs, audioMs)
+    : undefined;
   return {
     text,
     // One segment per utterance: this engine returns a single decoded result,
     // not whisper's list, so inventing segment boundaries here would be a lie.
-    segments: text ? [{ text, meanTokenLogProb: confidence }] : [],
+    segments: text ? [{ text, meanTokenLogProb: confidence, ...(words ? { words } : {}) }] : [],
     language: undefined,
   };
 }
@@ -104,6 +178,7 @@ export function createSherpaTranscription(baseUrl: string): TranscriptionPort {
     async transcribe(wavBytes, signal) {
       const { sampleRate, samples } = decodeWav16(wavBytes);
       const payload = encodeUtterance(samples, sampleRate);
+      const audioMs = sampleRate > 0 ? (samples.length / sampleRate) * 1000 : undefined;
       const socket = new WebSocket(baseUrl);
       socket.binaryType = "arraybuffer";
       try {
@@ -122,7 +197,7 @@ export function createSherpaTranscription(baseUrl: string): TranscriptionPort {
           };
           socket.onmessage = (event) => {
             try {
-              resolve(parseSherpaResult(String(event.data)));
+              resolve(parseSherpaResult(String(event.data), audioMs));
             } catch (error) {
               reject(error instanceof Error ? error : new Error(String(error)));
             }

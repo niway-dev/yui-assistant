@@ -9,10 +9,15 @@ import {
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
-import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import {
+  sessionParts,
+  type PartEndReason,
+  type SessionEvent,
+} from "@invisible-assistant/overlay-core/session-context";
 import {
   appendSessionEvent,
   closeSession as closeSessionOnDisk,
+  continueSession as continueSessionOnDisk,
   createSession,
   isValidSessionId,
   listSessions,
@@ -25,10 +30,12 @@ import {
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
+  continueRefusal,
   digestAwaitsRetry,
   readSessionSettings,
   sessionAnswers,
   type AnswerPreferences,
+  type ContinueSessionResult,
   type CurrentSession,
   type SessionSettings,
 } from "@shared/types";
@@ -47,6 +54,8 @@ export function sessionSettingsFrom(settings: AppSettings): SessionSettings {
     captureDisplayId: settings.captureDisplayId,
     transcriptionMode: settings.transcriptionMode,
     answers: settings.answers,
+    // Frozen like the rest: a Settings change mid-call cannot start or stop recording.
+    saveCallAudio: settings.saveCallAudio,
     // No `transcriptionModelId`: the only engine ships one checkpoint
     // (ADR-0022/0025), so a new session has nothing to record. The field
     // stays on `SessionSettings` for records written before that.
@@ -96,7 +105,7 @@ export interface ReasoningProviderProfile {
 }
 
 /** What both resolver builders below share: the core call, taking the answer preferences as an explicit argument rather than deriving it themselves. */
-interface ReasoningProviderResolverDeps {
+export interface ReasoningProviderResolverDeps {
   getGlobalAnswers: () => AnswerPreferences;
   resolveProviderWithAnswers: (
     profile: ReasoningProviderProfile,
@@ -366,6 +375,21 @@ export interface SessionManagerDeps {
   runDigest?: RunDigestFn;
   /** The current global settings, projected to `SessionSettings` — `getCurrentSession()`'s fallback for a session started without its own settings (an older caller, or one that omitted them). */
   defaultSettings: () => SessionSettings;
+  /** Recorded audio of a stored call across its parts, in ms (`callAudioMs` over its manifest) — the 8 h limit on continuing (ADR-0083). Absent: 0. */
+  getCallAudioMs?: (sessionId: string) => Promise<number>;
+  /** Testability only — defaults to `Date.now`. */
+  now?: () => number;
+  /**
+   * The call recap (ADR-0082): marked `pending` at close, before the digest
+   * fires, and run right after the digest on the same detached runner, so a
+   * local model is not asked for both at once. Absent: no recaps.
+   */
+  callRecap?: {
+    markPendingAtClose: (sessionId: string) => Promise<void>;
+    runAfterDigest: (sessionId: string) => Promise<void>;
+    /** Continuing a call stops its recap like its digest (ADR-0083); the next close re-marks it. */
+    cancel?: (sessionId: string) => void;
+  };
 }
 
 /**
@@ -383,9 +407,13 @@ export interface SessionManagerDeps {
  */
 export class SessionManager {
   private current: SessionMetadata | null = null;
+  /** Set while a continue writes to disk, so a start cannot slip in between the check and the write. */
+  private continuing = false;
   private readonly inFlightDigests = new Set<string>();
   /** One per detached digest run, so quitting the app can stop its provider call (spec D10). */
   private readonly digestControllers = new Set<AbortController>();
+  /** The same controllers by session, so continuing a call can stop the summary of its earlier part (ADR-0083). */
+  private readonly digestControllersBySession = new Map<string, AbortController>();
   /** Set once the app is quitting; a queued bulk re-digest stops instead of starting its next session. */
   private quitting = false;
 
@@ -407,11 +435,15 @@ export class SessionManager {
    */
   getCurrentSession(): CurrentSession | null {
     if (!this.current) return null;
+    const parts = sessionParts(this.current);
+    const part = parts[parts.length - 1]!;
     return {
       sessionId: this.current.sessionId,
       profileSlug: this.current.profileSlug,
       startedAt: this.current.startedAt,
       settings: readSessionSettings(this.current.settings) ?? this.deps.defaultSettings(),
+      partIndex: part.index,
+      partStartedAt: part.startedAt,
     };
   }
 
@@ -423,7 +455,7 @@ export class SessionManager {
     profileSlug: string,
     settings?: SessionSettings,
   ): Promise<{ sessionId: string }> {
-    if (this.current) {
+    if (this.current || this.continuing) {
       throw new Error(
         "session-manager: a session is already active; close it before starting another.",
       );
@@ -436,6 +468,7 @@ export class SessionManager {
     );
     const handle = await createSession(this.deps.sessionsRoot, {
       profileSlug,
+      startedAt: this.now(),
       // `{ ...settings }`, not `settings` itself: `CreateSessionInput.settings`
       // is deliberately opaque (`Record<string, unknown>`, no index signature
       // on `SessionSettings`) — spreading into a fresh literal here is what
@@ -455,13 +488,49 @@ export class SessionManager {
    * deliberately never awaited by this method. `null` when no session is
    * currently active (nothing to close).
    */
-  async closeSession(): Promise<{ sessionId: string } | null> {
+  async closeSession(endReason?: PartEndReason): Promise<{ sessionId: string } | null> {
     if (!this.current) return null;
     const sessionId = this.current.sessionId;
     this.current = null;
-    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId);
+    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now(), endReason);
+    // Fast local I/O like the close itself; a failure here costs the recap, never the close.
+    await this.deps.callRecap?.markPendingAtClose(sessionId).catch(() => {});
     void this.runDigestDetached(sessionId);
     return { sessionId };
+  }
+
+  /**
+   * Opens the next part of a closed call (ADR-0083) and makes it current. A
+   * refusal is an answer, not a throw: another call is running, the call is
+   * unknown or still open, its last end is past the 24 h window, it already
+   * has `MAX_PARTS` parts, or its recorded audio reached `MAX_CALL_AUDIO_MS`.
+   * The call keeps its profile, its frozen settings, its checklist and its
+   * log (what Yui reads as context); the digest re-runs at the next close.
+   */
+  async continueSession(sessionId: string): Promise<ContinueSessionResult> {
+    if (this.current || this.continuing) return { ok: false, reason: "another-active" };
+    if (!isValidSessionId(sessionId)) return { ok: false, reason: "not-found" };
+    this.continuing = true;
+    try {
+      const stored = await readSessionMetadata(this.deps.sessionsRoot, sessionId);
+      if (!stored) return { ok: false, reason: "not-found" };
+      const audioMs = (await this.deps.getCallAudioMs?.(sessionId)) ?? 0;
+      const refusal = continueRefusal(stored, this.now(), audioMs);
+      if (refusal) return { ok: false, reason: refusal };
+      // A summary still running for the earlier part would land a partial
+      // entry in the profile's history and block the next close's run; it is
+      // stopped (its attempt is refunded) and the next close summarizes all.
+      this.digestControllersBySession.get(sessionId)?.abort();
+      this.deps.callRecap?.cancel?.(sessionId);
+      this.current = await continueSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now());
+      return { ok: true, sessionId };
+    } finally {
+      this.continuing = false;
+    }
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
   }
 
   private async runDigestDetached(sessionId: string): Promise<void> {
@@ -476,6 +545,7 @@ export class SessionManager {
     this.inFlightDigests.add(sessionId);
     const controller = new AbortController();
     this.digestControllers.add(controller);
+    this.digestControllersBySession.set(sessionId, controller);
     this.deps.onDigestStarted?.(sessionId);
     try {
       const run = this.deps.runDigest ?? runSessionDigest;
@@ -489,7 +559,18 @@ export class SessionManager {
     } finally {
       this.inFlightDigests.delete(sessionId);
       this.digestControllers.delete(controller);
+      if (this.digestControllersBySession.get(sessionId) === controller) {
+        this.digestControllersBySession.delete(sessionId);
+      }
     }
+    // The recap follows its digest on this runner (a sequential re-digest
+    // waits for it too). It only runs when its own mark says `pending`.
+    if (!this.quitting) await this.deps.callRecap?.runAfterDigest(sessionId);
+  }
+
+  /** Whether this call's digest is running now; the recap's resume scan leaves such a call to `runAfterDigest`. */
+  isDigestInFlight(sessionId: string): boolean {
+    return this.inFlightDigests.has(sessionId);
   }
 
   /** Stops every in-flight digest's provider call — app quit is the caller (spec D10). A cancelled attempt is refunded (ADR-0019 amendment, 2026-10-13): the mark stays `pending` with its attempts unchanged, so the next launch resumes it. Also stops a bulk re-digest from starting its next session. */

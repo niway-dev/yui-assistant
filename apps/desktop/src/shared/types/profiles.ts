@@ -15,6 +15,8 @@
  * converts between the two.
  */
 
+import type { ProfileAudioSaving } from "./call-audio";
+
 /**
  * "Quick call" is a session with no profile material. Every session, ask and
  * recap path in main is keyed by a profile folder, so the quick call runs on a
@@ -64,6 +66,8 @@ export interface ProfileSummaryDto {
   icon?: string;
   /** How many `context/*.md` notes the profile holds; the Profiles list names it. */
   noteCount: number;
+  /** Call-audio override; absent = `"default"` (follow the global switch). */
+  audioSaving?: ProfileAudioSaving;
 }
 
 export interface ProfileDocumentDto {
@@ -72,6 +76,8 @@ export interface ProfileDocumentDto {
   confidential: boolean;
   model?: string;
   icon?: string;
+  /** Call-audio override; absent = `"default"`. */
+  audioSaving?: ProfileAudioSaving;
   instructions: string;
   /** Hand-written frontmatter lines this app doesn't manage — always sent back unchanged on the next write. */
   unknownFrontmatterLines: string[];
@@ -141,6 +147,7 @@ export interface UpdateProfileDocumentInput {
   confidential: boolean;
   model?: string;
   icon?: string;
+  audioSaving?: ProfileAudioSaving;
   instructions: string;
   unknownFrontmatterLines: string[];
   expectedRevision: string | null;

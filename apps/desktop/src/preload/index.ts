@@ -10,6 +10,13 @@ import {
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
+  type CallAudioBeginPartInput,
+  type CallAudioEndPartInput,
+  type CallAudioReadInput,
+  type CallAudioWriteInput,
+  type SaveExportInput,
+  type SessionReviewPatch,
+  type CallRecapFinishedPayload,
   type CaptureStateReport,
   type CaptureVisibilityStatus,
   type CreateProfileInput,
@@ -278,6 +285,7 @@ const api: DesktopApi = {
     start: (profileSlug: string, settings?: SessionSettings) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionStart, profileSlug, settings),
     close: () => ipcRenderer.invoke(IPC_CHANNELS.sessionClose),
+    continue: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionContinue, sessionId),
     onDigestStarted: (listener: (sessionId: string) => void) => {
       const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
       ipcRenderer.on(IPC_CHANNELS.sessionDigestStarted, handler);
@@ -439,6 +447,49 @@ const api: DesktopApi = {
       fields?: LogFields;
       err?: LogRecord["err"];
     }) => ipcRenderer.send(IPC_CHANNELS.logRecord, input),
+  },
+  callAudio: {
+    beginPart: (input: CallAudioBeginPartInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callAudioBeginPart, input),
+    write: (input: CallAudioWriteInput) => ipcRenderer.invoke(IPC_CHANNELS.callAudioWrite, input),
+    endPart: (input: CallAudioEndPartInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callAudioEndPart, input),
+    getManifest: (sessionId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callAudioGetManifest, sessionId),
+    read: (input: CallAudioReadInput) => ipcRenderer.invoke(IPC_CHANNELS.callAudioRead, input),
+    delete: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.callAudioDelete, sessionId),
+    saveExport: (input: SaveExportInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callAudioSaveExport, input),
+    onChanged: (listener: (sessionId: string) => void) => {
+      const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
+      ipcRenderer.on(IPC_CHANNELS.callAudioChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.callAudioChanged, handler);
+    },
+  },
+  sessionReview: {
+    get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionReviewGet, sessionId),
+    patch: (input: SessionReviewPatch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionReviewPatch, input),
+  },
+  callRecap: {
+    get: (sessionId: string, version?: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callRecapGet, sessionId, version),
+    listVersions: (sessionId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callRecapListVersions, sessionId),
+    regenerate: (sessionId: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.callRecapRegenerate, sessionId),
+    ensure: (sessionIds?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.callRecapEnsure, sessionIds),
+    onStarted: (listener: (sessionId: string) => void) => {
+      const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
+      ipcRenderer.on(IPC_CHANNELS.callRecapStarted, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.callRecapStarted, handler);
+    },
+    onFinished: (listener: (payload: CallRecapFinishedPayload) => void) => {
+      const handler = (_event: unknown, payload: CallRecapFinishedPayload): void =>
+        listener(payload);
+      ipcRenderer.on(IPC_CHANNELS.callRecapFinished, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.callRecapFinished, handler);
+    },
   },
 };
 

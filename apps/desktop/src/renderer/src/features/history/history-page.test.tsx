@@ -48,6 +48,13 @@ const PENDING_SESSION: SessionSummary = {
 };
 
 const MIN = 60_000;
+
+/** The call page's full record (ThreadView, screenshots) starts closed under the replay. */
+async function openFullRecord(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  const transcript = await screen.findByRole("region", { name: "Transcript" });
+  await user.click(within(transcript).getByRole("button", { name: "Show" }));
+  return transcript;
+}
 const WEEKLY: MeetingDto = { slug: "weekly", name: "Weekly sync", createdAt: 1 };
 
 /** A finished call of `minutes`, started `at` ms after a fixed day. */
@@ -457,6 +464,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     renderWithProviders(<HistoryPage />);
 
     await user.click(await screen.findByText("interview", { exact: false }));
+    await openFullRecord(user);
 
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
@@ -464,6 +472,7 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
   });
 
   it("shows a call's own summary apart from its transcript", async () => {
+    const user = userEvent.setup();
     installFakeApi({
       sessionHistory: [COMPLETE_SESSION],
       sessionEventsBySessionId: {
@@ -473,21 +482,39 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     });
     renderWithProviders(<HistoryPage initialSessionId="s1" />);
 
+    // The recap comes first; the summary waits behind "Show summary" (ADR-0082).
+    await user.click(await screen.findByRole("button", { name: "Show summary" }));
     const summary = await screen.findByRole("region", { name: "Summary" });
     expect(
       await within(summary).findByText("Alice will send the deck by Friday."),
     ).toBeInTheDocument();
     expect(summary).not.toHaveTextContent("the stored transcript line");
 
-    const transcript = screen.getByRole("region", { name: "Transcript" });
+    const transcript = await openFullRecord(user);
     expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
     expect(transcript).not.toHaveTextContent("Alice will send the deck");
   });
 
+  it("shows the call's recap first, above the collapsed summary, and resumes pending recaps on open", async () => {
+    const state = installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
+    renderWithProviders(<HistoryPage initialSessionId="s1" />);
+
+    const recap = await screen.findByRole("region", { name: "Recap" });
+    const summary = await screen.findByRole("region", { name: "Summary" });
+    expect(recap.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(summary).getByRole("button", { name: "Show summary" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(state.callRecapEnsureCalls).toEqual([undefined]);
+  });
+
   it("says why a summarized call has no summary text instead of showing an empty box", async () => {
+    const user = userEvent.setup();
     installFakeApi({ sessionHistory: [COMPLETE_SESSION] });
     renderWithProviders(<HistoryPage initialSessionId="s1" />);
 
+    await user.click(await screen.findByRole("button", { name: "Show summary" }));
     const summary = await screen.findByRole("region", { name: "Summary" });
     expect(
       await within(summary).findByText(/summarized before summaries were kept with each call/),
@@ -495,11 +522,14 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
   });
 
   it("puts the retry inside the summary section of a failed call", async () => {
+    const user = userEvent.setup();
     installFakeApi({ sessionHistory: [FAILED_SESSION] });
     renderWithProviders(<HistoryPage initialSessionId="s2" />);
 
     const summary = await screen.findByRole("region", { name: "Summary failed" });
+    // The retry is reachable with the summary collapsed; the error is behind "Show summary".
     expect(within(summary).getByRole("button", { name: "Generate summary" })).toBeInTheDocument();
+    await user.click(within(summary).getByRole("button", { name: "Show summary" }));
     expect(within(summary).getByText("Last attempt failed: boom")).toBeInTheDocument();
     expect(within(summary).getByText(/transcript is saved/)).toBeInTheDocument();
   });
@@ -562,12 +592,14 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     renderWithProviders(<HistoryPage />);
 
     await user.click(await screen.findByText("standup", { exact: false }));
+    await user.click(await screen.findByRole("button", { name: "Show summary" }));
     expect(
       await screen.findByText(/No Gemini API key is configured yet/, { exact: false }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "← Not in a thread" }));
     await user.click(await screen.findByText("meeting", { exact: false }));
+    await user.click(await screen.findByRole("button", { name: "Show summary" }));
     expect(await screen.findByText(/boom/, { exact: false })).toBeInTheDocument();
   });
 
@@ -585,9 +617,11 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
   });
 
   it("offers nothing to retry for a digest genuinely in flight (pending, no error)", async () => {
+    const user = userEvent.setup();
     installFakeApi({ sessionHistory: [PENDING_SESSION] });
     renderWithProviders(<HistoryPage initialSessionId="s4" />);
 
+    await openFullRecord(user);
     expect(await screen.findByTestId("thread-view")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /retry summary/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /generate summary/i })).not.toBeInTheDocument();
@@ -826,7 +860,7 @@ describe("HistoryPage — a call on its own page", () => {
     expect(await within(answers).findByText("What now?")).toBeInTheDocument();
     expect(within(answers).getByText("Say yes.")).toBeInTheDocument();
 
-    const transcript = screen.getByRole("region", { name: "Transcript" });
+    const transcript = await openFullRecord(user);
     expect(await within(transcript).findByText("the stored transcript line")).toBeInTheDocument();
     expect(transcript).not.toHaveTextContent("What now?");
     expect(transcript).not.toHaveTextContent("Say yes.");

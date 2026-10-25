@@ -63,6 +63,11 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
     [],
   );
 
+  // Opening History resumes recaps a quit or a missing model left pending (ADR-0082).
+  useEffect(() => {
+    void window.api.callRecap.ensure().catch(() => {});
+  }, []);
+
   // First selection, once both lists are in: the group holding the named
   // call, else "Not in a thread" if it has calls, else the first thread.
   const ready = meetingsLoaded && !loading;

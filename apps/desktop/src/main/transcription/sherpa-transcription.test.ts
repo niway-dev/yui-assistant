@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { encodeWav16 } from "@invisible-assistant/overlay-core/wav";
 import {
@@ -85,5 +87,76 @@ describe("sherpa transcription wire format", () => {
       expect(meanTokenLogProb([-0.1, Number.NEGATIVE_INFINITY])).toBeUndefined();
       expect(meanTokenLogProb([-0.1, Number.NaN])).toBeUndefined();
     });
+  });
+});
+
+/**
+ * Word timings. The fixtures follow the reply shape of
+ * `sherpa-onnx-offline-websocket-server` (`text`, `tokens`, `timestamps`,
+ * `ys_log_probs`); their values are hand-made, not a capture.
+ */
+describe("sherpa word timings", () => {
+  const withTimestamps = readFileSync(
+    join(import.meta.dirname, "__fixtures__/sherpa-result-with-timestamps.json"),
+    "utf8",
+  );
+  const textOnly = readFileSync(
+    join(import.meta.dirname, "__fixtures__/sherpa-result-text-only.json"),
+    "utf8",
+  );
+
+  it("merges sub-word tokens into words at each leading-space marker, punctuation kept on its word", () => {
+    const words = parseSherpaResult(withTimestamps, 2_000).segments[0]?.words;
+    expect(words?.map((word) => word.text)).toEqual(["No", "preguntes", "qué."]);
+  });
+
+  it("converts token seconds to ms, ending each word where the next starts and the last at the audio end", () => {
+    const words = parseSherpaResult(withTimestamps, 2_000).segments[0]?.words;
+    expect(words?.map(({ startMs, endMs }) => [startMs, endMs])).toEqual([
+      [320, 640],
+      [640, 1_280],
+      [1_280, 2_000],
+    ]);
+  });
+
+  it("gives each word the mean log probability of its own tokens", () => {
+    const words = parseSherpaResult(withTimestamps, 2_000).segments[0]?.words;
+    expect(words?.[0]?.logProb).toBeCloseTo(-0.001044, 8);
+    expect(words?.[1]?.logProb).toBeCloseTo((-0.000284 - 0.007458 - 0.000125) / 3, 8);
+    expect(words?.[2]?.logProb).toBeCloseTo(-0.125, 8);
+  });
+
+  it("treats the SentencePiece marker like a leading space", () => {
+    const raw = JSON.stringify({
+      text: "hello world",
+      tokens: ["▁hel", "lo", "▁world"],
+      timestamps: [0, 0.2, 0.5],
+    });
+    const words = parseSherpaResult(raw, 1_000).segments[0]?.words;
+    expect(words).toEqual([
+      { text: "hello", startMs: 0, endMs: 500 },
+      { text: "world", startMs: 500, endMs: 1_000 },
+    ]);
+  });
+
+  it("keeps the text and no words when the server sent no tokens or timestamps", () => {
+    const segment = parseSherpaResult(textOnly, 2_000).segments[0];
+    expect(segment?.text).toBe("No preguntes qué.");
+    expect(segment && "words" in segment).toBe(false);
+  });
+
+  it("drops the words, not the segment, when the arrays disagree in length or hold non-numbers", () => {
+    const short = JSON.stringify({ text: "a b", tokens: [" a", " b"], timestamps: [0] });
+    const bad = JSON.stringify({ text: "a b", tokens: [" a", " b"], timestamps: [0, "x"] });
+    for (const raw of [short, bad]) {
+      const segment = parseSherpaResult(raw, 1_000).segments[0];
+      expect(segment?.text).toBe("a b");
+      expect(segment?.words).toBeUndefined();
+    }
+  });
+
+  it("never lets a word end before it starts, even when the audio length is unknown", () => {
+    const words = parseSherpaResult(withTimestamps).segments[0]?.words;
+    expect(words?.every((word) => word.endMs >= word.startMs)).toBe(true);
   });
 });

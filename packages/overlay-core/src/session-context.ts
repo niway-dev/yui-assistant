@@ -40,6 +40,27 @@ export interface SpeechEvent extends BaseSessionEvent {
    * Absent (not `false`) on an event that was never evaluated for echo.
    */
   echo?: true;
+  /**
+   * How sure the engine was of this turn, 0..1: `exp(mean token log
+   * probability)` over the kept text (Parakeet via sherpa-onnx). Absent when
+   * the engine gave no per-token scores, and on events written before the
+   * field existed; absent is "no opinion", never 0.
+   */
+  confidence?: number;
+  /**
+   * The turn's words with their times, ms relative to `t` (`s` start, `e`
+   * end, `e >= s`). Absent when the engine reported no per-token times, and
+   * on older events. Only the engine's output: a person's edit in the Call
+   * replay (`review.json`) never touches it.
+   */
+  words?: SpeechWord[];
+}
+
+/** One word of a speech turn: `w` the word, `[s, e)` its span in ms from the event's `t`. */
+export interface SpeechWord {
+  w: string;
+  s: number;
+  e: number;
 }
 
 export interface ScreenEvent extends BaseSessionEvent {
@@ -207,6 +228,7 @@ export const GAP_REASONS = [
   "input-lost",
   "context-stalled",
   "session-closed",
+  "mac-asleep",
 ] as const;
 export type GapReason = (typeof GAP_REASONS)[number];
 
@@ -225,6 +247,17 @@ export interface GapEvent extends BaseSessionEvent {
   reason: GapReason;
 }
 
+/**
+ * A call resumed (ADR-0083): appended once at the start of each part after
+ * the first, at the part's own start time. Projections draw a separator here
+ * ("Part 2 · resumed 13:40"); nothing was said by it. `index` is 0-based, so
+ * the second part is `index: 1`.
+ */
+export interface PartEvent extends BaseSessionEvent {
+  kind: "part";
+  index: number;
+}
+
 export type SessionEvent =
   | SpeechEvent
   | ScreenEvent
@@ -232,7 +265,8 @@ export type SessionEvent =
   | ChecklistEvent
   | ExplanationEvent
   | RecapEvent
-  | GapEvent;
+  | GapEvent
+  | PartEvent;
 
 export type SessionEventKind = SessionEvent["kind"];
 
@@ -264,6 +298,10 @@ export function isGapEvent(event: SessionEvent): event is GapEvent {
   return event.kind === "gap";
 }
 
+export function isPartEvent(event: SessionEvent): event is PartEvent {
+  return event.kind === "part";
+}
+
 /** The speaker a gap's channel stands for: the microphone is `me`, system audio `them` (D6). */
 export function gapSpeaker(event: GapEvent): Speaker {
   return event.channel === "mic" ? "me" : "them";
@@ -272,6 +310,40 @@ export function gapSpeaker(event: GapEvent): Speaker {
 /** Whole seconds of a gap, never "0 s" for a loss that happened. */
 export function gapSeconds(event: GapEvent): number {
   return Math.max(1, Math.round(event.durationMs / 1000));
+}
+
+/**
+ * Why a part of a call ended (ADR-0083): the person pressed End, the app
+ * quit, the Mac slept too long, or the part reached its length cap.
+ */
+export const PART_END_REASONS = ["ended", "quit", "sleep", "part-limit"] as const;
+export type PartEndReason = (typeof PART_END_REASONS)[number];
+
+/**
+ * One stretch of a call (ADR-0083): a call is one session folder, and each
+ * resume opens a new part inside it. `endedAt` is `null` while the part is
+ * open.
+ */
+export interface SessionPart {
+  /** 0-based. */
+  index: number;
+  startedAt: number;
+  endedAt: number | null;
+  /** Absent on the part still open, and on parts closed before reasons were recorded. */
+  endReason?: PartEndReason;
+}
+
+/**
+ * A session's parts: the stored list, or, for a session written before
+ * parts existed (or never resumed), its one implicit part.
+ */
+export function sessionParts(session: {
+  startedAt: number;
+  endedAt: number | null;
+  parts?: readonly SessionPart[];
+}): SessionPart[] {
+  if (session.parts && session.parts.length > 0) return [...session.parts];
+  return [{ index: 0, startedAt: session.startedAt, endedAt: session.endedAt }];
 }
 
 /**

@@ -67,6 +67,9 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     transcriptionMode: "local-parakeet",
     answers: answersFor("gemini"),
     microphoneDeviceId: null,
+    saveCallAudio: false,
+    callAudioConsentAcknowledged: false,
+    callAudioRetentionDays: 30,
     ...patch,
   };
 }
@@ -205,7 +208,7 @@ describe("SettingsPage", () => {
       expect(within(navItem("Audio and screen")).queryByText("Fix")).not.toBeInTheDocument();
     });
 
-    it("Privacy and data states where things are kept and offers no folder or retention control", async () => {
+    it("Privacy and data states where things are kept and offers no folder control or native select", async () => {
       const user = userEvent.setup();
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
@@ -412,6 +415,127 @@ describe("SettingsPage", () => {
 
     await openSection(user, "Audio and screen");
     await screen.findByLabelText("Capture display");
+  });
+
+  describe("save call audio", () => {
+    const saveSwitch = () => screen.getByRole("switch", { name: "Save call audio" });
+
+    it("is off by default and says Yui keeps no audio", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Audio and screen");
+
+      expect(saveSwitch()).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByText("Off: Yui transcribes but keeps no audio.")).toBeInTheDocument();
+    });
+
+    it("the first time it is turned on, shows the consent sheet and saves nothing until Turn on", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Audio and screen");
+
+      await user.click(saveSwitch());
+
+      const sheet = screen.getByRole("dialog");
+      expect(sheet).toHaveTextContent("Application Support/Yui/sessions/<call>/audio");
+      expect(sheet).toHaveTextContent("30 days");
+      expect(sheet).toHaveTextContent("Nothing is uploaded");
+      expect(sheet).toHaveTextContent("your responsibility");
+      expect(state.settings.saveCallAudio).toBe(false);
+
+      await user.click(within(sheet).getByRole("button", { name: "Turn on" }));
+
+      await waitFor(() => expect(state.settings.saveCallAudio).toBe(true));
+      expect(state.settings.callAudioConsentAcknowledged).toBe(true);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("Not now closes the sheet and leaves both settings untouched, so it asks again next time", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Audio and screen");
+
+      await user.click(saveSwitch());
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Not now" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(state.settings.saveCallAudio).toBe(false);
+      expect(state.settings.callAudioConsentAcknowledged).toBe(false);
+
+      await user.click(saveSwitch());
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("does not show the sheet again once the consent was acknowledged", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ callAudioConsentAcknowledged: true }),
+      );
+      await openSection(user, "Audio and screen");
+
+      await user.click(saveSwitch());
+
+      await waitFor(() => expect(state.settings.saveCallAudio).toBe(true));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("turning it off never shows the sheet", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ saveCallAudio: true }),
+      );
+      await openSection(user, "Audio and screen");
+
+      await user.click(saveSwitch());
+
+      await waitFor(() => expect(state.settings.saveCallAudio).toBe(false));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("keep call audio for", () => {
+    it.each([
+      ["90 days", 90],
+      ["Until I delete it", null],
+      ["30 days", 30],
+    ] as const)("choosing '%s' stores %s", async (label, days) => {
+      const user = userEvent.setup();
+      const state = installFakeApi();
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({ callAudioRetentionDays: label === "30 days" ? 90 : 30 }),
+      );
+      await openSection(user, "Privacy and data");
+
+      const group = screen.getByRole("radiogroup", { name: "Keep call audio for" });
+      await user.click(within(group).getByRole("radio", { name: label }));
+
+      await waitFor(() => expect(state.settings.callAudioRetentionDays).toBe(days));
+      expect(within(group).getByRole("radio", { name: label })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+    });
+
+    it("says transcripts are kept until deleted and old audio goes at app start", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Privacy and data");
+
+      expect(
+        screen.getByText(
+          "Transcripts are kept until you delete them. Audio older than this limit is removed when the app starts.",
+        ),
+      ).toBeInTheDocument();
+    });
   });
 
   describe("audio mode and capture display", () => {

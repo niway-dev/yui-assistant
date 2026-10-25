@@ -41,6 +41,13 @@ export interface SessionSettings {
    * field says nothing about it.
    */
   transcriptionModelId?: string;
+  /**
+   * Whether this call saves its audio (`call-audio.ts`): the global switch
+   * resolved against the profile's override at start (`resolveSaveCallAudio`),
+   * frozen here so a Settings change mid-call never starts or stops a
+   * recording. Absent on sessions stored before it existed = `false`.
+   */
+  saveCallAudio?: boolean;
 }
 
 export function isSessionSettings(value: unknown): value is SessionSettings {
@@ -51,7 +58,8 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     (v["captureDisplayId"] === null || typeof v["captureDisplayId"] === "string") &&
     isTranscriptionMode(v["transcriptionMode"]) &&
     isAnswerPreferences(v["answers"]) &&
-    (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string")
+    (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string") &&
+    (v["saveCallAudio"] === undefined || typeof v["saveCallAudio"] === "boolean")
   );
 }
 
@@ -80,6 +88,9 @@ export function recordableSessionSettings(settings: SessionSettings): SessionSet
   if (settings.transcriptionModelId !== undefined) {
     recorded.transcriptionModelId = settings.transcriptionModelId;
   }
+  if (settings.saveCallAudio !== undefined) {
+    recorded.saveCallAudio = settings.saveCallAudio;
+  }
   return recorded;
 }
 
@@ -105,9 +116,13 @@ export function readSessionSettings(value: unknown): SessionSettings | null {
 export interface CurrentSession {
   sessionId: string;
   profileSlug: string;
-  /** Epoch ms; the widget's timer counts from here. */
+  /** Epoch ms the call started (its first part); the replay's timeline origin. */
   startedAt: number;
   settings: SessionSettings;
+  /** 0-based part of the call now running (ADR-0083). Absent = part 0. */
+  partIndex?: number;
+  /** Epoch ms the running part started; the rail's timer counts from here. Absent = `startedAt`. */
+  partStartedAt?: number;
 }
 
 /**

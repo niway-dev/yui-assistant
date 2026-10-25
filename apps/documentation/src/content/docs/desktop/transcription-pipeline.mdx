@@ -136,7 +136,32 @@ A filter drop is a judgment that the audio was not speech, so it is **not** a ga
 
 Confirmed speech becomes an immutable event appended to
 `~/Library/Application Support/desktop/sessions/<id>/events.jsonl`, and the thread
-renders it. **Audio is never stored**, only text.
+renders it. **This pipeline stores no audio**, only text; a call's recording for
+the Call replay is a separate, opt-in path (ADR-0081).
+
+**The speech event** (`SpeechEvent`, `packages/overlay-core/src/session-context.ts`):
+
+| Field        | Meaning                                                                                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `t`          | Epoch ms of the audio onset (pre-roll included)                                                                                    |
+| `speaker`    | `me` (mic) or `them` (system)                                                                                                      |
+| `text`       | The kept text                                                                                                                      |
+| `durationMs` | Audio length of the turn; absent on old events                                                                                     |
+| `echo`       | `true` when the echo filter flagged a mic turn; absent otherwise                                                                   |
+| `confidence` | `exp(mean token log prob)` over the kept text, clamped to 0..1; absent when the engine sent no scores, and on old events           |
+| `words`      | `[{ w, s, e }]`: each word and its `[s, e)` span in ms from `t`; absent when the engine sent no per-token times, and on old events |
+
+Where `confidence` and `words` come from: the sherpa-onnx offline server's
+reply carries `text`, `tokens` (sub-word pieces; a piece starting with a space
+or `▁` starts a word), `timestamps` (seconds per token from the start of the
+submitted audio, which starts at `t`) and `ys_log_probs` (one per token).
+`parseSherpaResult` (`src/main/transcription/sherpa-transcription.ts`) merges
+tokens into words; a word ends where the next starts, and the last at the end
+of the submitted audio. Arrays that are missing, of different lengths or not
+numbers give no `words`, never a failed segment. `confidence` is display data
+for the Call replay's Review (below 0.6 is suspect); the drop gate in stage 4
+still compares the raw mean against -0.3 and is unchanged. A reader treats a
+malformed `confidence` or `words` as absent.
 
 **Lost audio becomes a `gap` event (ADR-0037).** When audio was captured (or should
 have been) and not transcribed, main writes a durable `gap` event with the audio
@@ -162,9 +187,11 @@ as a `session-closed` gap.
   (`docs/specs/2026-09-04-provisional-live-captions-roadmap.md`), not built.
 - **No speaker separation inside `them`.** Everyone on the far end is one
   speaker (D6).
-- **No confidence shown to the user.** The per-token confidence gates a segment
-  and is logged on every drop; it is not surfaced as a score, and it is not an
-  accuracy measure.
+- **No confidence score shown as a number.** The per-token confidence gates a
+  segment, is logged on every drop, and is stored on the speech event; the
+  only place it reaches the person is the Call replay's Review, as a "Low
+  confidence" flag. It is not an accuracy measure: a confidently wrong word
+  scores high.
 
 ## History
 

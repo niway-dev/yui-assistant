@@ -168,6 +168,11 @@ you ask."
     chosen in the setup wizard), else the mode alone: "Mic + call audio", "Mic
     only", "Call audio only". The dot is green while the microphone permission is
     granted, amber while it is denied, dim while still checking.
+    The line ends with "· saving" or "· not saving": whether this call will
+    save its audio (the global "Save call audio" switch, or the profile's
+    "Save audio" override, where Never wins). For example "Mic + call audio ·
+    saving". The value is frozen into the session's settings at Start. Design
+    of ADR-0081; not verified live.
   - **Screen** → Settings › Audio and screen. The display the session opens on
     (its label) or "Primary display". Green / amber / dim by the Screen & System
     Audio Recording permission, as above.
@@ -214,6 +219,17 @@ you ask."
   "Gemini Live transcription is not built yet. Choose the local model to start
   a session." when the stored mode is the unbuilt one, and "Could not set up the
   quick call: \{message\}" when the reserved profile could not be created.
+- **Continue the last call** (ADR-0083; not verified live). Beside Start, a
+  secondary button "Continue \{profile\}?" over "Ended \{n\} min ago" (mono)
+  when the call that ended last, of any profile, ended 2 h ago or less and can
+  still continue: fewer than 10 parts and under 8 h of recorded audio
+  (`canSuggestContinue`, `features/home/continue-suggestion.ts`; the minutes
+  re-read every minute). It names the profile ("Quick call" for a quick call)
+  and is hidden while that call's audio length is still loading. Clicking it
+  selects that profile in the picker and continues the call (below). A refusal
+  from main is said under the tiles in the error line: "This call already has 10
+  parts. Start a new call with this profile instead.", "Another call is running.
+  End it before continuing this one.", and the like.
 - The primary button, the only brand fill on the screen: Yui's face, "Start
   session" / "Start quick call" / "Preparing…", and the chord "⌘⏎". ⌘⏎
   (Ctrl+Enter) anywhere on Home presses it; it is window-local, not a global
@@ -255,12 +271,21 @@ session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
 Starting while a session is active throws ("a session is already active");
 Home is hidden then, so this is a guard, not a path.
 
+**Continuing a call** (ADR-0083; not verified live) takes the same question
+first while visible in screen share, then `useSession().continueCall` →
+`session:continue(sessionId)`. Main reopens the call as its next part
+(`SessionManager.continueSession`, see
+[Ending a session](/desktop/flow/ending-a-session/#continuing-a-call)), runs the
+same `onStarted` as a start, and broadcasts `session:changed` with the call's
+own profile, settings and `startedAt`, plus `partIndex` and `partStartedAt`.
+
 ## Data
 
 | Reads                                                                                                                                                 | Writes                                                  |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `profiles.list()`, `profiles.get(slug)` for the bring panel                                                                                           | `profiles.create` for the quick call's reserved profile |
-| `session.listHistory()` for recency and each profile's call count                                                                                     | `session.start(slug, settings)`                         |
+| `session.listHistory()` for recency and each profile's call count, and the call Continue suggests                                                     | `session.start(slug, settings)`                         |
+| `callAudio.getManifest(id)` for that call's recorded audio (the 8 h limit)                                                                            | `session.continue(id)`                                  |
 | `settings` (stored defaults), `permissions.check()`, `transcription.engines()`, `llmModels.list()`, `credentials.*HasKey()`, `capture.listDisplays()` |                                                         |
 
 ## States

@@ -1,5 +1,10 @@
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
-import { QUICK_CALL_SLUG, type ProfileSummaryDto, type SessionSummary } from "@shared/types";
+import {
+  QUICK_CALL_SLUG,
+  callDurationMs,
+  type ProfileSummaryDto,
+  type SessionSummary,
+} from "@shared/types";
 import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
 
 /**
@@ -24,7 +29,8 @@ export function useCallText(
     const duration =
       call.endedAt === null
         ? t("history.callOngoing")
-        : t("history.callMinutes", { minutes: sessionMinutes(call.startedAt, call.endedAt) });
+        : // A resumed call (ADR-0083) lasted its parts, not the hours between them.
+          t("history.callMinutes", { minutes: sessionMinutes(0, callDurationMs(call)) });
     return {
       label: t("history.callLabel", {
         date: formatSessionDate(locale, call.startedAt),

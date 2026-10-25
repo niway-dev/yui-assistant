@@ -101,7 +101,12 @@ between profiles:
   neither a catalog id nor `gemini-*`/`gpt-*`/`claude-*`). Row "Keep on this
   Mac" — the confidential switch, with a green "Restricted" pill when on —
   "Answers never leave this Mac for calls with this profile, whatever Settings
-  says."
+  says." Row **"Save audio"** (a two-way-plus-one control "Use default" |
+  "Always" | "Never"; stored as `audioSaving` in the profile's frontmatter,
+  absent meaning "Use default"): "Use default" follows Settings › Audio and
+  screen › "Save call audio"; "Always" saves audio for calls on this profile;
+  "Never" does not, and wins over the global switch. Design of ADR-0081; not
+  verified live.
 - **Footer** (top hairline): "Changes save as you type and apply to new
   sessions.", or "Give the profile a name to save it." while the name is empty,
   plus the save error text when a write failed.
@@ -135,7 +140,7 @@ paths, and validates containment under `profiles/`.
 
 ```
 userData/profiles/<slug>/
-  profile.md      frontmatter: name, confidential, model?, icon?  +  body = instructions
+  profile.md      frontmatter: name, confidential, model?, icon?, audioSaving? (default | always | never)  +  body = instructions
   checklist.md    one "- item" line per checklist entry
   history.md      post-session digests, "## <ISO timestamp>" per entry, trimmed to 20
   context/*.md    the person's notes, read whole into the prompt

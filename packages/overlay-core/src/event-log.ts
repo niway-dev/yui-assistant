@@ -33,6 +33,7 @@ const VALID_KINDS: ReadonlySet<SessionEventKind> = new Set([
   "explanation",
   "recap",
   "gap",
+  "part",
 ]);
 
 const isFiniteNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -120,6 +121,8 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
         record.durationMs >= 0 &&
         GAP_REASONS.includes(record.reason as GapReason)
       );
+    case "part":
+      return Number.isSafeInteger(record.index) && (record.index as number) >= 0;
     default:
       return false;
   }

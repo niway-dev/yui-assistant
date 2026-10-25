@@ -5,6 +5,7 @@ import { answeringTreeFor } from "./answering";
 import { isTranscriptionMode } from "./ai";
 import { isAudioMode } from "./capture";
 import { isAliasDeviceId } from "./capture";
+import { isCallAudioRetentionDays } from "./call-audio";
 import { isSetupVersion, isThemePreference, type AppSettings } from "./settings";
 
 /**
@@ -32,6 +33,9 @@ export const SETTINGS_PATCH_FIELDS = [
   "transcriptionMode",
   "answers",
   "microphoneDeviceId",
+  "saveCallAudio",
+  "callAudioConsentAcknowledged",
+  "callAudioRetentionDays",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 type SettingsPatchField = (typeof SETTINGS_PATCH_FIELDS)[number];
@@ -73,6 +77,11 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     // `null` clears it; a string must be a concrete device, never an alias.
     microphoneDeviceId: (value): value is AppSettings["microphoneDeviceId"] =>
       value === null || (typeof value === "string" && !isAliasDeviceId(value)),
+    saveCallAudio: (value): value is AppSettings["saveCallAudio"] => typeof value === "boolean",
+    callAudioConsentAcknowledged: (value): value is AppSettings["callAudioConsentAcknowledged"] =>
+      typeof value === "boolean",
+    callAudioRetentionDays: (value): value is AppSettings["callAudioRetentionDays"] =>
+      isCallAudioRetentionDays(value),
   };
 
 /**

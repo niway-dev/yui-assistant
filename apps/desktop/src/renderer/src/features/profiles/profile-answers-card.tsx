@@ -1,6 +1,6 @@
 import { Lock } from "lucide-react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { llmCatalogEntry } from "@shared/types";
+import { llmCatalogEntry, type ProfileAudioSaving } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { Segmented } from "@renderer/ui/segmented";
 import { TextField } from "@renderer/ui/text-field";
@@ -18,8 +18,22 @@ export interface ProfileAnswersCardProps {
   disabled?: boolean;
   onModelChange: (model: string | undefined) => void;
   onConfidentialChange: (confidential: boolean) => void;
+  /** Call-audio override for calls with this profile; absent means "Use default" (ADR-0081). */
+  audioSaving?: ProfileAudioSaving;
+  onAudioSavingChange?: (audioSaving: ProfileAudioSaving) => void;
   onFlush?: () => void;
 }
+
+const AUDIO_SAVING_OPTIONS = [
+  "default",
+  "always",
+  "never",
+] as const satisfies readonly ProfileAudioSaving[];
+const AUDIO_SAVING_LABEL = {
+  default: "profiles.audioSavingDefault",
+  always: "profiles.audioSavingAlways",
+  never: "profiles.audioSavingNever",
+} as const;
 
 type AnswersChoice = "same" | "local";
 
@@ -56,6 +70,8 @@ export function ProfileAnswersCard({
   disabled = false,
   onModelChange,
   onConfidentialChange,
+  audioSaving,
+  onAudioSavingChange,
   onFlush,
 }: ProfileAnswersCardProps) {
   const t = useTranslations();
@@ -138,6 +154,25 @@ export function ProfileAnswersCard({
             disabled={disabled}
             onCheckedChange={(checked) => {
               onConfidentialChange(checked);
+              onFlush?.();
+            }}
+          />
+        }
+      />
+      <SettingsRow
+        title={t("profiles.audioSaving")}
+        description={t("profiles.audioSavingHint")}
+        control={
+          <Segmented<ProfileAudioSaving>
+            aria-label={t("profiles.audioSaving")}
+            options={AUDIO_SAVING_OPTIONS.map((value) => ({
+              value,
+              label: t(AUDIO_SAVING_LABEL[value]),
+            }))}
+            value={audioSaving ?? "default"}
+            disabled={disabled}
+            onChange={(next) => {
+              onAudioSavingChange?.(next);
               onFlush?.();
             }}
           />

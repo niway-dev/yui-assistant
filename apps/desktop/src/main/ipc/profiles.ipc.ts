@@ -21,6 +21,8 @@ import {
 import { ipcMain } from "electron";
 import {
   IPC_CHANNELS,
+  isProfileAudioSaving,
+  type ProfileAudioSaving,
   type ProfileChecklistDto,
   type ProfileDocumentDto,
   type ProfileEditorSnapshotDto,
@@ -123,6 +125,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
       const confidential = expectBoolean(input.confidential, "confidential");
       const model = expectOptionalString(input.model, "model");
       const icon = expectOptionalString(input.icon, "icon");
+      const audioSaving = expectOptionalAudioSaving(input.audioSaving);
       const instructions = expectString(input.instructions, "instructions");
       const unknownFrontmatterLines = expectStringArray(
         input.unknownFrontmatterLines,
@@ -134,7 +137,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
         await writeProfileDocument(
           profilesRoot,
           slug,
-          { name, confidential, model, icon, instructions, unknownFrontmatterLines },
+          { name, confidential, model, icon, audioSaving, instructions, unknownFrontmatterLines },
           expectedRevision,
         );
         const fresh = await readProfileDocument(profilesRoot, slug);
@@ -287,6 +290,7 @@ function toProfileSummaryDto(summary: ProfileSummary): ProfileSummaryDto {
     model: summary.model,
     icon: summary.icon,
     noteCount: summary.noteCount,
+    audioSaving: summary.audioSaving,
   };
 }
 
@@ -297,6 +301,7 @@ function toProfileDocumentDto(document: RevisionedProfileDocument): ProfileDocum
     confidential: document.confidential,
     model: document.model,
     icon: document.icon,
+    audioSaving: document.audioSaving,
     instructions: document.instructions,
     unknownFrontmatterLines: document.unknownFrontmatterLines,
     revision: document.revision,
@@ -363,6 +368,14 @@ function expectBoolean(value: unknown, field: string): boolean {
 function expectOptionalBoolean(value: unknown, field: string): boolean | undefined {
   if (value === undefined) return undefined;
   return expectBoolean(value, field);
+}
+
+function expectOptionalAudioSaving(value: unknown): ProfileAudioSaving | undefined {
+  if (value === undefined) return undefined;
+  if (!isProfileAudioSaving(value)) {
+    throw new Error('profiles: expected "audioSaving" to be "default", "always" or "never"');
+  }
+  return value;
 }
 
 function expectStringOrNull(value: unknown, field: string): string | null {

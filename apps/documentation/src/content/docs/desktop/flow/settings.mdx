@@ -104,7 +104,8 @@ paste-code path that development builds rely on (the app registers `yui://` only
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
 
-The session token is kept in `userData/account.enc`, encrypted with `safeStorage` (the macOS Keychain),
+The session token is kept in `userData/account-<host>.enc`, one file per web origin, encrypted with
+`safeStorage` (the macOS Keychain),
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
 
@@ -231,16 +232,17 @@ renderer.
 
 ### Audio and screen — "What Yui hears and sees during a call."
 
-One card with three rows, each with an icon tile. The macOS permission status
+One card with four rows, each with an icon tile. The macOS permission status
 is read once on mount and shown inline after the title: a green dot and
 "Allowed" when granted, otherwise an amber dot and macOS's own word ("Denied",
 "Not requested yet"; "Not required on this platform" is neutral).
 
-| Row          | Description                                                                                                                                                                                                             | Control                                                                                                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Microphone" | "Your voice. Yui reads macOS for the permission; it is not a switch here." Status: microphone permission.                                                                                                               | "Open System Settings" while "Denied" or "Not requested yet"; no device select                                                                                       |
-| "Audio mode" | "What the other side says, from your Mac's output. A preference only — it never implies a permission was granted." No status.                                                                                           | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both")                                                                        |
-| "Screen"     | "Used only when you capture. Chosen here, never asked again when a session starts." Status: screen permission. When not granted: "Needed for screenshots and call audio. Allow it in System Settings, then reopen Yui." | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary); "Open System Settings" beside it while "Denied" or "Not requested yet" |
+| Row               | Description                                                                                                                                                                                                             | Control                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Microphone"      | "Your voice. Yui reads macOS for the permission; it is not a switch here." Status: microphone permission.                                                                                                               | "Open System Settings" while "Denied" or "Not requested yet"; no device select                                                                                                                                                                                                                                                                                                                                                                                           |
+| "Audio mode"      | "What the other side says, from your Mac's output. A preference only — it never implies a permission was granted." No status.                                                                                           | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both")                                                                                                                                                                                                                                                                                                                                                                            |
+| "Save call audio" | Saves both voices of each call to this Mac so they can be replayed in History. Off by default.                                                                                                                          | A switch (`settings.saveCallAudio`). Turning it on for the first time opens a one-time **consent sheet** (in-DOM dialog): what is saved, where, for how long, and that telling the people on the call is your responsibility. Confirming sets `callAudioConsentAcknowledged` and turns the switch on; cancelling leaves it off. It is the default for new calls; a profile can override it ([Profiles](/desktop/flow/profiles/)). Design of ADR-0081; not verified live. |
+| "Screen"          | "Used only when you capture. Chosen here, never asked again when a session starts." Status: screen permission. When not granted: "Needed for screenshots and call audio. Allow it in System Settings, then reopen Yui." | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary); "Open System Settings" beside it while "Denied" or "Not requested yet"                                                                                                                                                                                                                                                                                                     |
 
 "Open System Settings" calls `permissions.openSystemSettings(kind)`, the same
 bridge call the wizard uses. The saved microphone (`settings.microphoneDeviceId`)
@@ -298,15 +300,22 @@ behaviour is unchanged. Not verified in the running app.
 
 ### Privacy and data
 
-`data-section.tsx`: one card with two rows.
+`data-section.tsx`: one card with three rows.
 
 | Row                  | Hint                                                                                                    | Control                                                                                                                                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Stored on this Mac" | "Calls, profiles, settings and downloaded models are kept in Yui’s app data folder on this Mac."        | None: no bridge call reveals the folder or reports its size                                                                                                                                                                               |
 | "Delete all calls"   | "Removes N calls from this Mac. This cannot be undone." ("No calls are stored on this Mac." when empty) | Danger button "Delete…", disabled with no calls. Reads `session.listHistory()`, confirms in-app (the History dialog), then `session.delete()` with every id; a refused batch (a call is live) shows "That did not work: …" under the card |
 
+| "Keep call audio for" | How long saved call audio stays before Yui removes it. The transcript and summary are not affected. | An in-DOM segmented control: "30 days" (default), "90 days", "Until I delete it" (`settings.callAudioRetentionDays`: 30, 90 or `null`). |
+
+The retention job runs at launch and every 24 hours: for each call whose audio is complete and whose
+end is older than the chosen period, it deletes `audio.mka` and `peaks.bin` and marks the call's audio
+manifest as deleted by retention; the transcript and summary are untouched. With "Until I delete it"
+the job does nothing. Not verified live.
+
 Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
-for" retention select (no retention setting exists). Profiles are not touched by the delete. Not verified in the running app.
+for" retention select for transcripts (transcripts have no retention setting). Profiles are not touched by the delete. Not verified in the running app.
 
 ## Visible in screen share
 
@@ -414,22 +423,25 @@ launch; the wizard says so.
 
 ## Data
 
-| Setting                  | Default                                                            | Written by                                                                                         |
-| ------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `locale`                 | the OS locale, normalised                                          | Settings, tray                                                                                     |
-| `theme`                  | `system`                                                           | Settings                                                                                           |
-| `shortcuts`              | per-platform table above                                           | Settings › Shortcuts                                                                               |
-| `audioMode`              | `both`                                                             | Settings, wizard, Home                                                                             |
-| `captureDisplayId`       | `null` (primary)                                                   | Settings, Home                                                                                     |
-| `microphoneDeviceId`     | `null` (system default)                                            | wizard                                                                                             |
-| `hasCompletedOnboarding` | `false`                                                            | wizard ("Set up later" or any final action)                                                        |
-| `setupVersion`           | `0`                                                                | wizard's final actions only                                                                        |
-| `transcriptionMode`      | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                      |
-| `answers`                | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a corrupt value falls back to this default; a stored Cloud choice is kept) |
+| Setting                        | Default                                                            | Written by                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `locale`                       | the OS locale, normalised                                          | Settings, tray                                                                                     |
+| `theme`                        | `system`                                                           | Settings                                                                                           |
+| `shortcuts`                    | per-platform table above                                           | Settings › Shortcuts                                                                               |
+| `audioMode`                    | `both`                                                             | Settings, wizard, Home                                                                             |
+| `saveCallAudio`                | `false`                                                            | Settings › Audio and screen (consent sheet on first enable)                                        |
+| `callAudioConsentAcknowledged` | `false`                                                            | the consent sheet                                                                                  |
+| `callAudioRetentionDays`       | `30` (`90` or `null` = until deleted)                              | Settings › Privacy and data                                                                        |
+| `captureDisplayId`             | `null` (primary)                                                   | Settings, Home                                                                                     |
+| `microphoneDeviceId`           | `null` (system default)                                            | wizard                                                                                             |
+| `hasCompletedOnboarding`       | `false`                                                            | wizard ("Set up later" or any final action)                                                        |
+| `setupVersion`                 | `0`                                                                | wizard's final actions only                                                                        |
+| `transcriptionMode`            | `local-parakeet`                                                   | Settings, wizard, Home (a stored `local-whisper` is migrated)                                      |
+| `answers`                      | LOCAL / LLAMA_CPP / `qwen3.5-4b-instruct`, `localModelId` the same | Settings, wizard, Home (a corrupt value falls back to this default; a stored Cloud choice is kept) |
 
 `settings.json` is written atomically (write-then-rename); a corrupt file falls
 back to defaults per field and heals on the next write. Credentials live in
-`credentials.json`, encrypted. The account session lives in `account.enc`
+`credentials.json`, encrypted. The account session lives in `account-<host>.enc`
 (an encrypted blob, not a setting). "Visible in screen share" and click-through
 are live window state and are never written anywhere.
 

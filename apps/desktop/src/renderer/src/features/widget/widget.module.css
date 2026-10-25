@@ -309,6 +309,40 @@
   color: var(--ov-warn-text);
 }
 
+/* "Saving audio": the call's audio is being written to this Mac. A plain red
+   dot, the recording convention; dimmed (not hidden) while capture is paused. */
+.savingAudio {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ov-t2);
+  font-size: 0.71875rem;
+  white-space: nowrap;
+}
+
+.savingAudioSlim {
+  justify-content: center;
+  height: 12px;
+  padding: 0;
+  background: none;
+}
+
+.savingAudioDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-danger);
+}
+
+.savingAudio[data-state="paused"] {
+  opacity: 0.45;
+}
+
 .squareButton {
   display: grid;
   place-items: center;

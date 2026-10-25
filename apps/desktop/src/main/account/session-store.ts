@@ -23,8 +23,13 @@ export interface SessionStore {
 }
 
 /**
- * `userData/account.enc`: the whole session as one `safeStorage` blob (the
- * macOS Keychain holds the key), written atomically (temp file, then rename).
+ * The session file for one web origin (`sessionFileName`): the whole session as
+ * one `safeStorage` blob (the macOS Keychain holds the key), written atomically
+ * (temp file, then rename). A token belongs to the server that issued it: a
+ * development run (localhost, dev database) and a packaged build (askyui.app,
+ * production database) share `userData`, so each origin gets its own file, and
+ * the blob records its origin so a session is never loaded for, or sent to,
+ * another server.
  *
  * When `safeStorage.isEncryptionAvailable()` is false the session is kept in
  * memory and never written, in any form (ADR-0051 §5): the person stays signed
@@ -38,6 +43,7 @@ export class KeychainSessionStore implements SessionStore {
   constructor(
     private readonly filePath: string,
     private readonly safeStorage: SafeStorageLike,
+    private readonly origin: string,
   ) {}
 
   get persistent(): boolean {
@@ -49,7 +55,7 @@ export class KeychainSessionStore implements SessionStore {
     if (!this.persistent) return null;
     try {
       const encrypted = readFileSync(this.filePath);
-      return parseStored(JSON.parse(this.safeStorage.decryptString(encrypted)));
+      return parseStored(JSON.parse(this.safeStorage.decryptString(encrypted)), this.origin);
     } catch {
       // Missing, unreadable, from another Mac or corrupt: start signed out; the next sign-in heals it.
       return null;
@@ -67,7 +73,10 @@ export class KeychainSessionStore implements SessionStore {
       if (!this.persistent) return;
       mkdirSync(dirname(this.filePath), { recursive: true });
       const tmpPath = `${this.filePath}.tmp`;
-      writeFileSync(tmpPath, this.safeStorage.encryptString(JSON.stringify(session)));
+      writeFileSync(
+        tmpPath,
+        this.safeStorage.encryptString(JSON.stringify({ origin: this.origin, ...session })),
+      );
       renameSync(tmpPath, this.filePath);
     } catch {
       // A failed write only costs the relaunch convenience: the session still works in memory.
@@ -75,9 +84,10 @@ export class KeychainSessionStore implements SessionStore {
   }
 }
 
-function parseStored(value: unknown): StoredSession | null {
+function parseStored(value: unknown, origin: string): StoredSession | null {
   if (typeof value !== "object" || value === null) return null;
-  const { token, user, plan } = value as Record<string, unknown>;
+  const { origin: storedOrigin, token, user, plan } = value as Record<string, unknown>;
+  if (storedOrigin !== origin) return null;
   if (typeof token !== "string" || token.length === 0) return null;
   if (typeof user !== "object" || user === null) return null;
   const u = user as Record<string, unknown>;
@@ -97,6 +107,36 @@ function parsePlan(value: unknown): AccountPlan | null {
   if (status !== "trial" && status !== "active" && status !== "canceled") return null;
   if (trialEndsAt !== null && typeof trialEndsAt !== "number") return null;
   return { kind, status, trialEndsAt };
+}
+
+/**
+ * The session file name for a web origin: `account-askyui.app.enc`,
+ * `account-localhost-3001.enc`. Only the host and port, so it is always a safe file name.
+ */
+export function sessionFileName(origin: string): string {
+  const { hostname, port } = new URL(origin);
+  const name = `${hostname}${port ? `-${port}` : ""}`.replace(/[^a-z0-9.-]/gi, "_");
+  return `account-${name}.enc`;
+}
+
+/** For a build with no web origin: nobody can sign in, so nothing is kept. */
+export const NO_SESSION_STORE: SessionStore = {
+  persistent: false,
+  load: () => null,
+  save: () => {},
+};
+
+/**
+ * Before per-origin files, every build kept its session in `userData/account.enc`, whichever server it
+ * talked to, so the file can hold a token from either. Its origin is unknown, so it is deleted on
+ * launch rather than guessed at: the person signs in once more in each build.
+ */
+export function removeLegacySharedSession(userData: string): void {
+  try {
+    rmSync(join(userData, "account.enc"), { force: true });
+  } catch {
+    // Not worth failing a launch over.
+  }
 }
 
 /**

@@ -365,3 +365,25 @@ describe("ProfileEditor menu", () => {
     expect(state.profiles["interview"]).toBeUndefined();
   });
 });
+
+describe("ProfileEditor audio saving (ADR-0081)", () => {
+  it("shows 'Use default' for a profile that never chose, and saves Never as one document write", async () => {
+    const state = installFakeApi({ profiles: [{ name: "Interview" }] });
+    renderEditor();
+    await nameInput();
+
+    const group = await screen.findByRole("radiogroup", { name: "Save audio" });
+    expect(within(group).getByRole("radio", { name: "Use default" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    fireEvent.click(within(group).getByRole("radio", { name: "Never" }));
+
+    await waitFor(() => expect(state.profiles["interview"]?.document.audioSaving).toBe("never"));
+    expect(within(group).getByRole("radio", { name: "Never" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+});

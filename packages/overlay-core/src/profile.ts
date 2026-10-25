@@ -34,7 +34,14 @@ import { join } from "node:path";
 import { readRevisioned, writeAtomicRevisioned } from "./atomic-file";
 import { BASE_INSTRUCTIONS } from "./base-instructions";
 import { type ChecklistItem, parseChecklist, serializeChecklist } from "./checklist";
-import { parseFrontmatter, serializeFrontmatter } from "./frontmatter";
+import { parseFrontmatter, serializeFrontmatter, type FrontmatterAudioSaving } from "./frontmatter";
+
+/** `default` is the absence of the key, so a profile that never chose stays byte-identical on disk. */
+function audioSavingFrontmatter(
+  value: FrontmatterAudioSaving | undefined,
+): { audioSaving: FrontmatterAudioSaving } | Record<string, never> {
+  return value === "always" || value === "never" ? { audioSaving: value } : {};
+}
 
 export const PROFILE_DOCUMENT_FILENAME = "profile.md";
 export const CHECKLIST_FILENAME = "checklist.md";
@@ -99,6 +106,8 @@ export interface ProfileDocumentFields {
   model?: string;
   /** The glyph Home draws on the profile's card; `undefined` -> the renderer's default. Stored as written, never validated here. */
   icon?: string;
+  /** Call-audio override: `always`/`never` beat the global switch; `undefined` or `default` follows it. Written to frontmatter only when `always` or `never`. */
+  audioSaving?: FrontmatterAudioSaving;
   instructions: string;
   /** Hand-written frontmatter lines this app doesn't manage. Always pass through the value last read — omitting it silently discards those lines on the next write. */
   unknownFrontmatterLines: string[];
@@ -117,6 +126,7 @@ export interface ProfileSummary {
   icon?: string;
   /** How many notes `listNotes` would return for this profile (`context/*.md`). */
   noteCount: number;
+  audioSaving: FrontmatterAudioSaving;
 }
 
 export interface ProfileNote {
@@ -157,6 +167,7 @@ export async function readProfileDocument(
     confidential: managed.confidential ?? false,
     model,
     icon,
+    audioSaving: managed.audioSaving ?? "default",
     instructions: parsed.body,
     unknownFrontmatterLines: unknownLines,
     revision: revisioned.revision,
@@ -187,6 +198,7 @@ export async function writeProfileDocument(
       confidential: fields.confidential,
       ...(fields.model && fields.model.trim().length > 0 ? { model: fields.model } : {}),
       ...(fields.icon && fields.icon.trim().length > 0 ? { icon: fields.icon.trim() } : {}),
+      ...audioSavingFrontmatter(fields.audioSaving),
     },
     unknownLines: fields.unknownFrontmatterLines,
     body: fields.instructions,
@@ -347,6 +359,7 @@ export async function listProfiles(profilesRoot: string): Promise<ProfileSummary
       model: doc.model,
       icon: doc.icon,
       noteCount: (await listNoteFilenames(profilesRoot, entry.name)).length,
+      audioSaving: doc.audioSaving ?? "default",
     });
   }
 

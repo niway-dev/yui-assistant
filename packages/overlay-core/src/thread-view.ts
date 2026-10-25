@@ -76,6 +76,13 @@ export interface GapThreadRow {
   t: number;
 }
 
+/** Where a resumed call's next part begins (ADR-0083): "Part 2 · resumed 13:40". `index` is 0-based. */
+export interface PartThreadRow {
+  kind: "part";
+  index: number;
+  t: number;
+}
+
 export interface ScreenThreadRow {
   kind: "screen";
   imageRef: string;
@@ -136,7 +143,8 @@ export type ThreadRow =
   | AskThreadRow
   | ChecklistThreadRow
   | RecapThreadRow
-  | GapThreadRow;
+  | GapThreadRow
+  | PartThreadRow;
 
 function toAskRow(event: AskEvent): AskThreadRow {
   return {
@@ -199,6 +207,12 @@ export function projectThread(
         });
         // Speech never merges across a hole: the words on either side of a
         // gap were not said one after the other.
+        lastSpeechIndex = -1;
+        break;
+      }
+      case "part": {
+        rows.push({ kind: "part", index: event.index, t: event.t });
+        // A new part is a new stretch of the call: speech never merges across it.
         lastSpeechIndex = -1;
         break;
       }

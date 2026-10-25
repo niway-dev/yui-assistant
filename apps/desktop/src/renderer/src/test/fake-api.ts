@@ -42,6 +42,7 @@ import {
   parakeetTotalBytes,
   SHORTCUT_DEFINITIONS,
   type AppSettings,
+  type ProfileAudioSaving,
   type MainWindowMode,
   type AskCutoffReply,
   type AskCutoffRequest,
@@ -61,6 +62,14 @@ import {
   DEFAULT_LLM_MODEL_ID,
   digestAwaitsRetry,
   type DesktopApi,
+  emptySessionReview,
+  type CallAudioManifest,
+  type SaveExportInput,
+  type SessionReview,
+  type SessionReviewPatch,
+  type CallRecapFile,
+  type CallRecapFinishedPayload,
+  type CallRecapState,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
@@ -80,6 +89,7 @@ import {
   type RecapGenerateRequest,
   type RecapStreamEvent,
   type SessionChecklistSnapshot,
+  type ContinueSessionResult,
   type CurrentSession,
   type DigestRunOutcome,
   type ReplayFixture,
@@ -246,6 +256,7 @@ export interface FakeProfileSeed {
   confidential?: boolean;
   model?: string;
   icon?: string;
+  audioSaving?: ProfileAudioSaving;
   instructions?: string;
   notes?: { filename: string; content: string }[];
   checklistText?: string;
@@ -311,6 +322,8 @@ export function installFakeApi(
     sessionDigestBySessionId?: Record<string, string>;
     /** What `session.close()` auto-delivers via `onDigestStarted`/`onDigestFinished`, matching real "detached, reports back later" timing. Defaults to a `complete` outcome. */
     digestOutcome?: DigestRunOutcome;
+    /** What `session.continue(id)` answers (ADR-0083). Default: `ok` for a call in `sessionHistory`, which becomes current as its next part; `not-found` otherwise. */
+    continueResult?: ContinueSessionResult;
     /** Seeds `transcription.getState()`/`onStateChanged`, merged over the default idle state. */
     transcriptionState?: Partial<TranscriptionEngineState>;
     /** Seeds `transcription.getReplayFixtures()`. Defaults to none, matching the real "empty unless the replay env vars are set" contract. */
@@ -329,6 +342,20 @@ export function installFakeApi(
     panelMoved?: boolean;
     /** Seeds `panel.getTab()`. Defaults to the panel's own first tab, Thread. */
     panelTab?: PanelTab;
+    /** Seeds `callAudio.getManifest(sessionId)` per session id. Left out, no call has audio. */
+    callAudioManifests?: Record<string, CallAudioManifest>;
+    /** Seeds `callAudio.read()`: each call's part-1 files, by file kind. */
+    callAudioFiles?: Record<string, { audio?: Uint8Array; peaks?: Uint8Array }>;
+    /** What `callAudio.saveExport()` answers. Defaults to a saved path. */
+    saveExportResult?: { savedTo: string | null };
+    /** Seeds `sessionReview.get(sessionId)` per session id. */
+    sessionReviews?: Record<string, SessionReview>;
+    /** Seeds `callRecap.get(sessionId)`'s state per session id. Left out, `not-started`. */
+    callRecapStates?: Record<string, CallRecapState>;
+    /** Seeds the recap versions on disk per session id. */
+    callRecapFiles?: Record<string, CallRecapFile[]>;
+    /** What `callRecap.regenerate()` answers. Defaults to `{ started: true }`. */
+    callRecapRegenerateStarts?: boolean;
     /** Seeds `railPopover.getState()` — what the popover window draws. Defaults to closed (`null`). */
     railPopoverState?: RailPopoverState | null;
     /** What `railPopover.open()` resolves with. Defaults to `true`; `false` is main refusing a click that only dismissed that menu. */
@@ -406,6 +433,8 @@ export function installFakeApi(
   /** Every `(profileSlug, settings)` pair `session.start()` was called with, in order — `settings` is `undefined` for a call that omitted it. */
   sessionStarts: Array<{ profileSlug: string; settings?: SessionSettings }>;
   sessionCloseCalls: number;
+  /** Every session id `session.continue()` was called with, in order. */
+  sessionContinueCalls: string[];
   /** Every session id `session.generateDigest()` was called with, in order. */
   generateDigestCalls: string[];
   /** How many times `session.redigestFailed()` was called. The fake answers with the ids `digestAwaitsRetry` selects from `sessionHistory`, exactly as main does, and runs nothing. */
@@ -550,8 +579,51 @@ export function installFakeApi(
     fields?: LogFields;
     err?: LogRecord["err"];
   }[];
+  /** Call audio manifests by session id; `callAudio.delete` turns one into `deleted`. */
+  callAudioManifests: Record<string, CallAudioManifest>;
+  /** Every session id `callAudio.delete()` received, in order. */
+  callAudioDeleteCalls: string[];
+  /** Every `callAudio.saveExport()` input, in order. */
+  saveExportCalls: SaveExportInput[];
+  /** Every `callAudio.read()` input, in order. */
+  callAudioReadCalls: { sessionId: string; file: string; offset: number; length: number }[];
+  /** Reviews by session id; `sessionReview.patch` applies to them like main does. */
+  sessionReviews: Record<string, SessionReview>;
+  /** Every `sessionReview.patch()` input, in order. */
+  sessionReviewPatches: SessionReviewPatch[];
+  /** Recap states by session id; `regenerate` turns one `generating`. */
+  callRecapStates: Record<string, CallRecapState>;
+  /** Recap versions on disk by session id. */
+  callRecapFiles: Record<string, CallRecapFile[]>;
+  /** Every `callRecap.get()` call, in order. */
+  callRecapGetCalls: { sessionId: string; version?: number }[];
+  /** Every session id `callRecap.regenerate()` received, in order. */
+  callRecapRegenerateCalls: string[];
+  /** Every `callRecap.ensure()` argument, in order. */
+  callRecapEnsureCalls: (string[] | undefined)[];
+  /** Publishes a `call-recap:started` event. */
+  emitCallRecapStarted: (sessionId: string) => void;
+  /** Publishes a `call-recap:finished` event. */
+  emitCallRecapFinished: (payload: CallRecapFinishedPayload) => void;
 } {
   const state = {
+    callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
+    callAudioDeleteCalls: [] as string[],
+    saveExportCalls: [] as SaveExportInput[],
+    callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
+    sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
+    sessionReviewPatches: [] as SessionReviewPatch[],
+    callRecapStates: { ...initial.callRecapStates } as Record<string, CallRecapState>,
+    callRecapFiles: { ...initial.callRecapFiles } as Record<string, CallRecapFile[]>,
+    callRecapGetCalls: [] as { sessionId: string; version?: number }[],
+    callRecapRegenerateCalls: [] as string[],
+    callRecapEnsureCalls: [] as (string[] | undefined)[],
+    emitCallRecapStarted: (sessionId: string): void => {
+      for (const listener of callRecapStartedListeners) listener(sessionId);
+    },
+    emitCallRecapFinished: (payload: CallRecapFinishedPayload): void => {
+      for (const listener of callRecapFinishedListeners) listener(payload);
+    },
     settings: {
       locale: "en",
       theme: "system",
@@ -569,6 +641,9 @@ export function installFakeApi(
         localModelId: DEFAULT_LLM_MODEL_ID,
       },
       microphoneDeviceId: null,
+      saveCallAudio: false,
+      callAudioConsentAcknowledged: false,
+      callAudioRetentionDays: 30,
       ...initial.settings,
     } as AppSettings,
     captureVisible: initial.captureVisible ?? false,
@@ -621,6 +696,7 @@ export function installFakeApi(
       settings?: SessionSettings;
     }>,
     sessionCloseCalls: 0,
+    sessionContinueCalls: [] as string[],
     layouts: [] as SessionWindowLayout[],
     panelCollapseCalls: 0,
     panelVisible: initial.panelVisible ?? false,
@@ -812,6 +888,7 @@ export function installFakeApi(
         confidential: seed.confidential ?? false,
         model: seed.model,
         icon: seed.icon,
+        audioSaving: seed.audioSaving,
         instructions: seed.instructions ?? "",
         unknownFrontmatterLines: [],
         revision: nextRevision(),
@@ -845,6 +922,9 @@ export function installFakeApi(
   const digestStartedListeners = new Set<(sessionId: string) => void>();
   const digestFinishedListeners = new Set<(payload: SessionDigestFinishedPayload) => void>();
   const historyChangedListeners = new Set<() => void>();
+  const callAudioChangedListeners = new Set<(sessionId: string) => void>();
+  const callRecapStartedListeners = new Set<(sessionId: string) => void>();
+  const callRecapFinishedListeners = new Set<(payload: CallRecapFinishedPayload) => void>();
   const meetingsChangedListeners = new Set<() => void>();
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
@@ -991,6 +1071,7 @@ export function installFakeApi(
             model: record.document.model,
             icon: record.document.icon,
             noteCount: record.notes.length,
+            audioSaving: record.document.audioSaving,
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),
 
@@ -1064,6 +1145,7 @@ export function installFakeApi(
           confidential: input.confidential,
           model: input.model,
           icon: input.icon,
+          audioSaving: input.audioSaving,
           instructions: input.instructions,
           unknownFrontmatterLines: input.unknownFrontmatterLines,
           revision: nextRevision(),
@@ -1456,6 +1538,27 @@ export function installFakeApi(
         }, 0);
         return { sessionId: closed.sessionId };
       },
+      continue: async (sessionId: string): Promise<ContinueSessionResult> => {
+        state.sessionContinueCalls = [...state.sessionContinueCalls, sessionId];
+        const call = state.sessionHistory.find((summary) => summary.sessionId === sessionId);
+        const result: ContinueSessionResult =
+          initial.continueResult ??
+          (call ? { ok: true, sessionId } : { ok: false, reason: "not-found" });
+        if (result.ok && call) {
+          const partIndex = call.parts?.length ?? 1;
+          const session: CurrentSession = {
+            sessionId,
+            profileSlug: call.profileSlug,
+            startedAt: call.startedAt,
+            settings: state.defaultSessionSettings,
+            partIndex,
+            partStartedAt: DEFAULT_SESSION_STARTED_AT,
+          };
+          state.currentSession = session;
+          for (const listener of sessionChangedListeners) listener(session);
+        }
+        return result;
+      },
       onDigestStarted: (listener) => {
         digestStartedListeners.add(listener);
         return () => digestStartedListeners.delete(listener);
@@ -1762,6 +1865,116 @@ export function installFakeApi(
     log: {
       record: (input) => {
         state.logRecords = [...state.logRecords, input];
+      },
+    },
+    // Call audio (`call-audio.ts`): a store-less fake. By default no call has
+    // audio and every write is accepted; `callAudioManifests`/`callAudioFiles`
+    // seed a stored call's audio for the Call replay tests.
+    callAudio: {
+      beginPart: async () => ({ partIndex: 0 }),
+      write: async () => {},
+      endPart: async () => {},
+      getManifest: async (sessionId: string) => state.callAudioManifests[sessionId] ?? null,
+      read: async (input) => {
+        state.callAudioReadCalls = [
+          ...state.callAudioReadCalls,
+          {
+            sessionId: input.sessionId,
+            file: input.file,
+            offset: input.offset,
+            length: input.length,
+          },
+        ];
+        const bytes = initial.callAudioFiles?.[input.sessionId]?.[input.file];
+        if (!bytes) return new Uint8Array(0);
+        return bytes.slice(input.offset, input.offset + input.length);
+      },
+      delete: async (sessionId: string) => {
+        state.callAudioDeleteCalls = [...state.callAudioDeleteCalls, sessionId];
+        const manifest = state.callAudioManifests[sessionId];
+        if (manifest) {
+          state.callAudioManifests[sessionId] = {
+            ...manifest,
+            status: "deleted",
+            deletedAt: Date.now(),
+            deleteReason: "user",
+          };
+        }
+        for (const listener of callAudioChangedListeners) listener(sessionId);
+      },
+      saveExport: async (input) => {
+        state.saveExportCalls = [...state.saveExportCalls, input];
+        return (
+          initial.saveExportResult ?? { savedTo: `/Users/test/Downloads/${input.suggestedName}` }
+        );
+      },
+      onChanged: (listener: (sessionId: string) => void) => {
+        callAudioChangedListeners.add(listener);
+        return () => callAudioChangedListeners.delete(listener);
+      },
+    },
+    sessionReview: {
+      get: async (sessionId: string) => state.sessionReviews[sessionId] ?? emptySessionReview(),
+      patch: async (input: SessionReviewPatch) => {
+        state.sessionReviewPatches = [...state.sessionReviewPatches, input];
+        const current = state.sessionReviews[input.sessionId] ?? emptySessionReview();
+        const flagged = { ...current.flagged };
+        const edits = { ...current.edits };
+        if (input.flagged === true) flagged[input.key] = true;
+        if (input.flagged === false) delete flagged[input.key];
+        if (typeof input.editedText === "string") edits[input.key] = input.editedText;
+        if (input.editedText === null) delete edits[input.key];
+        const next: SessionReview = { version: 1, flagged, edits };
+        state.sessionReviews[input.sessionId] = next;
+        return next;
+      },
+    },
+    callRecap: {
+      get: async (sessionId: string, version?: number) => {
+        state.callRecapGetCalls = [
+          ...state.callRecapGetCalls,
+          version === undefined ? { sessionId } : { sessionId, version },
+        ];
+        const recapState = state.callRecapStates[sessionId] ?? {
+          latestVersion: 0,
+          status: "not-started" as const,
+          attempts: 0,
+        };
+        const files = state.callRecapFiles[sessionId] ?? [];
+        const wanted = version ?? recapState.latestVersion;
+        return {
+          state: recapState,
+          recap: files.find((file) => file.version === wanted) ?? null,
+          versions: files.map((file) => file.version).sort((a, b) => a - b),
+        };
+      },
+      listVersions: async (sessionId: string) =>
+        (state.callRecapFiles[sessionId] ?? []).map((file) => file.version).sort((a, b) => a - b),
+      regenerate: async (sessionId: string) => {
+        state.callRecapRegenerateCalls = [...state.callRecapRegenerateCalls, sessionId];
+        const started = initial.callRecapRegenerateStarts ?? true;
+        if (started) {
+          const current = state.callRecapStates[sessionId] ?? {
+            latestVersion: 0,
+            status: "not-started" as const,
+            attempts: 0,
+          };
+          state.callRecapStates[sessionId] = { ...current, status: "generating", attempts: 0 };
+          for (const listener of callRecapStartedListeners) listener(sessionId);
+        }
+        return { started };
+      },
+      ensure: async (sessionIds?: string[]) => {
+        state.callRecapEnsureCalls = [...state.callRecapEnsureCalls, sessionIds];
+        return { queued: [] };
+      },
+      onStarted: (listener: (sessionId: string) => void) => {
+        callRecapStartedListeners.add(listener);
+        return () => callRecapStartedListeners.delete(listener);
+      },
+      onFinished: (listener: (payload: CallRecapFinishedPayload) => void) => {
+        callRecapFinishedListeners.add(listener);
+        return () => callRecapFinishedListeners.delete(listener);
       },
     },
   };

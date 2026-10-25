@@ -149,6 +149,7 @@ function ProfileEditorForm({
         confidential: value.confidential,
         model: value.model,
         icon: value.icon,
+        audioSaving: value.audioSaving,
         instructions: value.instructions,
         unknownFrontmatterLines: value.unknownFrontmatterLines,
         expectedRevision: value.revision,
@@ -429,6 +430,8 @@ function ProfileEditorForm({
             disabled={documentConflict}
             onModelChange={(model) => documentRegion.update({ model })}
             onConfidentialChange={(confidential) => documentRegion.update({ confidential })}
+            audioSaving={draft.audioSaving}
+            onAudioSavingChange={(audioSaving) => documentRegion.update({ audioSaving })}
             onFlush={() => void documentRegion.flush()}
           />
         </div>
