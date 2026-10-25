@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.1...desktop-v0.6.2) (2026-10-25)
+
+
+### Bug Fixes
+
+* **desktop:** the thread-name draft follows a rename during render, not in a mount effect ([d0c12c3](https://github.com/csdev19/invisible-assistant/commit/d0c12c3d7af2075eb674b7049769048426ef747f))
+* **desktop:** the thread-name draft follows a rename during render, not in a mount effect ([25e9441](https://github.com/csdev19/invisible-assistant/commit/25e9441f3ce1b808475ed5e8eb613b2d87aac08d))
+
 ## [0.6.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.0...desktop-v0.6.1) (2026-10-25)
 
 
