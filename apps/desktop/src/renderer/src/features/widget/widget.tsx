@@ -932,11 +932,16 @@ export function Widget(props: WidgetProps) {
       </div>
 
       <div className={styles.controls}>
-        {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
-        {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
-        <ClickThroughChip on={props.exposure?.clickThrough === true} />
-        {audioRecording !== "off" && <SavingAudioIndicator state={audioRecording} />}
-        <span className={styles.spacer} />
+        {/* The chips share one wrapping block, so three of them (Hidden,
+            click-through, Saving audio) break onto a second line instead of
+            pushing Pause past the rail's edge. Pause stays at the right of
+            the first line whatever the chips do. */}
+        <div className={styles.chips} data-testid="widget-chips">
+          {/* Hidden: the chip says so. Visible: the strip above says it instead. */}
+          {!captureVisible && <ShareVisibilityIndicator variant="pill" />}
+          <ClickThroughChip on={props.exposure?.clickThrough === true} />
+          {audioRecording !== "off" && <SavingAudioIndicator state={audioRecording} />}
+        </div>
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
       </div>
       {audioRecording !== "off" && props.firstSaveNote && (

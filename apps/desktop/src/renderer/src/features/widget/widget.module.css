@@ -285,10 +285,23 @@
 
 .controls {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.375rem;
   padding: 0.125rem 0.75rem 0.625rem;
   border-bottom: 1px solid var(--ov-line);
+}
+
+/* The chips take what is left beside Pause and wrap inside it: the rail is
+   narrow, and Hidden + click-through + Saving audio do not fit on one line. */
+.chips {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  /* Centres a single line of 22 px chips on the 30 px Pause button. */
+  min-height: 30px;
 }
 
 .chip {

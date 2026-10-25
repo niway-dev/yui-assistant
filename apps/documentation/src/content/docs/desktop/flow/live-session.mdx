@@ -57,7 +57,9 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    says what it mutes.
    While the call is saving its audio, a pill with a pulsing red dot and the
    words "Saving audio" sits in this row after the share and click-through
-   chips, before Pause (ADR-0081). Red here is the recording red
+   chips, before Pause (ADR-0081). The chips share one wrapping block beside
+   Pause: when Hidden, click-through and Saving audio do not fit on one line
+   they break onto a second one, and Pause stays at the right of the first. Red here is the recording red
    (`--status-recording`, `#ff4d57`, on a 14 % tint), reserved for "audio is
    being kept right now"; transcribing stays green. It is shown in Hidden mode
    too; while paused it dims, its dot stops pulsing, and its accessible name
