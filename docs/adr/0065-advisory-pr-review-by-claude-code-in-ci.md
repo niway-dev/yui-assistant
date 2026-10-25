@@ -6,6 +6,8 @@
 - **Amended by:** [ADR 0067](0067-claude-review-findings-are-inline-review-comments.md) —
   decision 1's "one comment" is superseded: findings are now inline review comments. The review
   stays advisory. Decisions 2 to 5 stand; see the Amendment for the facts that moved.
+- **Amended (2026-10-24):** the size gate of the kit v1 Amendment is replaced by batches; see
+  "Amendment (2026-10-24): batches replace the size gate".
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.
@@ -94,3 +96,32 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
   reviews only those paths. Decision 2's triggers are otherwise unchanged.
 - The design is the kit's, in niway-dev/pr-review-engine:
   `docs/specs/2026-10-20-claude-p-review-kit-v1-design.md`.
+
+## Amendment (2026-10-24): batches replace the size gate
+
+- **What moved.** On #302 (41 files, about 1,770 changed lines) the single `claude -p` call
+  reviewed 10 files, listed the other 31 as skipped, including production code such as
+  `save-audio-stage.tsx` and `audio-section.tsx`, and stopped after 7 turns at $0.17 of its $1.
+  Budget was not the limit; one pass over a long diff was. The kit had already decided the fix
+  (niway-dev/pr-review-engine, ADR 0004, "Batches ordered by script-computed risk replace the
+  size gate") but had not built it.
+- **What the script does now.** No size gate. The filtered files are scored by risk from path
+  rules (`RISK_RULES`: CI, IPC and preload, credentials, dependencies, shared types, the main
+  process) and packed into batches of about 1,000 changed lines, riskiest module first,
+  production code before tests and documentation. Each batch is one `claude -p` with its diff
+  inside the prompt, sent on stdin. `files_skipped` accepts only "binary" and
+  "no_diff_and_unreadable", and only for a file GitHub sent no diff for; a batch that leaves
+  files unaccounted for is re-run once with only those files. The review body lists coverage
+  by batch.
+- **Budgets.** $0.75 a batch and $3 a pull request (`CLAUDE_REVIEW_BATCH_BUDGET_USD`,
+  `CLAUDE_REVIEW_BUDGET_USD`); past the pull request's budget the remaining batches are named
+  as not reviewed. An `@claude` question keeps its own $1 (`CLAUDE_REVIEW_ANSWER_BUDGET_USD`),
+  what a whole run had before. The job timeout moves from 10 to 30 minutes because batches run
+  in sequence.
+- **Not built yet from the kit's v2 design:** the YAML configuration, context assembled by code
+  for the high-risk batch (callers, decision records), the code-to-doc check, the `edited`
+  trigger for retargeted stacks, and the transcript artifact. Decision 4's guards are
+  unchanged.
+- **Reopen if** after about ten batched reviews coverage still falls short of every file, or
+  two batches routinely report the same defect from two sides (the kit's rung 3, a verifier
+  pass).
