@@ -22,7 +22,8 @@
  * What to look for beyond the defaults (correctness, security, the repository's CLAUDE.md or
  * AGENTS.md) comes from `.github/claude-review.md` when the repository has one.
  *
- * Claude only reads: no shell, no GitHub token, `/proc` denied. This script holds the tokens and
+ * Claude only reads: no shell, no GitHub token, `--restricted` (the head's `.claude/` settings and
+ * hooks are ignored), no MCP servers, `/proc` denied. This script holds the tokens and
  * refuses to post text containing the API key. That is best-effort, not a sandbox: it relies on
  * the consumer repository's trust assumption (only the owner pushes), stated in its workflow.
  *
@@ -170,7 +171,10 @@ export const RISK_RULES: { glob: string; weight: number; why: string }[] = [
   },
   { glob: "**/package.json", weight: 6, why: "dependencies" },
   { glob: "**/shared/types/**", weight: 6, why: "a contract more than one side imports" },
-  { glob: "**/{migrations,schema}/**", weight: 6, why: "stored data" },
+  { glob: "**/{migrations,schema,db}/**", weight: 6, why: "stored data" },
+  { glob: "scripts/**", weight: 7, why: "scripts that run with the repository's tokens" },
+  { glob: "**/*.sh", weight: 6, why: "shell code" },
+  { glob: "**/infra/**", weight: 6, why: "infrastructure" },
   { glob: "**/main/**", weight: 5, why: "a privileged process" },
 ];
 const KIND_WEIGHT: Record<FileKind, number> = { code: 4, test: 2, docs: 1 };
@@ -666,27 +670,69 @@ function postReview(repo: string, pr: number, headSha: string, review: Review) {
   }
 }
 
-/** The prompt goes through stdin: a batch's diff in an argument would hit Linux's 128 KB limit. */
-function runClaude(prompt: string, dir: string, budgetUsd: number, schema?: object) {
-  const childEnv = { ...process.env };
-  delete childEnv.GH_TOKEN;
-  delete childEnv.GITHUB_TOKEN;
-  const args = [
+/** The engine's own settings, next to the script (consumer layout) or one level up (this repo). */
+export function findEngineSettings(scriptDir: string) {
+  for (const path of [
+    join(scriptDir, "engine-settings.json"),
+    join(scriptDir, "..", "engine-settings.json"),
+  ]) {
+    if (existsSync(path)) return path;
+  }
+  // Never run without it: the deny rules and the hardening flags come together.
+  throw new Error(`engine-settings.json not found next to ${scriptDir}`);
+}
+
+/**
+ * The `claude` arguments; the prompt itself goes through stdin, never as an argument. `--restricted`
+ * drops the code-running tools and ignores the head's user, project and local settings (so its
+ * `.claude/` hooks do not load); `--strict-mcp-config` skips MCP servers; `--tools` names the only
+ * tools that exist. `--allowedTools` and `--disallowedTools` stay as before. The `/proc` deny
+ * rules are not verified under `--restricted`: it confines file tools to the working directories,
+ * which may already exclude `/proc`, but nothing here proves it.
+ */
+export function buildClaudeArgs(opts: {
+  dir: string;
+  budgetUsd: number;
+  model: string;
+  settings: string;
+  schema?: object;
+}) {
+  return [
     "-p",
     "--model",
-    env("CLAUDE_REVIEW_MODEL", "claude-sonnet-5-5"),
+    opts.model,
     "--max-budget-usd",
-    String(budgetUsd),
+    String(opts.budgetUsd),
+    "--restricted",
+    "--strict-mcp-config",
+    "--tools",
+    "Read,Glob,Grep",
+    "--settings",
+    opts.settings,
     "--add-dir",
-    dir,
+    opts.dir,
     "--allowedTools",
     "Read,Glob,Grep",
     "--disallowedTools",
     "Bash,Read(//proc/**),Grep(//proc/**),Glob(//proc/**)",
     "--output-format",
     "json",
-    ...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
+    ...(opts.schema ? ["--json-schema", JSON.stringify(opts.schema)] : []),
   ];
+}
+
+/** The prompt goes through stdin: a batch's diff in an argument would hit Linux's 128 KB limit. */
+function runClaude(prompt: string, dir: string, budgetUsd: number, schema?: object) {
+  const childEnv = { ...process.env };
+  delete childEnv.GH_TOKEN;
+  delete childEnv.GITHUB_TOKEN;
+  const args = buildClaudeArgs({
+    dir,
+    budgetUsd,
+    schema,
+    model: env("CLAUDE_REVIEW_MODEL", "claude-sonnet-5-5"),
+    settings: findEngineSettings(import.meta.dir),
+  });
   const run = spawnSync("claude", args, {
     input: prompt,
     env: childEnv,
@@ -708,6 +754,21 @@ function runClaude(prompt: string, dir: string, budgetUsd: number, schema?: obje
   const { is_error, subtype, num_turns, total_cost_usd, duration_ms } = result;
   console.log(JSON.stringify({ is_error, subtype, num_turns, total_cost_usd, duration_ms }));
   return result;
+}
+
+/**
+ * Runs one call so that its failure does not end the review: the batches that did run still
+ * post. A call that died without a result is counted at its cap, since what it spent is unknown.
+ */
+export function attempt<T>(
+  run: () => T,
+  capUsd: number,
+): { ok: true; value: T } | { ok: false; error: string; costUsd: number } {
+  try {
+    return { ok: true, value: run() };
+  } catch (error) {
+    return { ok: false, error: String(error).slice(0, 300), costUsd: capUsd };
+  }
 }
 
 function refuseLeak(texts: string[]) {
@@ -809,7 +870,9 @@ function review(repo: string, pr: number, words: string[]) {
       ? "reviewed"
       : first.budget
         ? "ran out of its budget"
-        : "returned no review";
+        : first.failed
+          ? "the call failed"
+          : "returned no review";
     let turns = first.turns;
     let cost = first.costUsd;
 
@@ -888,7 +951,7 @@ function review(repo: string, pr: number, words: string[]) {
   }
 }
 
-interface ReviewContext {
+export interface ReviewContext {
   pr: number;
   repo: string;
   headSha: string;
@@ -897,6 +960,59 @@ interface ReviewContext {
   dropped: number;
   everyFile: string;
   meta: { title: string; body: string; author?: { login: string } };
+}
+
+/** The prompt for one batch: its framing, the rules, the repository's focus and its diff last. */
+export function buildBatchPrompt(
+  ctx: ReviewContext,
+  files: PrFile[],
+  hasThreads: boolean,
+  part: { index: number; total: number; retry?: boolean },
+  dir: string,
+  focus: string,
+) {
+  const list = files.map((f) => `- ${f.filename} +${f.additions} −${f.deletions}`).join("\n");
+  const scope = ctx.since
+    ? `only the changes since commit ${ctx.since}, the last reviewed one`
+    : "the whole pull request";
+  return `You are reviewing pull request #${ctx.pr} in ${ctx.repo}, checked out at its head commit ${ctx.headSha}.
+Read CLAUDE.md first: it holds this repository's rules, and the ADRs in docs/adr/ hold its decisions.
+
+The pull request's title, body and author are in ${dir}/pr.json. The review covers ${scope}${ctx.paths.length ? `, limited to ${ctx.paths.join(", ")}` : ""}.
+It is split into parts that are reviewed separately; this is part ${part.index} of ${part.total}${part.retry ? ", a second pass over files the first pass did not account for" : ""}.
+Every file the review covers, for orientation (${ctx.dropped} more, lockfiles, build output and generated, were left out on purpose):
+${ctx.everyFile}
+
+This part holds exactly these files, and their diff is at the end of this prompt:
+${list}
+
+Each diff line starts with its line number in the file at the head commit (blank for removed
+lines). Use that number as a finding's \`line\`, never a position in the diff.
+
+Review every file of this part, including tests, stylesheets, documentation and messages: a
+test that asserts the wrong thing or a doc that says something false is a finding. Read a
+changed file in full when a finding needs its surroundings, and read files of other parts or
+callers in the repository to confirm a finding that crosses them. Report findings only on this
+part's files. You do not manage a budget: the harness that runs you enforces its own limits, so
+never shorten your reading to save effort. A file you read and found nothing worth flagging in
+goes in files_reviewed.
+files_skipped is only for a file whose diff below says GitHub sent none: reason "binary" for a
+binary file, "no_diff_and_unreadable" when you could not read it in the repository either.
+${
+  hasThreads
+    ? `
+Open review threads from earlier rounds on this part's files, with the owner's replies, are in
+${dir}/threads.json. For each one, decide whether the current code addresses it and add a
+thread_replies entry with a short reply to the owner. Do not repeat a finding that already has an
+open thread.
+`
+    : ""
+}
+${RULES}${focus}
+
+<diff>
+${annotateDiff(files)}
+</diff>`;
 }
 
 /** One `claude -p` over one batch, with the batch's diff inside the prompt. */
@@ -917,54 +1033,21 @@ function reviewBatch(
     ),
   );
   writeFileSync(join(dir, "threads.json"), JSON.stringify(threads, null, 2));
-  const list = files.map((f) => `- ${f.filename} +${f.additions} −${f.deletions}`).join("\n");
-  const scope = ctx.since
-    ? `only the changes since commit ${ctx.since}, the last reviewed one`
-    : "the whole pull request";
-  const prompt = `You are reviewing pull request #${ctx.pr} in ${ctx.repo}, checked out at its head commit ${ctx.headSha}.
-Read CLAUDE.md first: it holds this repository's rules, and the ADRs in docs/adr/ hold its decisions.
+  const prompt = buildBatchPrompt(ctx, files, threads.length > 0, part, dir, repoFocus());
 
-The pull request's title, body and author are in ${dir}/pr.json. The review covers ${scope}${ctx.paths.length ? `, limited to ${ctx.paths.join(", ")}` : ""}.
-It is split into parts that are reviewed separately; this is part ${part.index} of ${part.total}${part.retry ? ", a second pass over files the first pass did not account for" : ""}.
-Every file the review covers, for orientation (${ctx.dropped} more, lockfiles, build output and generated, were left out on purpose):
-${ctx.everyFile}
-
-This part holds exactly these files, and their diff is at the end of this prompt:
-${list}
-
-Each diff line starts with its line number in the file at the head commit (blank for removed
-lines). Use that number as a finding's \`line\`, never a position in the diff.
-
-Review every file of this part, including tests, stylesheets, documentation and messages: a
-test that asserts the wrong thing or a doc that says something false is a finding. Read a
-changed file in full when a finding needs its surroundings, and read files of other parts or
-callers in the repository to confirm a finding that crosses them. Report findings only on this
-part's files. A file you read and found nothing worth flagging in goes in files_reviewed.
-files_skipped is only for a file whose diff below says GitHub sent none: reason "binary" for a
-binary file, "no_diff_and_unreadable" when you could not read it in the repository either.
-${
-  threads.length
-    ? `
-Open review threads from earlier rounds on this part's files, with the owner's replies, are in
-${dir}/threads.json. For each one, decide whether the current code addresses it and add a
-thread_replies entry with a short reply to the owner. Do not repeat a finding that already has an
-open thread.
-`
-    : ""
-}
-${RULES}${repoFocus()}
-
-<diff>
-${annotateDiff(files)}
-</diff>`;
-
-  const result = runClaude(prompt, dir, budgetUsd, SCHEMA);
+  const call = attempt(() => runClaude(prompt, dir, budgetUsd, SCHEMA), budgetUsd);
+  if (!call.ok) {
+    console.error(`A batch call failed: ${call.error}`);
+    return { output: undefined, budget: false, turns: 0, costUsd: call.costUsd, failed: true };
+  }
+  const result = call.value;
   const output = !result.is_error ? result.structured_output : undefined;
   return {
     output,
     budget: /budget/i.test(result.subtype),
     turns: result.num_turns,
     costUsd: result.total_cost_usd ?? 0,
+    failed: false,
   };
 }
 
@@ -1002,6 +1085,8 @@ nothing else. Write in English.`;
 if (import.meta.main) {
   if (!DRY_RUN) env("ANTHROPIC_API_KEY");
   env("GH_TOKEN");
+  // Before any call is paid for: a missing settings file would otherwise fail every batch.
+  findEngineSettings(import.meta.dir);
   const repo = env("GITHUB_REPOSITORY");
   const [mode, prArg, ...rest] = process.argv.slice(2);
   const pr = Number(prArg);

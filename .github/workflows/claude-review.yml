@@ -29,11 +29,19 @@ name: Claude PR review
 # here because only the owner pushes to this private repository, so everything Claude
 # reads is trusted. A public repository needs more before copying this file: fork
 # pull requests, prompt injection, and `.claude/` hooks on the PR head that would run
-# with the key.
+# with the key. Claude runs with `--restricted --strict-mcp-config --tools Read,Glob,Grep
+# --settings engine-settings.json`: the head's user, project and local settings (its
+# `.claude/` hooks included) are ignored, no MCP server starts, and only read tools exist.
+# Managed settings and the engine's own settings still apply. Not verified: whether the
+# head's `CLAUDE.md` still loads as memory, and whether the `/proc` deny rules matter under
+# `--restricted`. Still not a sandbox: the trust assumption stays what makes this acceptable.
 
 on:
   pull_request:
     types: [opened, ready_for_review]
+  # GitHub runs `issue_comment` workflows from the default branch's copy of this file. The
+  # pull request that installs the workflow therefore gets only the `pull_request` review;
+  # `@claude review` and thread replies start working once the file is on the default branch.
   issue_comment:
     types: [created]
 
@@ -63,11 +71,14 @@ jobs:
   review:
     name: Claude review
     # Fork and Dependabot pull requests get no secrets, so the job could only fail there.
+    # Release-please pull requests are a changelog and a version bump; reviewing them would
+    # only spend.
     if: |
       github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.actor != 'dependabot[bot]' &&
+      !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-latest
     timeout-minutes: 30 # batches run one after another
     concurrency:
@@ -131,9 +142,9 @@ jobs:
           fi
 
       # Claude reads the pull request head; the script that holds the key comes from
-      # the default branch. That is not a sandbox: Claude Code still loads the head's
-      # `.claude/` settings and hooks, which run with the key. It relies on the trust
-      # assumption in the header, like everything else in this file.
+      # the default branch, with engine-settings.json next to it. `--restricted` makes
+      # Claude Code ignore the head's `.claude/` settings and hooks; that is not a sandbox,
+      # and the trust assumption in the header still covers the rest.
       - name: Checkout the pull request head
         uses: actions/checkout@v4
         with:
