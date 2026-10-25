@@ -1,5 +1,5 @@
 import { UpdateReadyBanner } from "@renderer/features/updates/update-ready-banner";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { type MessageKey, useLocale, useTranslations } from "@invisible-assistant/i18n";
 import {
   AudioLines,
@@ -481,7 +481,14 @@ export function HomePage({
 
   // ⌘⏎ (Ctrl+Enter elsewhere) starts the call from anywhere on Home — the
   // chord printed on the button. Window-local, not a global shortcut.
-  useEffect(() => {
+  //
+  // A layout effect, not a passive one: the listener must see the same
+  // `canStart` the button shows in the same commit. A passive effect runs a
+  // task later, so a chord pressed between the button turning enabled and that
+  // task would hit the previous listener, whose `requestStart` still refused.
+  // A person cannot type that fast; a test, and a loaded CI runner, can
+  // (release-desktop run 40153856750, 2026-10-25).
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
