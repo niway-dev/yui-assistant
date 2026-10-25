@@ -682,3 +682,19 @@
   color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
+
+/* ---- Stage 3, Save call audio ---- */
+
+.audioStage {
+  display: flex;
+  flex-direction: column;
+  gap: 1.375rem;
+}
+
+/* The chord the primary button answers to, as Home's Start prints it. */
+.keys {
+  margin-left: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.75;
+}

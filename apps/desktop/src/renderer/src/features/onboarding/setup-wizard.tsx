@@ -12,7 +12,11 @@ import {
   type MeetingDto,
 } from "@shared/types";
 import { withByokVendor, withLocalAnswers, withLocalModel } from "@renderer/app/answers-edit";
-import { useSettings, type SetupDefaults } from "@renderer/app/settings-store";
+import {
+  useSettings,
+  type CallAudioPromptAnswer,
+  type SetupDefaults,
+} from "@renderer/app/settings-store";
 import {
   defaultByokVendor,
   isByokVendor,
@@ -28,6 +32,7 @@ import { YuiFace } from "@renderer/ui/yui-face";
 import { AnswersStep } from "./answers-step";
 import { ConversationStage, type UseCase } from "./conversation-stage";
 import { PracticeCall } from "./practice-call";
+import { SaveAudioStage } from "./save-audio-stage";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
 import { useParakeetAutoDownload } from "./use-parakeet-auto-download";
 import { formatModelSize } from "@renderer/features/settings/model-size";
@@ -35,35 +40,39 @@ import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permiss
 import styles from "./setup-wizard.module.css";
 
 /**
- * The three stages, in order, of the Claude Design "Onboarding v2"
- * walkthrough, followed by a practice call. Three conceptual stages, not
- * three clicks: macOS dialogs, key entry and plan activation add their own
- * steps.
+ * The four stages, in order, of the Claude Design "Onboarding v2"
+ * walkthrough plus "Save call audio" (App 7 Save Call Audio design), followed
+ * by a practice call. Four conceptual stages, not four clicks: macOS dialogs,
+ * key entry and plan activation add their own steps.
  */
-export const SETUP_STAGES = ["access", "ready", "conversation"] as const;
+export const SETUP_STAGES = ["access", "ready", "audio", "conversation"] as const;
 export type SetupStage = (typeof SETUP_STAGES)[number];
 
 const STAGE_LABEL: Record<SetupStage, MessageKey> = {
   access: "onboarding.stageAccess",
   ready: "onboarding.stageReady",
+  audio: "settings.saveCallAudioTitle",
   conversation: "onboarding.stageConversation",
 };
 
 const STAGE_HINT: Record<SetupStage, MessageKey> = {
   access: "onboarding.stageAccessHint",
   ready: "onboarding.stageReadyHint",
+  audio: "onboarding.stageAudioHint",
   conversation: "onboarding.stageConversationHint",
 };
 
 const STAGE_TITLE: Record<SetupStage, MessageKey> = {
   access: "onboarding.accessTitle",
   ready: "onboarding.readyTitle",
+  audio: "settings.consentTitle",
   conversation: "onboarding.conversationTitle",
 };
 
 const STAGE_DESCRIPTION: Record<SetupStage, MessageKey> = {
   access: "onboarding.accessDescription",
   ready: "onboarding.readyDescription",
+  audio: "settings.consentIntent",
   conversation: "onboarding.conversationDescription",
 };
 
@@ -139,7 +148,8 @@ function localModelChosen(modelId: string): boolean {
  */
 export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const t = useTranslations();
-  const { settings, saveSetupDefaults, setHasCompletedOnboarding } = useSettings();
+  const { settings, saveSetupDefaults, setHasCompletedOnboarding, answerCallAudioPrompt } =
+    useSettings();
   const tree = useAnsweringTree();
   const rerun = mode === "replay";
   // The saved choice as this build can run it (see `runnableAnswers`). A first
@@ -166,6 +176,12 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // "Save call audio": preselected on until the question has been answered;
+  // a replay after that starts on the saved choice.
+  const [saveAudio, setSaveAudio] = useState(() =>
+    settings.callAudioPromptSeen ? settings.saveCallAudio : true,
+  );
+  const [audioError, setAudioError] = useState<string | null>(null);
   const permissions = usePermissionStatuses();
   const engines = useTranscriptionEngines();
   const stage = SETUP_STAGES[stageIndex] ?? "access";
@@ -240,6 +256,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
   const stageDone: Record<SetupStage, boolean> = {
     access: answersConnected,
     ready: allReady,
+    audio: settings.callAudioPromptSeen,
     conversation: false,
   };
 
@@ -275,6 +292,40 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     }
     next();
   };
+
+  /**
+   * The call-audio answer is written the moment it is given, like a saved key:
+   * it is consent, not a default the practice call's "Go to Home" reviews.
+   * Continue with the switch on is consent; off, or Skip, is not.
+   */
+  const answerAudio = async (answer: CallAudioPromptAnswer): Promise<void> => {
+    setAudioError(null);
+    try {
+      await answerCallAudioPrompt(answer);
+      next();
+    } catch (caught) {
+      setAudioError(
+        t("onboarding.saveError", {
+          message: caught instanceof Error ? caught.message : String(caught),
+        }),
+      );
+    }
+  };
+  const continueAudio = (): void => void answerAudio(saveAudio ? "on" : "off");
+
+  // ⌘⏎ (Ctrl+Enter elsewhere) is Continue on the audio stage, as its button prints.
+  const continueAudioRef = useRef(continueAudio);
+  continueAudioRef.current = continueAudio;
+  useEffect(() => {
+    if (stage !== "audio" || practice) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      continueAudioRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [stage, practice]);
 
   const dismiss = (): void => {
     // "Set up later" on a first run only stops the automatic display;
@@ -400,6 +451,17 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
       );
       footerNote = t(allReady ? "onboarding.readyNoteAllSet" : "onboarding.readyNotePending");
       break;
+    case "audio":
+      body = (
+        <SaveAudioStage
+          retentionDays={settings.callAudioRetentionDays}
+          saveAudio={saveAudio}
+          onSaveAudio={setSaveAudio}
+        />
+      );
+      footerNote =
+        audioError ?? t(saveAudio ? "onboarding.audioNoteOn" : "onboarding.audioNoteOff");
+      break;
     case "conversation":
       body = (
         <>
@@ -516,7 +578,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           <span className={styles.footerNote} role="status">
             {footerNote}
           </span>
-          {rerun && !isLast && (
+          {rerun && !isLast && stage !== "audio" && (
             <Button type="button" variant="ghost" onClick={keepAsIs}>
               {t("onboarding.keepAsIs")}
             </Button>
@@ -550,6 +612,23 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
               <Button type="button" variant="primary" onClick={() => setPractice(true)}>
                 <Headphones size={14} aria-hidden="true" />
                 {t("onboarding.tryPractice")}
+              </Button>
+            </>
+          ) : stage === "audio" ? (
+            <>
+              <Button type="button" variant="secondary" onClick={() => void answerAudio("skip")}>
+                {t("onboarding.audioSkip")}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                aria-keyshortcuts="Meta+Enter"
+                onClick={continueAudio}
+              >
+                {t("onboarding.continue")}
+                <kbd className={styles.keys} aria-hidden="true">
+                  ⌘⏎
+                </kbd>
               </Button>
             </>
           ) : (
