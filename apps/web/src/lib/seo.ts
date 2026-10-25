@@ -1,5 +1,5 @@
 import { messages, type Locale } from "@invisible-assistant/i18n";
-import { DOWNLOAD_URL, SITE_URL } from "@/config";
+import { DOWNLOAD_URL, MIN_MACOS_VERSION, SITE_URL } from "@/config";
 import { pagePath, type SitePage } from "@/lib/locale-routing";
 
 const OG_LOCALE: Record<Locale, string> = { en: "en_US", es: "es_PE" };
@@ -76,7 +76,8 @@ export function landingHead(locale: Locale, page: SitePage) {
 
 /**
  * WebSite gives search results the site name; SoftwareApplication states only what the page
- * itself states: a Mac app (macOS 13 or later, see `DOWNLOAD_URL`), free during early access.
+ * itself states: a Mac app (`MIN_MACOS_VERSION`), free during early access. Tests tie both claims
+ * to the catalog copy, so a change to the requirements or the price fails until this follows.
  */
 function homeStructuredData(locale: Locale, description: string) {
   return {
@@ -91,7 +92,7 @@ function homeStructuredData(locale: Locale, description: string) {
         image: ogImageUrl(locale),
         inLanguage: locale,
         applicationCategory: "BusinessApplication",
-        operatingSystem: "macOS 13 or later",
+        operatingSystem: `macOS ${MIN_MACOS_VERSION} or later`,
         ...(DOWNLOAD_URL ? { downloadUrl: DOWNLOAD_URL } : {}),
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       },

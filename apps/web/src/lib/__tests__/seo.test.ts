@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SITE_URL } from "@/config";
+import { messages } from "@invisible-assistant/i18n";
+import { MIN_MACOS_VERSION, SITE_URL } from "@/config";
 import { landingHead, ogCardCopy } from "../seo";
 
 const linkHref = (head: ReturnType<typeof landingHead>, rel: string, hreflang?: string) =>
@@ -62,5 +63,29 @@ describe("social previews", () => {
 
     expect(hasLdJson("home")).toBe(true);
     expect(hasLdJson("features")).toBe(false);
+  });
+});
+
+describe("structured data claims", () => {
+  const software = (locale: "en" | "es") => {
+    const entry = landingHead(locale, "home").meta.find((m) => "script:ld+json" in m);
+    const graph = (entry as { "script:ld+json": { "@graph": Record<string, unknown>[] } })[
+      "script:ld+json"
+    ]["@graph"];
+    return graph.find((node) => node["@type"] === "SoftwareApplication")!;
+  };
+
+  it.each(["en", "es"] as const)("states the macOS version the %s page states", (locale) => {
+    expect(software(locale).operatingSystem).toBe(`macOS ${MIN_MACOS_VERSION} or later`);
+    expect(messages[locale].landing.closing.releaseRequirements).toContain(
+      `macOS ${MIN_MACOS_VERSION}`,
+    );
+  });
+
+  it.each(["en", "es"] as const)("offers it free only while the %s page says free", (locale) => {
+    const { hero, pricing } = messages[locale].landing;
+
+    expect(software(locale).offers).toEqual({ "@type": "Offer", price: "0", priceCurrency: "USD" });
+    expect(hero.note).toContain(pricing.free);
   });
 });
