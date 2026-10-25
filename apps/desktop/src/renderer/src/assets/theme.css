@@ -205,6 +205,13 @@
      itself keeps the true saturated hex. */
   --status-danger: #ff4d6f;
   --status-danger-quiet: rgba(255, 23, 68, 0.16);
+  /* "Audio is being kept right now" (App 7 Save Call Audio design): the
+     saving-audio chip and dot on the rail, the On badge in Settings, the
+     word "saving" on Home's Audio tile. Reserved for that one meaning: never
+     an error, and nothing about listening or transcribing uses it. */
+  --status-recording: #ff4d57;
+  --status-recording-quiet: rgba(255, 77, 87, 0.14);
+  --status-recording-text: #ffb3b8;
 
   /* Chicha "Thinking" (#ffe600) — processing status only, never a warning:
      never reuse --status-warn for "the app is working", and never reuse

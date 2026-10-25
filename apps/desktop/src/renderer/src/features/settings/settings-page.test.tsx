@@ -70,6 +70,8 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     saveCallAudio: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
+    callAudioPromptSeen: true,
+    callAudioFirstStartNoteSeen: true,
     ...patch,
   };
 }
@@ -467,6 +469,55 @@ describe("SettingsPage", () => {
 
       await user.click(saveSwitch());
       expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("badges the row Off and keeps the retention line out while nothing is kept", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Audio and screen");
+
+      const row = screen.getByTestId("settings-audio-save");
+      expect(within(row).getByTestId("save-call-audio-badge")).toHaveAttribute("data-on", "false");
+      expect(within(row).getByTestId("save-call-audio-badge")).toHaveTextContent("Off");
+      expect(row).not.toHaveTextContent("Nothing is uploaded");
+    });
+
+    it("badges the row On in red and says how long audio is kept, so saving is never silent", async () => {
+      const user = userEvent.setup();
+      installFakeApi({ settings: { saveCallAudio: true, callAudioConsentAcknowledged: true } });
+      renderWithProviders(
+        <SettingsPage onReplayOnboarding={vi.fn()} />,
+        settings({
+          saveCallAudio: true,
+          callAudioConsentAcknowledged: true,
+          callAudioRetentionDays: 90,
+        }),
+      );
+      await openSection(user, "Audio and screen");
+
+      const row = screen.getByTestId("settings-audio-save");
+      expect(within(row).getByTestId("save-call-audio-badge")).toHaveAttribute("data-on", "true");
+      expect(within(row).getByTestId("save-call-audio-badge")).toHaveTextContent("On");
+      expect(row).toHaveTextContent("On: Yui keeps both voices of each call on this Mac.");
+      expect(row).toHaveTextContent("Kept 90 days (Privacy and data). Nothing is uploaded.");
+    });
+
+    it("the consent sheet carries the same four facts, in order, as every other surface", async () => {
+      const user = userEvent.setup();
+      installFakeApi();
+      renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+      await openSection(user, "Audio and screen");
+
+      await user.click(saveSwitch());
+
+      const sheet = screen.getByRole("dialog");
+      expect(within(sheet).getByRole("heading")).toHaveTextContent("Save call audio?");
+      expect(within(sheet).getByTestId("call-audio-facts")).toHaveTextContent(
+        /What is saved.*Where.*How long.*What never happens/,
+      );
+      // Settings' own switch opened it: the sheet has no second switch.
+      expect(within(sheet).queryByRole("switch")).not.toBeInTheDocument();
     });
 
     it("does not show the sheet again once the consent was acknowledged", async () => {

@@ -90,6 +90,8 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     saveCallAudio: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
+    callAudioPromptSeen: false,
+    callAudioFirstStartNoteSeen: false,
     ...overrides,
   };
 }

@@ -55,6 +55,16 @@ interface SettingsState {
   /** Turns call-audio saving on or off. `acknowledgeConsent` also records that the person has seen the consent sheet. */
   setSaveCallAudio: (saveCallAudio: boolean, acknowledgeConsent?: boolean) => Promise<void>;
   setCallAudioRetentionDays: (days: CallAudioRetentionDays) => Promise<void>;
+  /**
+   * The answer to the one-time "Save call audio" question (the setup wizard's
+   * stage, or Home's sheet for people who updated), in one `settings:update`:
+   * `"on"` saves audio and records consent, the facts having been on screen;
+   * `"off"` (Continue with the switch off) keeps it off; `"skip"` ("Skip for
+   * now", "Not now") changes nothing else. All three mark the question seen.
+   */
+  answerCallAudioPrompt: (answer: CallAudioPromptAnswer) => Promise<void>;
+  /** The live rail's one-time "Saving audio" note was dismissed or timed out. */
+  dismissCallAudioFirstStartNote: () => Promise<void>;
   setTranscriptionMode: (transcriptionMode: TranscriptionMode) => Promise<void>;
   /** Writes where answers run and with which model, in one `settings:update`; main refuses a choice the answering tree does not allow. */
   setAnswers: (answers: AnswerPreferences) => Promise<void>;
@@ -67,6 +77,9 @@ interface SettingsState {
    */
   saveSetupDefaults: (defaults: SetupDefaults) => Promise<void>;
 }
+
+/** How the person answered the one-time "Save call audio" question. */
+export type CallAudioPromptAnswer = "on" | "off" | "skip";
 
 /** What the setup wizard reviews and saves as the person's defaults for new calls. */
 export type SetupDefaults = Pick<
@@ -103,6 +116,15 @@ export const useSettingsStore = create<SettingsState>((set) => {
           : { saveCallAudio },
       ),
     setCallAudioRetentionDays: (callAudioRetentionDays) => write({ callAudioRetentionDays }),
+    answerCallAudioPrompt: (answer) =>
+      write(
+        answer === "on"
+          ? { saveCallAudio: true, callAudioConsentAcknowledged: true, callAudioPromptSeen: true }
+          : answer === "off"
+            ? { saveCallAudio: false, callAudioPromptSeen: true }
+            : { callAudioPromptSeen: true },
+      ),
+    dismissCallAudioFirstStartNote: () => write({ callAudioFirstStartNoteSeen: true }),
     setTranscriptionMode: (transcriptionMode) => write({ transcriptionMode }),
     setAnswers: (answers) => write({ answers }),
     saveSetupDefaults: (defaults) =>

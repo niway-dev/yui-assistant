@@ -4,47 +4,219 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 62%);
+  background: rgb(13 11 16 / 62%);
+  backdrop-filter: blur(3px);
   z-index: 100;
 }
 
 /* Opaque, like the confirm dialog: a sheet is read against whatever it covers. */
 .sheet {
-  width: min(26rem, calc(100vw - 2rem));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(520px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-window);
   background: var(--popover);
   color: var(--popover-foreground);
-  padding: var(--space-card);
+  padding: 22px 24px 18px;
   box-shadow: var(--ov-shadow);
 }
 
-.title {
-  margin: 0 0 0.75rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.list {
-  margin: 0 0 0.75rem;
-  padding-left: 1.1rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
+.badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ov-hover);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.intent {
+  margin: 6px 0 0;
+  color: var(--ov-t2);
+  font-size: 13.5px;
   line-height: 1.5;
 }
 
-.list li + li {
-  margin-top: 0.35rem;
+/* The four facts: one bordered list, rows split by the hairline. */
+.facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+  background: var(--ov-quiet);
 }
 
-.responsibility {
-  margin: 0 0 1rem;
-  font-size: 0.8125rem;
+.facts[data-variant="compact"] {
+  border-radius: 10px;
+}
+
+.fact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--ov-line);
+}
+
+.facts[data-variant="compact"] .fact {
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 12px;
+}
+
+.factIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--ov-hover);
+  color: var(--ov-t2);
+}
+
+.facts[data-variant="compact"] .factIcon {
+  display: flex;
+  width: auto;
+  height: auto;
+  padding-top: 2px;
+  background: none;
+  color: var(--ov-t3);
+}
+
+.factText {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.facts[data-variant="full"] .factText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.facts[data-variant="compact"] .factText {
+  font-size: 13px;
+}
+
+.factLabel {
+  color: var(--ov-t3);
+}
+
+.facts[data-variant="full"] .factLabel {
+  font-size: 11px;
   font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.factSep {
+  color: var(--ov-t3);
+}
+
+.factValue {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.factValue[data-mono] {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Always between the facts and the switch. */
+.responsibility {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  color: var(--ov-t2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.responsibility svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ov-t3);
+}
+
+.responsibility[data-variant="full"] {
+  padding: 11px 14px;
+  border: 1px solid var(--ov-border);
+  border-radius: 10px;
+  background: var(--ov-quiet);
+}
+
+.responsibility[data-variant="compact"] {
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--ov-card);
+}
+
+.switchText {
+  flex: 1;
+  min-width: 0;
+}
+
+.switchTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.switchHelper {
+  margin-top: 3px;
+  color: var(--ov-t3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.switchHelper[data-on] {
+  color: var(--ov-t2);
 }
 
 .actions {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 8px;
   justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.footnote {
+  flex: 1;
+  color: var(--ov-t3);
+  font-size: 12px;
 }

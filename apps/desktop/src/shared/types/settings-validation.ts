@@ -36,6 +36,8 @@ export const SETTINGS_PATCH_FIELDS = [
   "saveCallAudio",
   "callAudioConsentAcknowledged",
   "callAudioRetentionDays",
+  "callAudioPromptSeen",
+  "callAudioFirstStartNoteSeen",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 type SettingsPatchField = (typeof SETTINGS_PATCH_FIELDS)[number];
@@ -82,6 +84,10 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
       typeof value === "boolean",
     callAudioRetentionDays: (value): value is AppSettings["callAudioRetentionDays"] =>
       isCallAudioRetentionDays(value),
+    callAudioPromptSeen: (value): value is AppSettings["callAudioPromptSeen"] =>
+      typeof value === "boolean",
+    callAudioFirstStartNoteSeen: (value): value is AppSettings["callAudioFirstStartNoteSeen"] =>
+      typeof value === "boolean",
   };
 
 /**

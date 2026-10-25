@@ -115,6 +115,20 @@ export interface AppSettings {
    */
   callAudioConsentAcknowledged: boolean;
   /**
+   * `true` once the "Save call audio" decision has been put to the person and
+   * answered, whichever surface came first: the setup wizard's "Save call
+   * audio" stage, or the one-time sheet on Home for people who finished setup
+   * before that stage existed. "Skip for now" and "Not now" set only this; a
+   * yes also sets `saveCallAudio` and `callAudioConsentAcknowledged`.
+   */
+  callAudioPromptSeen: boolean;
+  /**
+   * `true` once the live rail's one-time note ("Saving audio. Say so to the
+   * people on the call if you need to.") has been dismissed with Got it or
+   * has timed out on the first call that saved audio.
+   */
+  callAudioFirstStartNoteSeen: boolean;
+  /**
    * "Keep call audio for" (Settings → Privacy and data): days before the
    * retention job deletes a call's audio files, transcript untouched; `null`
    * = until deleted by hand. Independent of transcript retention.

@@ -82,6 +82,8 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     saveCallAudio: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
+    callAudioPromptSeen: true,
+    callAudioFirstStartNoteSeen: true,
     ...patch,
   };
 }
