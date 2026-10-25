@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.6.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.5.0...desktop-v0.6.0) (2026-10-25)
+
+
+### Features
+
+* **desktop:** a call continues in parts inside one session ([f22397a](https://github.com/csdev19/invisible-assistant/commit/f22397af564c9ca1eff970cbb1a9b153e555d918))
+* **desktop:** a call continues in parts, with Continue and auto-close (phase 4) ([96dc1e8](https://github.com/csdev19/invisible-assistant/commit/96dc1e85f79078d14eb1712d253cf9b470873156))
+* **desktop:** add a track position helper for single-track call audio ([03d3708](https://github.com/csdev19/invisible-assistant/commit/03d37080cdbcc8aa0e885c783a97869d2a3c078e))
+* **desktop:** call audio replay engine and audio exports ([8a802d7](https://github.com/csdev19/invisible-assistant/commit/8a802d79d6b14fd13ae0d5b893fb7af428db3f39))
+* **desktop:** call replay page in History ([f7cbfe1](https://github.com/csdev19/invisible-assistant/commit/f7cbfe134bb7cd632352d20fa842621795bc6bcf))
+* **desktop:** call replay page plays through the real engine ([61700dc](https://github.com/csdev19/invisible-assistant/commit/61700dc589b04555d4e1f1a2be9b1b1435d9a100))
+* **desktop:** Call replay plays a resumed call's parts as one timeline ([72c6e97](https://github.com/csdev19/invisible-assistant/commit/72c6e97d82618cea7ae6a95cdca3a0f87ea368c1))
+* **desktop:** Continue a call from Home and from its History page ([63e76b0](https://github.com/csdev19/invisible-assistant/commit/63e76b039f58739fd644357e473c5719b87650eb))
+* **desktop:** export each call voice as its own Ogg Opus file ([99ab505](https://github.com/csdev19/invisible-assistant/commit/99ab5054c9b4b0b8e13cd1d1e905f7032722bb1e))
+* **desktop:** one call-audio facts component and the Settings On/Off badge ([2459f46](https://github.com/csdev19/invisible-assistant/commit/2459f4642a3c9d17d6ac794d0d8ebd169941c5e1))
+* **desktop:** one-time rail note on the first call that saves audio ([4059ce5](https://github.com/csdev19/invisible-assistant/commit/4059ce57b96a51828047b45acb7f35392eaeeaa7))
+* **desktop:** one-time Save call audio sheet on Home for people who updated ([8d25b24](https://github.com/csdev19/invisible-assistant/commit/8d25b24b7ecda7dd5732ac0792fc1549621abcf7))
+* **desktop:** Profiles v2 screen from the Settings v2 design ([12fa300](https://github.com/csdev19/invisible-assistant/commit/12fa3004113a5a91811302da5c7cc83f950d747b))
+* **desktop:** Profiles v2 screen from the Settings v2 design ([92d4518](https://github.com/csdev19/invisible-assistant/commit/92d45184f137ea8d70cc9f4a4a99cbb2a2d97389))
+* **desktop:** recap card with evidence chips on the call page ([9a552f5](https://github.com/csdev19/invisible-assistant/commit/9a552f504153ebcb53ff474241bd23f3fad83fda))
+* **desktop:** record call audio as two Opus tracks in the rail window ([d7592e1](https://github.com/csdev19/invisible-assistant/commit/d7592e19bd0fa617bb50ad41cc1f81c97b713720))
+* **desktop:** record each call audio file's size in the manifest ([6d52ead](https://github.com/csdev19/invisible-assistant/commit/6d52ead0a2150661e13b7e6a6b277774eeaf6b68))
+* **desktop:** record per-file sizes in the call audio manifest ([f644c0d](https://github.com/csdev19/invisible-assistant/commit/f644c0d49193018e590cb6554673b5dea4218433))
+* **desktop:** review by stored confidence and karaoke by word time ([4cc84e1](https://github.com/csdev19/invisible-assistant/commit/4cc84e1bb3e2d942637ba928d5cea1158cadaa62))
+* **desktop:** run call recaps after the digest, with IPC and resume ([23a4de6](https://github.com/csdev19/invisible-assistant/commit/23a4de671cbdf0f952b8aa4c33a49c0b1261d38e))
+* **desktop:** Save call audio as stage 3 of 4 in the setup wizard ([3a9f229](https://github.com/csdev19/invisible-assistant/commit/3a9f229ca9d72b10fe84f219444330f2847a8687))
+* **desktop:** save call audio from the session and show it on the rail ([08a0b7b](https://github.com/csdev19/invisible-assistant/commit/08a0b7b802f0d03228bc21a1268a5ffe1cc819c7))
+* **desktop:** Save call audio meets people on day one, preselected on (App 7) ([c4fe3d0](https://github.com/csdev19/invisible-assistant/commit/c4fe3d0e9c8e6fa8bd172011f855771967c8805b))
+* **desktop:** save-call-audio settings, consent sheet, retention, profile override and Home tile ([e3c50e9](https://github.com/csdev19/invisible-assistant/commit/e3c50e9d6cffc7c887e92023b0a513a93697bc40))
+* **desktop:** session review IPC over review.json ([5c88549](https://github.com/csdev19/invisible-assistant/commit/5c8854937529d90dd5bb00f2fa54e537279be6ea))
+* **desktop:** Settings shows the On badge only while audio is kept ([d57b484](https://github.com/csdev19/invisible-assistant/commit/d57b484578f31f0e57566b5713202f950551f421))
+* **desktop:** Settings v2 design for the Answers section ([23ccbec](https://github.com/csdev19/invisible-assistant/commit/23ccbecde3a118094cd14f74a0a30e46fdc24e67))
+* **desktop:** Settings v2 design for the This Mac model list ([da49926](https://github.com/csdev19/invisible-assistant/commit/da499262ac3f01d56f69ccf7fe204e9dbaebfa35))
+* **desktop:** Settings v2 design for the This Mac model list ([7ccf29d](https://github.com/csdev19/invisible-assistant/commit/7ccf29d50316e310ff9e55bc0e4bfa9599b34e2b))
+* **desktop:** shared contract for call audio recording and replay ([300a7d3](https://github.com/csdev19/invisible-assistant/commit/300a7d38a5bd04c001e30fbbb0c8447deb6ce4e1))
+* **desktop:** store call audio per session and serve it over IPC ([a3ce0da](https://github.com/csdev19/invisible-assistant/commit/a3ce0da4a1280e97d34fa4fe224aae929cd09129))
+* **desktop:** store confidence and word times on speech events ([da75e0e](https://github.com/csdev19/invisible-assistant/commit/da75e0e9398a35d102f1cfd38756a1220749e7dc))
+* **desktop:** tee capture frames to a second consumer on the speech clock ([3e15676](https://github.com/csdev19/invisible-assistant/commit/3e15676ce8c05f2b0753c7aee177c0d215042914))
+
+
+### Bug Fixes
+
+* **desktop:** drop the duplicate callAudioTrackPosition re-export ([fd5f7a9](https://github.com/csdev19/invisible-assistant/commit/fd5f7a918fc82c645172e7990d344e09cb0f8113))
+* **desktop:** keep dev and production sign-ins in separate session files ([0b61d08](https://github.com/csdev19/invisible-assistant/commit/0b61d08c755440e2e46123a8b341cd54c24c22c0))
+* **desktop:** keep one session file per web origin ([2f526ad](https://github.com/csdev19/invisible-assistant/commit/2f526adc0ae501314b31ce3329222ec8907f9acf))
+* **desktop:** Own key returns to its last vendor; Settings v2 design for Answers ([68be236](https://github.com/csdev19/invisible-assistant/commit/68be2360f57c3b872ac63b18a70c9b8bb070e346))
+* **desktop:** Own key returns to the vendor it last ran on ([e11c909](https://github.com/csdev19/invisible-assistant/commit/e11c9097765ca4fa11c402ab91259dabffbd2b9c))
+* **desktop:** rail chips wrap instead of pushing Pause off the rail ([b5ac168](https://github.com/csdev19/invisible-assistant/commit/b5ac1683e71ed6ecc28bce8e80f87fc44e3c4194))
+* **desktop:** rail chips wrap instead of pushing Pause off the rail ([3aab3e5](https://github.com/csdev19/invisible-assistant/commit/3aab3e5aac9e99f3988957e0f0038ca167426f5a))
+* **desktop:** the first-save note's clock runs only while the expanded rail shows it ([4097afe](https://github.com/csdev19/invisible-assistant/commit/4097afe222b8ca08be3977652e0a3d75e2f8d441))
+
 ## [0.5.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.4.0...desktop-v0.5.0) (2026-10-24)
 
 

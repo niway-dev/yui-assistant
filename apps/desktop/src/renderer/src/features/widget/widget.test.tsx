@@ -468,6 +468,15 @@ describe("Widget — Saving audio", () => {
 });
 
 describe("Widget — pause and stop", () => {
+  it("keeps Pause outside the chips' wrapping block, so chips never push it off the rail", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ audioRecording: "recording" }));
+
+    const chips = screen.getByTestId("widget-chips");
+    expect(chips).toContainElement(screen.getByTestId("widget-saving-audio"));
+    expect(chips).not.toContainElement(screen.getByRole("button", { name: t.pause }));
+  });
+
   it("offers Pause, and only Pause, while running", async () => {
     const user = userEvent.setup();
     installSessionApi();
