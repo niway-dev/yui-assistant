@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { AudioLines, Clock, CloudOff, Folder, Info, type LucideIcon } from "lucide-react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { CallAudioRetentionDays } from "@shared/types";
@@ -158,7 +158,9 @@ export function CallAudioConsentSheet({
 }: CallAudioConsentSheetProps) {
   const t = useTranslations();
 
-  useEffect(() => {
+  // A layout effect: the sheet opens after an async settings read, and Escape
+  // must work from the same commit that draws it (same race as Home's ⌘⏎).
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onDecline();
     };
