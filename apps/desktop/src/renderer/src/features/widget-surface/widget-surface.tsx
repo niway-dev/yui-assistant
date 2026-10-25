@@ -4,6 +4,7 @@ import { usePlatform } from "@renderer/app/platform-context";
 import { useShortcuts } from "@renderer/app/shortcuts-context";
 import { formatAccelerator } from "@renderer/features/settings/shortcut-accelerator";
 import { useCallRecordingIndicator } from "@renderer/features/recording/session-recorder";
+import { useFirstSaveNote } from "@renderer/features/widget/use-first-save-note";
 import { useSession } from "@renderer/features/session/session-context";
 import { useTranscriptionState } from "@renderer/features/transcription/use-transcription-state";
 import { Widget } from "@renderer/features/widget/widget";
@@ -70,6 +71,7 @@ export function WidgetSurface() {
   const { currentSession } = useSession();
   const capture = useSessionCapture();
   const audioRecording = useCallRecordingIndicator();
+  const firstSaveNote = useFirstSaveNote(audioRecording);
   // A resumed call (ADR-0083) times its current part, not the whole call.
   const elapsed = useElapsed(
     currentSession?.partStartedAt ?? currentSession?.startedAt ?? null,
@@ -124,6 +126,8 @@ export function WidgetSurface() {
         health={engine.health}
         saving={capture.saving}
         audioRecording={audioRecording}
+        firstSaveNote={firstSaveNote.visible}
+        onDismissFirstSaveNote={firstSaveNote.dismiss}
         onHealthAction={(action) => runHealthAction(action, engine.health)}
         // The panel is an OS window, so its visibility is main's to report and
         // main's to change: this button, the panel's own collapse and the

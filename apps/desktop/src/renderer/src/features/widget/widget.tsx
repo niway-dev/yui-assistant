@@ -96,6 +96,13 @@ export interface WidgetProps {
    * Absent or `off` when the session does not save audio.
    */
   audioRecording?: "off" | "recording" | "paused";
+  /**
+   * The one-time note under the controls on the first call that saves audio
+   * (`useFirstSaveNote`): "Saving audio. Say so to the people on the call if
+   * you need to." with Got it. Expanded rail only; the slim rail keeps the dot.
+   */
+  firstSaveNote?: boolean;
+  onDismissFirstSaveNote?(): void;
   /** Whether the panel window is on screen — main's answer, not this window's belief (the panel is a different window now). */
   panelVisible: boolean;
   onTogglePanel(): void;
@@ -277,6 +284,25 @@ function SavingAudioIndicator({
       <span className={styles.savingAudioDot} aria-hidden="true" />
       {!slim && <span aria-hidden="true">{t("widget.savingAudio")}</span>}
     </span>
+  );
+}
+
+/**
+ * The first saved call's one-time note. In-DOM, no tooltip (ADR-0073); Got it
+ * is a plain button, so hidden mode keeps the arrow cursor (ADR-0080).
+ */
+function FirstSaveNote({ onDismiss }: { onDismiss?: () => void }) {
+  const t = useTranslations();
+  return (
+    <div className={styles.firstSaveNote} role="status" data-testid="widget-first-save-note">
+      <span className={styles.savingAudioDot} aria-hidden="true" />
+      <p className={styles.firstSaveNoteText}>
+        {t("widget.firstSaveNote")}{" "}
+        <button type="button" className={styles.firstSaveNoteLink} onClick={onDismiss}>
+          {t("widget.firstSaveNoteGotIt")}
+        </button>
+      </p>
+    </div>
   );
 }
 
@@ -913,6 +939,9 @@ export function Widget(props: WidgetProps) {
         <span className={styles.spacer} />
         <PauseControl paused={props.paused} onPause={props.onPause} onResume={props.onResume} />
       </div>
+      {audioRecording !== "off" && props.firstSaveNote && (
+        <FirstSaveNote onDismiss={props.onDismissFirstSaveNote} />
+      )}
 
       {props.health && <HealthNotice health={props.health} onAction={props.onHealthAction} />}
       {/* Says it in words, not only in a greyed dot: stopping capture mid-call
