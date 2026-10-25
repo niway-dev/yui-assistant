@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.9.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.8.0...web-v0.9.0) (2026-10-25)
+
+
+### Features
+
+* **web:** a call continues in parts inside one session (packages/i18n, f22397af) ([4f719bb](https://github.com/csdev19/invisible-assistant/commit/4f719bb4bef9870478201d83aa44328c6f957bd6))
+* **web:** call recap contract, pipeline and run with evidence ids (root, 45b0b879) ([aa4bda3](https://github.com/csdev19/invisible-assistant/commit/aa4bda3779208e4d0960477cae3390ee45fa8463))
+* **web:** call replay page in History (packages/i18n, f7cbfe13) ([1373d59](https://github.com/csdev19/invisible-assistant/commit/1373d59892e135ad04d174970e3a3b1781142772))
+* **web:** export each call voice as its own Ogg Opus file (packages/i18n, 99ab5054) ([06288f3](https://github.com/csdev19/invisible-assistant/commit/06288f33268bf0e7cb6c6635ffc371b745f0aa16))
+* **web:** one call-audio facts component and the Settings On/Off badge (packages/i18n, 2459f464) ([86aa9e2](https://github.com/csdev19/invisible-assistant/commit/86aa9e22cc4c86a96da752cdb938292f121d0f92))
+* **web:** Profiles v2 screen from the Settings v2 design (packages/i18n, 92d45184) ([c67212c](https://github.com/csdev19/invisible-assistant/commit/c67212cd25df587e3279278215af5fd742df65fc))
+* **web:** recap card with evidence chips on the call page (packages/i18n, 9a552f50) ([9c5e31d](https://github.com/csdev19/invisible-assistant/commit/9c5e31d0230bb12806854945b7c255f833ac4a81))
+* **web:** record call audio as two Opus tracks in the rail window (root, d7592e19) ([755d179](https://github.com/csdev19/invisible-assistant/commit/755d1790b3430f657c2b02133ffbcaa163d24318))
+* **web:** review by stored confidence and karaoke by word time (packages/i18n, 4cc84e1b) ([f75ba3e](https://github.com/csdev19/invisible-assistant/commit/f75ba3ece8bd99a0e5c772f72984e1404f0f1cb6))
+* **web:** save call audio from the session and show it on the rail (packages/i18n, 08a0b7b8) ([bea6d19](https://github.com/csdev19/invisible-assistant/commit/bea6d19da52667938e7b3b7948fbb545147e5386))
+* **web:** save-call-audio settings, consent sheet, retention, profile override and Home tile (packages/i18n, e3c50e9d) ([59fe9b3](https://github.com/csdev19/invisible-assistant/commit/59fe9b34df6a793408d722540c69f7837f2e52ed))
+* **web:** session review IPC over review.json (root, 5c885493) ([3816534](https://github.com/csdev19/invisible-assistant/commit/3816534f7eb26a66cbec517c11c9720e88092f45))
+* **web:** Settings shows the On badge only while audio is kept (packages/i18n, d57b4845) ([a659bb0](https://github.com/csdev19/invisible-assistant/commit/a659bb0e064bcb78d12c57e78370c7b6daa02c7b))
+* **web:** Settings v2 design for the Answers section (packages/i18n, 23ccbecd) ([f9c02be](https://github.com/csdev19/invisible-assistant/commit/f9c02be694d2a25a8c8241c2d0f4916faf363886))
+* **web:** Settings v2 design for the This Mac model list (packages/i18n, 7ccf29d5) ([2ae78a9](https://github.com/csdev19/invisible-assistant/commit/2ae78a99984b42ef8155ce1a68b3581817f1e1ca))
+
+
+### Bug Fixes
+
+* **web:** account adapter tests pass the web origin to the session store (root, dba8fe2d) ([b7e6e15](https://github.com/csdev19/invisible-assistant/commit/b7e6e15bec2bc8772c7e38683ed76df09c18fc80))
+* **web:** add mediabunny for replay decoding (root, 1c394dc5) ([540ae42](https://github.com/csdev19/invisible-assistant/commit/540ae42bb43a195c956f82214132262db599e0b2))
+* **web:** describe the call replay as built and retire the plan (packages/i18n, 8f5fc5bc) ([25a0b95](https://github.com/csdev19/invisible-assistant/commit/25a0b952719cfc1ff61d1ab608a000025138d101))
+* **web:** keep the dashboard session alive and stop false sign-outs ([368e55c](https://github.com/csdev19/invisible-assistant/commit/368e55c0c5724158d7daad3e1de4aa0d2a0fc5d8))
+* **web:** keep the dashboard session alive and stop false sign-outs ([395e08e](https://github.com/csdev19/invisible-assistant/commit/395e08e141628e6072a9b5ec394e842ab487b286))
+* **web:** scaffold Profiles v2 contracts and strings (packages/i18n, root, bce741d6) ([cc3047f](https://github.com/csdev19/invisible-assistant/commit/cc3047f7861bcfcdd67df849240b2d6509c7caea))
+
 ## [0.8.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.7.0...web-v0.8.0) (2026-10-24)
 
 
