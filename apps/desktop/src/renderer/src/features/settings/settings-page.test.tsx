@@ -471,16 +471,16 @@ describe("SettingsPage", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    it("badges the row Off and keeps the retention line out while nothing is kept", async () => {
+    it("shows no badge while nothing is kept, and still says how long audio would be kept", async () => {
       const user = userEvent.setup();
       installFakeApi();
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
       await openSection(user, "Audio and screen");
 
       const row = screen.getByTestId("settings-audio-save");
-      expect(within(row).getByTestId("save-call-audio-badge")).toHaveAttribute("data-on", "false");
-      expect(within(row).getByTestId("save-call-audio-badge")).toHaveTextContent("Off");
-      expect(row).not.toHaveTextContent("Nothing is uploaded");
+      expect(within(row).queryByTestId("save-call-audio-badge")).not.toBeInTheDocument();
+      expect(row).toHaveTextContent("Off: Yui transcribes but keeps no audio.");
+      expect(row).toHaveTextContent("Kept 30 days (Privacy and data). Nothing is uploaded.");
     });
 
     it("badges the row On in red and says how long audio is kept, so saving is never silent", async () => {

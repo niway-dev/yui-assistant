@@ -65,13 +65,14 @@ function Tile({ children, recording = false }: { children: ReactNode; recording?
   );
 }
 
-/** "On" in the recording red while audio is kept, a neutral "Off" otherwise. */
+/** "On" in the recording red while audio is kept; nothing at all otherwise (App 7 design: red means "kept right now"). */
 function SaveCallAudioBadge({ on }: { on: boolean }) {
   const t = useTranslations();
+  if (!on) return null;
   return (
-    <span className={styles.saveBadge} data-on={on} data-testid="save-call-audio-badge">
-      {on && <span className={styles.saveBadgeDot} aria-hidden="true" />}
-      {on ? t("settings.saveCallAudioBadgeOn") : t("settings.saveCallAudioBadgeOff")}
+    <span className={styles.saveBadge} data-on="true" data-testid="save-call-audio-badge">
+      <span className={styles.saveBadgeDot} aria-hidden="true" />
+      {t("settings.saveCallAudioBadgeOn")}
     </span>
   );
 }
@@ -159,8 +160,9 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
         />
 
         {/* Off by default. The first time it goes on, the consent sheet comes
-          first; turning it off never asks. The badge is the only red on the
-          page, and only while audio is kept. */}
+          first; turning it off never asks. The "On" badge is the only red on the
+          page and exists only while audio is kept; the retention line is
+          always there, so "off" still says what "on" would mean. */}
         <SettingsRow
           data-testid="settings-audio-save"
           leading={
@@ -175,16 +177,16 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
             </span>
           }
           description={
-            settings.saveCallAudio ? (
-              <>
-                <span className={styles.helperLine}>{t("settings.saveCallAudioOn")}</span>
-                <span className={styles.helperLine}>
-                  {t("settings.saveCallAudioKept", { retention })}
-                </span>
-              </>
-            ) : (
-              t("settings.saveCallAudioOff")
-            )
+            <>
+              <span className={styles.helperLine}>
+                {settings.saveCallAudio
+                  ? t("settings.saveCallAudioOn")
+                  : t("settings.saveCallAudioOff")}
+              </span>
+              <span className={styles.helperLine}>
+                {t("settings.saveCallAudioKept", { retention })}
+              </span>
+            </>
           }
           control={
             <Switch

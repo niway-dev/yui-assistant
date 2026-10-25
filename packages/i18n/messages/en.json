@@ -131,7 +131,6 @@
     "consentNewTitle": "New: save call audio",
     "consentShownOnce": "Shown once. Change it any time in Privacy and data.",
     "saveCallAudioBadgeOn": "On",
-    "saveCallAudioBadgeOff": "Off",
     "saveCallAudioKept": "Kept {retention} (Privacy and data). Nothing is uploaded.",
     "dataRetentionTitle": "Keep call audio for",
     "dataRetention30": "30 days",

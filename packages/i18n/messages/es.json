@@ -131,7 +131,6 @@
     "consentNewTitle": "Nuevo: guardar el audio de las llamadas",
     "consentShownOnce": "Se muestra una vez. Cámbialo cuando quieras en Privacidad y datos.",
     "saveCallAudioBadgeOn": "Activado",
-    "saveCallAudioBadgeOff": "Desactivado",
     "saveCallAudioKept": "Se guarda {retention} (Privacidad y datos). No se sube nada.",
     "dataRetentionTitle": "Conservar el audio de las llamadas",
     "dataRetention30": "30 días",
