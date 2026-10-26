@@ -8,6 +8,7 @@
   stays advisory. Decisions 2 to 5 stand; see the Amendment for the facts that moved.
 - **Amended (2026-10-24):** the size gate of the kit v1 Amendment is replaced by batches; see
   "Amendment (2026-10-24): batches replace the size gate".
+- **Update (2026-10-25):** the review kit is no longer copied into this repository; it is consumed through `niway-dev/agent-review`'s reusable workflow (`.github/workflows/agent-review.yml`). The text below describes the copied kit as it was.
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.
