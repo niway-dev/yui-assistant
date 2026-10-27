@@ -9,6 +9,8 @@
 - **Amended (2026-10-24):** the size gate of the kit v1 Amendment is replaced by batches; see
   "Amendment (2026-10-24): batches replace the size gate".
 - **Update (2026-10-25):** the review kit is no longer copied into this repository; it is consumed through `niway-dev/agent-review`'s reusable workflow (`.github/workflows/agent-review.yml`). The text below describes the copied kit as it was.
+- **Amended (2026-10-27):** the engine moved to `niway-dev/wachi-reviewer` and is pinned to
+  `v1.2.0`; see "Amendment (2026-10-27): the engine moved to niway-dev/wachi-reviewer".
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.
@@ -126,3 +128,15 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
 - **Reopen if** after about ten batched reviews coverage still falls short of every file, or
   two batches routinely report the same defect from two sides (the kit's rung 3, a verifier
   pass).
+
+## Amendment (2026-10-27): the engine moved to niway-dev/wachi-reviewer
+
+- **Repository.** The reusable workflow's repository was renamed from `niway-dev/agent-review` to
+  `niway-dev/wachi-reviewer` (its ADR 0005). GitHub does not redirect `uses:` to a renamed
+  repository, so `.github/workflows/agent-review.yml` names the new one.
+- **Version.** The caller moves from the release candidate `v1.0.0-rc.2` to the exact tag
+  `v1.2.0`, following the engine's ADR 0001 amendment of 2026-10-26 (exact tags, not the floating
+  `v1`). A new release runs here only after the tag is edited.
+- **What changes in reviews.** Findings carry two labels, a severity and a topic (for example
+  `🟠📝 Fix · docs`), and a finding stated as a fix needs evidence. The on-demand command is
+  `/wachi review`; `@agent-review` and `@claude` still work.

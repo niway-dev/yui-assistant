@@ -2,8 +2,9 @@
 # ready for review or leaves draft. The engine lives in niway-dev/wachi-reviewer; see ADR 0065.
 name: Agent review
 # Get the key at https://console.anthropic.com and save it as the repository secret ANTHROPIC_API_KEY.
-# `v1` floats to compatible fixes; to freeze, replace it with a full commit SHA of this repository.
-# First install: the installing pull request gets only the automatic review. `@agent-review review`
+# Pinned to an exact release tag: it never moves, so a new engine release runs here only after
+# this line is edited (ADR 0001 of niway-dev/wachi-reviewer; releases are listed on its Releases page).
+# First install: the installing pull request gets only the automatic review. `/wachi review`
 # and thread replies work from the next pull request, because `issue_comment` runs from the default branch.
 on:
   pull_request: { types: [opened, ready_for_review] }
@@ -11,7 +12,7 @@ on:
 permissions: { contents: read, pull-requests: write, issues: read }
 jobs:
   review:
-    uses: niway-dev/wachi-reviewer/.github/workflows/review.yml@v1.0.0-rc.2
+    uses: niway-dev/wachi-reviewer/.github/workflows/review.yml@v1.2.0
     with:
       operator: csdev19
     secrets:
