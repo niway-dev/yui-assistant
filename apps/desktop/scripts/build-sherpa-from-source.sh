@@ -29,10 +29,13 @@ VERSION="$(bun -e 'const m=await import(process.argv[1]);console.log(m.SHERPA_VE
 [[ "$VERSION" == v1.13.8 ]] || { echo "patch targets v1.13.8, app pins $VERSION: regenerate the patch" >&2; exit 1; }
 TARGET="$2/runtimes/sherpa-onnx/$VERSION"
 PATCH_SHA="$(shasum -a 256 "$PATCH" | cut -d' ' -f1)"
-# A directory without BUILD.json is an old upstream prebuilt (all interfaces):
-# it is rebuilt, never reused.
-if [[ -x "$TARGET/bin/sherpa-onnx-offline-websocket-server" && -f "$TARGET/BUILD.json" ]] \
-  && grep -q "$PATCH_SHA" "$TARGET/BUILD.json" && [[ "${3:-}" != --rebuild ]]; then
+# The build flags live in this script, so its hash (and the guard's) stands in for them.
+SCRIPT_SHA="$(cat "$ROOT/scripts/build-sherpa-from-source.sh" "$ROOT/scripts/sherpa-build-reusable.sh" | shasum -a 256 | cut -d' ' -f1)"
+# shellcheck source=sherpa-build-reusable.sh
+source "$ROOT/scripts/sherpa-build-reusable.sh"
+# Reused only when BUILD.json matches the pinned commit, patch and script; a
+# directory without BUILD.json is an old upstream prebuilt and is rebuilt.
+if sherpa_build_reusable "$TARGET" "$SHERPA_COMMIT" "$PATCH_SHA" "$SCRIPT_SHA" && [[ "${3:-}" != --rebuild ]]; then
   echo "sherpa-onnx (loopback build): $TARGET"
   exit 0
 fi
@@ -74,8 +77,8 @@ mkdir -p "$TARGET.partial/bin" "$TARGET.partial/lib"
 cp "$STAGE/bin/sherpa-onnx-offline-websocket-server" "$TARGET.partial/bin/"
 cp "$STAGE/lib/libonnxruntime.dylib" "$TARGET.partial/lib/"
 # Record what this directory is, for stage-engines.sh's manifest.
-printf '{ "version": "%s", "commit": "%s", "patch": "loopback", "patchSha256": "%s" }\n' \
-  "$VERSION" "$SHERPA_COMMIT" "$PATCH_SHA" > "$TARGET.partial/BUILD.json"
+printf '{ "version": "%s", "commit": "%s", "patch": "loopback", "patchSha256": "%s", "scriptSha256": "%s" }\n' \
+  "$VERSION" "$SHERPA_COMMIT" "$PATCH_SHA" "$SCRIPT_SHA" > "$TARGET.partial/BUILD.json"
 rm -rf "$TARGET"
 mv "$TARGET.partial" "$TARGET"
 echo "sherpa-onnx (loopback build): $TARGET"

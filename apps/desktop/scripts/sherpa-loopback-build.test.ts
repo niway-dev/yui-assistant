@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { SHERPA_VERSION } from "../src/main/transcription/sherpa-process";
 
 // Backlog R05: upstream's websocket server binds 0.0.0.0 with no host option, so
@@ -40,6 +42,8 @@ describe("sherpa-onnx loopback build (R05)", () => {
     expect(build).toContain('git -C "$WORK/source" apply "$PATCH"');
     expect(build).toContain('"patch": "loopback"');
     expect(build).toContain("patchSha256");
+    expect(build).toContain("scriptSha256");
+    expect(build).toContain("sherpa_build_reusable");
   });
 
   it("is the only way setup-local-sherpa.sh obtains the engine", () => {
@@ -63,5 +67,69 @@ describe("sherpa-onnx loopback build (R05)", () => {
 
     expect(workflow).toContain(`apps/desktop/scripts/patches/${patchName}`);
     expect(workflow).toContain("apps/desktop/scripts/build-sherpa-from-source.sh");
+    expect(workflow).toContain("apps/desktop/scripts/sherpa-build-reusable.sh");
+  });
+
+  describe("reuse guard", () => {
+    const dirs: string[] = [];
+    afterEach(() => {
+      for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    });
+
+    // Illustrative values; the guard only compares strings.
+    const pinned = { commit: "c".repeat(40), patch: "p".repeat(64), script: "s".repeat(64) };
+    const install = (record: object | null): string => {
+      const dir = mkdtempSync(join(tmpdir(), "sherpa-guard-"));
+      dirs.push(dir);
+      mkdirSync(join(dir, "bin"));
+      const server = join(dir, "bin", "sherpa-onnx-offline-websocket-server");
+      writeFileSync(server, "#!/bin/sh\n");
+      chmodSync(server, 0o755);
+      if (record) writeFileSync(join(dir, "BUILD.json"), JSON.stringify(record, null, 1));
+      return dir;
+    };
+    const record = (over: Partial<Record<string, string>> = {}) => ({
+      version: SHERPA_VERSION,
+      commit: pinned.commit,
+      patch: "loopback",
+      patchSha256: pinned.patch,
+      scriptSha256: pinned.script,
+      ...over,
+    });
+    const reusable = (dir: string): boolean =>
+      spawnSync(
+        "bash",
+        [
+          "-c",
+          'source "$1"; sherpa_build_reusable "$2" "$3" "$4" "$5"',
+          "_",
+          join(scripts, "sherpa-build-reusable.sh"),
+          dir,
+          pinned.commit,
+          pinned.patch,
+          pinned.script,
+        ],
+        { encoding: "utf8" },
+      ).status === 0;
+
+    it("reuses a build that matches the commit, patch and script", () => {
+      expect(reusable(install(record()))).toBe(true);
+    });
+
+    it("rebuilds when the pinned commit changed but the patch did not", () => {
+      expect(reusable(install(record({ commit: "d".repeat(40) })))).toBe(false);
+    });
+
+    it("rebuilds when the build script (flags) changed", () => {
+      expect(reusable(install(record({ scriptSha256: "t".repeat(64) })))).toBe(false);
+    });
+
+    it("rebuilds when the patch changed", () => {
+      expect(reusable(install(record({ patchSha256: "q".repeat(64) })))).toBe(false);
+    });
+
+    it("rebuilds an old prebuilt directory without BUILD.json", () => {
+      expect(reusable(install(null))).toBe(false);
+    });
   });
 });

@@ -144,7 +144,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/engines-src/runtimes/sherpa-onnx
-          key: sherpa-onnx-loopback-${{ runner.os }}-${{ runner.arch }}-v1.13.8-${{ hashFiles('apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch', 'apps/desktop/scripts/build-sherpa-from-source.sh') }}
+          key: sherpa-onnx-loopback-${{ runner.os }}-${{ runner.arch }}-v1.13.8-${{ hashFiles('apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch', 'apps/desktop/scripts/build-sherpa-from-source.sh', 'apps/desktop/scripts/sherpa-build-reusable.sh') }}
 
       - name: Build the bundled engines
         working-directory: apps/desktop
