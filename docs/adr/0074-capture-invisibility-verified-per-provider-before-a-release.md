@@ -1,7 +1,9 @@
 # ADR 0074 — Capture invisibility is verified per provider before a release
 
-- **Status:** proposed (2026-10-21, design PR for #233; nothing implemented, no probe extended, no
-  evidence file, no matrix run). Spec:
+- **Status:** proposed (2026-10-21, design PR for #233). Partly implemented 2026-10-27: the
+  evidence file exists, seeded with the two recorded Google Meet runs, and the landing's verified
+  list reads it (decisions 13 and 16; see Amendment). No probe extended, no matrix run, no
+  release check. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
 - **Date:** 2026-10-21
 - **Reuses:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) (decision 1,
@@ -176,6 +178,28 @@ preflights (Screen Recording granted; a plain window reaches the captured displa
 - The matrix costs more than the release cadence allows: fewer rows per release, with the claim
   narrowing to match.
 - Chime is confirmed shut down: its row is removed.
+
+## Amendment (2026-10-27)
+
+The landing's verified list was built before the probes and the matrix, from the Claude Design
+file "Web 1 Home v2". Facts that changed:
+
+- `docs/evidence/capture-invisibility.json` exists. It holds two rows, both Google Meet: the
+  Phase 2 run of 2026-09-03 and the owner's live run of 2026-10-21 on macOS 26 with Electron
+  44.1.1. Neither recorded the share mode (`"unrecorded"`), and neither ran the positive control
+  (`"not-run"`). No other provider has a row.
+- The landing (`apps/web/src/components/landing/capture-evidence.ts`) reads the file at build
+  time and shows a provider as verified when its newest row's `result` is `pass`, with that row's
+  OS and date. A row's `recording` (an https link, meant to be a YouTube video of the run) becomes
+  a "Watch the test" link. With no passing provider the list is not rendered.
+- **Departure from decision 13, open for the owner.** Decision 13 says a row cannot pass without
+  a passing positive control. Both Meet rows are recorded as `pass` with `positiveControl:
+"not-run"`, so the landing shows Google Meet as verified on evidence weaker than decision 13
+  asks for. Re-running Meet with the "Visible in screen share" control and a published recording
+  closes the gap; until then, either accept the two runs or change their `result`, which removes
+  the claim.
+- The landing does not check the shipping Electron version (decision 15's release check is not
+  built), and it does not scope the claim by share mode.
 
 ## References
 

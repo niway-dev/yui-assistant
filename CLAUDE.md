@@ -97,7 +97,8 @@ Rules that keep this honest:
   appears only in a "Planned, not built" note linking its spec.
 - **No claim beyond the evidence:** never mark something implemented without the code, and keep
   "not verified live" where nobody checked it in the running app.
-- One place per doc type: specs in `docs/specs/`, ADRs in `docs/adr/`, plans in `docs/plans/`. The old
+- One place per doc type: specs in `docs/specs/`, ADRs in `docs/adr/`, plans in `docs/plans/`,
+  machine-readable verification rows in `docs/evidence/` (ADR-0074; the landing reads them). The old
   `docs/superpowers/` folder was retired into `docs/specs/` and `docs/plans/`; do not recreate it.
 - Every PR body answers the template's **Docs** section; "N/A" needs a reason.
 - **Feature docs are on trial since 2026-10-19** (review 2026-11-19, `features/index.mdx`). Read

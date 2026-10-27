@@ -1,0 +1,31 @@
+{
+  "$comment": "Capture-invisibility evidence (ADR-0074 decision 13). One row per run; rows are appended, never edited. The newest row per provider, share mode, OS and Electron version counts. The landing's verified-apps list (apps/web/src/components/landing/capture-evidence.ts) is derived from this file at build time: a provider is shown as verified only when its newest row passed. `recording` is the public link to the run's recording (a YouTube video), shown on the landing as 'Watch the test'.",
+  "rows": [
+    {
+      "provider": "Google Meet",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-09-03",
+      "result": "pass",
+      "positiveControl": "not-run",
+      "recording": null,
+      "notes": "Phase 2 human run (ADR-0008 context): a real Meet call shared while the overlay sat on top; the call screenshots showed nothing, a phone photo showed the overlay. macOS version and share mode not recorded."
+    },
+    {
+      "provider": "Google Meet",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-21",
+      "result": "pass",
+      "positiveControl": "not-run",
+      "recording": null,
+      "notes": "Owner, live: every Yui window and the rail popover stayed hidden in a Meet share watched from a second Mac; a recording of the screen also hid them. Native title tooltips and the native select picker appeared every time (ADR-0073). Share mode not recorded; the 'Visible in screen share' positive control was not run."
+    }
+  ]
+}
