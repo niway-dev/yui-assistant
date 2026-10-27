@@ -51,6 +51,10 @@ Three protections of `apps/api` held only because nobody knew the code:
   limit is a strong brake, not an exact quota.
 - The per-address cooldown means a person who asks for a second link within 60 s sees 429; the
   login page should say "wait a minute".
+- The same per-address cooldown is a lockout lever: anyone who knows an address can request a link
+  for it every minute and keep that person's magic-link requests at 429. The victim can still sign
+  in with Google, which is the primary button on `/login`. Turnstile on the sign-in form is the
+  follow-up that would let the cooldown count only verified requests.
 - A bearer request from any `Origin` passes the guard: a page cannot set `Authorization`
   cross-site without a CORS preflight, which `cors()` only grants to mobile origins.
 
