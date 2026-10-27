@@ -60,3 +60,10 @@ review, not as a gate.
 
 - The owner wants a gate after all: the conversation-resolution rule is the cheapest one.
 - A second person merges here: their reviews and Claude's would need telling apart.
+
+## Amendment (2026-10-27): the focus file is `.github/agent-review.md`
+
+Decision 5 named `.github/claude-review.md`. The review now runs through
+`niway-dev/agent-review` (see the update line of ADR 0065), which reads its focus from
+`.github/agent-review.md`, so the file was renamed with its content unchanged. The reusable
+workflow is pinned to a commit SHA because the repository is going public.

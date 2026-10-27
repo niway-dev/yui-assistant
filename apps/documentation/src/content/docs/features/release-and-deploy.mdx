@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-23
+lastVerified: 2026-10-27
 tags: [ci, desktop, web, api]
 ---
 
@@ -28,15 +28,16 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## Where it lives
 
-| Part                                      | Path                                                                                                  |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json` |
-| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                     |
-| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                          |
-| Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`        |
-| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                  |
-| Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                    |
-| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                     |
+| Part                                      | Path                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`   |
+| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                       |
+| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                            |
+| Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`          |
+| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                    |
+| Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                      |
+| PR review, and the public-repo pinning    | `.github/workflows/agent-review.yml`, `.github/agent-review.md`; every action is pinned to a commit SHA |
+| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                       |
 
 ## How it works
 
