@@ -1,6 +1,6 @@
 # Yui pricing and Polar billing — design
 
-> 2026-10-27: third-party references neutralised before publication.
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
 
 > **Direction partially superseded (2026-10-21):** [Licensed access and measurement](2026-10-21-licensed-access-and-measurement/README.md) and ADR-0075 replace free Local/BYOK and their unconditional fallback with a software license and five-useful-session trial. ADR-0070 separately replaces Cloud questions with proposed credits. The new software access is not implemented; no new price is approved. The body below remains the original design, not current implementation status.
 

@@ -1,6 +1,6 @@
 # Assist and prompt redesign — discussion notes
 
-> 2026-10-27: third-party references neutralised before publication.
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
 
 > **Status (checked 2026-10-16):** Historical discussion notes, not a spec. The accepted scope was implemented (see
 > `2026-09-11-assist-and-prompt-redesign-design.md`). Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.

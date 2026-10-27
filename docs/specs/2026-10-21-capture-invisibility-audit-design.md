@@ -1,6 +1,6 @@
 # Capture invisibility audit — design
 
-> 2026-10-27: third-party references neutralised before publication.
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
 
 > **Partly shipped (2026-10-27).** The evidence file and the landing's verified list exist, ahead
 > of the probes and the matrix; see ADR-0074's 2026-10-27 amendment for how they depart from its
