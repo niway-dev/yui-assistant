@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import evidence from "../../../../../../docs/evidence/capture-invisibility.json";
 import { VERIFIED_PROVIDERS, newestCheck, verifiedProviders } from "../capture-evidence";
 
 const row = (provider: string, date: string, result: string, recording: string | null = null) => ({
@@ -61,8 +62,18 @@ describe("verifiedProviders", () => {
     expect(newestCheck([])).toBeNull();
   });
 
-  it("reads the committed evidence file", () => {
-    expect(VERIFIED_PROVIDERS.map((p) => p.provider)).toEqual(["Google Meet"]);
-    expect(VERIFIED_PROVIDERS[0]).toMatchObject({ date: "2026-10-21", os: "macOS 26" });
+  // Properties, not contents: appending a legitimate row must not break this.
+  it("claims every provider of the committed file whose newest run passed, and no other", () => {
+    const newestRun = (provider: string) =>
+      evidence.rows
+        .filter((r) => r.provider === provider)
+        .reduce((a, b) => (b.date >= a.date ? b : a));
+    const providers = [...new Set(evidence.rows.map((r) => r.provider))];
+    const passing = providers.filter((name) => newestRun(name).result === "pass");
+
+    expect(VERIFIED_PROVIDERS.map((p) => p.provider).sort()).toEqual(passing.sort());
+    for (const claim of VERIFIED_PROVIDERS) {
+      expect(newestRun(claim.provider)).toMatchObject({ date: claim.date, os: claim.os });
+    }
   });
 });

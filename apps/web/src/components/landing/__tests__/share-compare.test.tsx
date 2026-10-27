@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { VERIFIED_PROVIDERS, newestCheck } from "../capture-evidence";
 import { LandingProvider } from "../copy";
 import { LandingPage } from "../landing-page";
 import { VerifiedApps } from "../verified-apps";
@@ -77,19 +78,30 @@ describe("What you see · what they see", () => {
     expect(slider).toHaveAttribute("aria-valuenow", "96");
   });
 
+  // Reads whatever the evidence file holds, so a new row never breaks it.
   it("lists the apps the evidence file verifies, dated by the newest run", () => {
     render(<LandingPage locale="en" pathname="/en" />);
+    const newest = newestCheck(VERIFIED_PROVIDERS);
+    if (newest === null) {
+      expect(section()).not.toHaveTextContent("We checked Yui stays hidden on these");
+      return;
+    }
 
+    const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(
+      new Date(`${newest}T00:00:00Z`),
+    );
     expect(section()).toHaveTextContent("We checked Yui stays hidden on these");
-    expect(section()).toHaveTextContent("Checked Oct 21, 2026");
+    expect(section()).toHaveTextContent(`Checked ${date}`);
     const cards = within(section())
       .getAllByRole("listitem")
       .filter((li) => li.querySelector(".y-verified-card"));
-    expect(cards.map((c) => c.querySelector(".y-verified-name")?.textContent)).toEqual([
-      "Google Meet",
-    ]);
-    expect(cards[0]).toHaveTextContent("Verified on macOS 26");
-    expect(within(cards[0]).queryByRole("link")).toBeNull();
+    expect(cards.map((c) => c.querySelector(".y-verified-name")?.textContent)).toEqual(
+      VERIFIED_PROVIDERS.map((p) => p.provider),
+    );
+    VERIFIED_PROVIDERS.forEach((p, i) => {
+      expect(cards[i]).toHaveTextContent(`Verified on ${p.os}`);
+      expect(within(cards[i]).queryAllByRole("link")).toHaveLength(p.recording ? 1 : 0);
+    });
   });
 });
 
