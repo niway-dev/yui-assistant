@@ -49,8 +49,8 @@ only for windows protected before the stream starts; the rail popover is created
 open, mid-call. The owner's machine runs macOS 26. It is therefore unknown whether the Phase 2 pass
 reflects Electron 44.1.1 on this OS, or the share mode Meet used that day.
 
-The landing wants to say which providers Yui was checked against, with a date. No competitor
-publishes a verification method (unverified). A claim without a run behind it is exactly what N4
+The landing wants to say which providers Yui was checked against, with a date. No public
+verification method for this was found (unverified). A claim without a run behind it is exactly what N4
 forbids.
 
 ## Decision
@@ -135,7 +135,7 @@ preflights (Screen Recording granted; a plain window reaches the captured displa
   automated agent session failed the preflights. The runner checks the evidence instead.
 - **Trust `setContentProtection` and code review.** N4 forbids it, and electron/electron#48258
   says the call may do nothing on the owner's OS.
-- **Claim "invisible everywhere"** without a matrix, as competitors do. The landing then makes the
+- **Claim "invisible everywhere"** without a matrix. The landing then makes the
   promise this repository refuses to accept on review alone.
 - **A hand-written claim with a date.** It drifts. The claim is derived from the file.
 
@@ -202,6 +202,12 @@ file "Web 1 Home v2". Facts that changed:
   on once closes the gap.
 - The landing does not check the shipping Electron version (decision 15's release check is not
   built), and it does not scope the claim by share mode.
+- **Third-party statements withdrawn.** Three sentences outside the Decision section (Context,
+  Alternatives rejected, References) said things about unnamed or named competitors that no source
+  in this repository supports. They were reworded: the Context line now says only that no public
+  verification method was found; the rejected alternative no longer says what competitors do; the
+  reference to a second-hand statement about a named company was removed. This is a correction of
+  claims about third parties made before the repository became public, not a change of decision.
 
 ## References
 
@@ -217,5 +223,5 @@ file "Web 1 Home v2". Facts that changed:
 - [Sourced] https://github.com/electron/electron/issues/47834 and
   https://github.com/electron/electron/issues/45844 — Windows: transparent plus
   `setIgnoreMouseEvents` windows, and `hide()` clearing protection.
-- [Unverified] No competitor publishes a verification method; a second-hand Cluely statement
-  admits non-invisibility in some Zoom and Meet full-screen shares.
+- [Unverified] No public verification method for this was found. An earlier version of this line
+  quoted a second-hand third-party statement; it was withdrawn (see Amendment 2026-10-27).
