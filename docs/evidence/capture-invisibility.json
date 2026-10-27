@@ -1,5 +1,5 @@
 {
-  "$comment": "Capture-invisibility evidence (ADR-0074 decision 13). One row per run; rows are appended, never edited. The newest row per provider, share mode, OS and Electron version counts. The landing's verified-apps list (apps/web/src/components/landing/capture-evidence.ts) is derived from this file at build time: a provider is shown as verified only when its newest row passed. `recording` is the public link to the run's recording (a YouTube video), shown on the landing as 'Watch the test'.",
+  "$comment": "Capture-invisibility evidence (ADR-0074 decision 13). One row per run; rows are appended, never edited. The newest row per provider, share mode, OS and Electron version counts. The landing's verified-apps list (apps/web/src/components/landing/capture-evidence.ts) is derived from this file at build time: a provider is shown as verified only when its newest row passed and that row has a `recording`; a passing row without one stays hidden. `recording` is the public link to the run's recording (a YouTube video), shown on the landing as 'Watch the test'.",
   "rows": [
     {
       "provider": "Google Meet",
@@ -26,6 +26,97 @@
       "positiveControl": "not-run",
       "recording": null,
       "notes": "Owner, live: every Yui window and the rail popover stayed hidden in a Meet share watched from a second Mac; a recording of the screen also hid them. Native title tooltips and the native select picker appeared every time (ADR-0073). Share mode not recorded; the 'Visible in screen share' positive control was not run."
+    },
+    {
+      "provider": "Zoom",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "Microsoft Teams",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "Google Meet",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "Webex",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "Lark",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "CoderPad",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
+    },
+    {
+      "provider": "HackerRank",
+      "client": null,
+      "shareMode": "unrecorded",
+      "os": "macOS 26",
+      "electron": "44.1.1",
+      "appVersion": null,
+      "date": "2026-10-27",
+      "result": "pass",
+      "positiveControl": "unrecorded",
+      "recording": null,
+      "notes": "Owner attestation, 2026-10-27: Yui stayed hidden in a screen share on this app. Run date, client version, share mode and the 'Visible in screen share' positive control were not recorded. Hidden on the landing until `recording` holds the run's YouTube URL."
     }
   ]
 }

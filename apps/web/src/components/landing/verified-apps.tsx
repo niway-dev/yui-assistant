@@ -24,9 +24,9 @@ function formatDate(locale: Locale, isoDate: string): string {
 /**
  * The apps Yui was checked against, derived at build time from
  * `docs/evidence/capture-invisibility.json` (ADR-0074 decision 16): only a
- * provider whose newest recorded run passed appears, with that run's OS. A
- * provider whose run has a published recording links to it. With no
- * verified provider the block renders nothing rather than an empty claim.
+ * provider whose newest run passed and has a published recording appears,
+ * with that run's OS, and its card opens the recording. With none to show
+ * the block renders nothing rather than an empty claim.
  */
 export function VerifiedApps({
   providers = VERIFIED_PROVIDERS,
@@ -53,9 +53,15 @@ export function VerifiedApps({
         </span>
       </p>
       <ul className="y-verified-grid">
-        {providers.map((p) => {
-          const body = (
-            <>
+        {providers.map((p) => (
+          <li key={p.provider}>
+            <a
+              className="y-verified-card"
+              href={p.recording}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={v.watchLabel.replace("{provider}", p.provider)}
+            >
               <span className="y-verified-logo" aria-hidden="true">
                 <span style={{ background: PROVIDER_COLOR[p.provider] ?? "var(--y-violet)" }}>
                   <Video size={20} strokeWidth={1.75} />
@@ -66,32 +72,13 @@ export function VerifiedApps({
                 <i aria-hidden="true" />
                 {v.verifiedOn.replace("{os}", p.os)}
               </span>
-              {p.recording ? (
-                <span className="y-verified-watch">
-                  <PlayCircle size={13} strokeWidth={1.75} aria-hidden="true" />
-                  {v.watch}
-                </span>
-              ) : null}
-            </>
-          );
-          return (
-            <li key={p.provider}>
-              {p.recording ? (
-                <a
-                  className="y-verified-card"
-                  href={p.recording}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={v.watchLabel.replace("{provider}", p.provider)}
-                >
-                  {body}
-                </a>
-              ) : (
-                <div className="y-verified-card">{body}</div>
-              )}
-            </li>
-          );
-        })}
+              <span className="y-verified-watch">
+                <PlayCircle size={13} strokeWidth={1.75} aria-hidden="true" />
+                {v.watch}
+              </span>
+            </a>
+          </li>
+        ))}
       </ul>
       <p className="y-verified-note">{v.note}</p>
     </div>

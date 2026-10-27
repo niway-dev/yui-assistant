@@ -100,7 +100,7 @@ describe("What you see · what they see", () => {
     );
     VERIFIED_PROVIDERS.forEach((p, i) => {
       expect(cards[i]).toHaveTextContent(`Verified on ${p.os}`);
-      expect(within(cards[i]).queryAllByRole("link")).toHaveLength(p.recording ? 1 : 0);
+      expect(within(cards[i]).getByRole("link")).toHaveAttribute("href", p.recording);
     });
   });
 });

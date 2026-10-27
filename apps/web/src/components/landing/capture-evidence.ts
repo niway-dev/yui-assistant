@@ -12,15 +12,15 @@ export interface CaptureEvidenceRow {
   recording: string | null;
 }
 
-/** A provider the landing may call verified, with what backs the claim. */
+/** A provider the landing shows as verified, with what backs the claim. */
 export interface VerifiedProvider {
   provider: string;
   /** ISO date (YYYY-MM-DD) of the newest passing run. */
   date: string;
   /** The OS that run used, as recorded ("macOS 26"). */
   os: string;
-  /** Public recording of that run, or null when none was published. */
-  recording: string | null;
+  /** Public recording of that run (an https link, meant to be YouTube). */
+  recording: string;
 }
 
 /**
@@ -49,8 +49,11 @@ function safeLink(url: string | null): string | null {
 
 /**
  * The claim is derived, never typed (ADR-0074 decision 16): a provider is
- * verified when its newest recorded run passed. A newer failing run removes
- * the claim; a provider with no row never appears.
+ * shown when its newest recorded run passed **and** that run has a public
+ * recording, so a visitor can watch the test the card claims. A passing run
+ * without a recording stays in the file, hidden; adding the recording's URL
+ * is what shows it. A newer failing run removes the claim; a provider with
+ * no row never appears.
  */
 export function verifiedProviders(rows: readonly CaptureEvidenceRow[]): VerifiedProvider[] {
   const newest = new Map<string, CaptureEvidenceRow>();
@@ -66,13 +69,11 @@ export function verifiedProviders(rows: readonly CaptureEvidenceRow[]): Verified
   };
 
   return [...newest.values()]
-    .filter((row) => row.result === "pass")
-    .map((row) => ({
-      provider: row.provider,
-      date: row.date,
-      os: row.os,
-      recording: safeLink(row.recording),
-    }))
+    .flatMap((row) => {
+      const recording = safeLink(row.recording);
+      if (row.result !== "pass" || recording === null) return [];
+      return [{ provider: row.provider, date: row.date, os: row.os, recording }];
+    })
     .sort((a, b) => rank(a.provider) - rank(b.provider) || a.provider.localeCompare(b.provider));
 }
 
