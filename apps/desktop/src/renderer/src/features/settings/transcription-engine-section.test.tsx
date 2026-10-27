@@ -22,6 +22,15 @@ describe("TranscriptionEngineRow", () => {
     expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
   });
 
+  it("credits NVIDIA Parakeet and its CC-BY-4.0 license next to the engine", async () => {
+    installFakeApi();
+    renderWithProviders(<TranscriptionEngineRow />);
+
+    expect(
+      await screen.findByText("Speech recognition: NVIDIA Parakeet (CC-BY-4.0)"),
+    ).toBeInTheDocument();
+  });
+
   it("puts the checkpoint, size and language coverage in the detail line", async () => {
     // The precise checkpoint still has to be visible — it is the difference
     // between 25 languages and one (ADR-0022) — just not as the name.

@@ -88,6 +88,10 @@ export function TranscriptionEngineRow() {
             {/* Catalog facts, in the same order Home states them. */}
             {`${parakeet.label} · ${formatModelSize(parakeet.bytes)} · ${describeCoverage(parakeet, t, ENGINE_COVERAGE_KEYS)}`}
           </div>
+          {/* CC-BY-4.0 attribution for NVIDIA's weights (THIRD_PARTY_NOTICES.md). */}
+          <div className={styles.meta} data-testid="parakeet-credit">
+            {t("transcriptionEngine.credit")}
+          </div>
           {installed === false && model && (
             <div className={styles.panel}>
               <ModelDownloadPanel

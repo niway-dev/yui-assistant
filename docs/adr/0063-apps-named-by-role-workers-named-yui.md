@@ -69,3 +69,7 @@ hosts other projects (the Niway sender, ADR 0056).
 
 - The repository starts hosting a second product's web or API app, so `web` and `api` no longer
   identify one app each.
+
+## Amendment (2026-10-27)
+
+`yui-api` no longer has a public `workers.dev` or preview URL ([ADR 0084](0084-api-public-hardening-rate-limit-csrf-no-direct-url.md)). `VITE_SERVER_URL` is still an absolute URL the proxy builds a `Request` from, but its host does not resolve publicly and is not used for routing.

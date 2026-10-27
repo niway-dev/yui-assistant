@@ -1,5 +1,7 @@
 # Yui pricing and Polar billing — design
 
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
+
 > **Direction partially superseded (2026-10-21):** [Licensed access and measurement](2026-10-21-licensed-access-and-measurement/README.md) and ADR-0075 replace free Local/BYOK and their unconditional fallback with a software license and five-useful-session trial. ADR-0070 separately replaces Cloud questions with proposed credits. The new software access is not implemented; no new price is approved. The body below remains the original design, not current implementation status.
 
 > **Partly shipped (2026-10-18).** The public Home shows these prices (marked "not on sale yet") and
@@ -115,15 +117,17 @@ users exhausting 500 questions.
 
 Checked 2026-10-18 on the vendors' pricing pages unless noted.
 
-| Product                            | Price                               | What it is                                                      |
-| ---------------------------------- | ----------------------------------- | --------------------------------------------------------------- |
-| Cluely Pro                         | USD 19.99/month, unlimited          | Live AI assistant over meetings and screen                      |
-| Granola Business                   | USD 14/user/month                   | Meeting notes                                                   |
-| Otter Pro, Fireflies Pro           | about USD 17/month, USD 8–10 annual | Meeting transcription and notes (secondary sources)             |
-| LockedIn, Final Round, Parakeet AI | USD 50–150/month                    | Interview assistants (secondary sources written by competitors) |
+| Product                  | Price                               | What it is                                          |
+| ------------------------ | ----------------------------------- | --------------------------------------------------- |
+| Cluely Pro               | USD 19.99/month, unlimited          | Live AI assistant over meetings and screen          |
+| Granola Business         | USD 14/user/month                   | Meeting notes                                       |
+| Otter Pro, Fireflies Pro | about USD 17/month, USD 8–10 annual | Meeting transcription and notes (secondary sources) |
+
+Interview-assistant products were also seen at much higher monthly prices, but only through
+secondary sources, so no figure is kept here.
 
 Yui combines live transcription, screen understanding and contextual answers, which is closer to
-Cluely than to a note-taker. USD 15 sits under Cluely's unlimited plan and level with Granola, and
+a live assistant than to a note-taker. USD 15 sits under Cluely's unlimited plan and level with Granola, and
 is far from the interview-assistant tier, which Yui deliberately does not position against
 (see [Polar eligibility](#polar-eligibility-blocking)).
 
@@ -265,7 +269,7 @@ without friction; otherwise A.
 - Polar acceptable use: <https://polar.sh/docs/merchant-of-record/acceptable-use> (checked 2026-10-18).
 - Cluely: <https://cluely.com/pricing>; Granola: <https://www.granola.ai/pricing> (checked 2026-10-18).
 - Otter and Fireflies: secondary comparison sites; prices disagree between sources.
-- Interview assistants: blogs by competing vendors (OphyAI, Final Round AI); not verified.
+- Interview assistants: no primary source consulted; no figure kept.
 - DeepSeek pricing: <https://api-docs.deepseek.com/quick_start/pricing> (checked 2026-10-18).
 - **Unverified:** the token counts per question, whether DeepSeek Flash is good enough, whether Polar
   accepts Yui, whether Niway is an Early Member, and whether one person may hold two Polar

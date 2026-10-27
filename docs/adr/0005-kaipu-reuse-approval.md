@@ -100,3 +100,11 @@ instead — ADR-0004).
 ADR-0061 approves one more Kaipu subsystem under rule 5: the auto-updater (`shared/updater-state.ts`
 and the `main/updater/auto-updater.ts` adapter), adapted to Yui. Nothing else in Kaipu is approved
 by it.
+
+## Amendment (2026-10-27): Kaipu's repository name and licence
+
+Two facts above changed. Kaipu Record is `niway-dev/kaipu-record`, and its licence moved from MIT
+to AGPL-3.0-only on 2026-09-27 (it was MIT from its first commit on 2026-06-15, so MIT when the two
+subsystems were copied on 2026-09-03). The code is the owner's own copyright, so reusing it here
+does not depend on either licence; see [ADR 0086](0086-publish-the-repository-as-source-available-under-polyform-noncommercial.md).
+The decision above is unchanged.

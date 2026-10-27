@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Pure domain package for the desktop overlay: event log, session/event types, thread projection, VAD, level metering, echo detection, hallucination filtering, and (Phase 6) profiles + the payload contract. No Electron import; filesystem root is always caller-injected (docs/execution-plan.md Phase 5).",
-  "license": "UNLICENSED",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "",
   "files": [
     "dist",

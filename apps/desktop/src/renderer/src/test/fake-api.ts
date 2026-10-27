@@ -266,6 +266,8 @@ export function installFakeApi(
   initial: {
     settings?: Partial<AppSettings>;
     version?: string;
+    /** What `notices.get()` resolves with; `null` means the file is missing. */
+    noticesText?: string | null;
     /** Seeds `updates.getStatus()`. Defaults to `idle`, what an unpackaged build reports. */
     updateStatus?: UpdateStatus;
     /** Defaults to `"mac"`, matching the fake's default macOS-accelerator shortcut set above. */
@@ -956,6 +958,12 @@ export function installFakeApi(
         state.showBaseCalls += 1;
       },
       getPlatform: async () => initial.platform ?? "mac",
+    },
+    notices: {
+      get: async () =>
+        initial.noticesText === undefined
+          ? "# Third-party notices\nSample text"
+          : initial.noticesText,
     },
     updates: {
       getStatus: async () => state.updateStatus,
