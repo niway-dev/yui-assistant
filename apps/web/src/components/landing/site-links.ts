@@ -20,6 +20,7 @@ export const ACCOUNT_SIGN_IN_HREF = "/login";
 /** Section IDs shared by both locales (copy document, "Section IDs"). */
 export const SECTION = {
   main: "main-content",
+  demo: "see-it",
   useCases: "use-cases",
   product: "product",
   howItWorks: "how-it-works",
