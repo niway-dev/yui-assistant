@@ -19,7 +19,7 @@ function signedIn(plan: AccountPlan | null = CLOUD_TRIAL, canKeepSignIn = true):
     canKeepSignIn,
     state: {
       status: "signed-in",
-      user: { email: "diego@nw.pe", name: "Diego Paz" },
+      user: { email: "user@example.com", name: "Alex Doe" },
       entitlements: { plan, cloud: { status: "untracked" } },
     },
   };
@@ -35,7 +35,7 @@ function counted(
     canKeepSignIn: true,
     state: {
       status: "signed-in",
-      user: { email: "diego@nw.pe", name: "Diego Paz" },
+      user: { email: "user@example.com", name: "Alex Doe" },
       entitlements: {
         plan,
         cloud: { status, questionsLeft, questionsIncluded: 30, renewsAt: null },
@@ -67,9 +67,9 @@ describe("AccountSettings", () => {
   it("signed in: shows who and the real plan, and says the Cloud trial is not tracked yet", async () => {
     installFakeApi({ account: signedIn() });
     renderWithProviders(<AccountSettings />);
-    expect(await screen.findByText("Diego Paz")).toBeInTheDocument();
-    expect(screen.getByText("diego@nw.pe")).toBeInTheDocument();
-    expect(screen.getByText("DP")).toBeInTheDocument();
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.getByText("user@example.com")).toBeInTheDocument();
+    expect(screen.getByText("AD")).toBeInTheDocument();
     expect(screen.getByText("Cloud trial")).toBeInTheDocument();
     expect(screen.getByText("Cloud trial: not tracked yet")).toBeInTheDocument();
     // Nothing is invented: no counter, no bar.

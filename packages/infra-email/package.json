@@ -2,6 +2,7 @@
   "name": "@invisible-assistant/infra-email",
   "version": "1.0.0",
   "description": "Transactional email: JSX templates, rendering and delivery providers",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
