@@ -131,7 +131,12 @@ that lacks the loopback `BUILD.json` and records the tag commit and patch hash i
 and script contents. The prebuilt path is removed. onnxruntime remains the prebuilt dylib
 that upstream's CMake downloads.
 
-This closes the "upstream prebuilt with no pinned checksum" gap above for sherpa-onnx.
+This closes the "upstream prebuilt with no pinned checksum" gap above for the sherpa-onnx
+server binary only. `libonnxruntime.dylib` is still a prebuilt binary: upstream's
+`cmake/onnxruntime-osx-arm64.cmake` at v1.13.8 downloads onnxruntime 1.28.2 from
+`csukuangfj/onnxruntime-libs` with a pinned `URL_HASH` (SHA256), so the download is
+integrity-checked against upstream's pin. We do not rebuild it or compare it with
+Microsoft's release; trusting upstream's pin is the remaining, accepted gap.
 
 ## Why, beyond size
 

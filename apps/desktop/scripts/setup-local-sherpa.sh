@@ -15,8 +15,9 @@
 # (stage-engines.sh), and the app downloads the weights itself.
 #
 # The engine is built from the pinned v1.13.8 tag with a loopback-only patch by
-# build-sherpa-from-source.sh (ADR-0012 amendment 2026-10-27). That also closes
-# the old gap of running an unchecked prebuilt archive.
+# build-sherpa-from-source.sh (ADR-0012 amendment 2026-10-27). The server is built
+# from pinned, patched source; libonnxruntime.dylib stays the prebuilt library that
+# upstream's CMake downloads (hash-pinned in its cmake file, not rebuilt here).
 set -euo pipefail
 
 SHERPA_VERSION="v1.13.8"

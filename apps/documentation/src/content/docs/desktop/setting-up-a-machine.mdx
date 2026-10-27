@@ -41,8 +41,10 @@ Re-running it reuses what is installed, resumes an interrupted download, and
 refuses a file whose hash does not match rather than overwriting it. **Quit the
 app first**; a lock directory stops two setups racing.
 
-The sherpa-onnx engine is built from the pinned tag commit and a checked-in patch
-(`scripts/patches/`), so no unchecked prebuilt binary runs (ADR-0012 amendment, 2026-10-27).
+The sherpa-onnx server is built from the pinned tag commit and a checked-in patch
+(`scripts/patches/`). `libonnxruntime.dylib` is still the prebuilt library that upstream's
+CMake downloads; v1.13.8 pins its SHA-256, and we rely on that pin rather than rebuilding it
+(ADR-0012 amendment, 2026-10-27).
 
 macOS on Apple silicon (arm64) is the only supported target.
 
