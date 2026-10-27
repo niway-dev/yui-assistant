@@ -104,6 +104,12 @@ export function LanguageModelSection({ focus = false }: { focus?: boolean }) {
           ))}
         </div>
         <p className={styles.footnote}>{t("languageModel.hint")}</p>
+        {/* The Llama 3.1 Community License asks for this wording wherever the model is offered. */}
+        {models.some((model) => model.entry.license.startsWith("Llama")) && (
+          <p className={styles.footnote} data-testid="built-with-llama">
+            {t("languageModel.builtWithLlama")}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -90,12 +90,12 @@ jobs:
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
       web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.4
 
@@ -108,7 +108,7 @@ jobs:
           BEFORE_SHA: ${{ inputs.base || github.event.before }}
           GITHUB_ACTOR: ${{ github.actor }}
 
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
         with:
           config-file: release-please-config.json

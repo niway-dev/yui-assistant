@@ -1,5 +1,6 @@
 {
   "name": "@invisible-assistant/infra-env",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",

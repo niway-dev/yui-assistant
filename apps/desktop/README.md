@@ -19,6 +19,11 @@ dual-channel audio labelling, an append-only session thread and explicit capture
 source code from those repositories is included in this application. See
 [`docs/adr/0002-clean-room-policy.md`](../../docs/adr/0002-clean-room-policy.md).
 
+## License
+
+Source-available under the [PolyForm Noncommercial License 1.0.0](../../LICENSE) (ADR 0086). The
+name, logo and app id are not licensed; see [`TRADEMARKS.md`](../../TRADEMARKS.md).
+
 ## Commands
 
 ```bash

@@ -1,5 +1,7 @@
 # Assist and prompt redesign — discussion notes
 
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
+
 > **Status (checked 2026-10-16):** Historical discussion notes, not a spec. The accepted scope was implemented (see
 > `2026-09-11-assist-and-prompt-redesign-design.md`). Current description: `apps/documentation/src/content/docs/desktop/flow/panel.mdx`.
 
@@ -213,7 +215,7 @@ Checked against `ask-session.ts`, `reasoning-provider.ts`, `session-context.ts`,
 
 **Unspecified behaviour**
 
-1. Does pressing Assist capture the screen? Cluely's does; test A01 assumes
+1. Does pressing Assist capture the screen? Some other assistants do; test A01 assumes
    it ("send F1 screenshot with Assist, empty composer"); 4.6 says Assist
    works "from selected evidence", which implies a prior Capture step.
    Decide: Assist = capture + ask, or Assist = ask over what is attached.

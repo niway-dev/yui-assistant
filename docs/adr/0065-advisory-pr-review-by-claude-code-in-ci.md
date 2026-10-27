@@ -129,14 +129,24 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
   two batches routinely report the same defect from two sides (the kit's rung 3, a verifier
   pass).
 
+## Amendment (2026-10-27): hardened for a public repository
+
+The inline `claude -p` workflow this ADR describes is gone; the review runs through
+`niway-dev/agent-review`, pinned to a full commit SHA (v1.1.0). That engine checks the pull
+request head out as data, blocks the head's `.claude/` settings, restricts Claude to read tools,
+and takes budgets from the caller's `with:` inputs: the properties the inline workflow lacked
+for a public repository. Every third-party action in `.github/workflows` is pinned to a commit
+SHA too. Decisions 2 to 5 stand. Verified live on 2026-10-27: the `review / Agent review` run on the pull request that introduced the pin (run 40582641152, head 814f039) called the engine at that SHA, checked it out, and posted its review. Not verified: the `.github/agent-review.md` focus file being read.
+
 ## Amendment (2026-10-27): the engine moved to niway-dev/wachi-reviewer
 
 - **Repository.** The reusable workflow's repository was renamed from `niway-dev/agent-review` to
   `niway-dev/wachi-reviewer` (its ADR 0005). GitHub does not redirect `uses:` to a renamed
   repository, so `.github/workflows/agent-review.yml` names the new one.
-- **Version.** The caller moves from the release candidate `v1.0.0-rc.2` to the exact tag
-  `v1.2.0`, following the engine's ADR 0001 amendment of 2026-10-26 (exact tags, not the floating
-  `v1`). A new release runs here only after the tag is edited.
+- **Version.** The caller moves to the exact release `v1.2.0`, following the engine's ADR 0001
+  amendment of 2026-10-26 (exact tags, not the floating `v1`). As in the hardening amendment
+  above, it is pinned by that tag's full commit SHA (`9528de17`), so a new release runs here only
+  after the SHA is edited. The focus file stays `.github/agent-review.md`, which `v1.2.0` reads.
 - **What changes in reviews.** Findings carry two labels, a severity and a topic (for example
   `🟠📝 Fix · docs`), and a finding stated as a fix needs evidence. The on-demand command is
   `/wachi review`; `@agent-review` and `@claude` still work.

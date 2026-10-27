@@ -54,8 +54,8 @@ beforeEach(() => {
 describe("DashboardShell", () => {
   it("shows the signed-in email and initials in the header", async () => {
     await renderAt("/dashboard/plan");
-    expect(await screen.findByText("diego@niway.pe")).toBeInTheDocument();
-    expect(screen.getByText("DP")).toBeInTheDocument();
+    expect(await screen.findByText("user@example.com")).toBeInTheDocument();
+    expect(screen.getByText("AD")).toBeInTheDocument();
   });
 
   it("links the logo to the landing and Download to the verified installer", async () => {
@@ -101,7 +101,7 @@ describe("DashboardShell", () => {
 describe("AccountGate", () => {
   it("renders children with the account", () => {
     render(<AccountGate>{(a) => <p>{a.user.email}</p>}</AccountGate>);
-    expect(screen.getByText("diego@niway.pe")).toBeInTheDocument();
+    expect(screen.getByText("user@example.com")).toBeInTheDocument();
   });
 
   it("shows loading and error states", () => {

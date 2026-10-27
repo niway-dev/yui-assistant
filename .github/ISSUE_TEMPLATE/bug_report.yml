@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Yui does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security problems here; see SECURITY.md. Outside pull requests are not accepted at this time.
+  - type: input
+    id: version
+    attributes:
+      label: Yui version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: macOS version and Mac model
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove transcripts, API keys and anything private first.

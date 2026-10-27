@@ -1,5 +1,6 @@
 {
   "name": "@invisible-assistant/infra-db",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "exports": {
     "./client": "./src/client/index.ts",

@@ -28,7 +28,7 @@ const SIGNED_IN: AccountSnapshot = {
   canKeepSignIn: true,
   state: {
     status: "signed-in",
-    user: { email: "diego@nw.pe", name: "Diego Pérez" },
+    user: { email: "user@example.com", name: "Alex Doe" },
     entitlements: {
       plan: { kind: "cloud", status: "trial", trialEndsAt: null },
       cloud: { status: "untracked" },

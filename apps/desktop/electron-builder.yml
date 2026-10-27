@@ -47,6 +47,13 @@ files:
 extraResources:
   - from: engines
     to: engines
+  # Third-party notices travel with the app (THIRD_PARTY_NOTICES.md at the repo
+  # root, plus licenses/): CC-BY, Apache-2.0, OFL and MIT all require the notice
+  # to accompany the software. Settings > Licenses reads them from here.
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: ../../licenses
+    to: licenses
 asarUnpack:
   # The tray icon is read from disk at runtime, so it must not stay inside the
   # asar archive.

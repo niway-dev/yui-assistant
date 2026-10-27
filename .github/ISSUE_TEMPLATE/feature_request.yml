@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Outside pull requests are not accepted at this time, but ideas are welcome.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like Yui to do?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

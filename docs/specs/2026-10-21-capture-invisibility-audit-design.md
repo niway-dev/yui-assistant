@@ -1,5 +1,7 @@
 # Capture invisibility audit — design
 
+> 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
+
 > **Partly shipped (2026-10-27).** The evidence file and the landing's verified list exist, ahead
 > of the probes and the matrix; see ADR-0074's 2026-10-27 amendment for how they depart from its
 > decision 13 (no pass without a passing positive control).
@@ -274,8 +276,7 @@ the file and the check.
   plus `setIgnoreMouseEvents` windows on some builds:
   https://github.com/electron/electron/issues/47834 ; `hide()` clearing protection:
   https://github.com/electron/electron/issues/45844
-- [Unverified] No competitor publishes a verification method; a second-hand Cluely statement
-  admits non-invisibility in some Zoom and Meet full-screen shares.
+- [Unverified] No public verification method for this was found.
 - Repository: `docs/execution-plan.md` (N4, Phase 2), ADR-0002, ADR-0003, ADR-0008, ADR-0021,
   ADR-0062, ADR-0066, `apps/desktop/e2e/overlay-acceptance/`,
   `apps/desktop/docs/overlay-acceptance-checklist.md`,
