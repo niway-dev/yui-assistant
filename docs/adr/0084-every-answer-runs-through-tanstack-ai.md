@@ -1,10 +1,10 @@
 # ADR 0084 — Every answer runs through TanStack AI 1.0, on official adapters where they exist
 
 - **Status:** accepted (2026-10-27, owner decision: "si nada se rompe… me encantaría trabajar con
-  tanstack-ai"). Steps 1 (the 1.0 upgrade) and 2 (local Qwen through `chat()`, with the
-  `<think>` guard as middleware) implemented on branch `feat/desktop-tanstack-ai-v1`; steps 3–4
-  not yet. Step 2 was checked against a real llama-server (Qwen3.5-4B) outside the app, not in
-  the running app.
+  tanstack-ai"). Implemented on branch `feat/desktop-tanstack-ai-v1`: the 1.0 upgrade, and
+  local Qwen through `chat()` with the `<think>` guard as middleware. The official Gemini adapter
+  is **not** adopted: it fails decision 3's condition (see Consequences). Local answers were
+  checked against a real llama-server (Qwen3.5-4B) outside the app, not in the running app.
 - **Date:** 2026-10-27
 - **Relates to:** [ADR 0003](0003-overlay-stack-and-electron-pin.md) (exact pins),
   [ADR 0030](0030-openai-as-a-direct-reasoning-provider.md),
@@ -45,15 +45,18 @@ from the note. A server that was down came back as a raw "Connection error." aft
    text off the wire, since the app streams answers only. Claude now receives
    `thinking: { type: "adaptive", display: "omitted" }` explicitly, which is the adaptive default it
    ran on before.
-3. **Official adapters where they exist.** The local model uses `createOpenaiChatCompletions`
-   against llama-server; Gemini moves to `@tanstack/ai-gemini` once it is shown to expose what the
-   model chain needs (failure kinds, the retry delay). Our own code keeps only what TanStack AI does
+3. **Official adapters where they exist and keep the product's guarantees.** The local model
+   uses `createOpenaiChatCompletions` against llama-server. Gemini moves to `@tanstack/ai-gemini`
+   only once that adapter exposes what the model chain needs: a safety block as a block, the
+   failure kind and the retry delay. Our own code keeps only what TanStack AI does
    not do: the model chain (`coalesceModels`), the first-chunk budget, friendly error sentences
    (ADR 0027), and the image barrier for text-only local models, which refuses before any call.
-4. **Product-specific stream rules become middleware**, not adapter code, where 1.0's hooks fit
-   (the `<think>` guard, local error mapping, the tool-loop cap).
-5. **Delivered in steps, one PR each:** the upgrade; local Qwen; Gemini; middleware. Tools for the
-   local model are a separate decision, measured on every local tier first.
+4. **Product-specific stream rules become middleware**, not adapter code, where 1.0's hooks fit:
+   the `<think>` guard is `think-guard.ts`. Error sentences stay in each provider's `onRunError`,
+   the pattern every provider already shares. The tool loop keeps 1.0's default cap (five
+   iterations): Qwen took three turns (two searches, then the answer) in the spike, so a
+   one-round cap would have cut real answers.
+5. **Tools for the local model are a separate decision**, measured on every local tier first.
 
 ## Alternatives rejected
 
@@ -74,6 +77,13 @@ from the note. A server that was down came back as a raw "Connection error." aft
   and the provider tests are the guard; the first live sessions are the proof.
 - Every `chat()` needs a `threadId`; an Ask passes its `traceId`, so TanStack's logs and ours share
   an id.
+- **Gemini stays on our own `TextAdapter`** (`gemini-text-adapter.ts`, now on 1.0 types).
+  `@tanstack/ai-gemini` 1.0.0 maps every finish reason other than `MAX_TOKENS` to `stop`, so a
+  `SAFETY`, `PROHIBITED_CONTENT` or `RECITATION` finish, and a `promptFeedback.blockReason`, would
+  read as an empty answer and be retried on the next model instead of shown as blocked
+  (ADR-0034). Its errors carry the raw message without a status code. It does cover what ours
+  does on thinking levels (Gemini 3 `thinkingLevel`, Gemini 2.5 `thinkingBudget`) and reasoning
+  tokens. Mapping blocks to `content_filter` upstream is a contribution worth offering.
 
 ## Non-goals
 
@@ -87,3 +97,5 @@ from the note. A server that was down came back as a raw "Connection error." aft
 - A TanStack AI release breaks a provider in a way a pin cannot hold, or the project stops
   maintaining an adapter this app uses.
 - TanStack AI ships model fallback or a first-chunk timeout, which would replace ours.
+- `@tanstack/ai-gemini` reports safety blocks as `content_filter` and errors with a status code:
+  then Gemini moves to it (decision 3).
