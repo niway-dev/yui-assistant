@@ -1,5 +1,9 @@
 # Capture invisibility audit — design
 
+> **Partly shipped (2026-10-27).** The evidence file and the landing's verified list exist, ahead
+> of the probes and the matrix; see ADR-0074's 2026-10-27 amendment for how they depart from its
+> decision 13 (no pass without a passing positive control).
+>
 > **Status:** draft (design PR), Refs #233. Nothing below is on `main`: no probe, no lint rule,
 > no evidence file and no landing change exist yet. The Phase 2 pass of 2026-09-03 (one Google
 > Meet call, macOS, Electron 44.1.1) is the only live verification the product has.

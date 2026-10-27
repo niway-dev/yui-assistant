@@ -7,7 +7,9 @@ import { messages, type Locale, type Messages } from "@invisible-assistant/i18n"
  * from docs/specs/2026-10-15-yui-website-copy.md.
  *
  * The site reads the namespace as a typed object instead of through
- * `useTranslations()`: none of its strings uses ICU arguments, and the
+ * `useTranslations()`: its few placeholders (`{date}`, `{os}` and
+ * `{provider}` in `verifiedApps`) are plain text replaced by the component,
+ * not ICU arguments, and the
  * catalogue's shape (four scenarios, six feature categories, eight FAQ
  * entries) is data the components iterate over by key. Reading the typed
  * object keeps every lookup checked by `tsc` against the English source of

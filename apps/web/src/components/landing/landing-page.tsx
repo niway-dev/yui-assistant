@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   KeyRound,
+  Play,
   Scan,
   ShieldCheck,
   type LucideIcon,
@@ -15,14 +16,17 @@ import { ClosingCta } from "./closing-cta";
 import { useLanding } from "./copy";
 import { HeroDemo } from "./hero-demo";
 import { Pricing } from "./pricing";
+import { ShareCompare } from "./share-compare";
 import { SiteShell } from "./site-shell";
 import { SECTION, featuresHref, homeHref, primaryAction } from "./site-links";
 import { UseCases } from "./use-cases";
 
 /**
- * Home (`/`, `/en`, `/es`): hero → use-case selector → product (three
- * things, one context) → how it works → your AI, your choice → pricing →
- * closing CTA, per the Claude Design file "Web 1 Home v2". Pricing follows
+ * Home (`/`, `/en`, `/es`): hero → what you see vs what they see (with the
+ * verified apps and the four-beat walkthrough) → use-case selector →
+ * product (three things, one context) → how it works → your AI, your
+ * choice → pricing → closing CTA, per the Claude Design file "Web 1 Home
+ * v2". Pricing follows
  * docs/specs/2026-10-18-yui-pricing-design.md (ADR-0053). The full
  * capability catalog lives on the Features page, which Home links to.
  */
@@ -30,6 +34,7 @@ export function LandingPage({ locale, pathname }: { locale: Locale; pathname: st
   return (
     <SiteShell locale={locale} page="home" pathname={pathname}>
       <Hero />
+      <ShareCompare />
       <UseCases />
       <Product />
       <HowItWorks />
@@ -61,7 +66,8 @@ function Hero() {
             ) : null}
             {action.label}
           </a>
-          <a className="y-btn y-btn--outline y-btn--lg" href={homeHref(locale, SECTION.pricing)}>
+          <a className="y-btn y-btn--outline y-btn--lg" href={homeHref(locale, SECTION.demo)}>
+            <Play size={15} strokeWidth={1.75} aria-hidden="true" />
             {h.secondary}
           </a>
         </div>

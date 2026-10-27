@@ -120,7 +120,7 @@ describe("Hero example", () => {
   it("plays listening → thinking → answered once, and replays on request", () => {
     vi.useFakeTimers();
     render(<LandingPage locale="en" pathname="/en" />);
-    const demo = screen.getByRole("figure", { name: /Illustrative example/ });
+    const demo = screen.getByRole("figure", { name: /Yui answers a pricing question/ });
 
     expect(demo).toHaveTextContent("Listening");
     expect(demo).not.toHaveTextContent("Keep $34 per seat");

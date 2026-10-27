@@ -1,7 +1,10 @@
 # ADR 0074 — Capture invisibility is verified per provider before a release
 
-- **Status:** proposed (2026-10-21, design PR for #233; nothing implemented, no probe extended, no
-  evidence file, no matrix run). Spec:
+- **Status:** proposed (2026-10-21, design PR for #233). Partly implemented 2026-10-27: the
+  evidence file exists, with the recorded Google Meet runs and the owner's attested runs, and the
+  landing's verified list reads it, showing a provider only once its recording is linked
+  (decisions 13 and 16; see Amendment). No probe extended, no matrix run, no
+  release check. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
 - **Date:** 2026-10-21
 - **Reuses:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) (decision 1,
@@ -176,6 +179,29 @@ preflights (Screen Recording granted; a plain window reaches the captured displa
 - The matrix costs more than the release cadence allows: fewer rows per release, with the claim
   narrowing to match.
 - Chime is confirmed shut down: its row is removed.
+
+## Amendment (2026-10-27)
+
+The landing's verified list was built before the probes and the matrix, from the Claude Design
+file "Web 1 Home v2". Facts that changed:
+
+- `docs/evidence/capture-invisibility.json` exists. It holds the Phase 2 Meet run of 2026-09-03,
+  the owner's live Meet run of 2026-10-21 (macOS 26, Electron 44.1.1), and one row per provider in
+  decision 9's list (Amazon Chime excluded) from the owner's attestation of 2026-10-27 that Yui
+  stayed hidden on each. None of them recorded the share mode, the run date of the attested runs,
+  or the positive control (`"unrecorded"` / `"not-run"`), and none has a recording.
+- The landing (`apps/web/src/components/landing/capture-evidence.ts`) reads the file at build
+  time and shows a provider only when its newest row's `result` is `pass` **and** it has an https
+  `recording` (a YouTube video of the run); the card opens that video. A passing row without a
+  recording stays hidden. On 2026-10-27 no row has one, so the list is not rendered: adding a
+  provider's video URL to its row is what publishes it.
+- **Departure from decision 13.** Decision 13 says a row cannot pass without a passing positive
+  control; every row is `pass` without one. The owner accepted this on 2026-10-27 (PR 313) on the
+  condition that nothing is public until each provider's recording exists, so a visitor can watch
+  the test the card claims. Recording each run with the "Visible in screen share" control turned
+  on once closes the gap.
+- The landing does not check the shipping Electron version (decision 15's release check is not
+  built), and it does not scope the claim by share mode.
 
 ## References
 
