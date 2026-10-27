@@ -32,11 +32,10 @@ export interface AuthEmailRateLimiters {
   byEmail?: RateLimiter;
 }
 
+/** Only `cf-connecting-ip`: Cloudflare sets it. `x-forwarded-for` is caller-controlled, so a
+ * fallback to it would hand an attacker a fresh IP-limit key per request. */
 function callerIp(c: Context): string | null {
-  const direct = c.req.header("cf-connecting-ip");
-  if (direct) return direct;
-  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || null;
+  return c.req.header("cf-connecting-ip") || null;
 }
 
 async function targetEmail(c: Context): Promise<string | null> {

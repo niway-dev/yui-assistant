@@ -67,4 +67,16 @@ describe("authEmailRateLimit", () => {
     expect(keys).toEqual([]);
     expect((await post(build(), "/api/auth/sign-in/magic-link")).status).toBe(200);
   });
+
+  it("ignores a spoofed x-forwarded-for: no IP key, so no IP limit", async () => {
+    const keys: string[] = [];
+    const app = build(limiter(false, keys));
+    const res = await app.request("/api/auth/sign-in/magic-link", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "9.9.9.9" },
+      body: JSON.stringify({ email: "a@example.com" }),
+    });
+    expect(res.status).toBe(200);
+    expect(keys).toEqual([]);
+  });
 });
