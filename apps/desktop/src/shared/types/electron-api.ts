@@ -110,6 +110,11 @@ export interface DesktopApi {
     install(): Promise<boolean>;
     onStatus(listener: (status: UpdateStatus) => void): () => void;
   };
+  /** Third-party notices shown in Settings. */
+  notices: {
+    /** The full text, or `null` when the notices file cannot be found. */
+    get(): Promise<string | null>;
+  };
   mainWindow: {
     /** `"setup"`: fixed, centred setup size; `"app"`: previous bounds, minimum size and resizability restored. */
     setMode(mode: MainWindowMode): Promise<void>;

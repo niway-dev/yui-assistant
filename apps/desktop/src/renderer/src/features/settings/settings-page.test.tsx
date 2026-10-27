@@ -95,13 +95,14 @@ describe("SettingsPage", () => {
       "Transcription",
       "Shortcuts",
       "Privacy and data",
+      "Licenses",
     ];
 
     function navItem(label: string): HTMLElement {
       return within(sectionNav()).getByRole("button", { name: new RegExp(`^${label}`) });
     }
 
-    it("lists the seven sections in order and opens General with its header", async () => {
+    it("lists the eight sections in order and opens General with its header", async () => {
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 

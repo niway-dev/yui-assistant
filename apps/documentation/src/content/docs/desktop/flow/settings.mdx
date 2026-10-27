@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data, Licenses — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -25,7 +25,7 @@ model.
 `features/settings/settings-page.tsx`, `SettingsPage`: a 208px left section nav
 ("Settings sections") and one section at a time, each in its own file
 (`general-section.tsx`, `answers-section.tsx`, `audio-section.tsx`,
-`transcription-section.tsx`, `data-section.tsx`; Account and Shortcuts reuse
+`transcription-section.tsx`, `data-section.tsx`, `notices-section.tsx`; Account and Shortcuts reuse
 `AccountSettings` and `ShortcutsSection`). The page fills the main column; the
 section column scrolls on its own and is at most 660px wide. Each nav item has an
 icon, its label and, when something needs attention, a pill:
@@ -39,6 +39,7 @@ icon, its label and, when something needs attention, a pill:
 | "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
 | "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
 | "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
+| "Licenses"         | "Third-party software and models Yui includes."                            | —                                                                                                                         |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
 listed below (General's first row is its own highlighted card). Not verified in the running app.
@@ -316,6 +317,28 @@ the job does nothing. Not verified live.
 
 Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
 for" retention select for transcripts (transcripts have no retention setting). Profiles are not touched by the delete. Not verified in the running app.
+
+### Licenses
+
+`notices-section.tsx`: one card holding the text of `THIRD_PARTY_NOTICES.md` followed by every file in
+`licenses/` (Apache-2.0, the OFL text for Geist, and the per-package texts of the npm dependencies that
+ship in the app), in a monospace scroll area drawn inside the window. The scroll area is focusable, so
+the keyboard can scroll it; there is no dialog, no link out and no `title` tooltip. Footnote: "Yui
+includes open-source software and downloads models under the licenses below. This is the text that ships
+with the app." While the text loads the card says "Loading…"; if main cannot find the file it says "The
+notices file was not found in this build."
+
+The renderer calls `notices.get()` (channel `notices:get`) and sends no path. Main
+(`main/notices/third-party-notices.ts`) reads `process.resourcesPath` in a packaged app, where
+electron-builder `extraResources` copies `THIRD_PARTY_NOTICES.md` and `licenses/` next to `engines/`, and
+the repository root in a development run. `LICENSE.electron.txt` and `LICENSES.chromium.html` (Electron
+and Chromium, including FFmpeg) are added to the same folder by electron-builder itself. The npm part of
+the notices is regenerated with `bun run --cwd apps/desktop notices`.
+
+Two credits live in other sections because the licenses ask for them next to the thing they cover: the
+Transcription engine row's detail block adds "Speech recognition: NVIDIA Parakeet (CC-BY-4.0)", and the
+Answers "Language model" card adds "Built with Llama" under its footnote whenever a Llama model is
+listed. Not verified in the running app.
 
 ## Visible in screen share
 

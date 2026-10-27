@@ -24,7 +24,8 @@ before the first external binary release — see the attestation at the bottom.
 
 - **llama-server:** built from `ggml-org/llama.cpp` tag `b10865`, commit
   `d4389a4dd920d24c9592f1dc3badbd69be23bd09`, MIT. Built by
-  `apps/desktop/scripts/setup-local-llama.sh`; development-only, not distributed.
+  `apps/desktop/scripts/setup-local-llama.sh`. Since ADR-0024 it also ships inside the signed app;
+  its MIT notice is in `THIRD_PARTY_NOTICES.md`, which the app carries in `Contents/Resources/`.
 - **Phi-3.5 Mini Instruct Q4_K_M:** `bartowski/Phi-3.5-mini-instruct-GGUF`,
   revision `6d70da17e749a471ccb62ade694486011a75cda3`, MIT (Microsoft model,
   Bartowski quantization). Downloaded the complete file and measured
@@ -51,13 +52,15 @@ before the first external binary release — see the attestation at the bottom.
 
 - **sherpa-onnx `v1.13.8`** (prebuilt `osx-arm64-shared-no-tts`, 59 MB):
   github.com/k2-fsa/sherpa-onnx, Apache-2.0. Unpacked by
-  `apps/desktop/scripts/setup-local-sherpa.sh`; development-only, not
-  distributed, **not checksum-pinned yet** — see ADR-0017's consequences.
+  `apps/desktop/scripts/setup-local-sherpa.sh`; its websocket server and
+  `libonnxruntime.dylib` (MIT) ship inside the signed app (ADR-0024), with the Apache-2.0
+  text and notice in `THIRD_PARTY_NOTICES.md` and `licenses/`. **Not checksum-pinned yet** — see ADR-0017's consequences.
 - **Parakeet TDT 0.6B v3, int8 ONNX** (installed since 2026-09-26, ADR-0022):
   `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, revision
   `2bda32ec70b097a55adaa07d9a7173915b43cc78`, 670,478,772 bytes across four
   files. Weights are NVIDIA's Parakeet under **CC-BY-4.0** — attribution must
-  survive into any distributed model notice; the sherpa-onnx conversion is
+  survive into any distributed model notice. It does: `THIRD_PARTY_NOTICES.md` carries it, the
+  app ships that file (Settings, Licenses), and the Transcription row shows the credit; the sherpa-onnx conversion is
   Apache-2.0. Downloaded at that pinned revision, not bundled. Measured
   SHA-256 of the installed files:
 
@@ -129,3 +132,12 @@ own reviewed adaptation.
     `d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43`.
 
   Recorded in `llm-catalog.json`; not bundled. See ADR-0015.
+
+## Third-party notices (2026-10-27, `feat/desktop-third-party-notices`)
+
+`THIRD_PARTY_NOTICES.md` (repository root) and `licenses/` are the single place for what the app
+must credit: the Parakeet CC-BY-4.0 attribution, the bundled engines (llama.cpp, sherpa-onnx,
+ONNX Runtime), the Geist fonts (OFL-1.1), the local model catalog (including "Built with Llama"),
+Electron and Chromium, and the npm dependencies that ship. electron-builder copies both into
+`Contents/Resources/`, and Settings, Licenses shows them. Each entry there says what was verified
+against the pinned source and what was not.
