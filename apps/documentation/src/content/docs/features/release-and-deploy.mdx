@@ -81,7 +81,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   `apps/web/.env`, so the deploy writes `VITE_SERVER_URL` there first; without it the build fails
   with a `ZodError`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` would leak the whole job environment,
   Cloudflare token included, into `dist/server/.dev.vars`.
-- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`); the proxy builds a `Request` from it.
+- **`VITE_SERVER_URL` must be an absolute URL** (`https://yui-api.<account>.workers.dev`); the proxy builds a `Request` from it. The host no longer resolves: `yui-api` has `workers_dev` off (ADR-0084).
 - **ADR-0063 created new Workers.** Delete `web-hono` and `server-hono-api` by hand (detach the domain first).
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
 - **The dependency commits are pushed by `GITHUB_TOKEN`,** so release-please runs in the same job

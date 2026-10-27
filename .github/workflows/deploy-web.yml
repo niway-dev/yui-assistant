@@ -16,6 +16,7 @@ name: Deploy web
 #   Web Worker
 #     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
 #                                                          URL: https://yui-api.<account>.workers.dev
+#                                                          (not routed: yui-api has workers_dev off)
 #   Deploy credentials
 #     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #
