@@ -1,8 +1,10 @@
 # ADR 0084 — Every answer runs through TanStack AI 1.0, on official adapters where they exist
 
 - **Status:** accepted (2026-10-27, owner decision: "si nada se rompe… me encantaría trabajar con
-  tanstack-ai"). Step 1 (the 1.0 upgrade) implemented on branch `feat/desktop-tanstack-ai-v1`;
-  steps 2–4 not yet. Not verified live.
+  tanstack-ai"). Steps 1 (the 1.0 upgrade) and 2 (local Qwen through `chat()`, with the
+  `<think>` guard as middleware) implemented on branch `feat/desktop-tanstack-ai-v1`; steps 3–4
+  not yet. Step 2 was checked against a real llama-server (Qwen3.5-4B) outside the app, not in
+  the running app.
 - **Date:** 2026-10-27
 - **Relates to:** [ADR 0003](0003-overlay-stack-and-electron-pin.md) (exact pins),
   [ADR 0030](0030-openai-as-a-direct-reasoning-provider.md),

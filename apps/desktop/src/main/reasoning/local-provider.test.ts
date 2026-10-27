@@ -209,6 +209,32 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     });
   });
 
+  it("reports the token usage llama-server sends with its last chunk (ADR-0041)", async () => {
+    handleRequest = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk("ok"));
+      res.write(sseChunk("", "stop"));
+      res.write(
+        `data: ${JSON.stringify({
+          id: "chatcmpl-1",
+          object: "chat.completion.chunk",
+          choices: [],
+          usage: { prompt_tokens: 37, completion_tokens: 2, total_tokens: 39 },
+        })}\n\n`,
+      );
+      res.write("data: [DONE]\n\n");
+      res.end();
+    };
+
+    const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+    expect(events.at(-1)).toMatchObject({
+      type: "done",
+      text: "ok",
+      usage: { inputTokens: 37, outputTokens: 2, totalTokens: 39 },
+    });
+  });
+
   it("maps a length finish reason through to the done event", async () => {
     handleRequest = (_req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
@@ -263,17 +289,16 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
   // Regression (review, 2026-09-08): the previous test's name claimed this
   // but nothing asserted it — deleting the release call kept it green.
   it("releases the response body when llama-server returns a non-200 status", async () => {
-    let released = false;
+    // The OpenAI client reads an error body to its end for the message rather
+    // than cancelling it, so "released" means drained, not left open.
     const response = new Response(
       new ReadableStream({
         start(controller) {
           controller.enqueue(new TextEncoder().encode('{"error":"boom"}'));
-        },
-        cancel() {
-          released = true;
+          controller.close();
         },
       }),
-      { status: 500 },
+      { status: 500, headers: { "content-type": "application/json" } },
     );
     const fetchImpl = (async () => response) as unknown as typeof fetch;
 
@@ -282,7 +307,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     );
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error" });
-    expect(released).toBe(true);
+    expect(response.bodyUsed).toBe(true);
   });
 
   it("surfaces an in-stream llama.cpp error as an error event, rather than answering with the partial text", async () => {
@@ -431,7 +456,7 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(events.some((e) => e.type === "error")).toBe(false);
     expect(events).toContainEqual({ type: "text-delta", text: "described" });
     const sentBody = JSON.parse(lastRequest?.body ?? "{}");
-    expect(sentBody.messages[1]).toEqual({
+    expect(sentBody.messages[1]).toMatchObject({
       role: "user",
       content: [
         { type: "text", text: "What is in this screenshot?" },

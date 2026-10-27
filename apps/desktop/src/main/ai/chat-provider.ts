@@ -16,7 +16,7 @@ import type {
 } from "@invisible-assistant/overlay-core/provider-port";
 import { randomUUID } from "node:crypto";
 import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
-import type { AnyTextAdapter, ModelMessage } from "@tanstack/ai";
+import type { AnyTextAdapter, ChatMiddleware, ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { log } from "../observability/log";
 import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
@@ -272,6 +272,8 @@ function finishReasonOf(event: object): unknown {
  * `systemPromptMetadata`, when given, travels with the
  * system prompt (the stable prefix) for an adapter that reads per-prompt
  * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
+ * `middleware` runs inside `chat()`, so what it drops or rewrites never reaches
+ * the text this function accumulates (the local `<think>` guard, ADR-0084).
  */
 export async function* runChat(
   adapter: AnyTextAdapter,
@@ -286,6 +288,7 @@ export async function* runChat(
   ) => string | undefined,
   systemPromptMetadata?: Record<string, unknown>,
   usageMapper: UsageMapper = toProviderUsage,
+  middleware: ChatMiddleware[] = [],
 ): AsyncGenerator<ProviderStreamEvent> {
   const stream = chat({
     adapter,
@@ -307,6 +310,7 @@ export async function* runChat(
     ],
     messages: request.messages.map(toModelMessage),
     tools,
+    ...(middleware.length > 0 ? { middleware } : {}),
     ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
   });
 
