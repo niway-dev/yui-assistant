@@ -2,7 +2,9 @@
 # ready for review or leaves draft. The engine lives in niway-dev/agent-review; see ADR 0065.
 name: Agent review
 # Get the key at https://console.anthropic.com and save it as the repository secret ANTHROPIC_API_KEY.
-# `v1` floats to compatible fixes; to freeze, replace it with a full commit SHA of this repository.
+# The reusable workflow is pinned to a full commit SHA (the v1 tag at pin time, v1.1.0) because this
+# repository is public. To update, resolve the new tag's SHA and replace it; never use a floating tag.
+# The review focus for this repository is in `.github/agent-review.md`.
 # First install: the installing pull request gets only the automatic review. `@agent-review review`
 # and thread replies work from the next pull request, because `issue_comment` runs from the default branch.
 on:
@@ -11,7 +13,7 @@ on:
 permissions: { contents: read, pull-requests: write, issues: read }
 jobs:
   review:
-    uses: niway-dev/agent-review/.github/workflows/review.yml@v1.0.0-rc.2
+    uses: niway-dev/agent-review/.github/workflows/review.yml@c1a180f488ade0b2a775165ee43e68728a18e266 # v1 (v1.1.0)
     with:
       operator: csdev19
     secrets:
