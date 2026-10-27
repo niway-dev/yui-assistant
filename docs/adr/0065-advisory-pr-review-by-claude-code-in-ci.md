@@ -134,4 +134,4 @@ The inline `claude -p` workflow this ADR describes is gone; the review runs thro
 request head out as data, blocks the head's `.claude/` settings, restricts Claude to read tools,
 and takes budgets from the caller's `with:` inputs: the properties the inline workflow lacked
 for a public repository. Every third-party action in `.github/workflows` is pinned to a commit
-SHA too. Decisions 2 to 5 stand. Not verified live: no workflow run has happened since the pin.
+SHA too. Decisions 2 to 5 stand. Verified live on 2026-10-27: the `review / Agent review` run on the pull request that introduced the pin (run 40582641152, head 814f039) called the engine at that SHA, checked it out, and posted its review. Not verified: the `.github/agent-review.md` focus file being read.
