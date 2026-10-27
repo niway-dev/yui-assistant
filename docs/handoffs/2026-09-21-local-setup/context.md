@@ -31,7 +31,7 @@ Consequently:
 ## Baseline that was actually present
 
 The working directory was
-`/Users/cristiansotomayor-m5-pro/Documents/Workspace/Personal/invisible-assistant`.
+`~/Documents/Workspace/Personal/invisible-assistant`.
 The branch was `main`, clean, at `fdd7217`, the merge of PR #48. Its preceding
 commits were `56d9173` (distribution plan) and `43fd5fe` (distribution specification).
 

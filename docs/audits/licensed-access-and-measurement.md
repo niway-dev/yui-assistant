@@ -92,8 +92,8 @@ These are starting points, not the boundary. Documentation formatting/link check
 ## Dispatch prompt
 
 ```text
-Audit /Users/cristiansotomayor/Documents/Workspace/Personal/invisible-assistant/docs/audits/licensed-access-and-measurement.md
-in /Users/cristiansotomayor/Documents/Workspace/Personal/invisible-assistant.
+Audit ~/Documents/Workspace/Personal/invisible-assistant/docs/audits/licensed-access-and-measurement.md
+in ~/Documents/Workspace/Personal/invisible-assistant.
 If running on another machine, resolve the repository root and keep the relative
 docs/audits/licensed-access-and-measurement.md path.
 

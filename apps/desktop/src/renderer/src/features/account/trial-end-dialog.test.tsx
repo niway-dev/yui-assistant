@@ -15,7 +15,7 @@ function signedIn(status: "trial" | "trial-used" | "untracked"): AccountSnapshot
     canKeepSignIn: true,
     state: {
       status: "signed-in",
-      user: { email: "diego@nw.pe", name: "Diego Paz" },
+      user: { email: "user@example.com", name: "Alex Doe" },
       entitlements: {
         plan: { kind: "cloud", status: "trial", trialEndsAt: null },
         cloud:

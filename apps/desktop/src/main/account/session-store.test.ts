@@ -162,7 +162,10 @@ describe("removeLegacySharedSession", () => {
 describe("removeLegacySimulatedAccount", () => {
   it("deletes the demo account the simulated adapter left behind", () => {
     const legacy = join(dir, "account.json");
-    writeFileSync(legacy, JSON.stringify({ user: { email: "diego@nw.pe", name: "Diego Paz" } }));
+    writeFileSync(
+      legacy,
+      JSON.stringify({ user: { email: "user@example.com", name: "Alex Doe" } }),
+    );
     removeLegacySimulatedAccount(dir);
     expect(existsSync(legacy)).toBe(false);
   });
