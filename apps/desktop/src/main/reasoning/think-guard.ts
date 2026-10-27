@@ -59,6 +59,14 @@ export function thinkGuardMiddleware(): ChatMiddleware {
     return text;
   };
 
+  /** A short answer that was only a prefix of the tag, released as text before `chunk`. */
+  const flushBefore = (chunk: StreamChunk): StreamChunk | StreamChunk[] | undefined => {
+    const pending = state === "undecided" ? buffer : "";
+    buffer = "";
+    if (!pending || !lastContent) return;
+    return [{ ...lastContent, delta: pending }, chunk];
+  };
+
   return {
     name: "think-guard",
     onChunk: (_ctx, chunk) => {
@@ -67,6 +75,8 @@ export function thinkGuardMiddleware(): ChatMiddleware {
         const visible = push(chunk.delta);
         return visible ? { ...chunk, delta: visible } : null;
       }
+      // Released while the message is still open, so the text belongs to it.
+      if (chunk.type === EventType.TEXT_MESSAGE_END) return flushBefore(chunk);
       if (chunk.type !== EventType.RUN_FINISHED) return;
       if (state === "thinking") {
         const message = "The model's reasoning never ended, so it produced no answer.";
@@ -79,11 +89,8 @@ export function thinkGuardMiddleware(): ChatMiddleware {
           error: { message, code: THINK_UNTERMINATED_CODE },
         };
       }
-      // A short answer that was only a prefix of the tag is flushed as text.
-      const pending = state === "undecided" ? buffer : "";
-      buffer = "";
-      if (!pending || !lastContent) return;
-      return [{ ...lastContent, delta: pending }, chunk];
+      // Fallback for an adapter that never ends the message.
+      return flushBefore(chunk);
     },
   };
 }
