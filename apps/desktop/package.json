@@ -10,7 +10,7 @@
     "start": "bun run setup:electron && electron-vite preview",
     "build": "bun run check-types && electron-vite build",
     "check-types": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
-    "test": "vitest run",
+    "test": "vitest run && bun scripts/generate-notices.ts --check",
     "test:watch": "vitest",
     "test:prompt-caching": "vitest run src/main/ai/prompt-caching-verification.test.ts",
     "test:e2e": "bun run setup:electron && bun run build && playwright test e2e/app.spec.ts",
