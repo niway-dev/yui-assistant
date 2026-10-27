@@ -2,7 +2,7 @@
 # Installs the sherpa-onnx offline websocket server and the Parakeet TDT 0.6B
 # v3 (int8) weights where `sherpa-process.ts` looks. The app downloads the
 # weights itself (Home or Settings); this script is the development path, and
-# the only way to get the engine binary until ADR-0024 bundles it. Weights are
+# how a development machine gets the engine binary. Weights are
 # checked against `src/shared/models/parakeet-catalog.json`.
 #
 # v3 replaces the English-only v2 checkpoint with the 25-language one. The four
@@ -14,10 +14,9 @@
 # --runtime-only skips the 642 MB of weights: packaging needs the engine alone
 # (stage-engines.sh), and the app downloads the weights itself.
 #
-# KNOWN GAP: unlike `setup-local-runtimes.sh`, this does NOT build from source
-# and pins no checksum for the prebuilt archive. ADR-0012 is explicit that
-# running a downloaded binary needs more than a URL, and ADR-0017 records this
-# as the gap to close before any packaged release.
+# The engine is built from the pinned v1.13.8 tag with a loopback-only patch by
+# build-sherpa-from-source.sh (ADR-0012 amendment 2026-10-27). That also closes
+# the old gap of running an unchecked prebuilt archive.
 set -euo pipefail
 
 SHERPA_VERSION="v1.13.8"
@@ -38,7 +37,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$(uname -s)-$(uname -m)" == "Darwin-arm64" ]] || { echo "this script targets macOS arm64 only" >&2; exit 1; }
-for TOOL in curl tar shasum python3; do
+for TOOL in curl shasum python3; do
   command -v "$TOOL" >/dev/null || { echo "$TOOL is required" >&2; exit 1; }
 done
 
@@ -46,15 +45,9 @@ RUNTIME_DIR="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
 MODEL_DIR="$USER_DATA/models/parakeet/$MODEL_DIR_NAME"
 mkdir -p "$RUNTIME_DIR" "$MODEL_DIR"
 
-if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
-  ARCHIVE="sherpa-onnx-$SHERPA_VERSION-osx-arm64-shared-no-tts.tar.bz2"
-  WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
-  echo "downloading $ARCHIVE"
-  curl -L --fail -o "$WORK/$ARCHIVE" \
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/$SHERPA_VERSION/$ARCHIVE"
-  tar xjf "$WORK/$ARCHIVE" -C "$WORK"
-  cp -R "$WORK/sherpa-onnx-$SHERPA_VERSION-osx-arm64-shared-no-tts/." "$RUNTIME_DIR/"
-fi
+# The engine is built from source with the loopback patch, never downloaded
+# prebuilt: upstream's server listens on all interfaces (backlog R05).
+bash "$(dirname "$0")/build-sherpa-from-source.sh" --user-data "$USER_DATA"
 echo "sherpa-onnx: $RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server"
 [[ $RUNTIME_ONLY -eq 1 ]] && exit 0
 

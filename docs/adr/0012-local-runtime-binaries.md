@@ -2,7 +2,8 @@
 
 - **Status:** accepted (2026-09-05, product owner); Stage 2 and the Whisper half were
   overtaken (see the 2026-10-16 amendment).
-- **Amended by:** ADR-0024 (engines ship inside the app); ADR-0025 (Whisper removed)
+- **Amended by:** ADR-0024 (engines ship inside the app); ADR-0025 (Whisper removed);
+  the 2026-10-27 amendment below (sherpa-onnx built from source, loopback only)
 - **Date:** 2026-09-05
 - **Closes:** open decision O1 in `docs/execution-plan.md` §8 ("Native binary
   hosting"), which blocks Phase 11.
@@ -87,6 +88,14 @@ ADR only commits that it exists and that Stage 1 must not make it harder
 (hence the versioned layout and the single locator seam).
 
 ## Amendments
+
+- **2026-10-27 — sherpa-onnx is built from source with a loopback patch.** Upstream's
+  offline websocket server binds `0.0.0.0` (`server_.listen(asio::ip::tcp::v4(), port)`,
+  no host option), which exposes the engine to the local network. Following this ADR's
+  "built by us from pinned upstream tags" rule, `apps/desktop/scripts/build-sherpa-from-source.sh`
+  now builds the `v1.13.8` tag (commit `11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf`) with
+  `apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch` (bind `127.0.0.1`), and
+  the downloaded prebuilt is gone. Details in the ADR-0024 amendment of the same date.
 
 - **2026-10-16 — overtaken in two ways.** [ADR-0024](./0024-engines-ship-inside-the-app.md)
   ships engines inside the signed app (`apps/desktop/electron-builder.yml`

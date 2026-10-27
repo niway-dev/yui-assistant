@@ -5,6 +5,7 @@
   branch `wip/composer-and-bundled-engines` (2026-09-30), amended below**; the
   bundle has been packaged unsigned and inspected, but no signed build has run
   yet, so the signed path is not verified.
+- **Amended by:** the 2026-10-27 amendment below (patched sherpa-onnx build)
 - **Date:** 2026-09-27
 - **Amends:** ADR-0012 Stage 2, and redirects the 2026-09-16 runtime-distribution
   spec (design-approved, nothing implemented).
@@ -112,6 +113,25 @@ Still open: the sherpa-onnx engine is an upstream prebuilt with no pinned
 checksum (`setup-local-sherpa.sh`'s KNOWN GAP), and ADR-0002's provenance
 attestation before the first external binary is an owner decision that this
 amendment does not take.
+
+## Amendment, 2026-10-27 — sherpa-onnx is built from source with a loopback patch
+
+Fact that changed: sherpa-onnx's `sherpa-onnx-offline-websocket-server` binds every
+interface. Upstream `sherpa-onnx/csrc/offline-websocket-server-impl.cc` calls
+`server_.listen(asio::ip::tcp::v4(), port)` (0.0.0.0), unchanged through v2.0.1, and the
+server has no host option, so anyone on the same network could reach the transcription
+engine of every shipped Yui (backlog R05).
+
+The bundled binary is no longer the upstream prebuilt. `apps/desktop/scripts/build-sherpa-from-source.sh`
+builds the `v1.13.8` tag (commit `11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf`, checked) with
+`apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch`, which listens on
+`127.0.0.1`. `setup-local-sherpa.sh` calls it, `stage-engines.sh` refuses any sherpa-onnx
+that lacks the loopback `BUILD.json` and records the tag commit and patch hash in
+`engines/manifest.json`, and `release-desktop.yml` caches the build keyed on the patch
+and script contents. The prebuilt path is removed. onnxruntime remains the prebuilt dylib
+that upstream's CMake downloads.
+
+This closes the "upstream prebuilt with no pinned checksum" gap above for sherpa-onnx.
 
 ## Why, beyond size
 

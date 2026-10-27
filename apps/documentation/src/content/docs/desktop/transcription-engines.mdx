@@ -14,14 +14,14 @@ it is summarised under [History](#history).
 
 ## What is implemented
 
-| Fact                 | Value                                                             | Source                                                              |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Engine               | sherpa-onnx `v1.13.8`, offline websocket server, 4 work threads   | `src/main/transcription/sherpa-process.ts`                          |
-| Checkpoint           | `parakeet-tdt-0.6b-v3-int8`, 4 files, 670 MB, pinned by SHA-256   | `src/shared/models/parakeet-catalog.json`                           |
-| Transcription modes  | `local-parakeet` (implemented), `gemini-live` (listed, not built) | `TRANSCRIPTION_MODES`, `IMPLEMENTED_TRANSCRIPTION_MODES` in `ai.ts` |
-| Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
-| Language             | Never forced; the transducer decodes whatever it hears among 25   | `sherpa-transcription.ts`                                           |
-| Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter      | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
+| Fact                 | Value                                                                                                    | Source                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Engine               | sherpa-onnx `v1.13.8` (built from source, loopback-only patch), offline websocket server, 4 work threads | `src/main/transcription/sherpa-process.ts`                          |
+| Checkpoint           | `parakeet-tdt-0.6b-v3-int8`, 4 files, 670 MB, pinned by SHA-256                                          | `src/shared/models/parakeet-catalog.json`                           |
+| Transcription modes  | `local-parakeet` (implemented), `gemini-live` (listed, not built)                                        | `TRANSCRIPTION_MODES`, `IMPLEMENTED_TRANSCRIPTION_MODES` in `ai.ts` |
+| Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk                                        | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
+| Language             | Never forced; the transducer decodes whatever it hears among 25                                          | `sherpa-transcription.ts`                                           |
+| Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter                                             | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
 
 Details that are easy to get wrong:
 
