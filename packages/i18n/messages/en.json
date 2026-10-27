@@ -1202,8 +1202,7 @@
     "verifiedApps": {
       "headline": "We checked Yui stays hidden on these",
       "checked": "Checked {date}",
-      "verified": "Verified",
-      "on": "on {os}",
+      "verifiedOn": "Verified on {os}",
       "watch": "Watch the test",
       "watchLabel": "Watch the {provider} test on YouTube",
       "note": "Screen share on macOS. More apps are being tested. Other capture tools can behave differently, so check once before you rely on it."

@@ -64,7 +64,7 @@ export function VerifiedApps({
               <span className="y-verified-name">{p.provider}</span>
               <span className="y-verified-status">
                 <i aria-hidden="true" />
-                {v.verified} {v.on.replace("{os}", p.os)}
+                {v.verifiedOn.replace("{os}", p.os)}
               </span>
               {p.recording ? (
                 <span className="y-verified-watch">

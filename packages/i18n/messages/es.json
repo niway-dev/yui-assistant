@@ -1202,8 +1202,7 @@
     "verifiedApps": {
       "headline": "Comprobamos que Yui queda oculto en estas",
       "checked": "Comprobado el {date}",
-      "verified": "Verificado",
-      "on": "en {os}",
+      "verifiedOn": "Verificado en {os}",
       "watch": "Ver la prueba",
       "watchLabel": "Ver la prueba en {provider} en YouTube",
       "note": "Compartir pantalla en macOS. Estamos probando más apps. Otras herramientas de captura pueden comportarse distinto: compruébalo una vez antes de confiar en ello."
