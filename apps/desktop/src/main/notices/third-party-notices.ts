@@ -28,12 +28,20 @@ export function noticesRoot({ resourcesPath, appPath }: NoticesLocation): string
 /**
  * The text the Licenses page shows: the notices file, then each full license
  * text from `licenses/` (they must travel with the software). Null when the
- * notices file is not found, so the page can say so instead of showing nothing.
+ * notices file is not found; any other read error is thrown. So the page can say so instead of showing nothing.
  */
 export async function readThirdPartyNotices(location: NoticesLocation): Promise<string | null> {
   const root = noticesRoot(location);
   if (root === null) return null;
-  const parts = [await readFile(join(root, NOTICES_FILE), "utf8")];
+  const parts: string[] = [];
+  try {
+    parts.push(await readFile(join(root, NOTICES_FILE), "utf8"));
+  } catch (error) {
+    // Gone between the lookup and the read: same as not found. Anything else
+    // (permissions, a directory) is a real fault and propagates to the caller.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
   const licensesDir = join(root, "licenses");
   const names = existsSync(licensesDir) ? (await readdir(licensesDir)).sort() : [];
   for (const name of names) {

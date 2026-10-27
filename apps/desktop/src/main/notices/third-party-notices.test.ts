@@ -60,4 +60,11 @@ describe("readThirdPartyNotices", () => {
   it("returns null when the notices cannot be found", async () => {
     expect(await readThirdPartyNotices({ resourcesPath: undefined, appPath: dir })).toBeNull();
   });
+
+  it("throws a non-ENOENT read error instead of reporting not found", async () => {
+    await mkdir(join(dir, "THIRD_PARTY_NOTICES.md"), { recursive: true }); // a directory: EISDIR
+    await expect(readThirdPartyNotices({ resourcesPath: dir, appPath: "/nope" })).rejects.toThrow(
+      /EISDIR/,
+    );
+  });
 });
