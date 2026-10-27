@@ -102,14 +102,15 @@ export function createLocalProvider(
 
 /**
  * Whether a failure means llama-server could not be reached or dropped the
- * connection, as opposed to answering with an error. The OpenAI client reports
- * the first as "Connection error." and a dropped stream as a fetch/socket
- * error; an HTTP error status starts with the status code instead.
+ * connection, as opposed to answering with an error. Matched against the whole
+ * message the client itself produces — "Connection error." when nothing
+ * answers, "Request timed out." on a timeout, undici's "terminated" or
+ * "fetch failed" when the stream is cut — never a word inside it: a server
+ * error ("500 slot terminated: …") or llama.cpp's own mid-stream message can
+ * contain the same words and is still the server's error.
  */
 function isConnectionFailure(message: string): boolean {
-  return /connection error|fetch failed|econnrefused|econnreset|socket|terminated|network/i.test(
-    message,
-  );
+  return /^(connection error\.|request timed out\.|terminated|fetch failed)$/i.test(message.trim());
 }
 
 function requestCarriesImage(request: ProviderRequest): boolean {

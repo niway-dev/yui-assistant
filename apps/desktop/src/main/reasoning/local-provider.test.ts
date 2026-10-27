@@ -286,6 +286,36 @@ describe("createLocalProvider (implements the pure ProviderPort over llama-serve
     expect(errorRecords().some((record) => record.err?.message?.includes("500"))).toBe(true);
   });
 
+  it("keeps a server error whose text mentions the network a server error, not a lost connection", async () => {
+    handleRequest = (_req, res) => {
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "slot terminated: network buffer full" } }));
+    };
+
+    const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+    expect(events).toEqual([
+      { type: "error", message: LOCAL_SERVER_ERROR_MESSAGE, model: "phi-3.5-mini-instruct" },
+    ]);
+  });
+
+  it("reports a connection dropped mid-answer as a lost connection", async () => {
+    handleRequest = (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sseChunk("half an"));
+      setTimeout(() => res.socket?.destroy(), 20);
+    };
+
+    const events = await drain(createLocalProvider(baseUrl).sendToProvider(textOnlyRequest));
+
+    expect(events.at(-1)).toEqual({
+      type: "error",
+      message: LOCAL_CONNECTION_LOST_MESSAGE,
+      model: "phi-3.5-mini-instruct",
+    });
+    expect(events.some((e) => e.type === "done")).toBe(false);
+  });
+
   // Regression (review, 2026-09-08): the previous test's name claimed this
   // but nothing asserted it — deleting the release call kept it green.
   it("releases the response body when llama-server returns a non-200 status", async () => {
