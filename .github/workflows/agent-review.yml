@@ -1,5 +1,5 @@
 # Actions minutes are the cost ADR 0021 already cut: the review runs once, when a pull request opens
-# ready for review or leaves draft. The engine lives in niway-dev/agent-review; see ADR 0065.
+# ready for review or leaves draft. The engine lives in niway-dev/wachi-reviewer; see ADR 0065.
 name: Agent review
 # Get the key at https://console.anthropic.com and save it as the repository secret ANTHROPIC_API_KEY.
 # `v1` floats to compatible fixes; to freeze, replace it with a full commit SHA of this repository.
@@ -11,7 +11,7 @@ on:
 permissions: { contents: read, pull-requests: write, issues: read }
 jobs:
   review:
-    uses: niway-dev/agent-review/.github/workflows/review.yml@v1.0.0-rc.2
+    uses: niway-dev/wachi-reviewer/.github/workflows/review.yml@v1.0.0-rc.2
     with:
       operator: csdev19
     secrets:
