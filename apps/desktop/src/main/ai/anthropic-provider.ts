@@ -6,19 +6,10 @@
  */
 
 import { anthropicModelChain } from "@invisible-assistant/overlay-core/reasoning-selection";
-import type {
-  ProviderPort,
-  ProviderRequest,
-} from "@invisible-assistant/overlay-core/provider-port";
+import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import type { AnyTextAdapter } from "@tanstack/ai";
-import {
-  createAnthropicChat,
-  createAnthropicChatWithClient,
-  type AnthropicMessagesClient,
-  type AnthropicSystemPromptMetadata,
-} from "@tanstack/ai-anthropic";
+import { createAnthropicChat, type AnthropicSystemPromptMetadata } from "@tanstack/ai-anthropic";
 import { logError } from "../observability/log";
-import { anthropicBilledUsage, completeAnthropicUsage } from "./anthropic-usage";
 import {
   buildSearchProfileNotesTool,
   chatFailureKind,
@@ -112,20 +103,6 @@ export function friendlyAnthropicError(
 }
 
 /**
- * Claude's own reasoning knob is `output_config.effort`, so `low` and
- * `medium` pass through unchanged; absent, Anthropic's own default applies
- * (`high` on Sonnet 5.5, `medium` on Haiku 5.5). Thinking itself is left
- * unset, which runs adaptive thinking: Sonnet 5.5 rejects both
- * `{ type: "disabled" }` and a manual `budget_tokens` with a 400, and at
- * `low` effort the model may skip thinking for a simple question.
- */
-function modelOptionsFor(
-  effort: ProviderRequest["reasoningEffort"],
-): Record<string, unknown> | undefined {
-  return effort ? { output_config: { effort } } : undefined;
-}
-
-/**
  * The stable prefix (ADR-0007) is marked as a prompt-cache breakpoint, so a
  * second Ask in the same profile reads it from Anthropic's cache instead of
  * paying for it again. Unverified against the live API until ADR-0007's
@@ -136,16 +113,12 @@ const CACHED_SYSTEM_PROMPT: AnthropicSystemPromptMetadata = {
 };
 
 /**
- * The real adapter for one model, with its Messages client wrapped so the
- * usage it reports is complete (`anthropic-usage.ts`, ADR-0041). The adapter
- * keeps its client private; this reads it back out of an adapter built with
- * the real constructor, and a test pins that the field is still there after an
- * upgrade. If it is not, the adapter is returned as built and usage falls back
- * to whatever `message_delta` carries.
+ * The real adapter for one model. Since 1.0 its usage is complete and billed
+ * (ADR-0041): it fills the counts a short `message_delta` leaves out from
+ * `message_start`, and `promptTokens` already includes cache reads and writes.
  *
- * The adapter's model type is its own catalog, which does not list every
- * current model (Claude Haiku 5.5 is missing from 0.19.4); ids come from our
- * own constants and profile overrides, so the string is passed through.
+ * The adapter's model type is its own catalog; ids come from our own constants
+ * and profile overrides, so the string is passed through.
  */
 export function createAnthropicAdapter(
   model: string,
@@ -153,10 +126,7 @@ export function createAnthropicAdapter(
   clientOptions?: Parameters<typeof createAnthropicChat>[2],
 ): AnyTextAdapter {
   type Model = Parameters<typeof createAnthropicChat>[0];
-  const adapter = createAnthropicChat(model as Model, apiKey, clientOptions);
-  const client = (adapter as unknown as { client?: AnthropicMessagesClient }).client;
-  if (typeof client?.beta?.messages?.create !== "function") return adapter;
-  return createAnthropicChatWithClient(model as Model, completeAnthropicUsage(client));
+  return createAnthropicChat(model as Model, apiKey, clientOptions);
 }
 
 export function createAnthropicProvider(config: AnthropicProviderConfig): ProviderPort {
@@ -182,7 +152,13 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): Provid
             request,
             tools,
             attemptSignal,
-            modelOptionsFor(request.reasoningEffort),
+            // Effort travels as `chat({ reasoning })` (`runChat`), which 1.0 sends
+            // as `output_config.effort`; absent, Anthropic's own default applies
+            // (`high` on Sonnet 5.5, `medium` on Haiku 5.5). Thinking stays
+            // adaptive: Sonnet 5.5 rejects `{ type: "disabled" }` and a manual
+            // `budget_tokens` with a 400, and at `low` effort the model may skip
+            // thinking for a simple question.
+            undefined,
             (message, code) => {
               // `empty`/`blocked` come from `runChat` with a product sentence
               // already; only a provider's own failure is raw (ADR-0027).
@@ -200,7 +176,6 @@ export function createAnthropicProvider(config: AnthropicProviderConfig): Provid
               return friendlyAnthropicError(failure, message, code);
             },
             { ...CACHED_SYSTEM_PROMPT },
-            anthropicBilledUsage,
           );
           return { events: events[Symbol.asyncIterator](), failure: () => failure };
         },

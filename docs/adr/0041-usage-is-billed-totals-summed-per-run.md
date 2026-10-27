@@ -4,7 +4,7 @@
   `docs/specs/2026-10-13-thinking-models-and-timing.md` (D6, D7). `ProviderUsage` now has
   `cacheWriteTokens`, `reasoningTokens` and `turns` (`packages/overlay-core/src/provider-port.ts`),
   and Anthropic usage is summed in `apps/desktop/src/main/ai/anthropic-usage.ts`. The
-  per-provider caching check that amends ADR-0007 is still **unverified** live.
+  per-provider caching check that amends ADR-0007 is still **unverified** live. Amended 2026-10-27 by ADR-0084: `anthropic-usage.ts` is deleted, the adapter reports billed usage itself.
 - **Date:** 2026-10-13
 - **Amends:** ADR-0007's verification procedure (now per provider, with current minimums and cache
   writes); ADR-0031 decision 5 ("the adapter reports cache reads as `cachedTokens`, which the app
@@ -87,3 +87,12 @@ second cloud provider" has fired twice (ADR-0030, ADR-0031) without the verifica
 - An adapter upgrade reports these fields natively. Then remove the wrapper or the normalization.
 - A provider changes what its usage fields include, visible as logged totals that disagree with that
   provider's billing page for the same day.
+
+## Amendment (2026-10-27): the Anthropic wrapper is gone
+
+The reopen condition "an adapter upgrade reports these fields natively" is met.
+`@tanstack/ai-anthropic` 1.0.0 fills the counts a short `message_delta` leaves out from
+`message_start`, and its `promptTokens` already includes cache reads and writes. Keeping
+`anthropic-usage.ts` would have counted cache tokens twice, so it is deleted (ADR-0084). The
+decision is unchanged: `inputTokens` is the billed input. The usage tests now run against the
+adapter alone. The per-provider caching check stays unverified live.

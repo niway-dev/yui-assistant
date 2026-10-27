@@ -2,7 +2,7 @@
 
 - **Status:** accepted. Superseded in part by ADR-0029 (the "`apps/web-hono` stays inert"
   clause only — `apps/web-hono` now serves Yui's public landing site). Two other
-  statements are stale; see the 2026-10-16 amendment.
+  statements are stale; see the 2026-10-16 amendment. Amended 2026-10-27 by ADR-0084 (TanStack AI 1.0 pins).
 - **Superseded in part by:** ADR-0029 (web-hono clause); ADR-0020 / ADR-0021 (CI shape)
 - **Date:** 2026-09-03
 - **Applies to:** the desktop overlay product (Phases 0–12 of `docs/execution-plan.md`)
@@ -147,3 +147,8 @@ sqlite-todo.repository.*`, `src/main/ipc/todos.ipc.ts`, the renderer's `todos`
   ADR-0020 and ADR-0021: Windows/Linux product legs return only when that platform
   work starts. macOS is used only for signing in `release-desktop.yml`.
 - The `apps/web-hono` inert clause is superseded by ADR-0029, as the status says.
+
+## Amendment (2026-10-27): TanStack AI 1.0
+
+`apps/desktop/package.json` now pins `@tanstack/ai`, `@tanstack/ai-anthropic` and
+`@tanstack/ai-openai` at exactly `1.0.0` (ADR-0084). The exact-pin rule above is unchanged.

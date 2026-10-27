@@ -14,7 +14,6 @@ import {
   createAnthropicProvider,
   friendlyAnthropicError,
 } from "./anthropic-provider";
-import { completeAnthropicUsage } from "./anthropic-usage";
 
 type Script = { answer: string; cutOff?: boolean } | { error: string; code?: string };
 
@@ -23,7 +22,7 @@ type Script = { answer: string; cutOff?: boolean } | { error: string; code?: str
  * model, and records the model options and system prompts each call received.
  */
 function fakeAdapters(script: Record<string, Script>) {
-  const calls: Array<{ model: string; modelOptions: unknown; systemPrompts: unknown }> = [];
+  const calls: Array<{ model: string; reasoning: unknown; systemPrompts: unknown }> = [];
   const createAdapter = (model: string): AnyTextAdapter =>
     ({
       kind: "text",
@@ -32,7 +31,7 @@ function fakeAdapters(script: Record<string, Script>) {
       async *chatStream(options: TextOptions<Record<string, unknown>>) {
         calls.push({
           model,
-          modelOptions: options.modelOptions,
+          reasoning: options.reasoning,
           systemPrompts: options.systemPrompts,
         });
         const step = script[model] ?? { error: "unscripted model", code: "404" };
@@ -162,7 +161,7 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     expect(calls).toEqual([
       {
         model: "claude-sonnet-5-5",
-        modelOptions: { output_config: { effort: "low" } },
+        reasoning: { level: "low", summary: false },
         systemPrompts: [
           { content: "instructions", metadata: { cache_control: { type: "ephemeral" } } },
         ],
@@ -177,7 +176,7 @@ describe("createAnthropicProvider (ADR-0031)", () => {
       provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
     );
 
-    expect(calls[0]?.modelOptions).toEqual({ output_config: { effort: "high" } });
+    expect(calls[0]?.reasoning).toEqual({ level: "high", summary: false });
   });
 
   it("leaves the effort to Anthropic's own default when the request names none", async () => {
@@ -187,7 +186,7 @@ describe("createAnthropicProvider (ADR-0031)", () => {
       provider(createAdapter).sendToProvider({ ...request, reasoningEffort: undefined }),
     );
 
-    expect(calls[0]?.modelOptions).toBeUndefined();
+    expect(calls[0]?.reasoning).toBeUndefined();
   });
 
   it("answers from Haiku when Sonnet is overloaded", async () => {
@@ -261,9 +260,11 @@ describe("createAnthropicProvider (ADR-0031)", () => {
       output_config: { effort: "low" },
       stream: true,
     });
-    // Thinking is left to the model's adaptive default: Sonnet 5.5 rejects
-    // `{ type: "disabled" }` and every manual budget with a 400.
-    expect(requests[0]).not.toHaveProperty("thinking");
+    // Thinking stays adaptive with its text omitted, as the model's default:
+    // Sonnet 5.5 rejects `{ type: "disabled" }` and every manual budget with
+    // a 400. Since 1.0 the adapter sends the adaptive mode explicitly.
+    expect(requests[0]).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
+    expect(requests[0]).not.toHaveProperty("thinking.budget_tokens");
   });
 
   it("through the real adapter, never lets a thinking block reach the answer (spec §6)", async () => {
@@ -513,7 +514,7 @@ describe("Anthropic usage (ADR-0041, D7)", () => {
     const createAdapter = (model: string): AnyTextAdapter =>
       createAnthropicChatWithClient(
         model as Parameters<typeof createAnthropicChatWithClient>[0],
-        completeAnthropicUsage(client),
+        client,
       );
     const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
     return response.usage;
@@ -597,5 +598,42 @@ describe("Anthropic usage (ADR-0041, D7)", () => {
 
     expect(response.text).toBe("ok");
     expect(response.usage).toMatchObject({ inputTokens: 100, cachedTokens: 95, outputTokens: 3 });
+  });
+});
+
+describe("Anthropic refusals (ADR-0034)", () => {
+  it("shows a refusal with no text as blocked, without trying the next Claude model", async () => {
+    const models: string[] = [];
+    const refusingClient = {
+      beta: {
+        messages: {
+          create: (async () =>
+            (async function* () {
+              yield { type: "message_start", message: { id: "msg", usage: { input_tokens: 5 } } };
+              yield {
+                type: "message_delta",
+                delta: { stop_reason: "refusal" },
+                usage: { output_tokens: 0 },
+              };
+              yield { type: "message_stop" };
+            })()) as unknown as AnthropicMessagesClient["beta"]["messages"]["create"],
+        },
+      },
+    } as AnthropicMessagesClient;
+    const createAdapter = (model: string): AnyTextAdapter => {
+      models.push(model);
+      return createAnthropicChatWithClient(
+        model as Parameters<typeof createAnthropicChatWithClient>[0],
+        refusingClient,
+      );
+    };
+
+    const shown: string[] = [];
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      if (event.type === "error") shown.push(event.message);
+    }
+
+    expect(shown).toEqual([BLOCKED_ANSWER_MESSAGE]);
+    expect(models).toEqual(["claude-sonnet-5-5"]);
   });
 });

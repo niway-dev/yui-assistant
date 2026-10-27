@@ -49,7 +49,7 @@ export async function verifyAnthropicKey(
       },
       [],
       controller.signal,
-      { max_tokens: ANTHROPIC_KEY_TEST_MAX_TOKENS, output_config: { effort: "low" } },
+      { max_tokens: ANTHROPIC_KEY_TEST_MAX_TOKENS },
       // `runChat` keeps a cut-off after some text as a `length` answer, and
       // turns one with no text into an `empty` error, saying it was a length
       // stop (ADR-0034 D3).

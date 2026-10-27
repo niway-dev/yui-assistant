@@ -17,14 +17,14 @@ type Script = { answer: string } | { error: string; code?: string };
  * and records the model options each call received.
  */
 function fakeAdapters(script: Record<string, Script>) {
-  const calls: Array<{ model: string; modelOptions: unknown }> = [];
+  const calls: Array<{ model: string; reasoning: unknown }> = [];
   const createAdapter = (model: string): AnyTextAdapter =>
     ({
       kind: "text",
       name: "openai",
       model,
       async *chatStream(options: TextOptions<Record<string, unknown>>) {
-        calls.push({ model, modelOptions: options.modelOptions });
+        calls.push({ model, reasoning: options.reasoning });
         const step = script[model] ?? { error: "unscripted model", code: "model_not_found" };
         const base = { runId: "r", threadId: "t", model, timestamp: Date.now() };
         if ("error" in step) {
@@ -74,14 +74,14 @@ function provider(createAdapter: (model: string) => AnyTextAdapter) {
 }
 
 describe("createOpenaiProvider (ADR-0030)", () => {
-  it("passes high through as reasoning.effort (ADR-0040)", async () => {
+  it("passes high through as the run's reasoning level (ADR-0040)", async () => {
     const { createAdapter, calls } = fakeAdapters({ "gpt-6-sol": { answer: "deep" } });
 
     await collectProviderResponse(
       provider(createAdapter).sendToProvider({ ...request, reasoningEffort: "high" }),
     );
 
-    expect(calls[0]?.modelOptions).toEqual({ reasoning: { effort: "high" } });
+    expect(calls[0]?.reasoning).toEqual({ level: "high", summary: false });
   });
 
   it("answers on Sol and passes the reasoning effort through", async () => {
@@ -92,7 +92,7 @@ describe("createOpenaiProvider (ADR-0030)", () => {
     const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
 
     expect(response.text).toBe("Use fetch in useEffect.");
-    expect(calls).toEqual([{ model: "gpt-6-sol", modelOptions: { reasoning: { effort: "low" } } }]);
+    expect(calls).toEqual([{ model: "gpt-6-sol", reasoning: { level: "low", summary: false } }]);
   });
 
   it("answers from Luna when Sol is overloaded", async () => {

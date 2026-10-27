@@ -45,6 +45,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
 
     const stream = chat({
       adapter,
+      threadId: "t",
       systemPrompts: ["You are a helpful test assistant."],
       messages: [{ role: "user", content: "What is the answer?" }],
     });
@@ -73,7 +74,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     const client: GeminiSdkClient = { models: { generateContentStream } };
     const adapter = new GeminiTextAdapter({ client }, "gemini-2.5-flash");
 
-    const stream = chat({ adapter, messages: [{ role: "user", content: "hi" }] });
+    const stream = chat({ adapter, threadId: "t", messages: [{ role: "user", content: "hi" }] });
 
     const events: string[] = [];
     let errorMessage: string | undefined;
@@ -190,6 +191,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
 
     const stream = chat({
       adapter,
+      threadId: "t",
       tools: [searchProfileNotesTool],
       messages: [{ role: "user", content: "What is my salary figure?" }],
     });
@@ -244,6 +246,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
 
     const stream = chat({
       adapter,
+      threadId: "t",
       systemPrompts: ["You are a helpful test assistant."],
       messages: [{ role: "user", content: "What is the answer?" }],
     });
@@ -285,7 +288,11 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
     );
 
     let usage: unknown;
-    for await (const event of chat({ adapter, messages: [{ role: "user", content: "hi" }] })) {
+    for await (const event of chat({
+      adapter,
+      threadId: "t",
+      messages: [{ role: "user", content: "hi" }],
+    })) {
       if (event.type === "RUN_FINISHED" && "usage" in event) usage = event.usage;
     }
 
@@ -306,6 +313,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
 
     const stream = chat({
       adapter,
+      threadId: "t",
       systemPrompts: ["You are a helpful test assistant."],
       messages: [{ role: "user", content: "hi" }],
     });
@@ -338,6 +346,7 @@ describe("GeminiTextAdapter, driven by the real @tanstack/ai chat() engine", () 
 
     const stream = chat({
       adapter,
+      threadId: "t",
       systemPrompts: ["You are a helpful test assistant."],
       messages: [{ role: "user", content: "hi" }],
     });
@@ -383,6 +392,7 @@ describe("GeminiTextAdapter — abort (spec D1)", () => {
 
     const stream = chat({
       adapter,
+      threadId: "t",
       messages: [{ role: "user", content: "hi" }],
       abortController: controller,
     });
@@ -574,7 +584,9 @@ describe("GeminiTextAdapter, thinking parts (spec 2026-10-13, D8)", () => {
       "gemini-3.8-flash",
     );
 
-    const text = await runToEnd(chat({ adapter, messages: [{ role: "user", content: "hi" }] }));
+    const text = await runToEnd(
+      chat({ adapter, threadId: "t", messages: [{ role: "user", content: "hi" }] }),
+    );
 
     expect(text).toBe("Use useEffect.");
   });
@@ -615,6 +627,7 @@ describe("GeminiTextAdapter, thinking parts (spec 2026-10-13, D8)", () => {
     const text = await runToEnd(
       chat({
         adapter,
+        threadId: "t",
         tools: [searchTool()],
         messages: [{ role: "user", content: "What is my salary?" }],
       }),
@@ -656,7 +669,12 @@ describe("GeminiTextAdapter, thinking parts (spec 2026-10-13, D8)", () => {
     );
 
     await runToEnd(
-      chat({ adapter, tools: [searchTool()], messages: [{ role: "user", content: "hi" }] }),
+      chat({
+        adapter,
+        threadId: "t",
+        tools: [searchTool()],
+        messages: [{ role: "user", content: "hi" }],
+      }),
     );
 
     const thirdRequest = generateContentStream.mock.calls[2]?.[0] as GeminiGenerateContentParams;

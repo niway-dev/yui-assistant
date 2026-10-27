@@ -1,7 +1,7 @@
 # ADR 0034 — The provider stream says which model answered, and how it ended
 
 - **Status:** accepted; implemented (answer-stream reliability PRs, see [`docs/progress.md`](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#answer-stream-reliability-pr-4-the-provider-streams-terminal-contract-2026-10-13)). Amended 2026-10-21 (see Amendment).
-  Not verified live. The "currently" wording in Context is the pre-change state (337c062).
+  Not verified live. The "currently" wording in Context is the pre-change state (337c062). Amended 2026-10-27 by ADR-0084 (Anthropic refusals).
 - **Date:** 2026-10-13
 - **Spec:** `docs/specs/2026-10-13-answer-stream-reliability.md` (items D1, D2, D3, D8).
 - **Amends:** `ProviderPort` in `packages/overlay-core/src/provider-port.ts`;
@@ -112,3 +112,10 @@ its terminal events say:
 - The panel shows the answering model under every saved answer, and both ids when
   a fallback answered; the rail and Home show the model a run will request first.
   See `desktop/flow/panel.mdx` and `desktop/flow/live-session.mdx`.
+
+## Amendment (2026-10-27): the Anthropic refusal limit is closed
+
+The "Known limit" above no longer applies. `@tanstack/ai-anthropic` 1.0.0 maps
+`stop_reason: "refusal"` to `RUN_FINISHED` with `finishReason: "content_filter"`, so a refusal
+with no text is `blocked`, not `empty`, and is not retried on the next Claude model
+(`anthropic-provider.test.ts`, "Anthropic refusals"). ADR-0084 records the upgrade.
