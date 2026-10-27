@@ -67,6 +67,18 @@ describe("LanguageModelSection", () => {
     expect(screen.getByText(`Languages: ${LLAMA.languages.join(", ")}`)).toBeInTheDocument();
   });
 
+  it("says Built with Llama when a Llama model is listed, and not otherwise", async () => {
+    installFakeApi({ llmModels: seedModels() });
+    const { unmount } = renderWithProviders(<LanguageModelSection />);
+    expect(await screen.findByText("Built with Llama")).toBeInTheDocument();
+    unmount();
+
+    installFakeApi({ llmModels: [{ entry: PHI, onDisk: true, ready: true, engineReady: true }] });
+    renderWithProviders(<LanguageModelSection />);
+    await screen.findByText(PHI.id);
+    expect(screen.queryByText("Built with Llama")).toBeNull();
+  });
+
   it("labels each Qwen tier with the hardware it is meant for", async () => {
     const tiers = ["qwen3.5-2b-instruct", "qwen3.5-4b-instruct", "qwen3.5-9b-instruct"].map(
       (id) => ({ entry: requireCatalogEntry(id), onDisk: true, ready: true }),

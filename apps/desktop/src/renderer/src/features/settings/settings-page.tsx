@@ -7,6 +7,7 @@ import {
   Command,
   HardDrive,
   Mic,
+  Scale,
   SlidersHorizontal,
   Sparkles,
   type LucideProps,
@@ -18,6 +19,7 @@ import { AnswersSection, type AnswersFocus, type KeyedProvider } from "./answers
 import { AudioSection } from "./audio-section";
 import { DataSection } from "./data-section";
 import { GeneralSection } from "./general-section";
+import { NoticesSection } from "./notices-section";
 import { ShortcutsSection } from "./shortcuts-section";
 import { StatusPill, type StatusPillTone } from "./settings-primitives";
 import { TranscriptionSection } from "./transcription-section";
@@ -36,6 +38,7 @@ const SETTINGS_SECTIONS = [
   "transcript",
   "shortcuts",
   "data",
+  "licenses",
 ] as const;
 type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];
 
@@ -77,6 +80,11 @@ const SECTION_META: Record<SettingsSectionId, SectionMeta> = {
     label: "settings.sectionData",
     subtitle: "settings.sectionDataSubtitle",
     icon: HardDrive,
+  },
+  licenses: {
+    label: "settings.sectionLicenses",
+    subtitle: "settings.sectionLicensesSubtitle",
+    icon: Scale,
   },
 };
 
@@ -205,6 +213,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
           {section === "transcript" && <TranscriptionSection />}
           {section === "shortcuts" && <ShortcutsSection />}
           {section === "data" && <DataSection />}
+          {section === "licenses" && <NoticesSection />}
         </div>
       </div>
     </div>

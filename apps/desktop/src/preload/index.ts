@@ -83,6 +83,9 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.updatesStatusChanged, handler);
     },
   },
+  notices: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.noticesGet),
+  },
   mainWindow: {
     setMode: (mode) => ipcRenderer.invoke(IPC_CHANNELS.mainWindowSetMode, mode),
   },
