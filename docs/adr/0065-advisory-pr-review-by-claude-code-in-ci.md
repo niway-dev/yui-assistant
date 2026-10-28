@@ -126,3 +126,12 @@ succeeded with the same Claude Code version (2.1.304). The cause was not found. 
 - **Reopen if** after about ten batched reviews coverage still falls short of every file, or
   two batches routinely report the same defect from two sides (the kit's rung 3, a verifier
   pass).
+
+## Amendment (2026-10-27): hardened for a public repository
+
+The inline `claude -p` workflow this ADR describes is gone; the review runs through
+`niway-dev/agent-review`, pinned to a full commit SHA (v1.1.0). That engine checks the pull
+request head out as data, blocks the head's `.claude/` settings, restricts Claude to read tools,
+and takes budgets from the caller's `with:` inputs: the properties the inline workflow lacked
+for a public repository. Every third-party action in `.github/workflows` is pinned to a commit
+SHA too. Decisions 2 to 5 stand. Verified live on 2026-10-27: the `review / Agent review` run on the pull request that introduced the pin (run 40582641152, head 814f039) called the engine at that SHA, checked it out, and posted its review. Not verified: the `.github/agent-review.md` focus file being read.

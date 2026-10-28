@@ -1,10 +1,19 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
+import { DESKTOP_TRUSTED_ORIGIN } from "@invisible-assistant/infra-auth";
+import { env } from "./env";
 import { auth } from "./lib/auth";
 import { appRouter } from "./router";
+import { csrfGuard } from "./security/csrf";
+import { authEmailRateLimit, type RateLimiter } from "./security/rate-limit";
 
-const app = new Hono();
+type Bindings = {
+  AUTH_EMAIL_IP_LIMITER?: RateLimiter;
+  AUTH_EMAIL_TARGET_LIMITER?: RateLimiter;
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
 
 // CORS only needed for mobile apps — web requests come through
 // the web Worker proxy via Service Bindings (same-origin, no CORS needed)
@@ -17,6 +26,22 @@ app.use(
     credentials: true,
     maxAge: 86400,
   }),
+);
+
+// Unauthenticated email-sending endpoints: per-IP and per-address limits (Workers Rate Limiting).
+app.use(
+  "/api/auth/*",
+  authEmailRateLimit((c) => ({
+    byIp: c.env?.AUTH_EMAIL_IP_LIMITER,
+    byEmail: c.env?.AUTH_EMAIL_TARGET_LIMITER,
+  })),
+);
+
+// The session cookie is SameSite=None, so state-changing /api/v1 calls must come from a trusted
+// origin or carry a bearer token (the desktop).
+app.use(
+  "/api/v1/*",
+  csrfGuard(() => [...env.CORS_ORIGIN, DESKTOP_TRUSTED_ORIGIN]),
 );
 
 // Better Auth handler

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/csdev19/invisible-assistant/blob/main/SECURITY.md
+    about: Do not open a public issue. Use GitHub private vulnerability reporting (see SECURITY.md).
+  - name: Commercial licensing
+    url: https://github.com/csdev19/invisible-assistant/blob/main/COMMERCIAL.md
+    about: Commercial use needs a separate license.

@@ -9,7 +9,7 @@ vi.mock("@/lib/auth/auth-client", () => ({
 
 import { SettingsTab } from "../settings-tab";
 
-const USER = { id: "u1", email: "diego@niway.pe", name: "Diego Paz" };
+const USER = { id: "u1", email: "user@example.com", name: "Alex Doe" };
 
 function renderTab(onSignOut = vi.fn()) {
   render(
@@ -26,7 +26,7 @@ describe("SettingsTab", () => {
   it("shows the email read-only and says account deletion is by email", () => {
     renderTab();
     expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
-    expect(screen.getByLabelText("Email")).toHaveValue("diego@niway.pe");
+    expect(screen.getByLabelText("Email")).toHaveValue("user@example.com");
     expect(screen.getByText(/deletion is by email for now/i)).toBeInTheDocument();
   });
 
@@ -34,16 +34,16 @@ describe("SettingsTab", () => {
     renderTab();
     const save = screen.getByRole("button", { name: "Save name" });
     expect(save).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Diego P." } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Alex D." } });
     expect(save).toBeEnabled();
   });
 
   it("saves the name through authClient.updateUser", async () => {
     renderTab();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Diego P.  " } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Alex D.  " } });
     fireEvent.click(screen.getByRole("button", { name: "Save name" }));
 
-    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ name: "Diego P." }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ name: "Alex D." }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 

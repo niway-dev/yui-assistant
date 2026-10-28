@@ -43,6 +43,7 @@ import { resolveWebOrigin } from "./account/web-origin";
 import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
+import { registerNoticesIpc } from "./ipc/notices.ipc";
 import { registerUpdatesIpc } from "./ipc/updates.ipc";
 import { createAutoUpdater } from "./updater/auto-updater";
 import { registerAskIpc } from "./ipc/ask.ipc";
@@ -576,6 +577,7 @@ async function bootstrap(): Promise<void> {
     scheduleEvery: (listener, ms) => setInterval(listener, ms),
   });
   registerUpdatesIpc(updates);
+  registerNoticesIpc(() => ({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }));
   updates.start();
 
   // Threads (meetings) and the History actions on stored calls: assign to a

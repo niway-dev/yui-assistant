@@ -60,7 +60,7 @@ additions and are not part of the 32-file implementation inventory above.
 ## Installed files outside Git
 
 Actual root on this machine:
-`/Users/cristiansotomayor-m5-pro/Library/Application Support/desktop`.
+`~/Library/Application Support/desktop`.
 This is the development app data root, not an assurance about a packaged app's root.
 
 | Relative path under that root                   | Artifact                            |

@@ -1,6 +1,8 @@
 # ADR 0002 — Clean-room policy for the desktop overlay product
 
-- **Status:** accepted
+- **Status:** accepted. The "proprietary" licence paragraph is superseded by
+  [ADR 0086](0086-publish-the-repository-as-source-available-under-polyform-noncommercial.md)
+  (2026-10-27); the clean-room rules are unchanged.
 - **Date:** 2026-09-03
 - **Applies to:** the desktop overlay product being built inside this repository (a
   memory assistant for live conversations, distinct from the `apps/desktop` Todo
@@ -135,3 +137,11 @@ substitute for rules 1–6 above.
 - A future feature that deliberately includes GPL-covered code: that
   component/application ships under GPL-3.0 with corresponding source and
   notices instead — attribution alone does not change that outcome.
+
+## Amendment (2026-10-27)
+
+The **Licence** paragraph above ("proprietary, \"All rights reserved\", from the first commit")
+is superseded by [ADR 0086](0086-publish-the-repository-as-source-available-under-polyform-noncommercial.md):
+the repository is published as source-available under the PolyForm Noncommercial License 1.0.0.
+Rules 1 to 6, including the provenance ledger, still apply. The "open-source" reopen condition
+below remains a separate question: PolyForm Noncommercial is not an open-source license.

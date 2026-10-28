@@ -2,7 +2,7 @@ import type { Account, AccountPlan, Device } from "@/lib/account";
 
 export const NOW = new Date("2026-10-20T12:00:00Z");
 
-export const USER = { id: "u1", email: "diego@niway.pe", name: "Diego Paredes" };
+export const USER = { id: "u1", email: "user@example.com", name: "Alex Doe" };
 
 export function plan(overrides: Partial<AccountPlan> = {}): AccountPlan {
   return {
@@ -21,7 +21,7 @@ export function account(planValue: AccountPlan | null, used = 2): Account {
 export const DEVICES: Device[] = [
   {
     id: "d1",
-    name: "Diego’s MacBook Pro",
+    name: "Alex’s MacBook Pro",
     osVersion: "26.1",
     appVersion: "1.4.2",
     lastCheckAt: "2026-10-20T11:58:00Z",

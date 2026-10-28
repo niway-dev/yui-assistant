@@ -18,6 +18,8 @@ export const IPC_CHANNELS = {
   updatesGetStatus: "updates:get-status",
   updatesCheck: "updates:check",
   updatesInstall: "updates:install",
+  /** The third-party notices text (THIRD_PARTY_NOTICES.md plus `licenses/`), or null when missing. */
+  noticesGet: "notices:get",
   /** main -> every window, on every update status change. */
   updatesStatusChanged: "updates:status-changed",
   settingsGet: "settings:get",
