@@ -168,7 +168,7 @@ checklist — cacheable across asks) and a **volatile suffix** (transcript,
 image, question) (`payload.ts`). A context ask on a cloud model also registers a
 `searchProfileNotes` tool so the model can look up notes; a request the policy
 excludes material from gets no tool. The local model gets no tool yet
-(ADR-0084): every answer, local or cloud, runs through TanStack AI's `chat()`, and
+(ADR-0087): every answer, local or cloud, runs through TanStack AI's `chat()`, and
 tools on the local tiers wait for a measurement.
 
 ### Lifecycle of one Ask

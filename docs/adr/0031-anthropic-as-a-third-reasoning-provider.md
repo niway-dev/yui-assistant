@@ -11,7 +11,7 @@
   mode cannot be chosen until the hosted cloud model ships; the adapter stays. **Suspension lifted by
   [ADR-0069](0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) (implemented on
   `feat/answering-registry`, 2026-10-21; not verified in the running app):** Anthropic is a selectable
-  vendor under the BYOK tier on that branch. Amended 2026-10-27 by ADR-0084 (adapter 1.0: effort, usage, refusals).
+  vendor under the BYOK tier on that branch. Amended 2026-10-27 by ADR-0087 (adapter 1.0: effort, usage, refusals).
 - **Date:** 2026-10-13
 - **Amends:** ADR-0030's non-goal "Any other provider", and D14's reasoning axis
   (`gemini | openai | local-llama` becomes `gemini | openai | anthropic |
@@ -156,7 +156,7 @@ are unchanged and unreached. The decision above returns when ADR-0068 is reopene
 ## Amendment (2026-10-27): `@tanstack/ai-anthropic` 1.0.0
 
 Decision 3's version reasoning is obsolete: the app pins `@tanstack/ai` and
-`@tanstack/ai-anthropic` at `1.0.0` (ADR-0084). Three facts above changed:
+`@tanstack/ai-anthropic` at `1.0.0` (ADR-0087). Three facts above changed:
 
 - **Effort.** 1.0 drops an `output_config` passed in `modelOptions`. Effort now goes through
   `chat({ reasoning: { level, summary: false } })`, which the adapter sends as

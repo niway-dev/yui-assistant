@@ -1,4 +1,4 @@
-# ADR 0084 — Every answer runs through TanStack AI 1.0, on official adapters where they exist
+# ADR 0087 — Every answer runs through TanStack AI 1.0, on official adapters where they exist
 
 - **Status:** accepted (2026-10-27, owner decision: "si nada se rompe… me encantaría trabajar con
   tanstack-ai"). Implemented on branch `feat/desktop-tanstack-ai-v1`: the 1.0 upgrade, and
