@@ -20,6 +20,7 @@ import {
   Play,
   Radio,
   Scan,
+  ScrollText,
   Sparkles,
   TriangleAlert,
   type LucideIcon,
@@ -127,6 +128,10 @@ export interface WidgetProps {
   checklistActive: boolean;
   /** Shows the panel and selects its Checklist tab. */
   onShowChecklist(): void;
+  /** The panel is showing and is on its Script tab: the row highlights. */
+  scriptActive: boolean;
+  /** Shows the panel and selects its Script tab. */
+  onShowScript(): void;
   /**
    * How tall the rail's content measures, reported whenever it changes so
    * main can size the window to it, in both states. Absent in tests, where
@@ -878,6 +883,17 @@ export function Widget(props: WidgetProps) {
             <span className={styles.slimCount}>{props.checklist?.total ? count : "—"}</span>
           </RailButton>
           <RailButton
+            className={styles.slimChecklist}
+            data-active={props.scriptActive || undefined}
+            aria-label={t("widget.scriptOpen")}
+            onClick={props.onShowScript}
+          >
+            <ScrollText size={14} aria-hidden="true" />
+            <span className={styles.slimCount}>
+              {summary?.documents ? String(summary.documents) : "—"}
+            </span>
+          </RailButton>
+          <RailButton
             className={styles.slimAsk}
             aria-label={`${askLabel} ${props.askShortcut}`}
             onClick={props.onAsk}
@@ -1035,6 +1051,26 @@ export function Widget(props: WidgetProps) {
           {count && <span className={styles.checklistCount}>{count}</span>}
           <span className={styles.spacer} />
           <ProgressBar checklist={props.checklist} />
+          <ChevronRight size={14} className={styles.selectChevron} aria-hidden="true" />
+        </RailButton>
+      </div>
+
+      <div className={styles.checklistWrap}>
+        <RailButton
+          className={styles.checklistRow}
+          data-active={props.scriptActive || undefined}
+          data-testid="widget-script"
+          aria-label={t("widget.scriptOpen")}
+          onClick={props.onShowScript}
+        >
+          <ScrollText size={15} aria-hidden="true" />
+          <span className={styles.checklistLabel}>{t("widget.script")}</span>
+          {summary && (
+            <span className={styles.checklistCount}>
+              {summary.documents > 0 ? String(summary.documents) : t("widget.scriptEmpty")}
+            </span>
+          )}
+          <span className={styles.spacer} />
           <ChevronRight size={14} className={styles.selectChevron} aria-hidden="true" />
         </RailButton>
       </div>
