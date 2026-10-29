@@ -561,6 +561,27 @@ describe("HomePage", () => {
       );
     });
 
+    it("cancelling a solo start does not leak solo into the next Start", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        captureVisible: true,
+      });
+      renderHome({}, { captureVisible: true });
+
+      await clickStartSolo();
+      const dialog = screen.getByTestId("visible-start-dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: t.visibleStartCancel }));
+      expect(state.sessionStarts).toEqual([]);
+
+      const start = await screen.findByRole("button", { name: "Start session" });
+      await waitFor(() => expect(start).toBeEnabled());
+      fireEvent.click(start);
+      fireEvent.click(screen.getByRole("button", { name: t.visibleStartConfirm }));
+
+      await waitFor(() => expect(state.sessionStarts).toHaveLength(1));
+      expect(state.sessionStarts.at(-1)?.settings).not.toHaveProperty("kind");
+    });
+
     it("leaves ⌘⏎ on the primary Start: kind call, no kind recorded", async () => {
       const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
       renderHome();
