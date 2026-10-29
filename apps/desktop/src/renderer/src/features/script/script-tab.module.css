@@ -28,6 +28,11 @@
   flex: 0 1 16rem;
 }
 
+/* The trigger fills the picker so a long filename ends in an ellipsis instead of running over "n of m". */
+.pickerTrigger {
+  width: 100%;
+}
+
 .position {
   font-size: 0.84rem;
   color: var(--ov-t2);

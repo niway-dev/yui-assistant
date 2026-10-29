@@ -88,6 +88,7 @@ export function ScriptTab({ notes, profileName, hidden }: ScriptTabProps) {
       <header className={styles.header}>
         <div className={styles.picker} data-testid="script-picker">
           <Select
+            className={styles.pickerTrigger}
             aria-label={t("script.notePicker")}
             value={current.filename}
             onChange={(event) => setSelected(event.target.value)}

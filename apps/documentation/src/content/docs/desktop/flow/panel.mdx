@@ -25,9 +25,11 @@ session start and toggled from the rail, the `togglePanel` shortcut
   1 px rule below. No top line: the panel's corners stay rounded on all four
   sides.
 - **Header at narrow widths:** the header is a size container, so nothing
-  overlaps down to the 360 px minimum: below 470 px the tabs show only their icons and badges
-  (the labels stay their accessible names), and the tab strip clips rather
-  than spill over the buttons after it.
+  overlaps down to the 360 px minimum: below 720 px only the selected tab keeps
+  its label and the others show their icon and badge; below 470 px every tab
+  shows only its icon and badge (the labels stay their accessible names), and
+  the tab strip clips rather than spill over the buttons after it. The default
+  panel width (580 px) is in the middle tier.
 - **Material:** ghost glass while hidden (`rgba(13,15,19,.85)`, no blur), solid
   while visible, the same neutral border in both — see
   [Live session](/desktop/flow/live-session/#share-indicator-and-click-through).
@@ -293,7 +295,7 @@ rail's count and badge follow.
 
 `features/script/script-tab.tsx`. The profile's reference notes, one at a time,
 in reading type. Header: a note picker (an in-DOM select named "Note", listing
-the file names), "\{n\} of \{m\}", the profile's name, and an "Aa" button that
+the file names; a long name ends in an ellipsis), "\{n\} of \{m\}", the profile's name, and an "Aa" button that
 cycles the text size medium, large, small (default medium; the button's name
 says the current size). Below it the note renders as markdown through the same
 renderer as answers. The pane scrolls by hand, and each note keeps its own
