@@ -702,14 +702,14 @@ export function HomePage({
               visible-in-share question as Start; ⌘⏎ stays on Start. */}
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             className={styles.soloButton}
             data-testid="home-start-solo"
             disabled={!canStart}
             onClick={() => requestStart("solo")}
           >
-            <span className={styles.continueTitle}>{t("home.startSolo")}</span>
-            <span className={styles.continueMeta}>{t("home.startSoloMeta")}</span>
+            <Mic size={16} aria-hidden="true" />
+            {t("home.startSolo")}
           </Button>
           {/* The one primary action on the screen, and the only place on this
               page the brand fill appears. */}
