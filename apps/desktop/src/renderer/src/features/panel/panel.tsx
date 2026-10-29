@@ -8,6 +8,7 @@ import {
   ListChecks,
   Minimize2,
   NotebookText,
+  ScrollText,
   Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -22,7 +23,8 @@ import {
 } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
-import { PANEL_TABS, type PanelTab, type SessionEvent } from "@shared/types";
+import { PANEL_TABS, type PanelTab, type ProfileNoteDto, type SessionEvent } from "@shared/types";
+import { ScriptTab } from "@renderer/features/script/script-tab";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
 import { RecapsTab } from "./recaps-tab";
@@ -37,6 +39,7 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   answers: "panel.answers",
   thread: "panel.thread",
   checklist: "panel.checklist",
+  script: "panel.script",
   recaps: "panel.recaps",
 };
 
@@ -45,6 +48,7 @@ const TAB_ICON: Record<PanelTab, LucideIcon> = {
   answers: Sparkles,
   thread: AudioLines,
   checklist: ListChecks,
+  script: ScrollText,
   recaps: NotebookText,
 };
 
@@ -66,6 +70,8 @@ export interface PanelProps {
   checklist: SessionChecklist | null;
   /** The session profile's name, shown beside the checklist's title. */
   profileName: string | null;
+  /** The session profile's notes: `undefined` while loading, `null` when the profile is missing. */
+  notes: ProfileNoteDto[] | null | undefined;
   onToggleChecklistItem(itemId: string): void;
   onAddChecklistItem(text: string): void;
 }
@@ -224,6 +230,7 @@ export function Panel(props: PanelProps) {
     if (tab === "answers") return String(askCount);
     if (tab === "checklist" && props.checklist)
       return `${props.checklist.done}/${props.checklist.total}`;
+    if (tab === "script" && Array.isArray(props.notes)) return String(props.notes.length);
     if (tab === "recaps") return String(recapCount);
     return null;
   };
@@ -328,12 +335,14 @@ export function Panel(props: PanelProps) {
           <AnswersTab events={props.events} />
         ) : props.tab === "recaps" ? (
           <RecapsTab events={props.events} />
-        ) : (
+        ) : props.tab === "checklist" ? (
           <ChecklistTab
             checklist={props.checklist}
             profileName={props.profileName}
             onToggle={props.onToggleChecklistItem}
           />
+        ) : (
+          <ScriptTab notes={props.notes} profileName={props.profileName} />
         )}
       </div>
 

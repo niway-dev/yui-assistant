@@ -65,6 +65,7 @@ export function PanelSurface() {
         sessionStartedAt={currentSession?.startedAt ?? null}
         checklist={checklist}
         profileName={summary?.name ?? null}
+        notes={summary === undefined ? undefined : (summary?.notes ?? null)}
         onToggleChecklistItem={(itemId) => {
           if (sessionId) void window.api.checklist.toggle(sessionId, itemId);
         }}
