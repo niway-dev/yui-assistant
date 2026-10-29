@@ -14,6 +14,7 @@ import {
   llmCatalogEntry,
   recordableSessionSettings,
   sessionAnswers,
+  sessionKindOf,
   type ContinueSessionResult,
   type CurrentSession,
   type PartEndReason,
@@ -162,9 +163,17 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
       // carries the field because sessions recorded before then have one.
+      // ADR-0088: a solo session hears the microphone only, whatever audio
+      // mode the draft carried, so the rail's capture owner never opens the system stream.
+      const settings =
+        rawSettings === undefined
+          ? undefined
+          : sessionKindOf(rawSettings) === "solo"
+            ? { ...rawSettings, audioMode: "microphone" as const }
+            : rawSettings;
       const result = await sessionManager.startSession(
         rawProfileSlug,
-        rawSettings === undefined ? undefined : recordableSessionSettings(rawSettings),
+        settings === undefined ? undefined : recordableSessionSettings(settings),
       );
       options.onStarted?.(result.sessionId);
       broadcastChanged();
