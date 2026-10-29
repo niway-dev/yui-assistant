@@ -165,6 +165,10 @@ export function ReferenceMaterial({
           {t("profiles.refsAdd")}
         </button>
       </div>
+      {/* Says what this material is for, so it is never confused with a script (ADR-0090). */}
+      <p className={styles.hint} data-testid="refs-hint">
+        {t("profiles.refsHint")}
+      </p>
 
       <div
         className={[styles.list, dragging && styles.listDragging].filter(Boolean).join(" ")}

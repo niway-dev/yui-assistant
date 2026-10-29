@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
-import { History, House, Settings, Zap } from "lucide-react";
+import { History, House, ScrollText, Settings, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PermissionStatus, Platform } from "@shared/types";
 import { usePlatform } from "@renderer/app/platform-context";
@@ -12,6 +12,7 @@ import type { BasePage } from "./base-app";
 const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
   home: "nav.home",
   profiles: "nav.profiles",
+  scripts: "nav.scripts",
   history: "nav.history",
   settings: "settings.title",
 };
@@ -25,6 +26,8 @@ const NAV_LABEL_KEY: Record<BasePage, MessageKey> = {
 const NAV_ICON: Record<BasePage, LucideIcon> = {
   home: House,
   profiles: Zap,
+  // The same scroll the panel's Script tab carries, so the two read as one thing.
+  scripts: ScrollText,
   history: History,
   settings: Settings,
 };
@@ -34,12 +37,12 @@ const PAGES = Object.keys(NAV_LABEL_KEY) as BasePage[];
 export interface SidebarProps {
   page: BasePage;
   onNavigate: (page: BasePage) => void;
-  counts: { profiles: number; history: number };
+  counts: { profiles: number; scripts: number; history: number };
 }
 
 /**
- * The base app's left column: brand, nav (with badge counts on Profiles and
- * History), and a footer summarizing permissions and the app version — the
+ * The base app's left column: brand, nav (with badge counts on Profiles,
+ * Scripts and History), and a footer summarizing permissions and the app version — the
  * first thing the owner sees change, replacing the old tabbed header
  * (`docs/execution-plan.md` two-surface session flow, Task 8).
  *
@@ -83,11 +86,9 @@ export function Sidebar({ page, onNavigate, counts }: SidebarProps) {
       <ul className={styles.navList}>
         {PAGES.map((candidate) => {
           const count =
-            candidate === "profiles"
-              ? counts.profiles
-              : candidate === "history"
-                ? counts.history
-                : undefined;
+            candidate === "profiles" || candidate === "scripts" || candidate === "history"
+              ? counts[candidate]
+              : undefined;
           const active = candidate === page;
           const Icon = NAV_ICON[candidate];
           return (

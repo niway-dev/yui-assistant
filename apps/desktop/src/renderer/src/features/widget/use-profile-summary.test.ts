@@ -12,17 +12,17 @@ beforeEach(() => {
   });
 });
 
-describe("useProfileSummary notes", () => {
-  it("carries the profile's notes and swaps them when the slug changes", async () => {
+describe("useProfileSummary", () => {
+  it("counts the profile's documents and follows a slug change", async () => {
     const { result, rerender } = renderHook(({ slug }) => useProfileSummary(slug), {
       initialProps: { slug: "acme" },
     });
 
     await waitFor(() => expect(result.current).toBeTruthy());
-    expect(result.current?.notes.map((n) => [n.filename, n.content])).toEqual([["a.md", "A"]]);
+    expect(result.current).toMatchObject({ name: "Acme", documents: 1 });
 
     rerender({ slug: "beta" });
     await waitFor(() => expect(result.current?.name).toBe("Beta"));
-    expect(result.current?.notes.map((n) => [n.filename, n.content])).toEqual([["b.md", "B"]]);
+    expect(result.current).toMatchObject({ name: "Beta", documents: 1 });
   });
 });

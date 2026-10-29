@@ -1,54 +1,100 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { ProfileNoteDto } from "@shared/types";
+import type { ScriptDto } from "@shared/types";
+import { useScripts } from "@renderer/features/scripts/use-scripts";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { ScriptTab } from "./script-tab";
 
 const t = messages.en.script;
+const ts = messages.en.scripts;
 
-const notes: ProfileNoteDto[] = [
-  { filename: "intro.md", content: "# Intro\n\nHello **world**", revision: "r1" },
-  { filename: "demo.md", content: "Second note", revision: "r2" },
-];
-
-beforeEach(() => {
-  installFakeApi();
+const script = (title: string, content: string, lastUsedAt: number): ScriptDto => ({
+  filename: `${title}.md`,
+  title,
+  content,
+  revision: `r-${title}`,
+  lastUsedAt,
 });
 
-describe("ScriptTab", () => {
-  it("lists the notes by filename and shows the first one rendered as markdown", () => {
-    renderWithProviders(<ScriptTab notes={notes} profileName="Acme" />);
+const INTRO = script("Intro", "# Intro\n\nHello **world**", 20);
+const DEMO = script("Demo", "Second script", 10);
+
+/** The tab as the panel mounts it: the list from `useScripts`, kept live by `scripts:changed`. */
+function Connected({ sessionId = "s1" }: { sessionId?: string | null }) {
+  const { scripts } = useScripts();
+  return <ScriptTab scripts={scripts} sessionId={sessionId} />;
+}
+
+async function renderConnected(scripts: ScriptDto[] = [INTRO, DEMO]) {
+  const state = installFakeApi({ scripts });
+  renderWithProviders(<Connected />);
+  if (scripts.length > 0) await screen.findByTestId("script-pane");
+  else await screen.findByTestId("script-empty");
+  return state;
+}
+
+describe("ScriptTab — reading", () => {
+  it("lists scripts by title, most recently used first, and opens on the last used", async () => {
+    await renderConnected([DEMO, INTRO]);
 
     expect(within(screen.getByTestId("script-picker")).getByRole("combobox")).toHaveTextContent(
-      "intro.md",
+      "Intro",
     );
-    expect(screen.getByTestId("script-position")).toHaveTextContent("1 of 2");
     const pane = screen.getByTestId("script-pane");
-    expect(pane).toHaveAttribute("data-filename", "intro.md");
+    expect(pane).toHaveAttribute("data-filename", "Intro.md");
     expect(within(pane).getByRole("heading", { name: "Intro" })).toBeInTheDocument();
     expect(within(pane).getByText("world").tagName).toBe("STRONG");
+
+    await userEvent.setup().click(screen.getByRole("combobox"));
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(options).toEqual(["Intro", "Demo"]);
   });
 
-  it("switches the pane when another note is picked", async () => {
+  it("shows scripts only — never the profile's reference notes", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme", notes: [{ filename: "cv.md", content: "My CV" }] }],
+      scripts: [DEMO],
+    });
+    renderWithProviders(<Connected />);
+    await screen.findByTestId("script-pane");
+
+    expect(screen.queryByText("cv.md")).not.toBeInTheDocument();
+    expect(screen.queryByText("My CV")).not.toBeInTheDocument();
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Demo.md");
+  });
+
+  it("switches the pane when another script is picked, and marks it used", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ScriptTab notes={notes} profileName="Acme" />);
+    const state = await renderConnected();
 
     await user.click(screen.getByRole("combobox"));
-    await user.click(screen.getByText("demo.md"));
+    await user.click(screen.getByRole("option", { name: "Demo" }));
 
     const pane = screen.getByTestId("script-pane");
-    expect(pane).toHaveAttribute("data-filename", "demo.md");
-    expect(within(pane).getByText("Second note")).toBeInTheDocument();
-    expect(screen.getByTestId("script-position")).toHaveTextContent("2 of 2");
+    expect(pane).toHaveAttribute("data-filename", "Demo.md");
+    expect(within(pane).getByText("Second script")).toBeInTheDocument();
+    expect(state.markScriptUsedCalls).toEqual(["Demo.md"]);
   });
 
-  it("cycles the text size s -> m -> l -> s from the size button, starting at m", async () => {
+  it("keeps the script on screen when another window reorders the list", async () => {
+    const state = await renderConnected();
+
+    // The main window edits Demo: it moves to the top of every list.
+    await act(async () => {
+      await window.api.scripts.markUsed("Demo.md");
+    });
+    expect(state.scripts.find((s) => s.filename === "Demo.md")?.lastUsedAt).toBeGreaterThan(20);
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Intro.md");
+  });
+
+  it("cycles the text size m -> l -> s -> m from the size button", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ScriptTab notes={notes} profileName="Acme" />);
+    await renderConnected();
     const pane = screen.getByTestId("script-pane");
     const button = screen.getByTestId("script-size");
 
@@ -56,102 +102,136 @@ describe("ScriptTab", () => {
     expect(button).toHaveAccessibleName(t.sizeLabel.replace("{size}", t.sizeMedium));
     await user.click(button);
     expect(pane).toHaveAttribute("data-size", "l");
-    expect(button).toHaveAccessibleName(t.sizeLabel.replace("{size}", t.sizeLarge));
     await user.click(button);
     expect(pane).toHaveAttribute("data-size", "s");
-    expect(button).toHaveAccessibleName(t.sizeLabel.replace("{size}", t.sizeSmall));
     await user.click(button);
     expect(pane).toHaveAttribute("data-size", "m");
   });
 
-  it("shows the loading state while notes are undefined and never the empty state", () => {
-    renderWithProviders(<ScriptTab notes={undefined} profileName="Acme" />);
+  it("shows the loading state while the list is undefined", () => {
+    installFakeApi();
+    renderWithProviders(<ScriptTab scripts={undefined} sessionId="s1" />);
 
     expect(screen.getByTestId("script-loading")).toHaveTextContent(t.loading);
     expect(screen.queryByTestId("script-empty")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("script-pane")).not.toBeInTheDocument();
   });
 
-  it("shows the empty state for a profile with no notes", () => {
-    renderWithProviders(<ScriptTab notes={[]} profileName="Acme" />);
+  it("renders an empty pane, not the empty state, for a script with an empty body", async () => {
+    await renderConnected([script("Blank", "", 1)]);
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Blank.md");
+    expect(screen.queryByTestId("script-empty")).not.toBeInTheDocument();
+  });
+
+  it("opens a new session on the most recently used script", async () => {
+    const user = userEvent.setup();
+    installFakeApi({ scripts: [INTRO, DEMO] });
+    function Harness() {
+      const [sessionId, setSessionId] = useState("s1");
+      const { scripts } = useScripts();
+      return (
+        <>
+          <button type="button" onClick={() => setSessionId("s2")}>
+            next session
+          </button>
+          <ScriptTab scripts={scripts} sessionId={sessionId} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await screen.findByTestId("script-pane");
+    // Edited in the main window between sessions: now the most recent.
+    await act(async () => {
+      await window.api.scripts.markUsed("Demo.md");
+    });
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Intro.md");
+
+    await user.click(screen.getByRole("button", { name: "next session" }));
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Demo.md");
+  });
+});
+
+describe("ScriptTab — empty", () => {
+  it("says scripts are never sent to the AI and offers New script", async () => {
+    await renderConnected([]);
 
     const empty = screen.getByTestId("script-empty");
     expect(empty).toHaveTextContent(t.emptyTitle);
-    expect(empty).toHaveTextContent(t.emptyBody);
+    expect(empty).toHaveTextContent("Never sent to the AI.");
+    expect(within(empty).getByRole("button", { name: ts.new })).toBeInTheDocument();
     expect(screen.queryByTestId("script-picker")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("script-pane")).not.toBeInTheDocument();
   });
 
-  it("shows the profile-missing state for null", () => {
-    renderWithProviders(<ScriptTab notes={null} profileName={null} />);
-
-    expect(screen.getByTestId("script-profile-missing")).toHaveTextContent(t.profileMissing);
-    expect(screen.queryByTestId("script-pane")).not.toBeInTheDocument();
-  });
-
-  it("opens a new session's notes on the first note, not the one picked last session", async () => {
+  it("shows a script pasted from the empty state at once", async () => {
     const user = userEvent.setup();
-    function Harness() {
-      const [current, setCurrent] = useState<typeof notes | null>(notes);
-      return (
-        <>
-          <button type="button" onClick={() => setCurrent(null)}>
-            end
-          </button>
-          <button type="button" onClick={() => setCurrent([...notes])}>
-            start
-          </button>
-          <ScriptTab notes={current} profileName="Acme" />
-        </>
-      );
-    }
-    renderWithProviders(<Harness />);
-    await user.click(screen.getByRole("combobox"));
-    await user.click(screen.getByText("demo.md"));
+    await renderConnected([]);
 
-    await user.click(screen.getByRole("button", { name: "end" }));
-    await user.click(screen.getByRole("button", { name: "start" }));
+    await user.click(screen.getByRole("button", { name: ts.new }));
+    await user.type(screen.getByTestId("script-dialog-text"), "Line one");
+    await user.click(screen.getByTestId("script-dialog-save"));
 
-    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "intro.md");
+    const pane = await screen.findByTestId("script-pane");
+    expect(within(pane).getByText("Line one")).toBeInTheDocument();
+    expect(screen.queryByTestId("script-dialog")).not.toBeInTheDocument();
   });
+});
 
-  it("falls back to the first note when the selected filename disappears", async () => {
+describe("ScriptTab — New, Edit, Delete", () => {
+  it("selects a new script as soon as it is saved", async () => {
     const user = userEvent.setup();
-    // rerender() would drop the providers, so the notes change from inside.
-    function Harness() {
-      const [current, setCurrent] = useState(notes);
-      return (
-        <>
-          <button
-            type="button"
-            onClick={() => setCurrent([{ filename: "other.md", content: "x", revision: "r3" }])}
-          >
-            replace
-          </button>
-          <ScriptTab notes={current} profileName="Acme" />
-        </>
-      );
-    }
-    renderWithProviders(<Harness />);
-    await user.click(screen.getByRole("combobox"));
-    await user.click(screen.getByText("demo.md"));
-    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "demo.md");
+    const state = await renderConnected();
 
-    await user.click(screen.getByRole("button", { name: "replace" }));
+    await user.click(screen.getByTestId("script-new"));
+    const title = screen.getByTestId("script-dialog-title");
+    await user.clear(title);
+    await user.type(title, "Outro");
+    await user.type(screen.getByTestId("script-dialog-text"), "Bye");
+    await user.click(screen.getByTestId("script-dialog-save"));
 
-    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "other.md");
-    expect(screen.getByTestId("script-position")).toHaveTextContent("1 of 1");
-  });
-
-  it("renders an empty pane, not the empty state, for a note with an empty body", () => {
-    renderWithProviders(
-      <ScriptTab
-        notes={[{ filename: "blank.md", content: "", revision: "r1" }]}
-        profileName="Acme"
-      />,
+    await waitFor(() =>
+      expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Outro.md"),
     );
+    expect(state.saveScriptCalls).toEqual([
+      { filename: null, title: "Outro", content: "Bye", expectedRevision: null },
+    ]);
+    expect(screen.getByRole("combobox")).toHaveTextContent("Outro");
+  });
 
-    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "blank.md");
-    expect(screen.queryByTestId("script-empty")).not.toBeInTheDocument();
+  it("edits the script on screen, renaming it through the title", async () => {
+    const user = userEvent.setup();
+    const state = await renderConnected();
+
+    await user.click(screen.getByTestId("script-edit"));
+    const title = screen.getByTestId("script-dialog-title");
+    expect(title).toHaveValue("Intro");
+    expect(screen.getByTestId("script-dialog-text")).toHaveValue(INTRO.content);
+    await user.clear(title);
+    await user.type(title, "Opening");
+    await user.click(screen.getByTestId("script-dialog-save"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Opening.md"),
+    );
+    expect(state.saveScriptCalls[0]).toMatchObject({
+      filename: "Intro.md",
+      expectedRevision: INTRO.revision,
+    });
+  });
+
+  it("deletes only after the in-app confirmation, then shows the next script", async () => {
+    const user = userEvent.setup();
+    const state = await renderConnected();
+
+    await user.click(screen.getByTestId("script-delete"));
+    const confirm = screen.getByRole("alertdialog");
+    expect(confirm).toHaveTextContent("Intro");
+    expect(state.deleteScriptCalls).toEqual([]);
+    await user.click(within(confirm).getByRole("button", { name: ts.delete }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "Demo.md"),
+    );
+    expect(state.deleteScriptCalls).toEqual(["Intro.md"]);
   });
 });

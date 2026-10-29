@@ -23,7 +23,7 @@ import {
 } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
-import { PANEL_TABS, type PanelTab, type ProfileNoteDto, type SessionEvent } from "@shared/types";
+import { PANEL_TABS, type PanelTab, type ScriptDto, type SessionEvent } from "@shared/types";
 import { ScriptTab } from "@renderer/features/script/script-tab";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
@@ -70,8 +70,10 @@ export interface PanelProps {
   checklist: SessionChecklist | null;
   /** The session profile's name, shown beside the checklist's title. */
   profileName: string | null;
-  /** The session profile's notes: `undefined` while loading, `null` when the profile is missing. */
-  notes: ProfileNoteDto[] | null | undefined;
+  /** Every script, most recently used first (ADR-0090); `undefined` while loading. */
+  scripts: ScriptDto[] | undefined;
+  /** The running session, so the Script tab opens each new one on the last-used script. */
+  sessionId: string | null;
   onToggleChecklistItem(itemId: string): void;
   onAddChecklistItem(text: string): void;
 }
@@ -230,7 +232,7 @@ export function Panel(props: PanelProps) {
     if (tab === "answers") return String(askCount);
     if (tab === "checklist" && props.checklist)
       return `${props.checklist.done}/${props.checklist.total}`;
-    if (tab === "script" && Array.isArray(props.notes)) return String(props.notes.length);
+    if (tab === "script" && props.scripts) return String(props.scripts.length);
     if (tab === "recaps") return String(recapCount);
     return null;
   };
@@ -342,11 +344,11 @@ export function Panel(props: PanelProps) {
             onToggle={props.onToggleChecklistItem}
           />
         ) : null}
-        {/* Kept mounted while hidden so the reader's note, size and scroll survive a visit to another tab. */}
+        {/* Kept mounted while hidden so the reader's script, size and scroll survive a visit to another tab. */}
         <ScriptTab
           hidden={props.tab !== "script"}
-          notes={props.notes}
-          profileName={props.profileName}
+          scripts={props.scripts}
+          sessionId={props.sessionId}
         />
       </div>
 

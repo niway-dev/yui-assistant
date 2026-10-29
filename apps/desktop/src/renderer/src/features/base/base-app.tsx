@@ -6,6 +6,8 @@ import { useSessionHistory } from "@renderer/features/history/use-session-histor
 import { HomePage } from "@renderer/features/home/home-page";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { ProfilesPage } from "@renderer/features/profiles/profiles-page";
+import { ScriptsPage } from "@renderer/features/scripts/scripts-page";
+import { useScripts } from "@renderer/features/scripts/use-scripts";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { SettingsPage, type SettingsSection } from "@renderer/features/settings/settings-page";
 import { ShareVisibilityIndicator } from "@renderer/features/share-visibility/share-visibility-indicator";
@@ -13,7 +15,7 @@ import { Sidebar } from "./sidebar";
 import styles from "./base.module.css";
 
 /** Every page the sidebar offers, in the order it lists them. */
-export const BASE_PAGES = ["home", "profiles", "history", "settings"] as const;
+export const BASE_PAGES = ["home", "profiles", "scripts", "history", "settings"] as const;
 export type BasePage = (typeof BASE_PAGES)[number];
 
 /**
@@ -23,6 +25,7 @@ export type BasePage = (typeof BASE_PAGES)[number];
 const TOP_BAR_EYEBROW: Record<BasePage, MessageKey> = {
   home: "home.eyebrow",
   profiles: "nav.profiles",
+  scripts: "nav.scripts",
   history: "nav.history",
   settings: "settings.title",
 };
@@ -61,6 +64,7 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const { profiles, refresh: refreshProfiles } = useProfiles();
   const { sessions } = useSessionHistory();
+  const { scripts } = useScripts();
   // The setup wizard finished with a destination: Home, with its new profile
   // or the quick call selected. Home applies the selection and clears it;
   // this only brings Home up and refreshes the sidebar's profile count.
@@ -97,7 +101,11 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
       <Sidebar
         page={page}
         onNavigate={navigate}
-        counts={{ profiles: profiles.length, history: sessions.length }}
+        counts={{
+          profiles: profiles.length,
+          scripts: scripts?.length ?? 0,
+          history: sessions.length,
+        }}
       />
       <div className={styles.column}>
         {/* The Home v2 design's 42px top bar: the page's eyebrow and the share
@@ -117,6 +125,8 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
             />
           ) : page === "history" ? (
             <HistoryPage initialSessionId={historySessionId} />
+          ) : page === "scripts" ? (
+            <ScriptsPage />
           ) : page === "settings" ? (
             <SettingsPage onReplayOnboarding={onReplayOnboarding} focusSection={settingsSection} />
           ) : (

@@ -90,6 +90,15 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both",
         checklistText: "- Ask about budget\n- Confirm timeline\n\n",
       },
     ],
+    // App-wide, not the profile's (ADR-0090): three scripts against two notes,
+    // so a count read from the wrong place shows.
+    scripts: ["One", "Two", "Three"].map((title, index) => ({
+      filename: `${title}.md`,
+      title,
+      content: title,
+      revision: `r${index}`,
+      lastUsedAt: index,
+    })),
     currentSession: sessionFor(audioMode, kind),
   });
 }
@@ -146,7 +155,7 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
-    expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveTextContent("3");
     expect(
       screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }),
     ).toBeInTheDocument();
@@ -226,10 +235,25 @@ describe("Widget — slim", () => {
 });
 
 describe("Widget — slim Script button", () => {
-  it("shows a dash when the profile has no notes", async () => {
+  it("counts scripts, not the profile's notes", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveTextContent("3"),
+    );
+  });
+
+  it("shows a dash when there are no scripts, even with profile notes", async () => {
     installFakeApi({
       displays: [DISPLAY],
-      profiles: [{ name: "Acme — renewal call", notes: [], checklistText: "" }],
+      profiles: [
+        {
+          name: "Acme — renewal call",
+          notes: [{ filename: "cv.md", content: "x" }],
+          checklistText: "",
+        },
+      ],
       currentSession: sessionFor(),
     });
     await renderWidget(widgetProps({ state: "collapsed" }));
@@ -429,16 +453,16 @@ describe("Widget — the checklist row", () => {
 });
 
 describe("Widget — the Script row", () => {
-  it("shows the label and the note count", async () => {
+  it("shows the label and the script count", async () => {
     installSessionApi();
     await renderWidget(widgetProps());
 
     const row = screen.getByTestId("widget-script");
     expect(row).toHaveTextContent(t.script);
-    expect(row).toHaveTextContent("2");
+    await waitFor(() => expect(row).toHaveTextContent("3"));
   });
 
-  it("says it is empty when the profile has no notes", async () => {
+  it("says it is empty when there are no scripts", async () => {
     installFakeApi({
       displays: [DISPLAY],
       profiles: [{ name: "Acme — renewal call", notes: [], checklistText: "" }],
