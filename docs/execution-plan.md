@@ -18,6 +18,10 @@ template's Todo example, so this plan's ADRs start at 0002).
 
 A desktop overlay for live conversations — meetings and interviews — that acts as a **memory assistant, not a teleprompter**. It listens, watches and accumulates context quietly, and answers only when the user asks for it with a shortcut.
 
+> **Amplified 2026-10-29** by [ADR 0088](adr/0088-solo-sessions-are-a-session-kind.md) (design, not built): in a
+> **solo session** (the person alone, microphone only) Yui also holds the person's own script and
+> answers their own spoken questions when asked. It still never speaks unasked.
+
 The product has four capabilities, and they are the reason the project exists:
 
 1. **Prior material** — your notes, CV, figures and past decisions surface when they apply.
