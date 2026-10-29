@@ -698,6 +698,8 @@
     "actionsLabel": "Acciones rápidas",
     "assistMe": "Ayúdame",
     "assistMeTitle": "Responde lo que acaban de preguntarte, con la conversación y tu perfil. No captura la pantalla.",
+    "helpMe": "Ayúdame",
+    "helpMeTitle": "Responde la pregunta que acabas de hacerte, o ayuda con lo que buscabas, a partir de lo que dijiste y tu perfil. No se toma captura.",
     "analyzeScreen": "Analizar pantalla",
     "analyzeScreenTitle": "Captura la pantalla ahora y resuelve lo que muestra. Escribe antes para añadir intención.",
     "modelChip": "Modelo · {model}",

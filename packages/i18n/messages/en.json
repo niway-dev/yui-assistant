@@ -698,6 +698,8 @@
     "actionsLabel": "Quick actions",
     "assistMe": "Assist me",
     "assistMeTitle": "Answer what the other person just asked, from the conversation and your profile. No screenshot is taken.",
+    "helpMe": "Help me",
+    "helpMeTitle": "Answer the question you just asked yourself, or help with what you were reaching for, from what you said and your profile. No screenshot is taken.",
     "analyzeScreen": "Analyze screen",
     "analyzeScreenTitle": "Capture the screen now and solve what is on it. Type first to add intent.",
     "modelChip": "Model · {model}",
