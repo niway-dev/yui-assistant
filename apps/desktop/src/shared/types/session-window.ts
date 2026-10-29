@@ -58,8 +58,8 @@ export function isRailSide(value: unknown): value is RailSide {
   return (RAIL_SIDES as readonly unknown[]).includes(value);
 }
 
-/** Left to right, as the panel header shows them (spec "The panel"). Shared because the rail asks main to open the panel on one of them. */
-export const PANEL_TABS = ["answers", "thread", "checklist", "recaps"] as const;
+/** Left to right, as the panel header shows its five tabs (spec "The panel"). Shared because the rail asks main to open the panel on one of them. */
+export const PANEL_TABS = ["answers", "thread", "checklist", "script", "recaps"] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 export function isPanelTab(value: unknown): value is PanelTab {

@@ -102,8 +102,11 @@ describe("panel IPC", () => {
     await show({}, "checklist");
     expect(showTab).toHaveBeenCalledWith("checklist");
 
+    await show({}, "script");
+    expect(showTab).toHaveBeenCalledWith("script");
+
     expect(() => show({}, "settings")).toThrow(/panel tab/);
-    expect(showTab).toHaveBeenCalledTimes(1);
+    expect(showTab).toHaveBeenCalledTimes(2);
   });
 
   it("remembers the tab the panel reports, broadcasts changes only, and answers reads", async () => {
