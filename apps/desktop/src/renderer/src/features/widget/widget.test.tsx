@@ -1509,6 +1509,13 @@ describe("Widget — a solo session (ADR-0088)", () => {
     expect(screen.queryByRole("meter", { name: t.call })).not.toBeInTheDocument();
   });
 
+  it("expanded: the Screenshots from row is still there", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps());
+
+    expect(screen.getByText(t.screenshotsFrom)).toBeInTheDocument();
+  });
+
   it("slim: only the ME mini meter", async () => {
     installSessionApi("microphone", "solo");
     await renderWidget(widgetProps({ state: "collapsed" }));
