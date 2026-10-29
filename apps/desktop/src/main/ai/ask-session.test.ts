@@ -37,6 +37,7 @@ import {
   ASSIST_ME_INSTRUCTION,
   EXPLAIN_INSTRUCTION,
   GENERAL_ASK_NOTE,
+  SOLO_ASSIST_INSTRUCTION,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "./ask-session";
@@ -128,9 +129,11 @@ async function runAskAndCaptureProviderRequest(
     events?: readonly SessionEvent[];
     /** Overrides the app locale `getLocale` reports; defaults to `"en"`. */
     locale?: string;
+    /** When set, the deps report this session kind; absent leaves `getSessionKind` out. */
+    sessionKind?: "call" | "solo";
   },
 ): Promise<{ messages: string[]; systemPrompt: string; notesTool: boolean | undefined }> {
-  const { seedProfile, events = [], locale, ...request } = overrides;
+  const { seedProfile, events = [], locale, sessionKind, ...request } = overrides;
   // Unique per call: a test that runs the same question through two modes
   // would otherwise collide on the slug.
   capturedRequestCount += 1;
@@ -173,6 +176,7 @@ async function runAskAndCaptureProviderRequest(
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
         getSessionDir: () => profilesRoot,
+        ...(sessionKind ? { getSessionKind: () => sessionKind } : {}),
       },
       ASK_ID,
       unaborted(),
@@ -239,6 +243,40 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       question: null,
     });
     expect(explicit.messages.at(-1)).toContain(`## Question\n${ASSIST_ME_INSTRUCTION}`);
+  });
+
+  it("assist-me in a solo session sends the solo instruction and the solo note", async () => {
+    const solo = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      sessionKind: "solo",
+    });
+    expect(solo.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(solo.messages.at(-1)).not.toContain(ASSIST_ME_INSTRUCTION);
+    expect(solo.systemPrompt).toContain("## Session");
+  });
+
+  it("assist-me in a call session is unchanged", async () => {
+    for (const sessionKind of [undefined, "call" as const]) {
+      const call = await runAskAndCaptureProviderRequest({
+        action: "assist-me",
+        question: null,
+        sessionKind,
+      });
+      expect(call.messages.at(-1)).toContain(ASSIST_ME_INSTRUCTION);
+      expect(call.messages.at(-1)).not.toContain(SOLO_ASSIST_INSTRUCTION);
+      expect(call.systemPrompt).not.toContain("## Session");
+    }
+  });
+
+  it("a typed ask in a solo session keeps the typed question and gets the solo note", async () => {
+    const typed = await runAskAndCaptureProviderRequest({
+      action: "ask",
+      question: "what next?",
+      sessionKind: "solo",
+    });
+    expect(typed.messages.at(-1)).toContain("what next?");
+    expect(typed.systemPrompt).toContain("## Session");
   });
 
   /**
