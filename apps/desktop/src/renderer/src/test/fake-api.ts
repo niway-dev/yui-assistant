@@ -48,6 +48,8 @@ import {
   type AskCutoffRequest,
   type AccountSnapshot,
   type MeetingDto,
+  type SaveScriptInput,
+  type ScriptDto,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
@@ -318,6 +320,8 @@ export function installFakeApi(
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
     meetings?: MeetingDto[];
+    /** Seeds `scripts.list()`; listed most recently used first, like main does. */
+    scripts?: ScriptDto[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
     /** Seeds `session.getDigest(sessionId)` per session id — a call's own summary text. */
@@ -446,6 +450,16 @@ export function installFakeApi(
   sessionHistory: SessionSummary[];
   /** The fake's threads, oldest first. */
   meetings: MeetingDto[];
+  /** The fake's scripts; `scripts.list()` answers them most recently used first. */
+  scripts: ScriptDto[];
+  /** Every `scripts.save()` input, in order. */
+  saveScriptCalls: SaveScriptInput[];
+  /** Every filename `scripts.markUsed()` received, in order. */
+  markScriptUsedCalls: string[];
+  /** Every filename `scripts.delete()` deleted, in order. */
+  deleteScriptCalls: string[];
+  /** Publishes a `scripts:changed`-shaped event. */
+  emitScriptsChanged: () => void;
   /** Every `session.assignMeeting()` call, in order. */
   assignMeetingCalls: { sessionIds: string[]; meetingSlug: string | null }[];
   /** Every id list `session.delete()` received, in order. */
@@ -731,6 +745,10 @@ export function installFakeApi(
     resummarizeCalls: [] as string[][],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
     meetings: [...(initial.meetings ?? [])] as MeetingDto[],
+    scripts: [...(initial.scripts ?? [])] as ScriptDto[],
+    saveScriptCalls: [] as SaveScriptInput[],
+    markScriptUsedCalls: [] as string[],
+    deleteScriptCalls: [] as string[],
     assignMeetingCalls: [] as {
       sessionIds: string[];
       meetingSlug: string | null;
@@ -816,6 +834,9 @@ export function installFakeApi(
     },
     emitMeetingsChanged: (): void => {
       for (const listener of meetingsChangedListeners) listener();
+    },
+    emitScriptsChanged: (): void => {
+      for (const listener of scriptsChangedListeners) listener();
     },
     emitSessionChanged: (session: CurrentSession | null): void => {
       state.currentSession = session;
@@ -933,6 +954,22 @@ export function installFakeApi(
   const callRecapStartedListeners = new Set<(sessionId: string) => void>();
   const callRecapFinishedListeners = new Set<(payload: CallRecapFinishedPayload) => void>();
   const meetingsChangedListeners = new Set<() => void>();
+  const scriptsChangedListeners = new Set<() => void>();
+  // A clock past every seeded script, so "used now" always sorts first.
+  let scriptClock = Math.max(0, ...(initial.scripts ?? []).map((script) => script.lastUsedAt));
+  const nextScriptTime = (): number => (scriptClock += 1);
+  /** The same rule as main: `<title>.md`, else `<title> (2).md`…, compared without case. */
+  const freeScriptFilename = (title: string, except?: string): string => {
+    const taken = new Set(
+      state.scripts
+        .filter((script) => script.filename !== except)
+        .map((script) => script.filename.toLowerCase()),
+    );
+    for (let n = 1; ; n += 1) {
+      const candidate = n === 1 ? `${title}.md` : `${title} (${n}).md`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+  };
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
@@ -1662,6 +1699,70 @@ export function installFakeApi(
       onChanged: (listener) => {
         meetingsChangedListeners.add(listener);
         return () => meetingsChangedListeners.delete(listener);
+      },
+    },
+    scripts: {
+      list: async () => [...state.scripts].sort((a, b) => b.lastUsedAt - a.lastUsedAt),
+      get: async (filename: string) =>
+        state.scripts.find((script) => script.filename === filename) ?? null,
+      save: async (input: SaveScriptInput) => {
+        state.saveScriptCalls = [...state.saveScriptCalls, input];
+        const title = input.title.trim();
+        if (title === "") {
+          return { ok: false, error: { kind: "invalid", message: "A script needs a title." } };
+        }
+        const existing =
+          input.filename === null
+            ? undefined
+            : state.scripts.find((script) => script.filename === input.filename);
+        if (input.filename !== null && !existing) {
+          return { ok: false, error: { kind: "not-found", message: "No such script." } };
+        }
+        if (existing && existing.revision !== input.expectedRevision) {
+          return {
+            ok: false,
+            error: { kind: "revision-conflict", message: "This script changed outside the app." },
+            current: existing,
+          };
+        }
+        const filename =
+          existing && `${title}.md` === existing.filename
+            ? existing.filename
+            : freeScriptFilename(title, existing?.filename);
+        const saved: ScriptDto = {
+          filename,
+          title: filename.slice(0, -".md".length),
+          content: input.content,
+          revision: `rev-${nextScriptTime()}`,
+          lastUsedAt: scriptClock,
+        };
+        state.scripts = [
+          ...state.scripts.filter((script) => script.filename !== existing?.filename),
+          saved,
+        ];
+        state.emitScriptsChanged();
+        return { ok: true, value: saved };
+      },
+      delete: async ({ filename, confirmed }) => {
+        if (!confirmed) {
+          return { ok: false, error: { kind: "invalid", message: "Needs confirmation." } };
+        }
+        state.deleteScriptCalls = [...state.deleteScriptCalls, filename];
+        state.scripts = state.scripts.filter((script) => script.filename !== filename);
+        state.emitScriptsChanged();
+        return { ok: true, value: undefined };
+      },
+      markUsed: async (filename: string) => {
+        state.markScriptUsedCalls = [...state.markScriptUsedCalls, filename];
+        const at = nextScriptTime();
+        state.scripts = state.scripts.map((script) =>
+          script.filename === filename ? { ...script, lastUsedAt: at } : script,
+        );
+        state.emitScriptsChanged();
+      },
+      onChanged: (listener) => {
+        scriptsChangedListeners.add(listener);
+        return () => scriptsChangedListeners.delete(listener);
       },
     },
     account: {

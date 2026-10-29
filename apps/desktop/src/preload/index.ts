@@ -334,6 +334,18 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.meetingsChanged, handler);
     },
   },
+  scripts: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.scriptsList),
+    get: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.scriptsGet, filename),
+    save: (input) => ipcRenderer.invoke(IPC_CHANNELS.scriptsSave, input),
+    delete: (input) => ipcRenderer.invoke(IPC_CHANNELS.scriptsDelete, input),
+    markUsed: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.scriptsMarkUsed, filename),
+    onChanged: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.scriptsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.scriptsChanged, handler);
+    },
+  },
   account: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.accountGet),
     startSignIn: () => ipcRenderer.invoke(IPC_CHANNELS.accountStartSignIn),

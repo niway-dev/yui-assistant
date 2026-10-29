@@ -71,6 +71,7 @@ import { buildCallRecapProviderResolver } from "./call-recap/call-recap-provider
 import { CallRecapRunner } from "./call-recap/call-recap-runner";
 import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
+import { registerScriptsIpc } from "./ipc/scripts.ipc";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -587,6 +588,13 @@ async function bootstrap(): Promise<void> {
     meetingsRoot: join(userData, "meetings"),
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
+  });
+
+  // App-wide scripts (ADR-0090): Markdown the person reads during a session,
+  // never sent to the model. A sibling of profiles/, owned by no profile.
+  registerScriptsIpc({
+    scriptsRoot: join(userData, "scripts"),
+    broadcast: broadcastToAllWindows,
   });
 
   // Call replay's transcript corrections (flags and edits) in each stored
