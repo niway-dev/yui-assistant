@@ -1,6 +1,8 @@
 # ADR 0089 — The Script tab reads the profile's reference notes; there is no script document
 
-- **Status:** implemented on `feat/desktop-script-tab` (2026-10-29); not verified live.
+- **Status:** superseded by [ADR 0090](0090-app-wide-markdown-scripts-kept-out-of-the-model.md)
+  (2026-10-29): the Script tab now reads app-wide scripts, not the profile's notes. Was implemented
+  on `feat/desktop-script-tab` (2026-10-29); not verified live.
 - **Date:** 2026-10-29
 - **Spec:** [Solo sessions and the Script tab](../specs/2026-10-29-solo-sessions-and-script-tab-design.md).
 - **Relates to:** [ADR 0088](0088-solo-sessions-are-a-session-kind.md) (the solo kind this tab
@@ -81,3 +83,12 @@ what is in the text legibly, as it already exists".
   material); then script and notes separate.
 - Notes grow large enough that `profiles.get` on tab open is slow in a real session (over about
   50 ms); then a notes-only read channel is added.
+
+## Amendment (2026-10-29)
+
+The second reopen condition above was met: the owner wants a script the model must not read.
+[ADR 0090](0090-app-wide-markdown-scripts-kept-out-of-the-model.md) separates them. The Script tab
+now reads app-wide scripts (`<userData>/scripts/*.md`), which no prompt reads, and offers New,
+Edit and Delete; it no longer shows the profile's `context/*.md` notes. Reference material is
+unchanged and keeps reaching the model. Decision 4 (the composer stays on the tab) and the in-DOM
+picker and size control carry over. The rail's Script row and the tab's badge count scripts.
