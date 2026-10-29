@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { ProfileNoteDto } from "@shared/types";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
@@ -39,9 +39,11 @@ export function ScriptTab({ notes, profileName, hidden }: ScriptTabProps) {
   const current = notes?.find((note) => note.filename === selected) ?? notes?.[0] ?? null;
   const currentFilename = current?.filename;
 
-  // A new snapshot is a new session: positions saved for the last profile's notes no longer apply.
-  useEffect(() => {
+  // A new snapshot is a new session: it opens on its first note, at the top. A layout
+  // effect declared before the restore, so the restore never reads the old offsets.
+  useLayoutEffect(() => {
     scrollTops.current.clear();
+    setSelected(null);
   }, [notes]);
 
   // Restored on showing too: Chromium drops the pane's offset while the tab is display: none.

@@ -89,6 +89,32 @@ describe("ScriptTab", () => {
     expect(screen.queryByTestId("script-pane")).not.toBeInTheDocument();
   });
 
+  it("opens a new session's notes on the first note, not the one picked last session", async () => {
+    const user = userEvent.setup();
+    function Harness() {
+      const [current, setCurrent] = useState<typeof notes | null>(notes);
+      return (
+        <>
+          <button type="button" onClick={() => setCurrent(null)}>
+            end
+          </button>
+          <button type="button" onClick={() => setCurrent([...notes])}>
+            start
+          </button>
+          <ScriptTab notes={current} profileName="Acme" />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    await user.click(screen.getByRole("combobox"));
+    await user.click(screen.getByText("demo.md"));
+
+    await user.click(screen.getByRole("button", { name: "end" }));
+    await user.click(screen.getByRole("button", { name: "start" }));
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-filename", "intro.md");
+  });
+
   it("falls back to the first note when the selected filename disappears", async () => {
     const user = userEvent.setup();
     // rerender() would drop the providers, so the notes change from inside.
