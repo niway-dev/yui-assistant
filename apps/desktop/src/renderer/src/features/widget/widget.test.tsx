@@ -77,7 +77,7 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
 }
 
 /** The session the widget reads its profile, channel mode and display from. */
-function installSessionApi(audioMode: "both" | "microphone" | "system" = "both") {
+function installSessionApi(audioMode: "both" | "microphone" | "system" = "both", kind?: "solo") {
   return installFakeApi({
     displays: [DISPLAY],
     profiles: [
@@ -90,16 +90,17 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
         checklistText: "- Ask about budget\n- Confirm timeline\n\n",
       },
     ],
-    currentSession: sessionFor(audioMode),
+    currentSession: sessionFor(audioMode, kind),
   });
 }
 
-function sessionFor(audioMode: "both" | "microphone" | "system" = "both") {
+function sessionFor(audioMode: "both" | "microphone" | "system" = "both", kind?: "solo") {
   return {
     sessionId: "s1",
     profileSlug: PROFILE_SLUG,
     settings: {
       audioMode,
+      ...(kind ? { kind } : {}),
       captureDisplayId: DISPLAY.id,
       transcriptionMode: "local-parakeet" as const,
       answers: {
@@ -1493,5 +1494,43 @@ describe("Widget — mute microphone", () => {
     expect(props.onToggleMute).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("meter", { name: t.me })).toHaveAttribute("data-muted", "true");
     expect(screen.getByRole("meter", { name: t.call })).not.toHaveAttribute("data-muted");
+  });
+});
+
+describe("Widget — a solo session (ADR-0088)", () => {
+  it("expanded: the audio header reads ME and there is no CALL meter", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps());
+
+    const audio = screen.getByTestId("widget-audio");
+    expect(audio).toHaveTextContent(t.audioChannelsSolo);
+    expect(audio).not.toHaveTextContent(t.audioChannels);
+    expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
+    expect(screen.queryByRole("meter", { name: t.call })).not.toBeInTheDocument();
+  });
+
+  it("slim: only the ME mini meter", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
+    expect(screen.queryByRole("meter", { name: t.call })).not.toBeInTheDocument();
+  });
+
+  it("expanded call: the header and the CALL meter are unchanged", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(screen.getByTestId("widget-audio")).toHaveTextContent(t.audioChannels);
+    expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
+  });
+
+  it("muted: the note drops the call sentence", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps({ micMuted: true }));
+
+    const note = screen.getByTestId("widget-muted-note");
+    expect(note).toHaveTextContent(t.mutedNote);
+    expect(note).not.toHaveTextContent(t.mutedNoteCall);
   });
 });

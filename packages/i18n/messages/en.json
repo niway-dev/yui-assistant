@@ -1058,6 +1058,7 @@
     "chipClickThroughTitle": "Clicks pass through Yui to the app behind it",
     "audio": "Audio",
     "audioChannels": "ME + CALL",
+    "audioChannelsSolo": "ME",
     "micSelectorLabel": "Me · Microphone",
     "micOff": "Off",
     "screenshotsFrom": "Screenshots from",
