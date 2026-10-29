@@ -285,7 +285,9 @@ the file names), "\{n\} of \{m\}", the profile's name, and an "Aa" button that
 cycles the text size medium, large, small (default medium; the button's name
 says the current size). Below it the note renders as markdown through the same
 renderer as answers. The pane scrolls by hand, and each note keeps its own
-scroll position while the panel lives. The composer stays under the tab.
+scroll position for the session. The tab stays mounted while another tab
+shows, so the chosen note, the text size and the scroll survive a visit to
+Thread or Ask Yui; a new session's notes start at the top. The composer stays under the tab.
 
 States: "Loading notes…" while the profile is read; empty, "No notes in this
 profile." with "Add reference material in the profile before the session, and

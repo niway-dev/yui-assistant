@@ -341,9 +341,13 @@ export function Panel(props: PanelProps) {
             profileName={props.profileName}
             onToggle={props.onToggleChecklistItem}
           />
-        ) : (
-          <ScriptTab notes={props.notes} profileName={props.profileName} />
-        )}
+        ) : null}
+        {/* Kept mounted while hidden so the reader's note, size and scroll survive a visit to another tab. */}
+        <ScriptTab
+          hidden={props.tab !== "script"}
+          notes={props.notes}
+          profileName={props.profileName}
+        />
       </div>
 
       <footer className={styles.footer} data-testid="panel-footer">

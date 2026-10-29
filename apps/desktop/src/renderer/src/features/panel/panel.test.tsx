@@ -268,6 +268,26 @@ describe("Panel — header", () => {
     expect(within(footer).queryByTestId("add-reminder")).not.toBeInTheDocument();
   });
 
+  it("keeps the script's scroll position and text size after a visit to another tab", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    await renderPanel();
+    const scriptTab = () => screen.getByRole("tab", { name: new RegExp(`^${t.script}`) });
+
+    await user.click(scriptTab());
+    await user.click(screen.getByTestId("script-size"));
+    const pane = screen.getByTestId("script-pane");
+    pane.scrollTop = 240;
+    pane.dispatchEvent(new Event("scroll"));
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.thread}`) }));
+    expect(screen.getByTestId("script-tab")).not.toBeVisible();
+    await user.click(scriptTab());
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-size", "l");
+    expect(screen.getByTestId("script-pane").scrollTop).toBe(240);
+  });
+
   it("has a Recaps tab, badged with the recap count", async () => {
     installPanelApi();
     await renderPanel({

@@ -12,6 +12,8 @@ export interface ScriptTabProps {
   /** `undefined` while the snapshot loads; `null` when the profile does not resolve. */
   notes: ProfileNoteDto[] | null | undefined;
   profileName: string | null;
+  /** Hidden rather than unmounted while another tab shows, so reading state survives. */
+  hidden?: boolean;
 }
 
 const NEXT_SIZE: Record<ScriptSize, ScriptSize> = { m: "l", l: "s", s: "m" };
@@ -24,9 +26,10 @@ const SIZE_KEY = {
 /**
  * The Script view: the profile's reference notes, one at a time, in reading
  * type. A picker chooses the note; the size button cycles medium, large,
- * small. Each note keeps its own scroll position while you switch between them.
+ * small. Each note keeps its own scroll position while the session's notes stay
+ * the same, including across visits to other tabs.
  */
-export function ScriptTab({ notes, profileName }: ScriptTabProps) {
+export function ScriptTab({ notes, profileName, hidden }: ScriptTabProps) {
   const t = useTranslations();
   const [selected, setSelected] = useState<string | null>(null);
   const [size, setSize] = useState<ScriptSize>("m");
@@ -36,6 +39,11 @@ export function ScriptTab({ notes, profileName }: ScriptTabProps) {
   const current = notes?.find((note) => note.filename === selected) ?? notes?.[0] ?? null;
   const currentFilename = current?.filename;
 
+  // A new snapshot is a new session: positions saved for the last profile's notes no longer apply.
+  useEffect(() => {
+    scrollTops.current.clear();
+  }, [notes]);
+
   useEffect(() => {
     if (currentFilename === undefined || !paneRef.current) return;
     paneRef.current.scrollTop = scrollTops.current.get(currentFilename) ?? 0;
@@ -43,7 +51,7 @@ export function ScriptTab({ notes, profileName }: ScriptTabProps) {
 
   if (notes === undefined) {
     return (
-      <div className={styles.view} data-testid="script-tab">
+      <div className={styles.view} data-testid="script-tab" hidden={hidden}>
         <p className={styles.state} data-testid="script-loading">
           {t("script.loading")}
         </p>
@@ -52,7 +60,7 @@ export function ScriptTab({ notes, profileName }: ScriptTabProps) {
   }
   if (notes === null) {
     return (
-      <div className={styles.view} data-testid="script-tab">
+      <div className={styles.view} data-testid="script-tab" hidden={hidden}>
         <p className={styles.state} data-testid="script-profile-missing">
           {t("script.profileMissing")}
         </p>
@@ -61,7 +69,7 @@ export function ScriptTab({ notes, profileName }: ScriptTabProps) {
   }
   if (current === null) {
     return (
-      <div className={styles.view} data-testid="script-tab">
+      <div className={styles.view} data-testid="script-tab" hidden={hidden}>
         <div className={styles.state} data-testid="script-empty">
           <p className={styles.stateTitle}>{t("script.emptyTitle")}</p>
           <p className={styles.stateBody}>{t("script.emptyBody")}</p>
@@ -73,7 +81,7 @@ export function ScriptTab({ notes, profileName }: ScriptTabProps) {
   const index = notes.indexOf(current) + 1;
 
   return (
-    <div className={styles.view} data-testid="script-tab">
+    <div className={styles.view} data-testid="script-tab" hidden={hidden}>
       <header className={styles.header}>
         <div className={styles.picker} data-testid="script-picker">
           <Select
