@@ -1,6 +1,6 @@
 ---
 title: "The panel: Ask, thread, checklist, recaps"
-description: The panel window during a session — its four tabs, the Ask composer and every action (Ask, Assist me, Analyze screen, Explain, Recap), what each one sends and records, the streaming and failure states, the live thread, the checklist and screenshots.
+description: The panel window during a session — its five tabs, the Ask composer and every action (Ask, Assist me, Analyze screen, Explain, Recap), what each one sends and records, the streaming and failure states, the live thread, the checklist and screenshots.
 ---
 
 The panel (`?surface=panel`, `features/panel-surface/panel-surface.tsx` →
@@ -12,8 +12,9 @@ session start and toggled from the rail, the `togglePanel` shortcut
 
 ## Layout
 
-- **Header:** a drag grip; four tabs with icons and badges — "Ask Yui" (count
-  of answers), "Thread", "Checklist" ("done/total"), "Recaps" (count);
+- **Header:** a drag grip; five tabs with icons and badges — "Ask Yui" (count
+  of answers), "Thread", "Checklist" ("done/total"), "Script" (note count),
+  "Recaps" (count);
   an icon-only button named "Dock beside the rail" (accessible name, no
   tooltip) when the panel was moved by hand; while hidden, the share
   indicator chip ("Hidden"; status only, ADR-0066); a collapse button ("Hide
@@ -122,6 +123,11 @@ Controls:
   asked, from the conversation and your profile. No screenshot is taken."),
   **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
   first to add intent."), **"Recap"**.
+- In a **solo session** (ADR-0088; implemented, not verified live) the first
+  quick action and the primary button, when the input is empty, read **"Help me"**
+  (description "Answer the question you just asked yourself, or help with what you
+  were reaching for, from what you said and your profile. No screenshot is
+  taken."). It is the same `assist-me` action and the same shortcuts.
 - At the end of that row, the model chip **"Model · \{model\}"**: the model the
   next Ask requests first, from the session's settings and profile
   (`features/models/use-session-answer-model.ts`, the same resolver as the rail).
@@ -168,6 +174,13 @@ checklist — cacheable across asks) and a **volatile suffix** (transcript,
 image, question) (`payload.ts`). A context ask also registers a
 `searchProfileNotes` tool so the model can look up notes; a request the policy
 excludes material from gets no tool.
+
+In a solo session the `assist-me` row is unchanged except for its question
+slot: the instruction is `SOLO_ASSIST_INSTRUCTION` (the person's own last
+question or thought) instead of `ASSIST_ME_INSTRUCTION`, and the stable prefix
+carries a `## Session` note (`SOLO_SESSION_NOTE`) after the core text and before the
+profile instructions. A typed `ask` keeps its question and gets the same note.
+Every other row, the bounded transcript and the cutoff are unchanged.
 
 ### Lifecycle of one Ask
 
@@ -276,6 +289,29 @@ reminders get `s-<uuid>` and source `session`. Ticks and reminders **never**
 write back to the profile. Every change is broadcast to all windows, so the
 rail's count and badge follow.
 
+## Script tab
+
+`features/script/script-tab.tsx`. The profile's reference notes, one at a time,
+in reading type. Header: a note picker (an in-DOM select named "Note", listing
+the file names), "\{n\} of \{m\}", the profile's name, and an "Aa" button that
+cycles the text size medium, large, small (default medium; the button's name
+says the current size). Below it the note renders as markdown through the same
+renderer as answers. The pane scrolls by hand, and each note keeps its own
+scroll position for the session. The tab stays mounted while another tab
+shows, so the chosen note, the text size and the scroll survive a visit to
+Thread or Ask Yui; a new session's notes start at the top. The composer stays under the tab.
+
+States: "Loading notes…" while the profile is read; empty, "No notes in this
+profile." with "Add reference material in the profile before the session, and
+read it here."; and "This profile is no longer on disk." when the profile does
+not resolve.
+
+Data: `profiles.get` (the same snapshot the rail's profile line reads), once
+per session. A note edited by hand on disk shows from the next session. It
+writes nothing. See [ADR-0089](/adr/0089-the-script-tab-reads-the-profile-notes/).
+
+Not verified live.
+
 ## Recaps tab
 
 `features/panel/recaps-tab.tsx`. Every `recap` event, newest first: a one-line
@@ -309,7 +345,7 @@ capture-failed message.
 
 Reads: `thread:get-events` once, then `thread:event-appended`;
 `session:changed`; `transcription:state-changed`; `checklist:get` and
-`checklist:changed`; `panel:get-moved`; `ask:chunk` for its own run;
+`checklist:changed`; `profiles:get` for the Script tab's notes; `panel:get-moved`; `ask:chunk` for its own run;
 `thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 
 Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,

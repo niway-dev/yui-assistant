@@ -10,6 +10,7 @@ import {
   IPC_CHANNELS,
   callAudioMs,
   llmCatalogEntry,
+  sessionKindOf,
   SESSION_ENDED_CARD_MS,
   type AppSurface,
   type AnswerPreferences,
@@ -710,6 +711,7 @@ async function bootstrap(): Promise<void> {
       },
       getLocale: () => settings.get().locale,
       getSessionDir: () => sessionManager.getSessionDir(),
+      getSessionKind: () => sessionKindOf(sessionManager.getCurrentSession()?.settings),
     },
     transcription: {
       ipc: transcriptionIpc,

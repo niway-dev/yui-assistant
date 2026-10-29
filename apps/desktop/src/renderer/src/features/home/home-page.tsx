@@ -20,6 +20,7 @@ import {
   type CaptureDisplayOption,
   QUICK_CALL_NAME,
   QUICK_CALL_SLUG,
+  type SessionKind,
   sessionAnswers,
   transcriptionOptionFor,
 } from "@shared/types";
@@ -192,6 +193,8 @@ export function HomePage({
   const [confirmingVisibleStart, setConfirmingVisibleStart] = useState(false);
   // The call the visible-start question is about when it came from Continue (ADR-0083), not Start.
   const [pendingContinue, setPendingContinue] = useState<string | null>(null);
+  // The kind a start waiting on the visible-start dialog will run with.
+  const [pendingKind, setPendingKind] = useState<SessionKind>("call");
   const [refusal, setRefusal] = useState<string | null>(null);
   const draft = useSessionDraft();
 
@@ -357,45 +360,50 @@ export function HomePage({
   const canStart =
     !profilesLoading && (isQuick || !!draft.profileSlug) && !starting && startBlockedKey === null;
 
-  const handleStart = useCallback(async (): Promise<void> => {
-    if (!canStart) return;
-    // A mode no engine implements (`gemini-live`) never starts a session —
-    // main refuses it too; this says why before the round trip.
-    if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
-      setRefusal(t("home.transcriptNotBuiltRefusal"));
-      return;
-    }
-    setRefusal(null);
-    setStarting(true);
-    try {
-      let slug = draft.profileSlug;
-      if (isQuick) {
-        // The reserved empty profile a quick call runs on (`QUICK_CALL_SLUG`):
-        // created on first use, and an already-existing one is exactly what we want.
-        const created = await createProfile({ name: QUICK_CALL_NAME });
-        if (!created.ok && created.error.kind !== "collision") {
-          setRefusal(t("home.quickCallFailed", { message: created.error.message }));
-          return;
-        }
-        slug = QUICK_CALL_SLUG;
+  const handleStart = useCallback(
+    async (kind: SessionKind = "call"): Promise<void> => {
+      if (!canStart) return;
+      // A mode no engine implements (`gemini-live`) never starts a session —
+      // main refuses it too; this says why before the round trip.
+      if (!isImplementedTranscriptionMode(draft.settings.transcriptionMode)) {
+        setRefusal(t("home.transcriptNotBuiltRefusal"));
+        return;
       }
-      await start(slug, {
-        ...draft.settings,
-        captureDisplayId: effectiveDisplayId || null,
-      });
-    } finally {
-      setStarting(false);
-    }
-  }, [
-    canStart,
-    createProfile,
-    draft.profileSlug,
-    draft.settings,
-    effectiveDisplayId,
-    isQuick,
-    start,
-    t,
-  ]);
+      setRefusal(null);
+      setStarting(true);
+      try {
+        let slug = draft.profileSlug;
+        if (isQuick) {
+          // The reserved empty profile a quick call runs on (`QUICK_CALL_SLUG`):
+          // created on first use, and an already-existing one is exactly what we want.
+          const created = await createProfile({ name: QUICK_CALL_NAME });
+          if (!created.ok && created.error.kind !== "collision") {
+            setRefusal(t("home.quickCallFailed", { message: created.error.message }));
+            return;
+          }
+          slug = QUICK_CALL_SLUG;
+        }
+        await start(slug, {
+          ...draft.settings,
+          captureDisplayId: effectiveDisplayId || null,
+          // A call records no kind (absent = call); only solo is written (ADR-0088).
+          ...(kind === "solo" ? { kind } : {}),
+        });
+      } finally {
+        setStarting(false);
+      }
+    },
+    [
+      canStart,
+      createProfile,
+      draft.profileSlug,
+      draft.settings,
+      effectiveDisplayId,
+      isQuick,
+      start,
+      t,
+    ],
+  );
 
   // "Continue <profile>?" (ADR-0083): the last call that ended within 2 h.
   const suggestion = useContinueSuggestion(sessions, currentSession !== null);
@@ -446,30 +454,37 @@ export function HomePage({
   // from its first second, so Home asks first (ADR-0066); hidden, it starts at
   // once. A system that cannot hide at all is not asked: there is no mode to
   // turn off, and every surface already says visible.
-  const requestStart = useCallback((): void => {
-    if (!canStart || confirmingVisibleStart) return;
-    if (captureVisible && canHide) {
-      setConfirmingVisibleStart(true);
-      return;
-    }
-    void handleStart();
-  }, [canStart, confirmingVisibleStart, captureVisible, canHide, handleStart]);
+  const requestStart = useCallback(
+    (kind: SessionKind = "call"): void => {
+      if (!canStart || confirmingVisibleStart) return;
+      if (captureVisible && canHide) {
+        setPendingKind(kind);
+        setConfirmingVisibleStart(true);
+        return;
+      }
+      void handleStart(kind);
+    },
+    [canStart, confirmingVisibleStart, captureVisible, canHide, handleStart],
+  );
 
   // The visible-start question answers for a Continue as well as a Start.
   const proceed = useCallback(
-    (): Promise<void> => (pendingContinue ? handleContinue(pendingContinue) : handleStart()),
-    [pendingContinue, handleContinue, handleStart],
+    (): Promise<void> =>
+      pendingContinue ? handleContinue(pendingContinue) : handleStart(pendingKind),
+    [pendingContinue, pendingKind, handleContinue, handleStart],
   );
 
   const startVisible = useCallback((): void => {
     setConfirmingVisibleStart(false);
     setPendingContinue(null);
+    setPendingKind("call");
     void proceed();
   }, [proceed]);
 
   const hideAndStart = useCallback(async (): Promise<void> => {
     setConfirmingVisibleStart(false);
     setPendingContinue(null);
+    setPendingKind("call");
     await setCaptureVisible(false);
     await proceed();
   }, [proceed, setCaptureVisible]);
@@ -477,6 +492,7 @@ export function HomePage({
   const cancelVisibleStart = useCallback((): void => {
     setConfirmingVisibleStart(false);
     setPendingContinue(null);
+    setPendingKind("call");
   }, []);
 
   // ⌘⏎ (Ctrl+Enter elsewhere) starts the call from anywhere on Home — the
@@ -494,7 +510,7 @@ export function HomePage({
       event.preventDefault();
       // Never start a call behind the call-audio sheet: it asks first.
       if (callAudioPromptOpen) return;
-      requestStart();
+      requestStart("call");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -682,6 +698,19 @@ export function HomePage({
               </span>
             </Button>
           )}
+          {/* The person alone, microphone only (ADR-0088). Same readiness gate and
+              visible-in-share question as Start; ⌘⏎ stays on Start. */}
+          <Button
+            type="button"
+            variant="secondary"
+            className={styles.soloButton}
+            data-testid="home-start-solo"
+            disabled={!canStart}
+            onClick={() => requestStart("solo")}
+          >
+            <span className={styles.continueTitle}>{t("home.startSolo")}</span>
+            <span className={styles.continueMeta}>{t("home.startSoloMeta")}</span>
+          </Button>
           {/* The one primary action on the screen, and the only place on this
               page the brand fill appears. */}
           <Button
@@ -691,7 +720,7 @@ export function HomePage({
             disabled={!canStart}
             aria-describedby={startBlockedKey !== null ? "home-start-blocked" : undefined}
             aria-keyshortcuts="Meta+Enter"
-            onClick={requestStart}
+            onClick={() => requestStart("call")}
           >
             <YuiFace className={styles.startFace} size={18} state="idle" />
             {starting ? t("home.starting") : isQuick ? t("home.quickCallStart") : t("home.start")}

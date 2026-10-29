@@ -2,6 +2,8 @@
 
 > **Status:** draft (design PR), Refs NIW2-551. Nothing below is on `main`: no session kind, no
 > Script tab, no solo prompt exists yet. Owner answers recorded 2026-10-29 (see §7).
+>
+> **Script tab (PR 1):** implemented on `feat/desktop-script-tab`, not verified live. **Solo kind (PR 2):** implemented on `feat/desktop-solo-sessions`, not verified live.
 
 ## Summary (one minute)
 

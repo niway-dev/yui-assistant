@@ -261,6 +261,12 @@ export type {
   ProviderStreamEvent,
 } from "./ask";
 export {
+  SESSION_KINDS,
+  isSessionKind,
+  sessionKindOf,
+} from "@invisible-assistant/overlay-core/session-kind";
+export type { SessionKind } from "@invisible-assistant/overlay-core/session-kind";
+export {
   digestAwaitsRetry,
   isSessionSettings,
   readSessionSettings,

@@ -8,7 +8,9 @@ import {
 } from "@invisible-assistant/overlay-core/digest";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import {
+  listSessions,
   readSessionMetadata,
+  sessionKindOf,
   updateSessionMetadata,
   writeSessionDigest,
   type SessionDigestState,
@@ -443,6 +445,28 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
     expect(metadata?.profileSlug).toBe("interview");
     expect(metadata?.endedAt).toBeNull();
+  });
+
+  it("startSession keeps kind solo and its microphone-only audio intact, on the live session and on disk", async () => {
+    // The microphone-only forcing happens in session.ipc.ts (tested there);
+    // the manager must store and return whatever it is given, kind included.
+    const soloSettings: SessionSettings = { ...DEFAULTS, audioMode: "microphone", kind: "solo" };
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+    });
+
+    const { sessionId } = await manager.startSession("interview", soloSettings);
+
+    expect(manager.getCurrentSession()?.settings).toMatchObject({
+      kind: "solo",
+      audioMode: "microphone",
+    });
+    expect((await readStoredSessionSettings(sessionsRoot, sessionId))?.kind).toBe("solo");
+    const listed = (await listSessions(sessionsRoot)).find((s) => s.sessionId === sessionId);
+    expect(sessionKindOf(listed?.settings)).toBe("solo");
   });
 
   it("startSession records the profile's confidential flag on the session, and nothing for a plain or missing profile", async () => {

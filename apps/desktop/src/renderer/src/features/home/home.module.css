@@ -391,7 +391,8 @@
 }
 
 /* "Continue Acme renewal? · Ended 14 min ago" beside Start (ADR-0083). */
-.continueButton {
+.continueButton,
+.soloButton {
   flex: 0 1 auto;
   align-self: center;
   flex-direction: column;

@@ -70,12 +70,14 @@ function widgetProps(overrides: Partial<WidgetProps> = {}): WidgetProps {
     checklist: { done: 3, total: 12 },
     checklistActive: false,
     onShowChecklist: vi.fn(),
+    scriptActive: false,
+    onShowScript: vi.fn(),
     ...overrides,
   };
 }
 
 /** The session the widget reads its profile, channel mode and display from. */
-function installSessionApi(audioMode: "both" | "microphone" | "system" = "both") {
+function installSessionApi(audioMode: "both" | "microphone" | "system" = "both", kind?: "solo") {
   return installFakeApi({
     displays: [DISPLAY],
     profiles: [
@@ -88,23 +90,28 @@ function installSessionApi(audioMode: "both" | "microphone" | "system" = "both")
         checklistText: "- Ask about budget\n- Confirm timeline\n\n",
       },
     ],
-    currentSession: {
-      sessionId: "s1",
-      profileSlug: PROFILE_SLUG,
-      settings: {
-        audioMode,
-        captureDisplayId: DISPLAY.id,
-        transcriptionMode: "local-parakeet",
-        answers: {
-          version: 1,
-          tier: "BYOK",
-          vendor: "GEMINI",
-          modelId: "gemini-3.8-flash",
-          localModelId: "qwen3.5-4b-instruct",
-        },
+    currentSession: sessionFor(audioMode, kind),
+  });
+}
+
+function sessionFor(audioMode: "both" | "microphone" | "system" = "both", kind?: "solo") {
+  return {
+    sessionId: "s1",
+    profileSlug: PROFILE_SLUG,
+    settings: {
+      audioMode,
+      ...(kind ? { kind } : {}),
+      captureDisplayId: DISPLAY.id,
+      transcriptionMode: "local-parakeet" as const,
+      answers: {
+        version: 1 as const,
+        tier: "BYOK" as const,
+        vendor: "GEMINI" as const,
+        modelId: "gemini-3.8-flash",
+        localModelId: "qwen3.5-4b-instruct",
       },
     },
-  });
+  };
 }
 
 /**
@@ -128,7 +135,7 @@ async function renderWidget(props: WidgetProps, captureVisible = false): Promise
 afterEach(() => act(() => captureEngine.stop()));
 
 describe("Widget — slim", () => {
-  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Ask, panel, expand, End", async () => {
+  it("shows exactly the slim stack: grip, status glyph, elapsed, meters, checklist, Script, Ask, panel, expand, End", async () => {
     installSessionApi();
     await renderWidget(widgetProps({ state: "collapsed" }));
 
@@ -139,6 +146,7 @@ describe("Widget — slim", () => {
     expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
     expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveTextContent("3/12");
+    expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveTextContent("2");
     expect(
       screen.getByRole("button", { name: withShortcut(t.askAboutTheCall) }),
     ).toBeInTheDocument();
@@ -214,6 +222,37 @@ describe("Widget — slim", () => {
     await renderWidget(widgetProps({ state: "collapsed", checklistActive: true }));
 
     expect(screen.getByRole("button", { name: t.checklistOpen })).toHaveAttribute("data-active");
+  });
+});
+
+describe("Widget — slim Script button", () => {
+  it("shows a dash when the profile has no notes", async () => {
+    installFakeApi({
+      displays: [DISPLAY],
+      profiles: [{ name: "Acme — renewal call", notes: [], checklistText: "" }],
+      currentSession: sessionFor(),
+    });
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveTextContent("—");
+  });
+
+  it("asks for the Script tab when pressed", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps({ state: "collapsed" });
+    await renderWidget(props);
+
+    await user.click(screen.getByRole("button", { name: t.scriptOpen }));
+
+    expect(props.onShowScript).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlights while the panel is on its Script tab", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ state: "collapsed", scriptActive: true }));
+
+    expect(screen.getByRole("button", { name: t.scriptOpen })).toHaveAttribute("data-active");
   });
 });
 
@@ -386,6 +425,49 @@ describe("Widget — the checklist row", () => {
     await user.click(screen.getByTestId("widget-checklist"));
 
     expect(props.onShowChecklist).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Widget — the Script row", () => {
+  it("shows the label and the note count", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    const row = screen.getByTestId("widget-script");
+    expect(row).toHaveTextContent(t.script);
+    expect(row).toHaveTextContent("2");
+  });
+
+  it("says it is empty when the profile has no notes", async () => {
+    installFakeApi({
+      displays: [DISPLAY],
+      profiles: [{ name: "Acme — renewal call", notes: [], checklistText: "" }],
+      currentSession: sessionFor(),
+    });
+    await renderWidget(widgetProps());
+
+    expect(screen.getByTestId("widget-script")).toHaveTextContent(t.scriptEmpty);
+  });
+
+  it("highlights only while the panel is on its Script tab", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps({ scriptActive: false }));
+    expect(screen.getByTestId("widget-script")).not.toHaveAttribute("data-active");
+
+    cleanup();
+    await renderWidget(widgetProps({ scriptActive: true }));
+    expect(screen.getByTestId("widget-script")).toHaveAttribute("data-active");
+  });
+
+  it("asks for the Script tab when pressed", async () => {
+    const user = userEvent.setup();
+    installSessionApi();
+    const props = widgetProps();
+    await renderWidget(props);
+
+    await user.click(screen.getByTestId("widget-script"));
+
+    expect(props.onShowScript).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -652,7 +734,10 @@ describe("Widget — Yui's status", () => {
     const status = screen.getByTestId("widget-status");
     expect(status).toHaveAttribute("data-status", "listening");
     expect(status).toHaveTextContent(t.statusListening);
-    expect(screen.queryByText(/^\d+$/)).not.toBeInTheDocument();
+    // The Script row's note count is the one bare number the rail legitimately shows.
+    const script = screen.getByTestId("widget-script");
+    const bareNumbers = screen.queryAllByText(/^\d+$/).filter((node) => !script.contains(node));
+    expect(bareNumbers).toHaveLength(0);
   });
 
   it("shows Paused", async () => {
@@ -1409,5 +1494,50 @@ describe("Widget — mute microphone", () => {
     expect(props.onToggleMute).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("meter", { name: t.me })).toHaveAttribute("data-muted", "true");
     expect(screen.getByRole("meter", { name: t.call })).not.toHaveAttribute("data-muted");
+  });
+});
+
+describe("Widget — a solo session (ADR-0088)", () => {
+  it("expanded: the audio header reads ME and there is no CALL meter", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps());
+
+    const audio = screen.getByTestId("widget-audio");
+    expect(audio).toHaveTextContent(t.audioChannelsSolo);
+    expect(audio).not.toHaveTextContent(t.audioChannels);
+    expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
+    expect(screen.queryByRole("meter", { name: t.call })).not.toBeInTheDocument();
+  });
+
+  it("expanded: the Screenshots from row is still there", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps());
+
+    expect(screen.getByText(t.screenshotsFrom)).toBeInTheDocument();
+  });
+
+  it("slim: only the ME mini meter", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps({ state: "collapsed" }));
+
+    expect(screen.getByRole("meter", { name: t.me })).toBeInTheDocument();
+    expect(screen.queryByRole("meter", { name: t.call })).not.toBeInTheDocument();
+  });
+
+  it("expanded call: the header and the CALL meter are unchanged", async () => {
+    installSessionApi();
+    await renderWidget(widgetProps());
+
+    expect(screen.getByTestId("widget-audio")).toHaveTextContent(t.audioChannels);
+    expect(screen.getByRole("meter", { name: t.call })).toBeInTheDocument();
+  });
+
+  it("muted: the note drops the call sentence", async () => {
+    installSessionApi("microphone", "solo");
+    await renderWidget(widgetProps({ micMuted: true }));
+
+    const note = screen.getByTestId("widget-muted-note");
+    expect(note).toHaveTextContent(t.mutedNote);
+    expect(note).not.toHaveTextContent(t.mutedNoteCall);
   });
 });

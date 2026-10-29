@@ -1,7 +1,6 @@
 # ADR 0089 — The Script tab reads the profile's reference notes; there is no script document
 
-- **Status:** proposed (design PR, 2026-10-29). Nothing is built: `PANEL_TABS` has four tabs on
-  `main`.
+- **Status:** implemented on `feat/desktop-script-tab` (2026-10-29); not verified live.
 - **Date:** 2026-10-29
 - **Spec:** [Solo sessions and the Script tab](../specs/2026-10-29-solo-sessions-and-script-tab-design.md).
 - **Relates to:** [ADR 0088](0088-solo-sessions-are-a-session-kind.md) (the solo kind this tab
