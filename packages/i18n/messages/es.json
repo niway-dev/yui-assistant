@@ -782,6 +782,7 @@
     "calls": "Llamadas",
     "callOngoing": "en curso",
     "quickCall": "Llamada rápida",
+    "soloChip": "Solo",
     "callLabel": "{date} · {time}",
     "callMinutes": "{minutes} min",
     "copyTranscript": "Copiar transcripción",

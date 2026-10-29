@@ -140,7 +140,7 @@ export function UnassignedView({
       ) : (
         <ul className={styles.callList}>
           {visible.map((call) => {
-            const { label, meta } = callText(call);
+            const { label, meta, solo } = callText(call);
             return (
               <li key={call.sessionId}>
                 <div className={styles.callCard}>
@@ -159,6 +159,11 @@ export function UnassignedView({
                     >
                       <span className={styles.callLabel}>{label}</span>
                       <span className={styles.mono}>{meta}</span>
+                      {solo && (
+                        <span className={styles.badge} data-testid="history-solo-chip">
+                          {t("history.soloChip")}
+                        </span>
+                      )}
                       <span className={styles.spacer} />
                       <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
                       <ChevronRight className={styles.chevron} aria-hidden="true" />

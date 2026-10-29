@@ -234,7 +234,7 @@ export function ThreadDetail({
       ) : (
         <ol className={styles.timeline}>
           {thread.calls.map((call) => {
-            const { label, meta } = callText(call);
+            const { label, meta, solo } = callText(call);
             return (
               <li key={call.sessionId} className={styles.timelineItem}>
                 <div className={styles.callCard}>
@@ -245,6 +245,11 @@ export function ThreadDetail({
                   >
                     <span className={styles.callLabel}>{label}</span>
                     <span className={styles.mono}>{meta}</span>
+                    {solo && (
+                      <span className={styles.badge} data-testid="history-solo-chip">
+                        {t("history.soloChip")}
+                      </span>
+                    )}
                     <span className={styles.spacer} />
                     <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
                     <ChevronRight className={styles.chevron} aria-hidden="true" />

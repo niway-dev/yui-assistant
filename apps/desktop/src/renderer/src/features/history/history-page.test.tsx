@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import type { MeetingDto, SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
@@ -151,6 +152,22 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     expect(heads[1]).toHaveTextContent("10 min · interview");
     expect(heads[1]).toHaveTextContent("Summarized");
     expect(screen.getAllByRole("checkbox", { name: /^Select call/ })).toHaveLength(2);
+  });
+
+  it("marks a solo call with a chip in its row and no other call (ADR-0088)", async () => {
+    installFakeApi({
+      sessionHistory: [
+        call("solo", 100 * MIN, 10, { settings: { kind: "solo" } }),
+        call("plain", 0, 10),
+      ],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const chips = await screen.findAllByTestId("history-solo-chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent(messages.en.history.soloChip);
+    const soloRow = chips[0]!.closest("li")!;
+    expect(within(soloRow).getByRole("checkbox", { name: /^Select call/ })).toBeInTheDocument();
   });
 
   // F5: a hidden call without a visible count is a call that vanished.
