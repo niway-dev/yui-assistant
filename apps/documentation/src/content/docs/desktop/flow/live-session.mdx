@@ -124,6 +124,15 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    replaces it in place with the confirmation block — see
    [Ending a session](/desktop/flow/ending-a-session/).
 
+### Solo sessions
+
+A session of kind `solo` (ADR-0088; implemented, not verified live) changes the
+Audio section only, because there is no "Them": the header reads "ME" instead of
+"ME + CALL", the CALL meter is not drawn in the expanded or the slim rail (the
+slim rail keeps the ME mini meter), and the mute card's second sentence ("The
+call is still transcribed.") is absent. "Screenshots from" and every other row stay.
+A call is unchanged: "ME + CALL", both meters, the full mute card.
+
 ### Slim rail, top to bottom
 
 Share tile (ghost over "Hidden", or a violet tile with an eye over "Visible";
@@ -228,7 +237,9 @@ running. Not verified live. Pause keeps the part; only End, or an
   health. The mute is reset when the session ends and persists across
   Pause/Resume.
 - Channel labels come from the source: the microphone is **Me**, system audio
-  is **Them**. No speaker diarisation.
+  is **Them**. No speaker diarisation. A solo session never requests the system
+  stream (its `audioMode` is `microphone`); a voice the microphone happens to
+  hear is transcribed as Me.
 - Sleep and wake (`powerMonitor`) reach the capture owner: it closes open audio
   before suspend and rebuilds its inputs a second after resume; health shows
   "Waking up after sleep" meanwhile.

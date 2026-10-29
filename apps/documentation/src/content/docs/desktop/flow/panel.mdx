@@ -123,6 +123,11 @@ Controls:
   asked, from the conversation and your profile. No screenshot is taken."),
   **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
   first to add intent."), **"Recap"**.
+- In a **solo session** (ADR-0088; implemented, not verified live) the first
+  quick action and the primary button, when the input is empty, read **"Help me"**
+  (description "Answer the question you just asked yourself, or help with what you
+  were reaching for, from what you said and your profile. No screenshot is
+  taken."). It is the same `assist-me` action and the same shortcuts.
 - At the end of that row, the model chip **"Model · \{model\}"**: the model the
   next Ask requests first, from the session's settings and profile
   (`features/models/use-session-answer-model.ts`, the same resolver as the rail).
@@ -169,6 +174,13 @@ checklist — cacheable across asks) and a **volatile suffix** (transcript,
 image, question) (`payload.ts`). A context ask also registers a
 `searchProfileNotes` tool so the model can look up notes; a request the policy
 excludes material from gets no tool.
+
+In a solo session the `assist-me` row is unchanged except for its question
+slot: the instruction is `SOLO_ASSIST_INSTRUCTION` (the person's own last
+question or thought) instead of `ASSIST_ME_INSTRUCTION`, and the stable prefix
+carries a `## Session` note (`SOLO_SESSION_NOTE`) after the core text and before the
+profile instructions. A typed `ask` keeps its question and gets the same note.
+Every other row, the bounded transcript and the cutoff are unchanged.
 
 ### Lifecycle of one Ask
 

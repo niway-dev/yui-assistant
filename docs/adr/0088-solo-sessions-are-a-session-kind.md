@@ -1,7 +1,6 @@
 # ADR 0088 — A solo session is a session kind: the person alone, microphone only, Assist answers their own words
 
-- **Status:** proposed (design PR, 2026-10-29). Nothing is built: no `kind` field, no "Start
-  solo", no solo instruction exists on `main`.
+- **Status:** implemented on `feat/desktop-solo-sessions` (2026-10-29); not verified live.
 - **Date:** 2026-10-29
 - **Spec:** [Solo sessions and the Script tab](../specs/2026-10-29-solo-sessions-and-script-tab-design.md).
 - **Relates to:** [ADR 0048](0048-profiles-are-reusable-help-threads-own-continuity.md) (a profile

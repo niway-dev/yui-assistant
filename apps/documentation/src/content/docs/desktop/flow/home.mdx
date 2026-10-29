@@ -256,6 +256,15 @@ you ask."
   from main is said under the tiles in the error line: "This call already has 10
   parts. Start a new call with this profile instead.", "Another call is running.
   End it before continuing this one.", and the like.
+- **Start solo** (ADR-0088; implemented, not verified live). A secondary button
+  beside Start: "Start solo" over "Just you and Yui · mic only" (mono), between the
+  Continue suggestion and Start. It starts a session of kind `solo`: the person
+  alone, microphone only. It is enabled and disabled exactly as Start is (same
+  profile, same readiness gate, quick call included) and goes through the same
+  `requestStart`, so while "Visible in screen share" is on it asks first and
+  Cancel starts nothing. The footer tiles are not rewritten for it; the Audio
+  tile still shows the stored default, but the session records `microphone`
+  (see Starting a session). ⌘⏎ stays on the primary Start, which starts a call.
 - The primary button, the only brand fill on the screen: Yui's face, "Start
   session" / "Start quick call" / "Preparing…", and the chord "⌘⏎". ⌘⏎
   (Ctrl+Enter) anywhere on Home presses it; it is window-local, not a global
@@ -273,7 +282,8 @@ panel during the call." — with "Cancel" (focused; Esc too, nothing starts),
 starts) and "Start visible". While hidden there is no extra step. Where the app
 cannot hide at all (Linux, the dev control build) it does not ask.
 
-`handleStart` in `HomePage`, then `useSession().start` (`features/session/
+`handleStart(kind)` in `HomePage` (`call` for Start, Quick call and ⌘⏎; `solo` for
+Start solo, carried through the visible-start dialog in `pendingKind`), then `useSession().start` (`features/session/
 session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
 
 1. The Start gate (`startBlockedKey`): both permissions must read `granted`
@@ -285,6 +295,10 @@ session-context.tsx`) → `session:start` (`main/ipc/session.ipc.ts`).
    (`collision`) is exactly what is wanted.
 3. Main creates `sessions/<id>/` with `session.json` holding `profileSlug`,
    `startedAt` and the frozen `settings` (`SessionManager.startSession`).
+   A solo start adds `kind: "solo"` to those settings and `session:start` stores
+   `audioMode: "microphone"` whatever the draft carried, so the system channel is
+   never requested (ADR-0088). A call writes no `kind`; a missing `kind` reads as
+   `call`, so every session written before the field keeps its meaning.
    The id is the ISO start time with `:`/`.` replaced by `-` plus a random
    token.
 4. `onStarted`: the rail is seated and the panel docked before either shows,
