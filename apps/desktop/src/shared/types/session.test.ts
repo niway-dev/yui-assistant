@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LLM_MODEL_ID } from "../models/llm-catalog";
-import { sessionKindOf } from "@invisible-assistant/overlay-core/session-store";
+import { sessionKindOf } from "@invisible-assistant/overlay-core/session-kind";
 import { isSessionSettings, readSessionSettings, recordableSessionSettings } from "./session";
 import { isSessionWindowLayout } from "./session-window";
 

@@ -44,7 +44,7 @@ import type {
   SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
 import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
-import type { SessionKind } from "@invisible-assistant/overlay-core/session-store";
+import type { SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,

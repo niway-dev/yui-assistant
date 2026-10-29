@@ -1,4 +1,4 @@
-import type { SessionKind } from "./session-store";
+import type { SessionKind } from "./session-kind";
 /**
  * The product-owned prompt layer (spec 2026-09-11 §3). Authored fresh under
  * ADR-0002; no external prompt text was copied. `{{language}}` is the only

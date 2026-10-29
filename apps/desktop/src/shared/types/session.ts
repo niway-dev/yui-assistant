@@ -13,11 +13,8 @@ export type {
 export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import {
-  isSessionKind,
-  type SessionDigestState,
-  type SessionKind,
-} from "@invisible-assistant/overlay-core/session-store";
+import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
+import { isSessionKind, type SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import { isAudioMode, type AudioMode } from "./capture";
 import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
 import {
