@@ -182,6 +182,9 @@ export async function* runAsk(
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
   const action = effectiveAction(request);
+  // Read once, before the first await: a session that ends mid-ask must not
+  // flip the instruction choice or the system prompt half way through.
+  const sessionKind = deps.getSessionKind?.() ?? "call";
 
   if (action === "explain") {
     yield* runExplain(request, deps, askId, signal);
@@ -301,7 +304,6 @@ export async function* runAsk(
         ])
       : ([[], { content: "" }, { items: [] }, [] as SessionEvent[]] as const);
 
-  const sessionKind = deps.getSessionKind?.() ?? "call";
   const stable: PayloadStableInput = {
     instructions: composeInstructions({
       locale: deps.getLocale(),

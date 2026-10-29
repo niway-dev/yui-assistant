@@ -38,6 +38,7 @@ import {
   EXPLAIN_INSTRUCTION,
   GENERAL_ASK_NOTE,
   SOLO_ASSIST_INSTRUCTION,
+  SOLO_SESSION_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "./ask-session";
@@ -131,9 +132,21 @@ async function runAskAndCaptureProviderRequest(
     locale?: string;
     /** When set, the deps report this session kind; absent leaves `getSessionKind` out. */
     sessionKind?: "call" | "solo";
+    /** Successive `getSessionKind` answers (the last repeats); takes precedence over `sessionKind`. */
+    sessionKindReads?: readonly ("call" | "solo")[];
+    /** The session is solo until the provider is resolved, then reports `call` (it ended mid-ask). */
+    soloUntilProviderResolved?: boolean;
   },
 ): Promise<{ messages: string[]; systemPrompt: string; notesTool: boolean | undefined }> {
-  const { seedProfile, events = [], locale, sessionKind, ...request } = overrides;
+  const {
+    seedProfile,
+    events = [],
+    locale,
+    sessionKind,
+    sessionKindReads,
+    soloUntilProviderResolved,
+    ...request
+  } = overrides;
   // Unique per call: a test that runs the same question through two modes
   // would otherwise collide on the slug.
   capturedRequestCount += 1;
@@ -176,7 +189,18 @@ async function runAskAndCaptureProviderRequest(
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
         getSessionDir: () => profilesRoot,
-        ...(sessionKind ? { getSessionKind: () => sessionKind } : {}),
+        ...(soloUntilProviderResolved
+          ? { getSessionKind: () => (resolveProvider.mock.calls.length > 0 ? "call" : "solo") }
+          : sessionKindReads
+            ? {
+                getSessionKind: (() => {
+                  let reads = 0;
+                  return () => sessionKindReads[Math.min(reads++, sessionKindReads.length - 1)]!;
+                })(),
+              }
+            : sessionKind
+              ? { getSessionKind: () => sessionKind }
+              : {}),
       },
       ASK_ID,
       unaborted(),
@@ -253,7 +277,27 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     });
     expect(solo.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
     expect(solo.messages.at(-1)).not.toContain(ASSIST_ME_INSTRUCTION);
-    expect(solo.systemPrompt).toContain("## Session");
+    expect(solo.systemPrompt).toContain(SOLO_SESSION_NOTE);
+    expect(solo.systemPrompt.indexOf(SOLO_SESSION_NOTE)).toBeLessThan(
+      solo.systemPrompt.indexOf("## Profile instructions"),
+    );
+  });
+
+  it("reads the session kind once, so a session ending mid-ask cannot mix solo and call prompts", async () => {
+    const solo = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      sessionKindReads: ["solo", "call"],
+    });
+    expect(solo.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(solo.systemPrompt).toContain(SOLO_SESSION_NOTE);
+    const ended = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      soloUntilProviderResolved: true,
+    });
+    expect(ended.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(ended.systemPrompt).toContain(SOLO_SESSION_NOTE);
   });
 
   it("assist-me in a call session is unchanged", async () => {
