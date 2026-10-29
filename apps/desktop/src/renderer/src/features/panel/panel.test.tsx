@@ -282,6 +282,8 @@ describe("Panel — header", () => {
 
     await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.thread}`) }));
     expect(screen.getByTestId("script-tab")).not.toBeVisible();
+    // Chromium drops a scroll container's offset under display: none; jsdom does not, so do it by hand.
+    pane.scrollTop = 0;
     await user.click(scriptTab());
 
     expect(screen.getByTestId("script-pane")).toHaveAttribute("data-size", "l");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { ProfileNoteDto } from "@shared/types";
 import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
@@ -44,10 +44,11 @@ export function ScriptTab({ notes, profileName, hidden }: ScriptTabProps) {
     scrollTops.current.clear();
   }, [notes]);
 
-  useEffect(() => {
-    if (currentFilename === undefined || !paneRef.current) return;
+  // Restored on showing too: Chromium drops the pane's offset while the tab is display: none.
+  useLayoutEffect(() => {
+    if (hidden || currentFilename === undefined || !paneRef.current) return;
     paneRef.current.scrollTop = scrollTops.current.get(currentFilename) ?? 0;
-  }, [currentFilename]);
+  }, [currentFilename, hidden]);
 
   if (notes === undefined) {
     return (
@@ -115,9 +116,9 @@ export function ScriptTab({ notes, profileName, hidden }: ScriptTabProps) {
         data-testid="script-pane"
         data-size={size}
         data-filename={current.filename}
-        onScroll={(event) =>
-          scrollTops.current.set(current.filename, event.currentTarget.scrollTop)
-        }
+        onScroll={(event) => {
+          if (!hidden) scrollTops.current.set(current.filename, event.currentTarget.scrollTop);
+        }}
       >
         <AnswerMarkdown text={current.content} className={styles.markdown} />
       </article>
