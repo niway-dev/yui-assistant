@@ -1062,6 +1062,9 @@
     "checklist": "Lista",
     "checklistEmpty": "Vacía",
     "checklistOpen": "Abrir la lista",
+    "script": "Guion",
+    "scriptOpen": "Abrir el guion",
+    "scriptEmpty": "Sin notas",
     "ask": "Preguntar",
     "askAboutTheCall": "Preguntar sobre la llamada",
     "rail": "Barra de la sesión"
@@ -1095,12 +1098,25 @@
     "emptyBody": "Agrega recordatorios aquí o en el perfil. Se quedan con esta llamada.",
     "addPlaceholder": "Agregar un recordatorio"
   },
+  "script": {
+    "position": "{index} de {total}",
+    "notePicker": "Nota",
+    "loading": "Cargando notas…",
+    "emptyTitle": "Este perfil no tiene notas.",
+    "emptyBody": "Añade material de referencia al perfil antes de la sesión y léelo aquí.",
+    "profileMissing": "Este perfil ya no está en el disco.",
+    "sizeLabel": "Tamaño del texto: {size}",
+    "sizeSmall": "pequeño",
+    "sizeMedium": "mediano",
+    "sizeLarge": "grande"
+  },
   "panel": {
     "answerInterrupted": "Interrumpida",
     "answers": "Pregunta a Yui",
     "answersEmpty": "Todavía no has preguntado nada.",
     "thread": "Hilo",
     "checklist": "Lista",
+    "script": "Guion",
     "aboutTheCall": "Ayúdame",
     "analyzeScreenRow": "Analizar pantalla",
     "collapse": "Ocultar el panel",

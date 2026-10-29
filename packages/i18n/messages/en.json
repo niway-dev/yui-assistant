@@ -1062,6 +1062,9 @@
     "checklist": "Checklist",
     "checklistEmpty": "Empty",
     "checklistOpen": "Open the checklist",
+    "script": "Script",
+    "scriptOpen": "Open the script",
+    "scriptEmpty": "No notes",
     "ask": "Ask",
     "askAboutTheCall": "Ask about the call",
     "rail": "Session rail"
@@ -1095,12 +1098,25 @@
     "emptyBody": "Add reminders here or in the profile. They stay with this call.",
     "addPlaceholder": "Add a reminder"
   },
+  "script": {
+    "position": "{index} of {total}",
+    "notePicker": "Note",
+    "loading": "Loading notes…",
+    "emptyTitle": "No notes in this profile.",
+    "emptyBody": "Add reference material in the profile before the session, and read it here.",
+    "profileMissing": "This profile is no longer on disk.",
+    "sizeLabel": "Text size: {size}",
+    "sizeSmall": "small",
+    "sizeMedium": "medium",
+    "sizeLarge": "large"
+  },
   "panel": {
     "answerInterrupted": "Interrupted",
     "answers": "Ask Yui",
     "answersEmpty": "Nothing asked yet.",
     "thread": "Thread",
     "checklist": "Checklist",
+    "script": "Script",
     "aboutTheCall": "Assist me",
     "analyzeScreenRow": "Analyze screen",
     "collapse": "Hide the panel",
