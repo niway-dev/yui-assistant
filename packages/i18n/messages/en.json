@@ -983,7 +983,9 @@
     "answersTileCloud": "{provider} · {model}",
     "continueSuggestion": "Continue {profile}?",
     "continueEnded": "Ended {minutes, plural, one {# min} other {# min}} ago",
-    "continuing": "Continuing…"
+    "continuing": "Continuing…",
+    "startSolo": "Start solo",
+    "startSoloMeta": "Just you and Yui · mic only"
   },
   "widget": {
     "pause": "Pause",
