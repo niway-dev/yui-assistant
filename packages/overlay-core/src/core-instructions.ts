@@ -1,3 +1,4 @@
+import type { SessionKind } from "./session-store";
 /**
  * The product-owned prompt layer (spec 2026-09-11 §3). Authored fresh under
  * ADR-0002; no external prompt text was copied. `{{language}}` is the only
@@ -89,16 +90,32 @@ export const GENERAL_ASK_NOTE = `No profile, notes, checklist or conversation ma
 request. Answer from the request itself, the screen if one is attached, and
 general knowledge. Do not claim to know anything about this person's call.`;
 
+export const SOLO_ASSIST_INSTRUCTION = `Help me think right now. I am the only person speaking: the conversation is me
+thinking aloud, rehearsing, or dictating. Find the most recent question I
+asked myself or the point I was reaching for; the last three turns are the
+immediate focus, earlier turns are background. Answer it directly. If I was
+rehearsing or reading, give me the next line or the fix, not a review. If there
+is no open question, state in one line what I am working through and give one
+useful next step. Never invent a question I did not raise.`;
+
+export const SOLO_SESSION_NOTE = `## Session
+The person is alone: nobody else is on this call. Every line of the
+conversation is theirs. Where these instructions mention "the other person",
+read "the person"; their own words are the request.`;
+
 export interface ComposeInstructionsInput {
   locale: string;
   /** `null` when the source policy excludes profile instructions (general typed Ask). */
   profileInstructions: string | null;
+  /** `solo` adds a note that the person is alone; absent or `call` leaves the output unchanged. */
+  sessionKind?: SessionKind;
 }
 
 export function composeInstructions(input: ComposeInstructionsInput): string {
   const core = coreInstructions(input.locale);
-  if (input.profileInstructions === null) return `${core}\n\n${GENERAL_ASK_NOTE}`;
-  return `${core}\n\n## Profile instructions\n${input.profileInstructions.trim()}`;
+  const head = input.sessionKind === "solo" ? `${core}\n\n${SOLO_SESSION_NOTE}` : core;
+  if (input.profileInstructions === null) return `${head}\n\n${GENERAL_ASK_NOTE}`;
+  return `${head}\n\n## Profile instructions\n${input.profileInstructions.trim()}`;
 }
 
 /** The `## Question` slot for a named action: the instruction, then the typed text when there is one. */
