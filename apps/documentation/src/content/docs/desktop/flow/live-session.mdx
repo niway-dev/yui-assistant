@@ -113,9 +113,10 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 7. **Checklist row:** "Checklist", the count ("3/12" or "Empty"), a progress bar
    and a chevron. Opens the panel on its Checklist tab; highlighted while the
    panel shows that tab.
-   **Script row:** "Script", the profile's note count (or "No notes"; nothing
-   while the profile is loading) and a chevron. Opens the panel on its Script
-   tab; highlighted while the panel shows that tab.
+   **Script row:** "Script", the number of scripts (app-wide, not the
+   profile's notes; ADR-0090) or "No scripts" (nothing while the list loads)
+   and a chevron. Opens the panel on its Script tab; highlighted while the
+   panel shows that tab. Not verified live.
 8. **Footer:** the **Ask** button ("Ask", with the `askAboutTheCall`
    accelerator shown; `title` "Ask about the call"), a bottom row with
    "Capture" (a manual screenshot into the thread), the panel toggle ("Show the
@@ -364,7 +365,7 @@ decisions in `rail-placement.ts` and `panel-window.ts`'s `dockPanelBounds`.
 The rail reads: `session:get-current` and `session:changed`,
 `transcription:state-changed` (engine state and health), `panel:is-visible`
 and `panel:visibility-changed`, `panel:tab-changed`, `session-window:get-side`
-and `session-window:side-changed`, `checklist:changed`, `profiles:get` (the profile's name, counts and notes; the Script row's count), `ask:chunk` (first
+and `session-window:side-changed`, `checklist:changed`, `profiles:get` (the profile's name and counts), `scripts:list` and `scripts:changed` (the Script row's count), `ask:chunk` (first
 event and terminal only, for Yui's status), `thread:screenshot-captured`, the
 settings mirror (shortcut labels, `callAudioFirstStartNoteSeen`), the capture
 engine's own snapshot.

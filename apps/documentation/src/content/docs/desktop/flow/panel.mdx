@@ -13,7 +13,7 @@ session start and toggled from the rail, the `togglePanel` shortcut
 ## Layout
 
 - **Header:** a drag grip; five tabs with icons and badges — "Ask Yui" (count
-  of answers), "Thread", "Checklist" ("done/total"), "Script" (note count),
+  of answers), "Thread", "Checklist" ("done/total"), "Script" (script count),
   "Recaps" (count);
   an icon-only button named "Dock beside the rail" (accessible name, no
   tooltip) when the panel was moved by hand; while hidden, the share
@@ -293,26 +293,56 @@ rail's count and badge follow.
 
 ## Script tab
 
-`features/script/script-tab.tsx`. The profile's reference notes, one at a time,
-in reading type. Header: a note picker (an in-DOM select named "Note", listing
-the file names; a long name ends in an ellipsis), "\{n\} of \{m\}", the profile's name, and an "Aa" button that
-cycles the text size medium, large, small (default medium; the button's name
-says the current size). Below it the note renders as markdown through the same
-renderer as answers. The pane scrolls by hand, and each note keeps its own
-scroll position for the session. The tab stays mounted while another tab
-shows, so the chosen note, the text size and the scroll survive a visit to
-Thread or Ask Yui; a new session's notes start at the top. The composer stays under the tab.
+`features/script/script-tab.tsx`. The person's **scripts**, one at a time, in
+reading type: app-wide Markdown documents that belong to no profile and are
+**never sent to the model** (ADR-0090). The profile's reference notes do not
+appear here. The tab is the same in every session kind, with or without a
+profile.
 
-States: "Loading notes…" while the profile is read; empty, "No notes in this
-profile." with "Add reference material in the profile before the session, and
-read it here."; and "This profile is no longer on disk." when the profile does
-not resolve.
+Header: a script picker (an in-DOM select named "Script", listing titles most
+recently used first; a long title ends in an ellipsis), then icon buttons
+"New script", "Edit \{title\}", "Delete \{title\}" (accessible names, no
+tooltip), and an "Aa" button that cycles the text size medium, large, small
+(default medium; the button's name says the current size). Below it the script
+renders as markdown through the same renderer as answers. The pane scrolls by
+hand, and each script keeps its own scroll position for the session. The tab
+stays mounted while another tab shows, so the chosen script, the text size and
+the scroll survive a visit to Thread or Ask Yui. The composer stays under the
+tab.
 
-Data: `profiles.get` (the same snapshot the rail's profile line reads), once
-per session. A note edited by hand on disk shows from the next session. It
-writes nothing. See [ADR-0089](/adr/0089-the-script-tab-reads-the-profile-notes/).
+Order and selection: picking a script marks it used (`scripts:mark-used`), and
+creating or editing one does too, so the picker always lists the most recently
+used first. The script on screen is pinned: when another window reorders the
+list (an edit on the Scripts screen), the text being read does not change. A
+new session opens on the most recently used script, at the top.
 
-Not verified live.
+**New** and **Edit** open one in-DOM dialog, fixed inside the panel window
+(never a native dialog, ADR-0073): "New script" / "Edit script", a "Title"
+field prefilled `Script YYYY-MM-DD HH.MM` (local time; "Guion …" in Spanish;
+a dot because `:` cannot be in a filename), a large "Script text" area that
+takes focus on open, Cancel and Save. Save is disabled while the text is empty;
+a cleared title falls back to the stamp. Escape, Cancel or a click on the
+backdrop closes it. The title becomes the filename; a taken one is saved as
+"\{title\} (2)" instead of failing, also when renaming through Edit. A
+revision conflict (the file changed on disk while the dialog was open) keeps
+the draft and says "This script changed outside the app. Save again to replace
+it with your text, or Cancel to keep the version on disk." After Save the
+dialog closes and the saved script is selected at once. **Delete** asks
+"Delete “\{title\}”?" in the same in-DOM confirmation the profile editor uses;
+the next most recent script shows after.
+
+States: "Loading scripts…" while the list is read; empty, "No scripts yet."
+with "Only for you to read during a session. Never sent to the AI. Paste one
+with New script." and a **New script** button.
+
+Data: `scripts:list`, refreshed on every `scripts:changed` broadcast, so a
+script saved in the main window shows here at once and the other way round. A
+file dropped into the folder by hand shows on the next change or session.
+See [ADR-0090](/adr/0090-app-wide-markdown-scripts-kept-out-of-the-model/),
+which supersedes ADR-0089, and [Scripts](/desktop/flow/scripts/).
+
+Implemented, not verified live (layout in a real panel, focus and Escape in
+the panel window, live updates across windows).
 
 ## Recaps tab
 
@@ -347,12 +377,13 @@ capture-failed message.
 
 Reads: `thread:get-events` once, then `thread:event-appended`;
 `session:changed`; `transcription:state-changed`; `checklist:get` and
-`checklist:changed`; `profiles:get` for the Script tab's notes; `panel:get-moved`; `ask:chunk` for its own run;
+`checklist:changed`; `scripts:list` and `scripts:changed` for the Script tab; `panel:get-moved`; `ask:chunk` for its own run;
 `thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 
 Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,
 `recap:resolve-pending`, `thread:capture-screenshot`,
 `thread:capture-screenshot-for-ask`, `checklist:toggle`, `checklist:add`,
+`scripts:save`, `scripts:delete`, `scripts:mark-used`,
 `panel:collapse`, `panel:return-to-rail`, `panel:report-tab`.
 
 Everything durable lands in `sessions/<id>/`: `events.jsonl` (speech, screen,
