@@ -153,13 +153,21 @@ describe("scripts:get, scripts:delete, scripts:mark-used", () => {
   });
 
   it("marking a script used moves it to the top and announces it", async () => {
-    await created("A", "a");
-    await created("B", "b");
-    broadcasts = [];
-    await invoke(IPC_CHANNELS.scriptsMarkUsed, "A.md");
-    const list = await invoke<ScriptDto[]>(IPC_CHANNELS.scriptsList);
-    expect(list.map((script) => script.title)).toEqual(["A", "B"]);
-    expect(broadcasts).toEqual([IPC_CHANNELS.scriptsChanged]);
+    // A clock that always moves forward, so "B" can only reach the top by being
+    // marked: on a tie the list sorts by title and "A" would come first.
+    let clock = 1_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => (clock += 1_000));
+    try {
+      await created("B", "b");
+      await created("A", "a");
+      broadcasts = [];
+      await invoke(IPC_CHANNELS.scriptsMarkUsed, "B.md");
+      const list = await invoke<ScriptDto[]>(IPC_CHANNELS.scriptsList);
+      expect(list.map((script) => script.title)).toEqual(["B", "A"]);
+      expect(broadcasts).toEqual([IPC_CHANNELS.scriptsChanged]);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("ignores marking a script deleted a moment ago", async () => {
