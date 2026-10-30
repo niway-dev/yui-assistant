@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import styles from "./button.module.css";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "screen";
+type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "screen";
 
 /**
  * No `title`: the OS draws native tooltips outside the window's content

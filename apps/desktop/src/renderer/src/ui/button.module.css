@@ -85,6 +85,21 @@
   border-color: var(--border-strong);
 }
 
+/*
+ * The second call to action beside a primary: the same violet as its border,
+ * no fill, light text. It says "also an action" without competing with the
+ * one filled button on the screen.
+ */
+.outline {
+  background: transparent;
+  color: var(--foreground);
+  border-color: var(--primary);
+}
+
+.outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
 .ghost {
   background: transparent;
   color: var(--muted-foreground);

@@ -989,8 +989,7 @@
     "continueSuggestion": "¿Continuar {profile}?",
     "continueEnded": "Terminó hace {minutes, plural, one {# min} other {# min}}",
     "continuing": "Continuando…",
-    "startSolo": "Iniciar solo",
-    "startSoloMeta": "Solo tú y Yui · solo micrófono"
+    "startSolo": "Iniciar solo"
   },
   "widget": {
     "pause": "Pausar",
