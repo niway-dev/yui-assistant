@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import type { ProfileNoteDto } from "@shared/types";
 
 export interface ProfileSummary {
   name: string;
@@ -9,15 +8,13 @@ export interface ProfileSummary {
   items: number;
   /** Read by the answer-model line: a confidential profile answers on this Mac. */
   confidential: boolean;
-  /** The profile's reference notes, in snapshot order — what the Script tab reads. */
-  notes: ProfileNoteDto[];
   /** The profile's `model:` override, when it has one. */
   model?: string;
 }
 
 /**
  * The widget's profile line: "what this session is answering from", read
- * from the profile itself (counts and the notes) rather than from anything the session stores
+ * from the profile itself (its counts) rather than from anything the session stores
  * (spec "Widget — expanded").
  *
  * `undefined` until the snapshot arrives, and `null` for no slug or a slug
@@ -48,7 +45,6 @@ export function useProfileSummary(slug: string | null): ProfileSummary | null | 
         name: snapshot.document.name,
         documents: snapshot.notes.length,
         items: items.length,
-        notes: snapshot.notes,
         confidential: snapshot.document.confidential,
         ...(snapshot.document.model ? { model: snapshot.document.model } : {}),
       });

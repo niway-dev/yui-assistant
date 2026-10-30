@@ -61,6 +61,7 @@ import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
 import { useSessionAnswerModel } from "@renderer/features/models/use-session-answer-model";
+import { useScripts } from "@renderer/features/scripts/use-scripts";
 import { useProfileSummary } from "./use-profile-summary";
 import { RailSelectors } from "./rail-selectors";
 import styles from "./widget.module.css";
@@ -762,6 +763,8 @@ export function Widget(props: WidgetProps) {
   // A solo session has no "Them": no CALL meter, one voice (ADR-0088).
   const solo = currentSession ? sessionKindOf(currentSession.settings) === "solo" : false;
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
+  // The Script row counts scripts, which belong to no profile (ADR-0090).
+  const { scripts } = useScripts();
   // The model this session's Asks request first. Each answer in the panel
   // names the model that actually answered (ADR-0034 fallback).
   const answerModel = useSessionAnswerModel();
@@ -895,7 +898,7 @@ export function Widget(props: WidgetProps) {
           >
             <ScrollText size={14} aria-hidden="true" />
             <span className={styles.slimCount}>
-              {summary?.documents ? String(summary.documents) : "—"}
+              {scripts?.length ? String(scripts.length) : "—"}
             </span>
           </RailButton>
           <RailButton
@@ -1074,9 +1077,9 @@ export function Widget(props: WidgetProps) {
         >
           <ScrollText size={15} aria-hidden="true" />
           <span className={styles.checklistLabel}>{t("widget.script")}</span>
-          {summary && (
+          {scripts && (
             <span className={styles.checklistCount}>
-              {summary.documents > 0 ? String(summary.documents) : t("widget.scriptEmpty")}
+              {scripts.length > 0 ? String(scripts.length) : t("widget.scriptEmpty")}
             </span>
           )}
           <span className={styles.spacer} />

@@ -179,6 +179,14 @@ export type {
   CloudEntitlement,
 } from "./account";
 export type { MeetingDto } from "./meetings";
+export type {
+  DeleteScriptInput,
+  SaveScriptInput,
+  ScriptDto,
+  ScriptOperationErrorKind,
+  ScriptOperationResult,
+} from "./scripts";
+export { SCRIPT_OPERATION_ERROR_KINDS } from "./scripts";
 export {
   DEFAULT_PROFILE_ICON,
   isProfileIcon,

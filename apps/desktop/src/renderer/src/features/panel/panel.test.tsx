@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { ProfileNoteDto, SessionEvent } from "@shared/types";
+import type { ScriptDto, SessionEvent } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
@@ -21,9 +21,15 @@ const EVENTS: SessionEvent[] = [
   { t: 90_000, kind: "ask", question: "what is D23?", answer: "" },
 ];
 
-const NOTES: ProfileNoteDto[] = [
-  { filename: "intro.md", content: "# Intro\n\nHello **world**", revision: "r1" },
-  { filename: "demo.md", content: "Second note", revision: "r2" },
+const SCRIPTS: ScriptDto[] = [
+  {
+    filename: "Intro.md",
+    title: "Intro",
+    content: "# Intro\n\nHello **world**",
+    revision: "r1",
+    lastUsedAt: 2,
+  },
+  { filename: "Demo.md", title: "Demo", content: "Second script", revision: "r2", lastUsedAt: 1 },
 ];
 
 const STARTED_AT = Date.UTC(2026, 8, 6, 14, 32, 0);
@@ -66,7 +72,8 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
       sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
       checklist={overrides.checklist === undefined ? checklistOf(0, 4) : overrides.checklist}
       profileName={overrides.profileName ?? "Acme"}
-      notes={overrides.notes === undefined ? NOTES : overrides.notes}
+      scripts={"scripts" in overrides ? overrides.scripts : SCRIPTS}
+      sessionId={overrides.sessionId ?? "s1"}
       onToggleChecklistItem={overrides.onToggleChecklistItem ?? vi.fn()}
       onAddChecklistItem={overrides.onAddChecklistItem ?? vi.fn()}
     />
@@ -116,7 +123,8 @@ function LiveEventsHarness({
       sessionStartedAt={STARTED_AT}
       checklist={null}
       profileName={null}
-      notes={null}
+      scripts={[]}
+      sessionId="s1"
       onToggleChecklistItem={vi.fn()}
       onAddChecklistItem={vi.fn()}
     />
@@ -243,7 +251,7 @@ describe("Panel — header", () => {
     expect(screen.queryByTestId("panel-badge-checklist")).not.toBeInTheDocument();
   });
 
-  it("shows five tabs with Script between Checklist and Recaps, badged with the note count", async () => {
+  it("shows five tabs with Script between Checklist and Recaps, badged with the script count", async () => {
     installPanelApi();
     await renderPanel();
 

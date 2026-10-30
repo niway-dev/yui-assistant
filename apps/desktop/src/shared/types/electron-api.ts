@@ -63,6 +63,12 @@ import type {
   SessionSummary,
 } from "./session";
 import type { MeetingDto } from "./meetings";
+import type {
+  DeleteScriptInput,
+  SaveScriptInput,
+  ScriptDto,
+  ScriptOperationResult,
+} from "./scripts";
 import type { AccountSnapshot, AccountWebTarget } from "./account";
 import type {
   RailPopoverCloseReason,
@@ -397,6 +403,18 @@ export interface DesktopApi {
     rename(slug: string, name: string): Promise<MeetingDto>;
     delete(slug: string): Promise<void>;
     /** main -> all windows: a thread was created, renamed or deleted — re-read `list()`. */
+    onChanged(listener: () => void): () => void;
+  };
+  /** App-wide scripts (ADR-0090): read by the person during a session, never sent to the model. */
+  scripts: {
+    /** Most recently used first. */
+    list(): Promise<ScriptDto[]>;
+    get(filename: string): Promise<ScriptDto | null>;
+    save(input: SaveScriptInput): Promise<ScriptOperationResult<ScriptDto>>;
+    delete(input: DeleteScriptInput): Promise<ScriptOperationResult<undefined>>;
+    /** The person opened it in the Script tab; it moves to the top of every list. */
+    markUsed(filename: string): Promise<void>;
+    /** main -> all windows: a script was created, edited, deleted or opened — re-read `list()`. */
     onChanged(listener: () => void): () => void;
   };
   /**
