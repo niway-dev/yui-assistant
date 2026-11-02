@@ -68,6 +68,14 @@ export interface SessionDigestState {
   completedAt?: number;
 }
 
+export {
+  DEFAULT_SESSION_KIND,
+  SESSION_KINDS,
+  isSessionKind,
+  sessionKindOf,
+  type SessionKind,
+} from "./session-kind";
+
 export interface SessionMetadata {
   sessionId: string;
   /** The profile this session's digest is appended to on close (D17's own post-session loop) — every session belongs to exactly one profile. */

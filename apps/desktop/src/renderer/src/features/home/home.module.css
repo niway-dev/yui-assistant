@@ -380,6 +380,18 @@
   font-weight: 600;
 }
 
+/* Start's second call to action: Start's own size and shape, outlined (ADR-0088). */
+.soloButton {
+  flex: 0 0 auto;
+  align-self: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.125rem 0 0.875rem;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
 .startFace {
   flex: 0 0 auto;
 }

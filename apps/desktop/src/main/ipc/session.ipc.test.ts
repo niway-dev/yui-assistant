@@ -128,6 +128,23 @@ describe("registerSessionIpc", () => {
     });
   });
 
+  it("session:start with kind solo records the microphone only, whatever the draft said", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await invoke("session:start", "interview", { ...DEFAULTS, audioMode: "both", kind: "solo" });
+    const current = await invoke<CurrentSession | null>("session:get-current");
+    expect(current?.settings).toMatchObject({ audioMode: "microphone", kind: "solo" });
+    expect(sentTo.at(-1)?.payload).toMatchObject({
+      settings: { audioMode: "microphone", kind: "solo" },
+    });
+  });
+
+  it("session:start without a kind records none", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    await invoke("session:start", "interview", DEFAULTS);
+    const current = await invoke<CurrentSession | null>("session:get-current");
+    expect(current?.settings).not.toHaveProperty("kind");
+  });
+
   /**
    * Owner decision (2026-10-13): a session never starts on a transcription
    * mode nothing implements. It used to start and look like it was listening.
@@ -485,6 +502,19 @@ describe("session:continue (ADR-0083)", () => {
       payload: { sessionId, profileSlug: "acme", partIndex: 1 },
     });
     expect(changed.at(-1)).toMatchObject({ sessionId, partIndex: 1 });
+  });
+
+  it("session:continue keeps a solo call solo", async () => {
+    registerSessionIpc({ sessionsRoot, sessionManager: makeManager() });
+    const { sessionId } = await invoke<{ sessionId: string }>("session:start", "acme", {
+      ...DEFAULTS,
+      audioMode: "both",
+      kind: "solo",
+    });
+    await invoke("session:close");
+    await invoke("session:continue", sessionId);
+    const current = await invoke<CurrentSession | null>("session:get-current");
+    expect(current?.settings).toMatchObject({ kind: "solo", audioMode: "microphone" });
   });
 
   it("answers a refusal without starting anything or broadcasting", async () => {

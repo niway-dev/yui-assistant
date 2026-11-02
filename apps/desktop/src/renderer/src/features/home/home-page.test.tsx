@@ -495,6 +495,105 @@ describe("HomePage", () => {
     );
   });
 
+  describe("Start solo", () => {
+    async function clickStartSolo(): Promise<void> {
+      const button = await screen.findByTestId("home-start-solo");
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+    }
+
+    it("starts the selected profile with kind solo", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        displays: [DISPLAY],
+      });
+      renderHome();
+      expect(await screen.findByTestId("home-start-solo")).toHaveTextContent(t.startSolo);
+
+      await clickStartSolo();
+
+      await waitFor(() =>
+        expect(state.sessionStarts.at(-1)).toMatchObject({
+          profileSlug: ACME_SLUG,
+          settings: { kind: "solo" },
+        }),
+      );
+    });
+
+    it("is disabled while Start is", async () => {
+      installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        permissionStatus: { microphone: "denied", screen: "granted" },
+      });
+      renderHome();
+
+      await screen.findByTestId("home-start-blocked");
+      expect(screen.getByTestId("home-start-solo")).toBeDisabled();
+    });
+
+    it("asks first while visible in screen share, and Cancel starts nothing", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        captureVisible: true,
+      });
+      renderHome({}, { captureVisible: true });
+
+      await clickStartSolo();
+      const dialog = screen.getByTestId("visible-start-dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: t.visibleStartCancel }));
+
+      expect(screen.queryByTestId("visible-start-dialog")).not.toBeInTheDocument();
+      expect(state.sessionStarts).toEqual([]);
+    });
+
+    it("starts solo, not a call, once the visible-start dialog is confirmed", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        captureVisible: true,
+      });
+      renderHome({}, { captureVisible: true });
+
+      await clickStartSolo();
+      fireEvent.click(screen.getByRole("button", { name: t.visibleStartConfirm }));
+
+      await waitFor(() =>
+        expect(state.sessionStarts.at(-1)?.settings).toMatchObject({ kind: "solo" }),
+      );
+    });
+
+    it("cancelling a solo start does not leak solo into the next Start", async () => {
+      const state = installFakeApi({
+        profiles: [{ name: "Acme — renewal call" }],
+        captureVisible: true,
+      });
+      renderHome({}, { captureVisible: true });
+
+      await clickStartSolo();
+      const dialog = screen.getByTestId("visible-start-dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: t.visibleStartCancel }));
+      expect(state.sessionStarts).toEqual([]);
+
+      const start = await screen.findByRole("button", { name: "Start session" });
+      await waitFor(() => expect(start).toBeEnabled());
+      fireEvent.click(start);
+      fireEvent.click(screen.getByRole("button", { name: t.visibleStartConfirm }));
+
+      await waitFor(() => expect(state.sessionStarts).toHaveLength(1));
+      expect(state.sessionStarts.at(-1)?.settings).not.toHaveProperty("kind");
+    });
+
+    it("leaves ⌘⏎ on the primary Start: kind call, no kind recorded", async () => {
+      const state = installFakeApi({ profiles: [{ name: "Acme — renewal call" }] });
+      renderHome();
+      await waitFor(() => expect(screen.getByTestId("home-start-solo")).toBeEnabled());
+
+      fireEvent.keyDown(window, { key: "Enter", metaKey: true });
+
+      await waitFor(() => expect(state.sessionStarts.at(-1)?.profileSlug).toBe(ACME_SLUG));
+      expect(state.sessionStarts.at(-1)?.settings).not.toHaveProperty("kind");
+    });
+  });
+
   /**
    * The setup wizard lets a person continue past a missing permission or
    * download because Start waits for real readiness here.

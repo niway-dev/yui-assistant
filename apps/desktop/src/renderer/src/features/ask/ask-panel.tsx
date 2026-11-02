@@ -11,6 +11,7 @@ import {
   type AskAction,
   type AskPendingDecision,
 } from "@shared/types/ask";
+import { sessionKindOf } from "@shared/types";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 import { useRecap } from "./use-recap";
@@ -148,6 +149,11 @@ export function AskPanel({
   // anyway), so that gap disables the composer honestly rather than leaving
   // it looking submittable and having `submit` silently no-op.
   const profileSlug = currentSession?.profileSlug ?? null;
+  // Same action and shortcut, honest name: alone there is nobody to assist
+  // against, so it answers the person's own words (ADR-0088).
+  const solo = sessionKindOf(currentSession?.settings) === "solo";
+  const assistLabel = t(solo ? "ask.helpMe" : "ask.assistMe");
+  const assistTitle = t(solo ? "ask.helpMeTitle" : "ask.assistMeTitle");
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
   const isDisabled = disabled || profileSlug === null;
   const hasQuestion = question.trim().length > 0;
@@ -378,10 +384,10 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={assistMe}
-          aria-description={t("ask.assistMeTitle")}
+          aria-description={assistTitle}
         >
           <Sparkles size={14} aria-hidden="true" />
-          {t("ask.assistMe")}
+          {assistLabel}
         </Button>
         <Button
           type="button"
@@ -462,7 +468,7 @@ export function AskPanel({
           disabled={isDisabled || isAsking}
           onClick={primaryAsks ? () => submit("context") : assistMe}
         >
-          {primaryAsks ? t("ask.submit") : t("ask.assistMe")}
+          {primaryAsks ? t("ask.submit") : assistLabel}
         </Button>
       </div>
 

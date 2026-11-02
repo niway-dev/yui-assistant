@@ -28,6 +28,8 @@ export default defineConfig({
     "reasoning-session": "src/reasoning-session.ts",
     "profile-notes-tool": "src/profile-notes-tool.ts",
     "session-store": "src/session-store.ts",
+    "session-kind": "src/session-kind.ts",
+    scripts: "src/scripts.ts",
     meetings: "src/meetings.ts",
     "transcript-md": "src/transcript-md.ts",
     digest: "src/digest.ts",

@@ -1,14 +1,6 @@
 # Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
 # release-please counts commits by directory, so a line here carries that change into the
 # next release. Safe to truncate to the last ~20 lines. See ADR 0078.
-23ccbecd 2026-10-24T22:39:54.169Z packages/i18n
-7ccf29d5 2026-10-24T23:10:52.872Z packages/i18n
-5c885493 2026-10-24T23:52:08.157Z root
-e3c50e9d 2026-10-24T23:52:08.157Z packages/i18n
-1c394dc5 2026-10-24T23:52:08.157Z root
-f7cbfe13 2026-10-24T23:52:08.157Z packages/i18n
-d7592e19 2026-10-24T23:52:08.157Z root
-08a0b7b8 2026-10-24T23:52:08.157Z packages/i18n
 8f5fc5bc 2026-10-24T23:52:08.157Z packages/i18n
 99ab5054 2026-10-24T23:52:08.157Z packages/i18n
 4cc84e1b 2026-10-24T23:52:08.157Z packages/i18n
@@ -21,3 +13,11 @@ bce741d6 2026-10-25T00:06:07.476Z packages/i18n root
 2459f464 2026-10-25T01:31:06.746Z packages/i18n
 d57b4845 2026-10-25T01:31:06.746Z packages/i18n
 56bebc95 2026-10-27T21:46:43.583Z packages/i18n
+6c8de3ac 2026-10-29T18:31:10.521Z packages/i18n
+f270ea9b 2026-10-29T18:31:10.521Z packages/i18n
+3b4220c9 2026-10-29T18:31:10.521Z packages/i18n
+652a89fd 2026-10-29T18:31:10.521Z packages/i18n
+a6fbf0b6 2026-10-29T18:31:10.521Z packages/i18n
+09d7606c 2026-10-29T18:31:10.521Z packages/i18n
+d9b87cf8 2026-10-30T00:16:17.255Z packages/i18n
+7ab0621f 2026-10-30T00:17:25.059Z packages/i18n

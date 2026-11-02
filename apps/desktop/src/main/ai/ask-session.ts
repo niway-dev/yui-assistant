@@ -44,10 +44,12 @@ import type {
   SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
 import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
+import type { SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
   EXPLAIN_INSTRUCTION,
+  SOLO_ASSIST_INSTRUCTION,
   actionQuestion,
   composeInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
@@ -138,6 +140,8 @@ export interface AskSessionDeps {
   deadlines?: { firstChunkMs: number; overallMs: number };
   /** The current session's folder, or `null` with no session — `SessionManager.getSessionDir()`. The evidence snapshot is written here; a `null` session dir means no snapshot and no `evidenceRef`. */
   getSessionDir: () => string | null;
+  /** The running session's kind (ADR-0088); absent = `call`. Read at ask time. */
+  getSessionKind?: () => SessionKind;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -178,6 +182,9 @@ export async function* runAsk(
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
   const action = effectiveAction(request);
+  // Read once, before the first await: a session that ends mid-ask must not
+  // flip the instruction choice or the system prompt half way through.
+  const sessionKind = deps.getSessionKind?.() ?? "call";
 
   if (action === "explain") {
     yield* runExplain(request, deps, askId, signal);
@@ -301,6 +308,7 @@ export async function* runAsk(
     instructions: composeInstructions({
       locale: deps.getLocale(),
       profileInstructions: policy.profileInstructions ? profileDoc.instructions : null,
+      sessionKind,
     }),
     notes: [
       ...notes.map((note) => ({ title: note.filename, content: note.content })),
@@ -337,9 +345,13 @@ export async function* runAsk(
       : null;
   const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";
 
+  // ADR-0088 decision 4: alone, Assist answers the person's own words.
   const question =
     action === "assist-me"
-      ? actionQuestion(ASSIST_ME_INSTRUCTION, request.question)
+      ? actionQuestion(
+          sessionKind === "solo" ? SOLO_ASSIST_INSTRUCTION : ASSIST_ME_INSTRUCTION,
+          request.question,
+        )
       : action === "analyze-screen"
         ? actionQuestion(ANALYZE_SCREEN_INSTRUCTION, request.question)
         : (request.question ?? "");

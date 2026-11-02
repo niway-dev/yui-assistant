@@ -8,6 +8,7 @@ import {
   ListChecks,
   Minimize2,
   NotebookText,
+  ScrollText,
   Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -22,7 +23,8 @@ import {
 } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
-import { PANEL_TABS, type PanelTab, type SessionEvent } from "@shared/types";
+import { PANEL_TABS, type PanelTab, type ScriptDto, type SessionEvent } from "@shared/types";
+import { ScriptTab } from "@renderer/features/script/script-tab";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
 import { RecapsTab } from "./recaps-tab";
@@ -37,6 +39,7 @@ const TAB_LABEL_KEY: Record<PanelTab, MessageKey> = {
   answers: "panel.answers",
   thread: "panel.thread",
   checklist: "panel.checklist",
+  script: "panel.script",
   recaps: "panel.recaps",
 };
 
@@ -45,6 +48,7 @@ const TAB_ICON: Record<PanelTab, LucideIcon> = {
   answers: Sparkles,
   thread: AudioLines,
   checklist: ListChecks,
+  script: ScrollText,
   recaps: NotebookText,
 };
 
@@ -66,6 +70,10 @@ export interface PanelProps {
   checklist: SessionChecklist | null;
   /** The session profile's name, shown beside the checklist's title. */
   profileName: string | null;
+  /** Every script, most recently used first (ADR-0090); `undefined` while loading. */
+  scripts: ScriptDto[] | undefined;
+  /** The running session, so the Script tab opens each new one on the last-used script. */
+  sessionId: string | null;
   onToggleChecklistItem(itemId: string): void;
   onAddChecklistItem(text: string): void;
 }
@@ -224,6 +232,7 @@ export function Panel(props: PanelProps) {
     if (tab === "answers") return String(askCount);
     if (tab === "checklist" && props.checklist)
       return `${props.checklist.done}/${props.checklist.total}`;
+    if (tab === "script" && props.scripts) return String(props.scripts.length);
     if (tab === "recaps") return String(recapCount);
     return null;
   };
@@ -328,13 +337,19 @@ export function Panel(props: PanelProps) {
           <AnswersTab events={props.events} />
         ) : props.tab === "recaps" ? (
           <RecapsTab events={props.events} />
-        ) : (
+        ) : props.tab === "checklist" ? (
           <ChecklistTab
             checklist={props.checklist}
             profileName={props.profileName}
             onToggle={props.onToggleChecklistItem}
           />
-        )}
+        ) : null}
+        {/* Kept mounted while hidden so the reader's script, size and scroll survive a visit to another tab. */}
+        <ScriptTab
+          hidden={props.tab !== "script"}
+          scripts={props.scripts}
+          sessionId={props.sessionId}
+        />
       </div>
 
       <footer className={styles.footer} data-testid="panel-footer">

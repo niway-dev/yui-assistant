@@ -235,8 +235,9 @@ here."
 **Right — "Not in a thread".** Calls newest first (`group-sessions.ts`). Each
 row has a checkbox, "\{date\} · \{time\}", "\{minutes\} min · \{profile\}" (or "in
 progress"; the profile's name, its slug if deleted, "Quick call" for a quick
-call) and a digest badge. Clicking the row, not the checkbox, opens the call's
-own page (see below).
+call), a "Solo" chip when the call was a solo session (`settings.kind`, ADR-0088;
+not verified live; a thread's timeline rows carry it too) and a digest badge.
+Clicking the row, not the checkbox, opens the call's own page (see below).
 
 - **Hide calls under 2 minutes** — on by default. Whenever it hides anything the
   toolbar shows "\{n\} hidden", so nothing disappears silently. A call still open

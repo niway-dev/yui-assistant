@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LLM_MODEL_ID } from "../models/llm-catalog";
-import { isSessionSettings, readSessionSettings } from "./session";
+import { sessionKindOf } from "@invisible-assistant/overlay-core/session-kind";
+import { isSessionSettings, readSessionSettings, recordableSessionSettings } from "./session";
 import { isSessionWindowLayout } from "./session-window";
 
 const ANSWERS = {
@@ -84,5 +85,32 @@ describe("isSessionWindowLayout", () => {
   /** The panel is its own window now — a widget window reporting one is a stale sender, and its widget state is still the only thing main sizes from. */
   it("ignores a panel field a stale renderer still sends", () => {
     expect(isSessionWindowLayout({ widget: "collapsed", panel: true })).toBe(true);
+  });
+});
+
+describe("session kind (ADR-0088)", () => {
+  const complete = {
+    audioMode: "microphone",
+    captureDisplayId: null,
+    transcriptionMode: "local-parakeet",
+    answers: ANSWERS,
+  } as const;
+
+  it("isSessionSettings accepts a valid or absent kind and rejects another", () => {
+    expect(isSessionSettings({ ...complete, kind: "solo" })).toBe(true);
+    expect(isSessionSettings({ ...complete })).toBe(true);
+    expect(isSessionSettings({ ...complete, kind: "duet" })).toBe(false);
+  });
+
+  it("a stored record without kind reads as call", () => {
+    const read = readSessionSettings({ ...complete });
+    expect(read).not.toBeNull();
+    expect(read).not.toHaveProperty("kind");
+    expect(sessionKindOf(read)).toBe("call");
+  });
+
+  it("recordableSessionSettings copies kind only when defined", () => {
+    expect(recordableSessionSettings({ ...complete, kind: "solo" }).kind).toBe("solo");
+    expect(recordableSessionSettings({ ...complete })).not.toHaveProperty("kind");
   });
 });

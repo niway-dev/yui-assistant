@@ -114,6 +114,32 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # release-please bumps each app's package.json but not bun.lock, which records the
+      # workspace versions too. Left alone, main's bun.lock drifts after every release, and every
+      # `bun install` in a fresh checkout rewrites it, leaving the worktree dirty. This step adds a
+      # commit to each release PR the action just created or updated. When release-please rebuilds
+      # a PR branch from main it drops that commit, and the same step adds it again in that run.
+      # It cannot block a release, so a failure is a warning, not a red run.
+      - name: Sync bun.lock on the release PRs
+        if: ${{ steps.release.outputs.prs_created == 'true' }}
+        continue-on-error: true
+        env:
+          PRS: ${{ steps.release.outputs.prs }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for branch in $(jq -r '.[].headBranchName' <<<"$PRS"); do
+            git fetch -q origin "$branch"
+            git checkout -q -B "$branch" FETCH_HEAD
+            if ! bun install --lockfile-only; then
+              echo "::warning::bun.lock could not be synced on $branch"
+              continue
+            fi
+            git diff --quiet -- bun.lock && continue
+            git commit -q -m "chore: sync bun.lock with the release versions" -- bun.lock
+            git push -q origin "HEAD:$branch" || echo "::warning::could not push the bun.lock sync to $branch"
+          done
+
   # A failed step inside the release-please job would skip every job that needs it, including
   # the deploys. This separate job turns the script failure into a red run without blocking them.
   dependency-release-failed:

@@ -67,6 +67,33 @@ describe("BaseApp", () => {
     expect(navItemFor("History")).toHaveTextContent("3");
   });
 
+  it("offers Scripts between Profiles and History, counted, and opens the Scripts screen", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      profiles: PROFILES,
+      scripts: [
+        { filename: "A.md", title: "A", content: "a", revision: "r1", lastUsedAt: 1 },
+        { filename: "B.md", title: "B", content: "b", revision: "r2", lastUsedAt: 2 },
+        { filename: "C.md", title: "C", content: "c", revision: "r3", lastUsedAt: 3 },
+        { filename: "D.md", title: "D", content: "d", revision: "r4", lastUsedAt: 4 },
+      ],
+    });
+    renderWithProviders(<BaseApp onReplayOnboarding={() => {}} />);
+
+    const labels = within(screen.getByRole("navigation", { name: "Yui" }))
+      .getAllByRole("button")
+      .map((button) => button.textContent ?? "");
+    const index = (label: string) => labels.findIndex((text) => text.startsWith(label));
+    expect(index("Scripts")).toBe(index("Profiles") + 1);
+    expect(index("History")).toBe(index("Scripts") + 1);
+    await waitFor(() => expect(navItemFor("Scripts")).toHaveTextContent("4"));
+
+    await user.click(navItemFor("Scripts"));
+
+    expect(navItemFor("Scripts")).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByTestId("scripts-page")).toHaveTextContent("Never sent to the AI.");
+  });
+
   it("the footer shows the granted permission summary and the version line, read once", async () => {
     installFakeApi({
       version: "1.2.3",

@@ -223,6 +223,23 @@ export const IPC_CHANNELS = {
   meetingsDelete: "meetings:delete",
   /** main -> renderer, broadcast after a thread was created, renamed or deleted. */
   meetingsChanged: "meetings:changed",
+  /**
+   * Scripts (ADR-0090): app-wide Markdown the person reads during a session
+   * and the model never reads. The renderer sends filenames, never paths;
+   * main validates each one.
+   */
+  /** Every script, most recently used first. */
+  scriptsList: "scripts:list",
+  /** One script by filename, or `null`. */
+  scriptsGet: "scripts:get",
+  /** Creates (`filename: null`) or edits a script; renames when the title changed. */
+  scriptsSave: "scripts:save",
+  /** Deletes one script. The renderer confirms first. */
+  scriptsDelete: "scripts:delete",
+  /** The person opened a script in the Script tab: it moves to the top. */
+  scriptsMarkUsed: "scripts:mark-used",
+  /** main -> renderer, broadcast after any script was created, edited, deleted or opened. */
+  scriptsChanged: "scripts:changed",
   /** The Yui account (business/desktop-sign-in-and-entitlements). Current snapshot. */
   accountGet: "account:get",
   /** Opens askyui.app in the browser and waits for `yui://auth/callback`. */

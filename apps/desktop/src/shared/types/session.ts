@@ -14,6 +14,7 @@ export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
+import { isSessionKind, type SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import { isAudioMode, type AudioMode } from "./capture";
 import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
 import {
@@ -48,6 +49,8 @@ export interface SessionSettings {
    * recording. Absent on sessions stored before it existed = `false`.
    */
   saveCallAudio?: boolean;
+  /** How the session is held (ADR-0088). Absent on sessions stored before it existed = `call`. */
+  kind?: SessionKind;
 }
 
 export function isSessionSettings(value: unknown): value is SessionSettings {
@@ -59,7 +62,8 @@ export function isSessionSettings(value: unknown): value is SessionSettings {
     isTranscriptionMode(v["transcriptionMode"]) &&
     isAnswerPreferences(v["answers"]) &&
     (v["transcriptionModelId"] === undefined || typeof v["transcriptionModelId"] === "string") &&
-    (v["saveCallAudio"] === undefined || typeof v["saveCallAudio"] === "boolean")
+    (v["saveCallAudio"] === undefined || typeof v["saveCallAudio"] === "boolean") &&
+    (v["kind"] === undefined || isSessionKind(v["kind"]))
   );
 }
 
@@ -90,6 +94,9 @@ export function recordableSessionSettings(settings: SessionSettings): SessionSet
   }
   if (settings.saveCallAudio !== undefined) {
     recorded.saveCallAudio = settings.saveCallAudio;
+  }
+  if (settings.kind !== undefined) {
+    recorded.kind = settings.kind;
   }
   return recorded;
 }
