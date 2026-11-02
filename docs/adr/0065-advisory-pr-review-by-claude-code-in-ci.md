@@ -9,6 +9,8 @@
 - **Amended (2026-10-24):** the size gate of the kit v1 Amendment is replaced by batches; see
   "Amendment (2026-10-24): batches replace the size gate".
 - **Update (2026-10-25):** the review kit is no longer copied into this repository; it is consumed through `niway-dev/agent-review`'s reusable workflow (`.github/workflows/agent-review.yml`). The text below describes the copied kit as it was.
+- **Amended (2026-11-02):** the engine moved to `niway-dev/wachiman` and is pinned to
+  `v1.4.0`; see "Amendment (2026-11-02): the engine moved to niway-dev/wachiman".
 - **Date:** 2026-10-20
 - **Related:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md). This adds
   no verification and no required check, so 0021's decision 1 stands.
@@ -135,3 +137,27 @@ request head out as data, blocks the head's `.claude/` settings, restricts Claud
 and takes budgets from the caller's `with:` inputs: the properties the inline workflow lacked
 for a public repository. Every third-party action in `.github/workflows` is pinned to a commit
 SHA too. Decisions 2 to 5 stand. Verified live on 2026-10-27: the `review / Agent review` run on the pull request that introduced the pin (run 40582641152, head 814f039) called the engine at that SHA, checked it out, and posted its review. Not verified: the `.github/agent-review.md` focus file being read.
+
+## Amendment (2026-11-02): the engine moved to niway-dev/wachiman
+
+- **Repository.** The reusable workflow's repository was renamed twice: from
+  `niway-dev/agent-review` to `niway-dev/wachi-reviewer` (v1.2.0), then to `niway-dev/wachiman`
+  (v1.3.0). GitHub does not redirect `uses:` to a renamed repository, so
+  `.github/workflows/agent-review.yml` names the current one.
+- **Version.** The caller moves to the exact release `v1.4.0`, following the engine's ADR 0001
+  amendment of 2026-10-26 (exact tags, not the floating `v1`). As in the hardening amendment
+  above, it is pinned by that tag's full commit SHA (`e09fc2d6`), so a new release runs here only
+  after the SHA is edited. The focus file stays `.github/agent-review.md`, which `v1.4.0` reads
+  from the base commit.
+- **What changes in reviews.** Findings carry two labels, a severity and a topic (for example
+  `🟠📝 Fix · docs`), and a finding stated as a fix needs evidence. Each comment opens with the
+  Wachiman brand. Every agent call is capped in turns and wall-clock time, and the reasoning
+  effort (`high` by default) is printed in the review footer. The on-demand command is
+  `/wachi review`; `@agent-review` and `@claude` still work. A reply in a review thread starts no
+  run by itself; `/wachi review` answers open threads.
+- **Not adopted: review on every push.** v1.4.0 can review each push incrementally, but only when
+  the caller lists `synchronize` in its `pull_request` types. This repository does not, so the
+  review still runs once per pull request, as ADR 0021's Actions-minutes budget requires.
+  Reopen if per-push review is wanted: add `synchronize` and accept up to `budget_usd` per push.
+- **License.** Releases after v1.3.0 are published under FSL-1.1-ALv2 instead of AGPL-3.0.
+  Running the workflow to review this repository is a permitted use; nothing is copied here.
