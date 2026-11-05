@@ -109,11 +109,13 @@ describe("dockPanelBounds", () => {
 
 describe("applyPanelCaptureHidden", () => {
   /** Issue #279: an OS resize cursor on the panel's edges would show in a share while hidden. */
-  it("locks resizing while hidden and restores it when visible", () => {
-    const target = { setResizable: vi.fn() };
+  it("locks resizing and drops the shadow while hidden, restores both when visible", () => {
+    const target = { setResizable: vi.fn(), setHasShadow: vi.fn() };
     applyPanelCaptureHidden(target, true);
     expect(target.setResizable).toHaveBeenLastCalledWith(false);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(false);
     applyPanelCaptureHidden(target, false);
     expect(target.setResizable).toHaveBeenLastCalledWith(true);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(true);
   });
 });

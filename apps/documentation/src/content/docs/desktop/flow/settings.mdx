@@ -379,6 +379,12 @@ cancelled; selecting, typing and copying still work; ADR-0080, issue #279).
 Visible changes none of this: a control's own `cursor: pointer` is its visible-mode
 affordance and is overridden while hidden. Not verified in a share.
 
+**Shadow.** Hidden also drops the OS window shadow on the main window, the panel and the
+rail menu popover: macOS leaves a protected window out of a capture but still draws its
+shadow around it, so a recording showed a shadowed empty rectangle where Yui was (seen with
+a Kaipu recording, 2026-11-05). Visible brings the shadow back (ADR-0066 amendment). Not
+verified in a share after the change.
+
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
 `canHide` is the build gate (`shouldEnableContentProtection`) and platform

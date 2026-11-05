@@ -8,6 +8,7 @@
   Amended 2026-10-21: the indicator's tooltip was removed (see Amendment).
   Amended 2026-10-23: overlay ghost fill 0.80 → 0.85 (see Amendment).
   Amended 2026-11-05: a first run is visible to capture, with a switch in the setup wizard (see Amendment).
+  Amended 2026-11-05: no OS window shadow while hidden (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -238,3 +239,18 @@ alone". It calls the same `overlay:set-capture-visible` path, so the status stay
 windows' live protection and every indicator follows. The mode is still never persisted: quitting
 mid-setup restarts the first run visible, and finishing it returns to hidden. The wizard's chip uses
 the one-word label so it fits the 15rem stage rail. Not verified live.
+
+## Amendment (2026-11-05, no OS shadow while hidden)
+
+A Kaipu recording of a call, with Yui hidden and the main window open, showed a shadowed empty
+rectangle exactly where the window was. macOS excludes a protected window's pixels from a capture,
+but the window shadow is the window server's own layer, drawn around the window, and it is still
+captured. Any recorder or share shows the same; it is not specific to Kaipu.
+
+So the three windows that carry an OS shadow (main window, panel, rail menu popover) carry it only
+while visible to capture: `setHasShadow(false)` goes with the hidden status, in the same hook that
+locks resizing (issue #279), and the popover follows its own protection because it is created on
+demand. The rail never had one. The decision text above, which keeps the main window's native
+shadow, still holds for the visible state. Each window's neutral border keeps marking its edge
+while hidden. If a faint rectangle remains in a recording after this, it is the `under-window`
+material's backdrop leaking, which would reopen the ghost-glass decision. Not verified live.

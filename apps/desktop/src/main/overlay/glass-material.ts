@@ -38,6 +38,22 @@ export function overlayWindowMaterial(
   };
 }
 
+/**
+ * The OS window shadow while a window is protected from capture. macOS
+ * excludes a protected window's pixels from a share or recording, but the
+ * shadow is the window server's own layer, drawn around the window, and it is
+ * still captured: a recording shows a shadowed empty rectangle exactly where
+ * Yui is (seen live 2026-11-05 with a Kaipu recording; ADR-0066 amendment).
+ * So a window carries its shadow only while it is visible to capture. Pure on
+ * the target so each window's call site is testable without a window.
+ */
+export function applyCaptureHiddenShadow(
+  target: { setHasShadow(hasShadow: boolean): void },
+  hidden: boolean,
+): void {
+  target.setHasShadow(!hidden);
+}
+
 /** The main window's solid background: the bottom of `--app-page`'s gradient, so opening it never flashes another shade. */
 export const MAIN_WINDOW_SOLID_BACKGROUND = "#121318";
 /** Fully transparent, so the OS material shows through wherever the page paints a translucent tint. */

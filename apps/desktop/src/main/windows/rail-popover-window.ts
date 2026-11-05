@@ -87,5 +87,6 @@ export function createPopoverWindow(options: CreatePopoverWindowOptions): Popove
       if (!window.isDestroyed()) window.webContents.send(channel, payload);
     },
     setContentProtection: (enabled) => window.setContentProtection(enabled),
+    setHasShadow: (hasShadow) => window.setHasShadow(hasShadow),
   };
 }
