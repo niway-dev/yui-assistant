@@ -13,6 +13,11 @@ The wizard is a full-window screen inside the base app window
 capture ready, the "Save call audio" question answered, and optionally a first thread and a
 rehearsed first answer — while writing nothing else until they finish.
 
+While the welcome screen or the wizard is up, the main window is **visible to screen capture**
+so the first run can be recorded (ADR-0066 amendment 2026-11-05); the share chip reads "Visible"
+and, in the wizard, shows its one-word label so it fits above the stage rail. Hiding returns when
+the base app takes over. Not verified live.
+
 It follows the Claude Design "Onboarding v2" walkthrough. Not everything in that design exists
 behind it yet; this page marks every part that is **simulated** and every part that is
 **real**. The account sign-in is real since ADR-0059, but "not verified live" is kept wherever

@@ -46,7 +46,12 @@ export interface MainWindow {
   setCaptureVisible(visible: boolean): boolean;
   show(): void;
   hide(): void;
-  /** `"setup"`: fixed, centred, non-resizable setup layout; `"app"`: previous bounds restored. */
+  /**
+   * `"setup"`: fixed, centred, non-resizable setup layout, and the window is
+   * visible to screen capture so onboarding can be recorded; `"app"`: previous
+   * bounds and the requested protection restored. The caller re-derives the
+   * screen-share status afterwards.
+   */
   setMode(mode: "setup" | "app"): void;
   /**
    * Puts the window in the material the screen-share status asks for
@@ -114,10 +119,15 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     },
   });
   let captureVisibleRequested = false;
-  let contentProtectionEnabled = resolveContentProtection({
-    baseProtectionEnabled,
-    captureVisibleRequested,
-  });
+  // The setup wizard is recordable so a demo can film it; it never carries a
+  // meeting, and leaving setup restores whatever the user asked for.
+  let inSetup = false;
+  const resolveProtection = (): boolean =>
+    resolveContentProtection({
+      baseProtectionEnabled,
+      captureVisibleRequested: captureVisibleRequested || inSetup,
+    });
+  let contentProtectionEnabled = resolveProtection();
   window.setContentProtection(contentProtectionEnabled);
 
   const modeController = createMainWindowModeController(
@@ -147,17 +157,19 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     },
     setCaptureVisible: (visible) => {
       captureVisibleRequested = visible;
-      contentProtectionEnabled = resolveContentProtection({
-        baseProtectionEnabled,
-        captureVisibleRequested,
-      });
+      contentProtectionEnabled = resolveProtection();
       window.setContentProtection(contentProtectionEnabled);
       return contentProtectionEnabled;
     },
     // The base app may take focus: showing it is always a deliberate request.
     show: () => window.show(),
     hide: () => window.hide(),
-    setMode: modeController.setMode,
+    setMode: (mode) => {
+      modeController.setMode(mode);
+      inSetup = mode === "setup";
+      contentProtectionEnabled = resolveProtection();
+      if (!window.isDestroyed()) window.setContentProtection(contentProtectionEnabled);
+    },
     applyCaptureHidden: (hidden) => {
       if (!window.isDestroyed()) modeController.setCaptureHidden(hidden);
     },

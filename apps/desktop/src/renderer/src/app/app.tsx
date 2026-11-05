@@ -175,7 +175,10 @@ function MainSurface() {
   // The share chip for the screens without a top bar. The base app carries
   // its own, in the bar; a replayed setup covers it, so the corner chip is
   // back while the wizard is up.
-  const cornerChip = gate !== "home" && <ShareVisibilityIndicator variant="corner" />;
+  // The wizard's stage rail is only 15rem wide, so its chip takes the short label.
+  const cornerChip = gate !== "home" && (
+    <ShareVisibilityIndicator variant={gate === "setup" ? "cornerCompact" : "corner"} />
+  );
 
   // A plain placeholder, so the shell keeps its usual first child while the account loads.
   if (gate === "loading") {
