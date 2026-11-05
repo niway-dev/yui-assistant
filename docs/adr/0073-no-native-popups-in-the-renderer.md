@@ -4,7 +4,7 @@
   Implementation in progress: tooltips in `fix/remove-native-tooltips`, selects in
   `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
-  Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
+  Amended 2026-11-05: the macOS accent popover is the third OS-drawn leak. Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
   forces the default cursor and main locks window resizing (#279, PR #281).
 - **Date:** 2026-10-21
 - **Relates to:** [ADR 0074](0074-capture-invisibility-verified-per-provider-before-a-release.md)
@@ -153,3 +153,16 @@ and the viewer side of a Meet or Zoom share.
 The cursor rule now has its own record, [ADR 0080](0080-capture-hidden-the-cursor-is-not-yuis-to-change.md):
 what hidden mode forbids, what visible mode keeps, and the lint check that guards the base rule.
 The amendment above stays as the account of the fix.
+
+## Amendment (2026-11-05)
+
+A third OS-drawn popup sits outside content protection: macOS's press-and-hold accent popover
+(hold `e` → é è ê …), a system window that appears while someone types in the Ask box or notes
+and that a share or recording captures while Yui stays hidden. It is not the renderer's, so it
+cannot be drawn in-DOM; it is turned off through Yui's own defaults domain instead. At launch,
+before any window is created, main calls
+`systemPreferences.setUserDefault("ApplePressAndHoldEnabled", "boolean", false)`
+(`src/main/infrastructure/press-and-hold.ts`, macOS only; no-op elsewhere). A held key repeats;
+dead keys (Option+e, a Spanish layout's `´`) keep working. The default is per bundle id, so other
+apps keep the popover. Residual: the IME candidate window (CJK input) cannot be suppressed this
+way. Not verified live in a packaged app or in a share.

@@ -3,7 +3,16 @@ import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, dialog, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
+import {
+  app,
+  dialog,
+  powerMonitor,
+  safeStorage,
+  screen,
+  shell,
+  systemPreferences,
+  BrowserWindow,
+} from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import {
@@ -28,6 +37,7 @@ import {
   resolveDisabledChromiumFeatures,
 } from "./capture/system-audio-strategy";
 import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
+import { registerPressAndHoldOff } from "./infrastructure/press-and-hold";
 import { quitWithDevParent } from "./infrastructure/quit-with-dev-parent";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { createElectronBrowserSignIn } from "./account/electron-browser-sign-in";
@@ -1234,6 +1244,9 @@ async function bootstrap(): Promise<void> {
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId(APP_ID);
   applyDevDockIcon();
+  // The macOS accent popover is a system window a share captures (ADR-0073
+  // amendment 2026-11-05); off before any window exists. Dead keys still work.
+  registerPressAndHoldOff(process.platform, systemPreferences);
   // `yui://` links go to the packaged app only. In development the Electron
   // binary would be registered instead, which macOS does not route reliably and
   // which would steal the scheme from an installed Yui; development builds sign
