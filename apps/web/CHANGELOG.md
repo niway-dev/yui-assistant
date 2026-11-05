@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/csdev19/invisible-assistant/compare/web-v0.11.0...web-v0.11.1) (2026-11-05)
+
+
+### Bug Fixes
+
+* **web:** refuse the native save dialog while a session runs (packages/i18n, 240dfd86) ([ef9aa3e](https://github.com/csdev19/invisible-assistant/commit/ef9aa3eddd048539af92c6e2ec879376e140a17b))
+
 ## [0.11.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.10.0...web-v0.11.0) (2026-11-05)
 
 
