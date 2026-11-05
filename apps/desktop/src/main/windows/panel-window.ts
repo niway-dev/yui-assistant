@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import type { RailSide } from "@shared/types";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
-import { overlayWindowMaterial } from "../overlay/glass-material";
+import { applyCaptureHiddenShadow, overlayWindowMaterial } from "../overlay/glass-material";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
@@ -28,7 +28,7 @@ export interface PanelWindow {
   show(): void;
   hide(): void;
   setCaptureVisible(visible: boolean): boolean;
-  /** Locks resizing while hidden from screen share, restores it when visible (issue #279). */
+  /** Locks resizing and drops the OS shadow while hidden from screen share, restores both when visible (issue #279, ADR-0066). */
   applyCaptureHidden(hidden: boolean): void;
 }
 
@@ -36,13 +36,15 @@ export interface PanelWindow {
  * The panel is resizable by the person (the size is a persisted preference)
  * except while hidden from screen share: the OS draws resize cursors on a
  * window's edges and a share captures the cursor, which would reveal it
- * (issue #279, ADR-0073). Pure on the target so it is testable without a window.
+ * (issue #279, ADR-0073). Its OS shadow goes with it, for the same reason
+ * (`applyCaptureHiddenShadow`). Pure on the target so it is testable without a window.
  */
 export function applyPanelCaptureHidden(
-  target: { setResizable(resizable: boolean): void },
+  target: { setResizable(resizable: boolean): void; setHasShadow(hasShadow: boolean): void },
   hidden: boolean,
 ): void {
   target.setResizable(!hidden);
+  applyCaptureHiddenShadow(target, hidden);
 }
 
 export interface RegisterPanelWindowOptions {

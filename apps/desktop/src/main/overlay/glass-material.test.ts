@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   mainWindowMaterial,
   mainWindowMaterialCalls,
+  applyCaptureHiddenShadow,
   overlayWindowMaterial,
 } from "./glass-material";
+
+describe("applyCaptureHiddenShadow", () => {
+  /** macOS captures a protected window's shadow around the excluded pixels (ADR-0066 amendment 2026-11-05). */
+  it("drops the OS shadow while hidden from capture and restores it when visible", () => {
+    const target = { setHasShadow: vi.fn() };
+    applyCaptureHiddenShadow(target, true);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(false);
+    applyCaptureHiddenShadow(target, false);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(true);
+  });
+});
 
 describe("overlayWindowMaterial", () => {
   it("is a transparent window with no OS material on every platform: the shell is CSS (ADR-0047)", () => {
