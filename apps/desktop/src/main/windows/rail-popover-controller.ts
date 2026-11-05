@@ -16,7 +16,7 @@ import { popoverBounds } from "./rail-placement";
 /** The part of the popover's `BrowserWindow` the controller touches, so a fake can stand in for it in tests. */
 export interface PopoverHost {
   setBounds(bounds: Rect): void;
-  /** Shows the window and gives it focus: the popover is keyboard-driven (Esc, arrows). */
+  /** Shows the window and gives it focus without activating the app: the popover is keyboard-driven (Esc, arrows). */
   show(): void;
   hide(): void;
   isVisible(): boolean;
