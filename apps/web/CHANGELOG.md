@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.11.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.10.0...web-v0.11.0) (2026-11-05)
+
+
+### Features
+
+* **web:** copy for the Script tab and the rail's Script row (packages/i18n, 6c8de3ac) ([6093200](https://github.com/csdev19/invisible-assistant/commit/6093200f71eec16037f90ef6d1b7e13fbfb58473))
+* **web:** History marks solo calls (packages/i18n, a6fbf0b6) ([da517af](https://github.com/csdev19/invisible-assistant/commit/da517af158fc871a1ee867292eefc409fe2a2d41))
+* **web:** list every tested app, but show each only once its video is linked ([acd7293](https://github.com/csdev19/invisible-assistant/commit/acd7293b215561a2a9478435561b29809bfd100a))
+* **web:** read scripts in the Script tab and add a Scripts screen (packages/i18n, d9b87cf8) ([ee79038](https://github.com/csdev19/invisible-assistant/commit/ee790382c80a5a80c7af45d8d36f949f4dad1d69))
+* **web:** ship third-party notices and show them in Settings (packages/i18n, 56bebc95) ([928fcd0](https://github.com/csdev19/invisible-assistant/commit/928fcd0f3c23ecafdb1a5d6d9914d04ac62cf24a))
+* **web:** show visitors what a screen share sees, and which apps Yui was checked on ([c89453c](https://github.com/csdev19/invisible-assistant/commit/c89453c52e7f816c43b8deadb3458e538dcc440e))
+* **web:** show what a screen share sees, and which apps Yui was checked on ([9c8afed](https://github.com/csdev19/invisible-assistant/commit/9c8afedf10aa74ed5fef12cb1c974e96a8cd45b7))
+* **web:** Start solo on Home starts a microphone-only solo session (packages/i18n, f270ea9b) ([41c054e](https://github.com/csdev19/invisible-assistant/commit/41c054ebd61fa59c19fab67965b9f45cf8e422be))
+* **web:** the composer says Help me in a solo session (packages/i18n, 652a89fd) ([38c7241](https://github.com/csdev19/invisible-assistant/commit/38c72410d3402a9d296a3f1a6ee46d0cbea2f5d6))
+* **web:** the rail shows only the person's audio in a solo session (packages/i18n, 3b4220c9) ([19ea744](https://github.com/csdev19/invisible-assistant/commit/19ea7447c7b4317ad43ba8de74c1ef5c8d126cf5))
+
+
+### Bug Fixes
+
+* **web:** first run is visible, with a share switch in the setup wizard ([#336](https://github.com/csdev19/invisible-assistant/issues/336)) (packages/i18n, ab96d32f) ([9353482](https://github.com/csdev19/invisible-assistant/commit/9353482f95f1d108db5150936f8262dd56c8b70c))
+* **web:** make Start solo a call to action beside Start (packages/i18n, 7ab0621f) ([064ab37](https://github.com/csdev19/invisible-assistant/commit/064ab37e9d3173b36ef5b7697cd07d25eccd483a))
+* **web:** tell the Spanish solo Help me apart from Assist me (packages/i18n, 09d7606c) ([d0190a8](https://github.com/csdev19/invisible-assistant/commit/d0190a80eb48db3f093bbde60518007f4a2a2599))
+* **web:** word the verified status as one translatable message ([eb79508](https://github.com/csdev19/invisible-assistant/commit/eb7950893303b16b77a46c1fee89589016d429d5))
+
 ## [0.10.0](https://github.com/csdev19/invisible-assistant/compare/web-v0.9.0...web-v0.10.0) (2026-10-25)
 
 
