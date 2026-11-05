@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.7.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.2...desktop-v0.7.0) (2026-11-05)
+
+
+### Features
+
+* **desktop:** a session records its kind; solo starts microphone only ([00671f7](https://github.com/csdev19/invisible-assistant/commit/00671f79aca0c5b639740b23f0d5d276e0ab2028))
+* **desktop:** add the script panel tab to the shared tab list ([1854b01](https://github.com/csdev19/invisible-assistant/commit/1854b01e9f3434841ea60830fe7e7d27ceed483d))
+* **desktop:** app-wide Markdown scripts, kept out of the model ([ba3b84a](https://github.com/csdev19/invisible-assistant/commit/ba3b84ac5f57d5c95311728293ebd9977f964735))
+* **desktop:** Assist answers the person's own words in a solo session ([43efff8](https://github.com/csdev19/invisible-assistant/commit/43efff81176a15e99e21a5042811fa57dc77e218))
+* **desktop:** expose app-wide scripts over IPC ([bc1d351](https://github.com/csdev19/invisible-assistant/commit/bc1d351f011b3a2f4a4ff21deb684af5c0f23764))
+* **desktop:** History marks solo calls ([a6fbf0b](https://github.com/csdev19/invisible-assistant/commit/a6fbf0b6997d57ba02f99c707fd0d28d1e8091a2))
+* **desktop:** read scripts in the Script tab and add a Scripts screen ([d9b87cf](https://github.com/csdev19/invisible-assistant/commit/d9b87cf871e120daa2051fe77d2e6fcb19e7b8f9))
+* **desktop:** record and rehearse alone with a solo session, where Help me answers your own questions ([03a551f](https://github.com/csdev19/invisible-assistant/commit/03a551f2ada598ca150161499436214e883e05f9))
+* **desktop:** Script row on the rail opens the panel's Script tab ([e8109da](https://github.com/csdev19/invisible-assistant/commit/e8109dacb87a48f2c1c2a6e6d58b9681770652a0))
+* **desktop:** Script tab in the panel, badged with the note count ([908f942](https://github.com/csdev19/invisible-assistant/commit/908f942202d93a5988b2a51a7f983cb74f8aa29a))
+* **desktop:** ScriptTab reads one profile note at a time in reading type ([81a7cc4](https://github.com/csdev19/invisible-assistant/commit/81a7cc44a293bafa49da671f85e3ef0c77467ce9))
+* **desktop:** ship third-party notices and show them in Settings ([9fc33b2](https://github.com/csdev19/invisible-assistant/commit/9fc33b25668789a81e501a3d9236327e371cae89))
+* **desktop:** ship third-party notices and show them in Settings ([56bebc9](https://github.com/csdev19/invisible-assistant/commit/56bebc959e50211383b37e7ea0886a3d8004d254))
+* **desktop:** show what a screen share sees, and which apps Yui was checked on (packages/i18n, 9c8afedf) ([0fb6a0d](https://github.com/csdev19/invisible-assistant/commit/0fb6a0dbe62025798c71160f29fe7337acba3a39))
+* **desktop:** Start solo on Home starts a microphone-only solo session ([f270ea9](https://github.com/csdev19/invisible-assistant/commit/f270ea9bfedef7fef9a8ba20cbc1e787ac659020))
+* **desktop:** the composer says Help me in a solo session ([652a89f](https://github.com/csdev19/invisible-assistant/commit/652a89fdaf80100d427bb2e1687b3fdb8c3aeb9f))
+* **desktop:** the rail shows only the person's audio in a solo session ([3b4220c](https://github.com/csdev19/invisible-assistant/commit/3b4220c915e4f719abf3847db4e2696e8c51871f))
+
+
+### Bug Fixes
+
+* **desktop:** fail the desktop test run when the third-party notices are stale ([d0d223f](https://github.com/csdev19/invisible-assistant/commit/d0d223f37bc7a3b6b2e7882118d45d39098c573e))
+* **desktop:** first run is visible, with a share switch in the setup wizard ([#336](https://github.com/csdev19/invisible-assistant/issues/336)) ([ab96d32](https://github.com/csdev19/invisible-assistant/commit/ab96d32f869855c4c5ce670e95a52540f82259a1))
+* **desktop:** keep node:fs out of the renderer by giving the session kind its own module ([5f90fcd](https://github.com/csdev19/invisible-assistant/commit/5f90fcdab2319792c7b64e52070d1ad0b5bddb20))
+* **desktop:** keep the Script tab's note, size and scroll across tab switches ([148ee73](https://github.com/csdev19/invisible-assistant/commit/148ee73030639d2d127545b927b00a177b040c9a))
+* **desktop:** log notices read errors in main and tell them apart from a missing file ([f21e73f](https://github.com/csdev19/invisible-assistant/commit/f21e73f19ab61253e34107e5def249cad50af17f))
+* **desktop:** make Start solo a call to action beside Start ([b90d2e8](https://github.com/csdev19/invisible-assistant/commit/b90d2e8cc3d60c75dd3c42bf69424c6fe97f7f1f))
+* **desktop:** make Start solo a call to action beside Start ([7ab0621](https://github.com/csdev19/invisible-assistant/commit/7ab0621fa6232a7428484bed57e10e7a2037b412))
+* **desktop:** open a new session's script on its first note ([815b903](https://github.com/csdev19/invisible-assistant/commit/815b9034558c812ffbff7c862650549a6f695cf7))
+* **desktop:** read the session kind once at the start of an ask ([fbaf22c](https://github.com/csdev19/invisible-assistant/commit/fbaf22c9b2c9d6ca689c1436222bffff517fa845))
+* **desktop:** restore the Script pane's scroll when the tab shows again ([ee689f5](https://github.com/csdev19/invisible-assistant/commit/ee689f516a729236a637034245903646a1d75ed9))
+* **desktop:** show whole words in the panel tabs and an ellipsis on long Script note names ([366d815](https://github.com/csdev19/invisible-assistant/commit/366d815ed1217026e53e1a13fa2c9b548c975690))
+* **desktop:** stop the Script picker and the panel tabs from cutting their text ([75b54ec](https://github.com/csdev19/invisible-assistant/commit/75b54ec3b836b5062f704e2ffa507af7cd13d66d))
+* **desktop:** word the verified status as one translatable message (packages/i18n, eb795089) ([4c39caf](https://github.com/csdev19/invisible-assistant/commit/4c39caff00f92121192c01e1330fd82d1e418b6a))
+
 ## [0.6.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.1...desktop-v0.6.2) (2026-10-25)
 
 
