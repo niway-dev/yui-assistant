@@ -379,6 +379,13 @@ cancelled; selecting, typing and copying still work; ADR-0080, issue #279).
 Visible changes none of this: a control's own `cursor: pointer` is its visible-mode
 affordance and is overridden while hidden. Not verified in a share.
 
+**Keyboard.** On macOS the press-and-hold accent popover (hold `e` for é è ê …) is a system
+window a share captures, so Yui turns it off for itself (`ApplePressAndHoldEnabled = false` in
+its own defaults domain, written at launch before any window exists; other apps keep it). In
+the Ask box and notes a held key repeats instead. Dead keys still work (Option+e then e, or the
+`´` key of a Spanish layout). The IME candidate window used for CJK input cannot be suppressed
+this way and is a known residual. Not verified in a share.
+
 **Shadow.** Hidden also drops the OS window shadow on the main window, the panel and the
 rail menu popover: macOS leaves a protected window out of a capture but still draws its
 shadow around it, so a recording showed a shadowed empty rectangle where Yui was (seen with
