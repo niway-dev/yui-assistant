@@ -1,4 +1,5 @@
 import { app, BrowserWindow, screen } from "electron";
+import { release } from "node:os";
 import type { CaptureVisibilityStatus } from "@shared/types";
 import { canHideFromCapture, resolveContentProtection } from "../overlay/capture-visibility";
 import {
@@ -98,6 +99,7 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
   const canHide = canHideFromCapture({
     buildCanProtect: baseProtectionEnabled,
     platform: process.platform,
+    osRelease: release(),
   });
   const window = new BrowserWindow({
     ...bounds,

@@ -61,10 +61,31 @@ describe("platformSupportsContentProtection", () => {
 
 describe("canHideFromCapture", () => {
   it("needs both a build that protects and a platform that supports it", () => {
-    expect(canHideFromCapture({ buildCanProtect: true, platform: "darwin" })).toBe(true);
-    expect(canHideFromCapture({ buildCanProtect: true, platform: "win32" })).toBe(true);
-    expect(canHideFromCapture({ buildCanProtect: false, platform: "darwin" })).toBe(false);
-    expect(canHideFromCapture({ buildCanProtect: true, platform: "linux" })).toBe(false);
+    const osRelease = "10.0.22631";
+    expect(canHideFromCapture({ buildCanProtect: true, platform: "darwin", osRelease })).toBe(true);
+    expect(canHideFromCapture({ buildCanProtect: true, platform: "win32", osRelease })).toBe(true);
+    expect(canHideFromCapture({ buildCanProtect: false, platform: "darwin", osRelease })).toBe(
+      false,
+    );
+    expect(canHideFromCapture({ buildCanProtect: true, platform: "linux", osRelease })).toBe(false);
+  });
+
+  it("ignores the release string off Windows (a Darwin kernel version is not a Windows build)", () => {
+    expect(
+      canHideFromCapture({ buildCanProtect: true, platform: "darwin", osRelease: "25.6.0" }),
+    ).toBe(true);
+  });
+
+  it("on Windows needs build 19041 or later, and a malformed release cannot hide", () => {
+    const win = (osRelease: string) =>
+      canHideFromCapture({ buildCanProtect: true, platform: "win32", osRelease });
+    expect(win("10.0.19040")).toBe(false);
+    expect(win("10.0.19041")).toBe(true);
+    expect(win("10.0.22631")).toBe(true);
+    expect(win("6.3.9600")).toBe(false);
+    expect(win("")).toBe(false);
+    expect(win("garbage")).toBe(false);
+    expect(win("10.0")).toBe(false);
   });
 });
 
