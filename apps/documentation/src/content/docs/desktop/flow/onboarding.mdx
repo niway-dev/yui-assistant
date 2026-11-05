@@ -13,10 +13,12 @@ The wizard is a full-window screen inside the base app window
 capture ready, the "Save call audio" question answered, and optionally a first thread and a
 rehearsed first answer — while writing nothing else until they finish.
 
-While the welcome screen or the wizard is up, the main window is **visible to screen capture**
-so the first run can be recorded (ADR-0066 amendment 2026-11-05); the share chip reads "Visible"
-and, in the wizard, shows its one-word label so it fits above the stage rail. Hiding returns when
-the base app takes over. Not verified live.
+On a **first run** the app is visible to screen capture from the welcome screen through the
+wizard, so the whole path can be recorded, and it goes back to hidden when setup ends. The wizard's
+stage rail has a "Visible in screen share" switch (on at first run) to hide it again. A replay from
+Settings and a signed-out returning person's welcome screen leave the mode as it was, so they never
+expose Yui during a share; the same switch shows it. The rail chip uses the one-word label
+("Visible" / "Hidden"). ADR-0066 amendment 2026-11-05. Not verified live.
 
 It follows the Claude Design "Onboarding v2" walkthrough. Not everything in that design exists
 behind it yet; this page marks every part that is **simulated** and every part that is

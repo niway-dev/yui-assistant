@@ -14,12 +14,6 @@ export interface OverlayIpc {
    * window's indicator about it.
    */
   setClickThrough: (enabled: boolean) => boolean;
-  /**
-   * Re-derives the screen-share status from the windows' live protection and
-   * announces it, for a change that did not come through the renderer's
-   * toggle (the main window lifting protection while the setup wizard is up).
-   */
-  refreshCaptureVisibility: () => void;
 }
 
 /**
@@ -99,22 +93,18 @@ export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayI
   onStatusChanged?.(currentStatus());
   ipcMain.handle(IPC_CHANNELS.overlayGetCaptureVisibility, () => currentStatus());
 
-  const refreshCaptureVisibility = (): CaptureVisibilityStatus => {
-    // Read back from the windows' own live getters, never from a request: it
-    // is a no-op on a build that could not protect in the first place, and
-    // every renderer must see what actually happened.
-    const status = currentStatus();
-    onStatusChanged?.(status);
-    broadcastCaptureVisibility(status);
-    return status;
-  };
-
   ipcMain.handle(IPC_CHANNELS.overlaySetCaptureVisible, (_event, visible: unknown) => {
     if (typeof visible !== "boolean") {
       throw new Error("overlay:set-capture-visible expects a boolean");
     }
     for (const window of protectedWindows) window.setCaptureVisible(visible);
-    return refreshCaptureVisibility();
+    // Read back from the windows' own live getters, not from `visible`: the
+    // request is a no-op on a build that could not protect in the first
+    // place, and every renderer must see what actually happened.
+    const status = currentStatus();
+    onStatusChanged?.(status);
+    broadcastCaptureVisibility(status);
+    return status;
   });
 
   const setClickThrough = (enabled: boolean): boolean => {
@@ -132,5 +122,5 @@ export function registerOverlayIpc(options: RegisterOverlayIpcOptions): OverlayI
     return setClickThrough(enabled);
   });
 
-  return { setClickThrough, refreshCaptureVisibility: () => void refreshCaptureVisibility() };
+  return { setClickThrough };
 }

@@ -798,16 +798,7 @@ async function bootstrap(): Promise<void> {
     loadRenderer: loadFor("main"),
     isQuitting: () => quitting,
   });
-  // Setup lifts the main window's capture protection (so onboarding can be
-  // recorded), so the screen-share status must be re-derived after each mode
-  // change. `registerOverlayIpc` runs later in boot; the hook is filled then.
-  let refreshCaptureVisibility = (): void => {};
-  registerMainWindowIpc({
-    setMode: (mode) => {
-      mainWindow.setMode(mode);
-      refreshCaptureVisibility();
-    },
-  });
+  registerMainWindowIpc({ setMode: mainWindow.setMode });
   // A signed-in person who comes back to the app gets a fresh read of their
   // plan, at most once a minute. Offline never signs anyone out.
   mainWindow.window.on("focus", () => {
@@ -1014,7 +1005,7 @@ async function bootstrap(): Promise<void> {
   // stay protected — and the status every indicator renders is derived from
   // all of them plus whether this build and platform can protect at all
   // (ADR-0066).
-  const overlayIpc = registerOverlayIpc({
+  registerOverlayIpc({
     session: overlay,
     protectedWindows: [mainWindow, overlay, panel, railPopover],
     // The main window's material follows the same status (ADR-0066). So do the
@@ -1033,7 +1024,6 @@ async function bootstrap(): Promise<void> {
       platform: process.platform,
     }),
   });
-  refreshCaptureVisibility = overlayIpc.refreshCaptureVisibility;
   const sessionWindowIpc = registerSessionWindowIpc({
     // Sizes the rail's window to whatever state its renderer now reports and
     // seats it (and the panel beside it) on its display edge. No stored size

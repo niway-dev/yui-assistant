@@ -484,3 +484,33 @@ describe("App surface", () => {
     expect(screen.queryByTestId("panel-surface")).not.toBeInTheDocument();
   });
 });
+
+/**
+ * ADR-0066 amendment 2026-11-05: a first run is visible to screen capture so
+ * it can be filmed, a returning person's sign-in is not, and the wizard's
+ * switch lets either be changed.
+ */
+describe("First-run share mode", () => {
+  const toggleName = messages.en.onboarding.shareToggleTitle;
+
+  it("lifts hiding for a first run, and the wizard switch hides it again", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ settings: { hasCompletedOnboarding: false, setupVersion: 0 } });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: false }));
+
+    await waitFor(() => expect(state.captureVisible).toBe(true));
+    const toggle = await screen.findByRole("switch", { name: toggleName });
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(() => expect(state.captureVisible).toBe(false));
+  });
+
+  it("leaves a returning sign-in hidden", async () => {
+    const state = installFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<App surface="main" />, settingsWith({ hasCompletedOnboarding: true }));
+
+    await screen.findByRole("button", { name: "Continue in your browser" });
+    expect(state.captureVisible).toBe(false);
+  });
+});

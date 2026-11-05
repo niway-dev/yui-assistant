@@ -137,6 +137,7 @@ export function App({ surface }: { surface: AppSurface }) {
 function MainSurface() {
   const account = useAccount();
   const { settings } = useSettings();
+  const { setCaptureVisible } = useCaptureVisibility();
   // Re-enterable from Settings ("Run setup again") without touching the
   // persisted flag: `hasCompletedOnboarding` only gates the *automatic*
   // first-run display. Whether the setup was ever saved is a separate fact,
@@ -152,6 +153,22 @@ function MainSurface() {
         : !settings.hasCompletedOnboarding || replayOnboarding
           ? "setup"
           : "home";
+
+  // First run only: onboarding is visible to screen capture so it can be filmed,
+  // and goes back to hidden the moment it ends (ADR-0066 amendment 2026-11-05).
+  // A replay and a returning sign-in leave the mode as it is, so opening them
+  // during a screen share never exposes Yui. The wizard carries a toggle.
+  const firstRun = account !== null && !settings.hasCompletedOnboarding && !replayOnboarding;
+  const wasFirstRun = useRef(false);
+  useEffect(() => {
+    if (firstRun) {
+      wasFirstRun.current = true;
+      void setCaptureVisible(true);
+    } else if (wasFirstRun.current) {
+      wasFirstRun.current = false;
+      void setCaptureVisible(false);
+    }
+  }, [firstRun]);
 
   // A replay only exists for a signed-in person; signing out drops it, so
   // signing back in lands on Home rather than reopening a stale wizard.

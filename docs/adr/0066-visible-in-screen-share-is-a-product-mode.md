@@ -7,7 +7,7 @@
   `feat/desktop-visible-mode-redesign`; live screen-share behaviour not verified on this branch.
   Amended 2026-10-21: the indicator's tooltip was removed (see Amendment).
   Amended 2026-10-23: overlay ghost fill 0.80 → 0.85 (see Amendment).
-  Amended 2026-11-05: the main window is visible to capture while the welcome and setup screens are up (see Amendment).
+  Amended 2026-11-05: a first run is visible to capture, with a switch in the setup wizard (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -223,12 +223,18 @@ text colours, the cards and the main window's `--main-ghost-*` tints are unchang
 in the decision text above record what was decided on 2026-10-20 and are not rewritten. Not
 verified live.
 
-## Amendment (2026-11-05, setup is recordable)
+## Amendment (2026-11-05, first run is recordable)
 
 A product demo has to film the download, sign-in and onboarding path, and a window that capture
-cannot see makes that impossible. While the main window is in its `"setup"` mode (the welcome and
-sign-in screen and the setup wizard, including a replayed setup) it lifts content protection, and
-it restores whatever was requested when the mode returns to `"app"`. No toggle: those screens carry
-no transcript or meeting content. The status stays derived from the windows' live protection, so
-the indicator reads "Visible" there, honestly, and the main window takes its solid material. The
-wizard's chip uses the one-word label so it fits the 15rem stage rail. Not verified live.
+cannot see makes that impossible. On a **first run** (the account is known and
+`hasCompletedOnboarding` is false: the welcome screen, then the setup wizard) the renderer asks main
+to lift hiding, and asks for it back the moment first-run setup ends. The wizard's stage rail carries
+a "Visible in screen share" switch, on while it starts, so a new person can hide Yui and check that
+it stays out of a recording. A **replay** from Settings and a **returning sign-in** change nothing:
+opening them during a screen share never exposes Yui, and the same switch lets the person show it.
+
+The switch is the one control outside Settings, the exception to "the mode changes in Settings
+alone". It calls the same `overlay:set-capture-visible` path, so the status stays derived from the
+windows' live protection and every indicator follows. The mode is still never persisted: quitting
+mid-setup restarts the first run visible, and finishing it returns to hidden. The wizard's chip uses
+the one-word label so it fits the 15rem stage rail. Not verified live.
