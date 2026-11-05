@@ -4,6 +4,8 @@ import {
   mainWindowMaterialCalls,
   applyCaptureHiddenShadow,
   overlayWindowMaterial,
+  overlayWindowType,
+  showFocusableOverlay,
 } from "./glass-material";
 
 describe("applyCaptureHiddenShadow", () => {
@@ -14,6 +16,42 @@ describe("applyCaptureHiddenShadow", () => {
     expect(target.setHasShadow).toHaveBeenLastCalledWith(false);
     applyCaptureHiddenShadow(target, false);
     expect(target.setHasShadow).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("overlayWindowType", () => {
+  it("is a non-activating panel on macOS only", () => {
+    expect(overlayWindowType("darwin")).toEqual({ type: "panel" });
+    expect(overlayWindowType("win32")).toEqual({});
+    expect(overlayWindowType("linux")).toEqual({});
+  });
+});
+
+describe("showFocusableOverlay", () => {
+  const fake = () => {
+    const calls: string[] = [];
+    return {
+      calls,
+      target: {
+        show: () => calls.push("show"),
+        showInactive: () => calls.push("showInactive"),
+        focus: () => calls.push("focus"),
+      },
+    };
+  };
+
+  it("never calls show() on macOS: it activates the app", () => {
+    const { calls, target } = fake();
+    showFocusableOverlay(target, "darwin");
+    expect(calls).toEqual(["showInactive", "focus"]);
+  });
+
+  it("keeps show() elsewhere", () => {
+    for (const platform of ["win32", "linux"] as const) {
+      const { calls, target } = fake();
+      showFocusableOverlay(target, platform);
+      expect(calls).toEqual(["show"]);
+    }
   });
 });
 

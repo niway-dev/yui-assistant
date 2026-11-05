@@ -1,5 +1,9 @@
 import { BrowserWindow } from "electron";
-import { overlayWindowMaterial } from "../overlay/glass-material";
+import {
+  overlayWindowMaterial,
+  overlayWindowType,
+  showFocusableOverlay,
+} from "../overlay/glass-material";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
 import { POPOVER_WIDTH } from "./rail-placement";
 import { POPOVER_FALLBACK_HEIGHT, type PopoverHost } from "./rail-popover-controller";
@@ -23,7 +27,9 @@ export interface CreatePopoverWindowOptions {
  * through the same `platformOverlayActions()` — with the differences a menu
  * needs:
  *
- * - **Focusable and shown with `show()`.** Esc and the arrow keys only reach a
+ * - **Focusable.** Shown with `show()`, or on macOS (where the window is a
+ *   non-activating panel) with `showInactive()` + `focus()` so the app never
+ *   activates. Esc and the arrow keys only reach a
  *   window that has focus. (The rail and the panel use `showInactive()`
  *   because they must never take focus from the call; a menu the person just
  *   opened is the opposite.) Focus goes back to the rail when it closes.
@@ -44,6 +50,7 @@ export function createPopoverWindow(options: CreatePopoverWindowOptions): Popove
     show: false,
     frame: false,
     ...overlayWindowMaterial(process.platform, { shadow: true }),
+    ...overlayWindowType(process.platform),
     fullscreenable: false,
     resizable: false,
     minimizable: false,
@@ -76,7 +83,7 @@ export function createPopoverWindow(options: CreatePopoverWindowOptions): Popove
   return {
     setBounds: (bounds) => window.setBounds(bounds),
     show: () => {
-      window.show();
+      showFocusableOverlay(window, process.platform);
       // Above the panel docked at the same spot, which was ordered front earlier.
       window.moveTop();
     },

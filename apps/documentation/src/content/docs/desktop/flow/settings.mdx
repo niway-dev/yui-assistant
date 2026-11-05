@@ -351,6 +351,10 @@ every indicator elsewhere is status only, and its accessible description says
 screen share, ADR-0073.) Home's Start asks before a call starts while it is on (see
 [Home](/desktop/flow/home/#starting-a-session)).
 
+**Menu bar.** The rail, the panel and the rail menu popover are non-activating panels on
+macOS (ADR-0091), so using them does not switch the menu bar to Yui's name. Implemented,
+not verified live in a share.
+
 **Where it is shown.** The share indicator
 (`features/share-visibility/share-visibility-indicator.tsx`) is present on every
 surface, in both states, and always reads main's status, never the value just

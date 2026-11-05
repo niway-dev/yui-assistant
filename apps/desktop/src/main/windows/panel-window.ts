@@ -2,7 +2,11 @@ import { app, BrowserWindow } from "electron";
 import type { RailSide } from "@shared/types";
 import { resolveContentProtection } from "../overlay/capture-visibility";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
-import { applyCaptureHiddenShadow, overlayWindowMaterial } from "../overlay/glass-material";
+import {
+  applyCaptureHiddenShadow,
+  overlayWindowMaterial,
+  overlayWindowType,
+} from "../overlay/glass-material";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "../overlay/platform-overlay-actions";
@@ -131,6 +135,7 @@ export function registerPanelWindow(options: RegisterPanelWindowOptions): PanelW
     // Frameless and never-fullscreenable are still the spec's own properties
     // (§1). Transparent, its look drawn by CSS — see `overlayWindowMaterial`.
     ...overlayWindowMaterial(process.platform, { shadow: true }),
+    ...overlayWindowType(process.platform),
     fullscreenable: false,
     resizable: true,
     autoHideMenuBar: true,
