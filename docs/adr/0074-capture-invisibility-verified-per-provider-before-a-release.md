@@ -4,7 +4,8 @@
   evidence file exists, with the recorded Google Meet runs and the owner's attested runs, and the
   landing's verified list reads it, showing a provider only once its recording is linked
   (decisions 13 and 16; see Amendment). No probe extended, no matrix run, no
-  release check. Spec:
+  release check. Amended 2026-11-05: nine required scenarios for the states the
+  current probes and matrix do not cover (see the 2026-11-05 Amendment). Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
 - **Date:** 2026-10-21
 - **Reuses:** [ADR 0021](0021-local-first-verification-with-cloud-release-gates.md) (decision 1,
@@ -208,6 +209,41 @@ file "Web 1 Home v2". Facts that changed:
   verification method was found; the rejected alternative no longer says what competitors do; the
   reference to a second-hand statement about a named company was removed. This is a correction of
   claims about third parties made before the repository became public, not a change of decision.
+
+## Amendment (2026-11-05, probe scenarios)
+
+Decisions 2 to 12 cover the rail and the panel in a call, the popovers and Settings in the probes,
+and the matrix's share modes. On 2026-11-05 the owner's recordings showed leaks outside that set: a
+window shadow around the hidden main window (a Kaipu recording), and states no probe or row
+named (the menu bar, the accent popover, the save dialog, a Windows build the matrix never ran).
+These nine scenarios are now **required**. Each one needs a probe in section (a), where the state
+can be driven from the app, or a manual matrix row in section (b), where it cannot. A release run
+records each scenario; a recording that shows what the "Must not appear" column names is a fail.
+
+Status is as of 2026-11-05. "Fixed on main, not verified live" means the code is merged and no
+recording has checked it. "Fix in progress" and "decision pending" rows are recorded now so that
+the next run tests them; they fail until their owner lands.
+
+| #   | Scenario (what to do)                                                                                                       | Must not appear in a recording                                                                                                                                               | Layer                                                                                                            | Owner                                                                                                                        | Status 2026-11-05                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1   | Main (base) window open while capture-hidden, OS material on                                                                | The window shadow, drawn as a shadowed empty rectangle. A faint tinted rectangle is the `under-window` backdrop leaking; if seen, it reopens ADR-0066's ghost-glass decision | (a): `screencapture` and `desktopCapturer` on the main window; a person reads the PNG until a pixel check exists | ADR-0066 amendment 2026-11-05 (no OS shadow while hidden); PR #337                                                           | Fixed on main by #337; not verified live. The faint-rectangle question is open                      |
+| 2   | Panel open beside the rail, capture-hidden                                                                                  | The panel's shadow; the same faint rectangle as row 1                                                                                                                        | (a), as row 1                                                                                                    | ADR-0066 amendment 2026-11-05; PR #337                                                                                       | Fixed on main by #337; not verified live                                                            |
+| 3   | Rail menu popover (microphone or display menu) open, capture-hidden                                                         | The popover's shadow (as row 2). The macOS menu bar showing Yui's app name, which means an overlay window activated the app                                                  | Shadow: (a). Menu bar: (b), a glance at the top strip of the capture (ADR-0079 asks for it too)                  | Shadow: ADR-0066 amendment; PR #337. Menu bar: fix in progress (overlay windows must not activate the app); no owner ADR yet | Shadow fixed by #337. Menu bar: fix in progress                                                     |
+| 4   | Base window focused during a share (click into the main window so Yui is the active app)                                    | Nothing is forbidden yet. The row records the menu bar name the recording shows                                                                                              | (b)                                                                                                              | ADR-0028 (`productName` `Yui`); the name shown is the owner's call                                                           | Decision pending on the name shown in the menu bar                                                  |
+| 5   | Capture-hidden with no session started: the Dock icon, the Cmd+Tab entry and the tray icon are listed                       | During a session, none of the three (ADR-0079). Before a session: no rule is written yet                                                                                     | (b)                                                                                                              | ADR-0079 (presence tied to the session); the pre-session rule is open                                                        | Decision pending for the time before a session. ADR-0079 is implemented on its branch, not verified |
+| 6   | Typing in the Ask box or the notes during a call: hold a letter key for the accent popover; type through an IME             | The macOS press-and-hold accent popover. The IME candidate window is a known residual that cannot be suppressed: record it, do not fail on it                                | (b)                                                                                                              | ADR-0073 (amendment in progress for the accent popover)                                                                      | Accent popover: fix in progress. IME candidate window: accepted residual                            |
+| 7   | Export the call audio during a session, so the native save dialog opens                                                     | The save dialog. It is an OS window with no protection, and ADR-0073 covers only renderer popups                                                                             | (b)                                                                                                              | ADR-0073 (amendment in progress)                                                                                             | Fix in progress                                                                                     |
+| 8   | Windows 10 before build 19041 (2004), capture-hidden on: the app must report "cannot hide"                                  | A black rectangle in a capture while the app reports hidden. `WDA_EXCLUDEFROMCAPTURE` is unavailable there, so the app must not claim hidden                                 | (b); no Windows machine has run the matrix                                                                       | ADR-0066 amendment (fix in progress)                                                                                         | Fix in progress. Windows has never been run through the matrix                                      |
+| 9   | Move the pointer over the rail, panel, main window and popover while hidden; try to drag selected text; hover a resize edge | Any cursor other than the arrow, and a drag ghost. The OS draws both, so the share captures them                                                                             | (b)                                                                                                              | ADR-0080; issue #279 (fixed in PR #281)                                                                                      | Enforced on main by #281; the viewer side of a share is not verified                                |
+
+What this amendment does not change:
+
+- The evidence file. No row names these scenarios, and the existing rows (2026-09-03,
+  2026-10-21, 2026-10-27) were not run against them. The landing's verified list therefore makes
+  no claim about these states. Results are recorded as appended rows under decision 13; the
+  scenario names live in this ADR, and the file's schema is unchanged.
+- Decisions 1 to 16. Row 1's faint-rectangle question is the one open item that could reopen
+  another decision: ADR-0066's ghost-glass decision, as that ADR's 2026-11-05 amendment says.
 
 ## References
 
