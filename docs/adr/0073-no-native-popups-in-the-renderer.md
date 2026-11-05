@@ -4,8 +4,11 @@
   Implementation in progress: tooltips in `fix/remove-native-tooltips`, selects in
   `refactor/in-dom-select`. Spec:
   [`docs/specs/2026-10-21-capture-invisibility-audit-design.md`](../specs/2026-10-21-capture-invisibility-audit-design.md).
-  Amended 2026-11-05: the macOS accent popover is the third OS-drawn leak. Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
+  Amended 2026-10-23: the cursor is the second OS-drawn leak; while capture-hidden the renderer
   forces the default cursor and main locks window resizing (#279, PR #281).
+  Amended 2026-11-05: the macOS accent popover is the third OS-drawn leak (turned off for Yui), and
+  the native save dialog of the call-audio export is the fourth OS window outside protection; no
+  native dialog opens while a session runs.
 - **Date:** 2026-10-21
 - **Relates to:** [ADR 0074](0074-capture-invisibility-verified-per-provider-before-a-release.md)
   (the probes that measure whether native popups leak); [ADR 0066](0066-visible-in-screen-share-is-a-product-mode.md)
@@ -154,7 +157,7 @@ The cursor rule now has its own record, [ADR 0080](0080-capture-hidden-the-curso
 what hidden mode forbids, what visible mode keeps, and the lint check that guards the base rule.
 The amendment above stays as the account of the fix.
 
-## Amendment (2026-11-05)
+## Amendment (2026-11-05, accent popover)
 
 A third OS-drawn popup sits outside content protection: macOS's press-and-hold accent popover
 (hold `e` → é è ê …), a system window that appears while someone types in the Ask box or notes
@@ -166,3 +169,15 @@ before any window is created, main calls
 dead keys (Option+e, a Spanish layout's `´`) keep working. The default is per bundle id, so other
 apps keep the popover. Residual: the IME candidate window (CJK input) cannot be suppressed this
 way. Not verified live in a packaged app or in a share.
+
+## Amendment (2026-11-05, save dialog)
+
+The native save dialog (`dialog.showSaveDialog`, used by the call-audio export in
+`call-audio.ipc.ts`) is a fourth OS window outside protection, a sheet. Exporting while a session
+(live call) runs showed it in the screen share while Yui stayed hidden. The "main-process native UI
+is out of scope" line in _Applies to_ does not hold for dialogs that can open during a session.
+
+Rule: **no native dialog while a session runs.** Main refuses the export in the
+`call-audio:save-export` handler when `getActiveSessionId()` is non-null and answers
+`{ savedTo: null, refused: "session-active" }`; the replay page shows "Export after the call ends:
+the save window would show in a screen share." Outside a session nothing changes. Not verified live.

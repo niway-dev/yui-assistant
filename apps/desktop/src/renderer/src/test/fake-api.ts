@@ -67,6 +67,7 @@ import {
   emptySessionReview,
   type CallAudioManifest,
   type SaveExportInput,
+  type SaveExportResult,
   type SessionReview,
   type SessionReviewPatch,
   type CallRecapFile,
@@ -353,7 +354,7 @@ export function installFakeApi(
     /** Seeds `callAudio.read()`: each call's part-1 files, by file kind. */
     callAudioFiles?: Record<string, { audio?: Uint8Array; peaks?: Uint8Array }>;
     /** What `callAudio.saveExport()` answers. Defaults to a saved path. */
-    saveExportResult?: { savedTo: string | null };
+    saveExportResult?: SaveExportResult;
     /** Seeds `sessionReview.get(sessionId)` per session id. */
     sessionReviews?: Record<string, SessionReview>;
     /** Seeds `callRecap.get(sessionId)`'s state per session id. Left out, `not-started`. */

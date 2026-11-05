@@ -559,7 +559,7 @@ export interface DesktopApi {
     read(input: CallAudioReadInput): Promise<Uint8Array>;
     /** Removes the audio files, keeps transcript and summary. Ask the person first. */
     delete(sessionId: string): Promise<void>;
-    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled. */
+    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled or refused (`refused`: a session is running). */
     saveExport(input: SaveExportInput): Promise<SaveExportResult>;
     /** main -> all windows: a call's manifest changed. */
     onChanged(listener: (sessionId: string) => void): () => void;

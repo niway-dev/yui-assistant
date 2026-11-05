@@ -1641,6 +1641,7 @@
     "exportTranscriptAs": "Transcripción en {format}",
     "exporting": "Exportando…",
     "exportSaved": "Guardado {name}",
+    "exportDuringCall": "Exporta cuando termine la llamada: la ventana de guardado se vería en la pantalla compartida.",
     "exportFailed": "No se pudo exportar: {message}",
     "deleteAudio": "Borrar audio…",
     "deleteAudioTitle": "¿Borrar el audio de esta llamada?",
