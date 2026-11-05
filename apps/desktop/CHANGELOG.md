@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.7.1...desktop-v0.7.2) (2026-11-05)
+
+
+### Bug Fixes
+
+* **desktop:** overlay windows are non-activating panels on macOS ([9a0b540](https://github.com/csdev19/invisible-assistant/commit/9a0b540083dd1ab3c525c0c0597e216c81ac46fa))
+* **desktop:** overlay windows are non-activating panels on macOS ([258a3ed](https://github.com/csdev19/invisible-assistant/commit/258a3ed8d42be56ef508f7b80dc44587c5f43b44))
+* **desktop:** refuse the native save dialog while a session runs ([7d1ec82](https://github.com/csdev19/invisible-assistant/commit/7d1ec8224fc725b2bc37f1327a6e1805f4873ccb))
+* **desktop:** refuse the native save dialog while a session runs ([240dfd8](https://github.com/csdev19/invisible-assistant/commit/240dfd86da6168168ff0ab51d2e5ab8b819e6012))
+* **desktop:** report "cannot hide" on Windows builds before 19041 ([da2a0e8](https://github.com/csdev19/invisible-assistant/commit/da2a0e826799533564d9f7e04e6de988eb13db2d))
+* **desktop:** report "cannot hide" on Windows builds before 19041 ([b968599](https://github.com/csdev19/invisible-assistant/commit/b96859915fa8e143f9e6c9fbec36f29f22497a1c))
+* **desktop:** turn off the macOS press-and-hold accent popover for Yui ([21205a9](https://github.com/csdev19/invisible-assistant/commit/21205a916395b2c618cf9bdeba5c23f5c905b385))
+* **desktop:** turn off the macOS press-and-hold accent popover for Yui ([7bf9c5a](https://github.com/csdev19/invisible-assistant/commit/7bf9c5a97b9b9bf1a16e43e52fdf5109ff40f43f))
+
 ## [0.7.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.7.0...desktop-v0.7.1) (2026-11-05)
 
 
