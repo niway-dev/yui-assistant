@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.7.0...desktop-v0.7.1) (2026-11-05)
+
+
+### Bug Fixes
+
+* **desktop:** drop the OS window shadow while hidden from screen share ([#337](https://github.com/csdev19/invisible-assistant/issues/337)) ([7cdee89](https://github.com/csdev19/invisible-assistant/commit/7cdee8929148aebb4a8f7db7c20e7c42ded8aea6))
+
 ## [0.7.0](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.6.2...desktop-v0.7.0) (2026-11-05)
 
 
