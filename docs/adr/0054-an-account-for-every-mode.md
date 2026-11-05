@@ -4,6 +4,9 @@
   (a welcome and sign-in screen before onboarding) against the simulated account adapter; nothing
   has run against a real server, and decisions 2–4's server and Keychain work is not built.
   GitHub (decision 3) is built on the website, not yet run against GitHub (2026-10-19 amendment).
+  **Superseded in part (proposed, not built) by [ADR-0092](0092-free-allowance-of-three-useful-sessions-before-sign-in.md)
+  (2026-11-05):** decision 1 (account before onboarding) gives way to a free allowance of three
+  useful sessions before sign-in; decisions 2–4 stand.
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0051](0051-desktop-account-via-browser-sign-in.md) — its premise that
   "Local and own-key (BYOC) never need one". Its browser flow, PKCE, device-code fallback and
