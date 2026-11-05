@@ -390,6 +390,24 @@ describe("Call replay with audio", () => {
     expect(state.saveExportCalls).toHaveLength(1);
   });
 
+  it("explains why an export was refused while a call runs, and stops the rest", async () => {
+    const user = userEvent.setup();
+    const audio = manifest();
+    const state = installFakeApi({
+      callAudioManifests: { s1: audio },
+      callAudioFiles: { s1: { peaks: new Uint8Array(peaksByteLength(DURATION, 2)).fill(40) } },
+      saveExportResult: { savedTo: null, refused: "session-active" },
+    });
+    renderPage();
+    await audioReady();
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(screen.getByRole("menuitem", { name: /Audio · Me and Them separately/ }));
+
+    expect(await screen.findByText(/Export after the call ends/)).toBeTruthy();
+    expect(state.saveExportCalls).toHaveLength(1);
+  });
+
   it("names the audio size before deleting it, and keeps the transcript after", async () => {
     const user = userEvent.setup();
     const state = install();

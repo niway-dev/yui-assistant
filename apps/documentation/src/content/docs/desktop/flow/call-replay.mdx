@@ -135,7 +135,7 @@ capture. Filters change the panel only, never the lanes or the audio.
   playing. With more than 300 rows only the rows on screen are rendered.
 - Toasts at the bottom centre confirm actions: "Marked as wrong · m:ss", "Mark
   removed · m:ss", "Edit saved", "Original text restored", "Exporting…", "Saved
-  \<file\>", "Audio deleted. The transcript stays.", and the matching failures.
+  \<file\>", "Export after the call ends: …", "Audio deleted. The transcript stays.", and the matching failures.
 
 ## A call in parts
 
@@ -184,6 +184,15 @@ highlighted by the same rule as the active row ("…" during silence). It is ava
 The header's **Export ▾** menu, each item saved through a save dialog main
 opens on the main window (cancel saves nothing). File names start with
 `yui-call-YYYY-MM-DD-HHmm`.
+
+**While a session (live call) runs, no export opens the dialog.** The save
+dialog is an OS window outside content protection and would show in a screen
+share while Yui stays hidden (ADR-0073). Main refuses in the
+`call-audio:save-export` handler (`getActiveSessionId() !== null`) and answers
+`{ savedTo: null, refused: "session-active" }`; the page shows the toast
+"Export after the call ends: the save window would show in a screen share."
+and stops (the second voice file is not attempted). After the call ends,
+exports work as below. Not verified live.
 
 - **Audio · mixed** — "One file, as you heard it." Both tracks decoded and
   mixed in the renderer to a mono 16-bit `.wav` at the recording's sample

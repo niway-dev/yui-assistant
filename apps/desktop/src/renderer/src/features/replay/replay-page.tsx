@@ -394,14 +394,15 @@ export function ReplayPage({
     mimeType: string,
     bytes: Uint8Array,
   ): Promise<boolean> => {
-    const { savedTo } = await window.api.callAudio.saveExport({
+    const { savedTo, refused } = await window.api.callAudio.saveExport({
       sessionId,
       kind,
       suggestedName,
       mimeType,
       bytes,
     });
-    if (savedTo) showToast(t("replay.exportSaved", { name: suggestedName }));
+    if (refused === "session-active") showToast(t("replay.exportDuringCall"));
+    else if (savedTo) showToast(t("replay.exportSaved", { name: suggestedName }));
     return savedTo !== null;
   };
 

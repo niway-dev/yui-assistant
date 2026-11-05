@@ -1641,6 +1641,7 @@
     "exportTranscriptAs": "Transcript as {format}",
     "exporting": "Exporting…",
     "exportSaved": "Saved {name}",
+    "exportDuringCall": "Export after the call ends: the save window would show in a screen share.",
     "exportFailed": "Export failed: {message}",
     "deleteAudio": "Delete audio…",
     "deleteAudioTitle": "Delete this call's audio?",

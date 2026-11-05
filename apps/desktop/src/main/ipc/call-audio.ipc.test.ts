@@ -173,7 +173,21 @@ describe("call audio IPC", () => {
     await expect(invoke(MAIN_WINDOW, IPC_CHANNELS.callAudioDelete, "other")).rejects.toThrow();
   });
 
+  it("refuses an export while a session runs, without opening the save dialog", async () => {
+    active = "live";
+    const result = await invoke(MAIN_WINDOW, IPC_CHANNELS.callAudioSaveExport, {
+      sessionId: "other",
+      kind: "audio-mixed",
+      suggestedName: "call.wav",
+      mimeType: "audio/wav",
+      bytes: new Uint8Array([1]),
+    });
+    expect(result).toEqual({ savedTo: null, refused: "session-active" });
+    expect(saveDialog).not.toHaveBeenCalled();
+  });
+
   it("saves an export where the person picked and reports a cancel as null", async () => {
+    active = null;
     const target = join(root, "export.srt");
     saveDialog.mockResolvedValueOnce({ canceled: false, filePath: target });
     const input = {
@@ -195,6 +209,7 @@ describe("call audio IPC", () => {
   });
 
   it("offers only a bare file name to the save dialog, never a path from the renderer", async () => {
+    active = null;
     saveDialog.mockResolvedValueOnce({ canceled: true });
     await invoke(MAIN_WINDOW, IPC_CHANNELS.callAudioSaveExport, {
       sessionId: "other",

@@ -235,6 +235,12 @@ export function registerCallAudioIpc(options: RegisterCallAudioIpcOptions): Call
       if (!isSaveExportInput(input)) {
         throw new Error("call-audio:save-export expects a SaveExportInput");
       }
+      // The native save dialog is an OS window outside content protection: while a
+      // session runs it would show in the screen share (ADR-0073).
+      if (options.getActiveSessionId() !== null) {
+        log("info", "callAudio.exportRefused", { reason: "session-active" });
+        return { savedTo: null, refused: "session-active" };
+      }
       const defaultPath = exportFileName(input.suggestedName);
       const dot = defaultPath.lastIndexOf(".");
       const extension = dot > 0 ? defaultPath.slice(dot + 1) : "";
