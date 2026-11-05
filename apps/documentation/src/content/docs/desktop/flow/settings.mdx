@@ -388,15 +388,26 @@ verified in a share after the change.
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
 `canHide` is the build gate (`shouldEnableContentProtection`) and platform
-support (`setContentProtection` exists on macOS and Windows only) together;
+support together. `setContentProtection` exists on macOS and Windows only, and
+on Windows only from build 19041 (Windows 10 2004) up: earlier builds fall back
+to `WDA_MONITOR`, which draws the window as a black rectangle in captures, so
+`canHideFromCapture` reads `os.release()` and says it cannot hide below that
+(or when the release string cannot be parsed);
 `visible` is true when `canHide` is false or any of the four windows is not
-protected. Where the app cannot hide (Linux, or the dev control build) every
+protected. Where the app cannot hide (Linux, Windows before build 19041, or
+the dev control build) every
 surface says visible, Start does not ask, and the Settings switch is on
 and disabled with the hint "This system can’t keep Yui out of screen shares, so
 Yui is always visible in shares and recordings here."
 
+The shadow toggle above (`setHasShadow(false)` while hidden) is a macOS
+fix; Windows has no equivalent in this app, and Electron's typings for 44.1.1
+do not document `setHasShadow` for Windows, so its effect there is not
+verified.
+
 Not verified live on this change: that a real screen share shows or hides the
-windows in step with the indicator.
+windows in step with the indicator. Not verified on Windows at all (neither the
+build gate nor the shadow).
 
 ## The global shortcuts
 

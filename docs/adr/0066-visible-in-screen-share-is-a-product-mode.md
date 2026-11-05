@@ -9,6 +9,7 @@
   Amended 2026-10-23: overlay ghost fill 0.80 → 0.85 (see Amendment).
   Amended 2026-11-05: a first run is visible to capture, with a switch in the setup wizard (see Amendment).
   Amended 2026-11-05: no OS window shadow while hidden (see Amendment).
+  Amended 2026-11-05: Windows can hide only from build 19041 (see Amendment, Windows build gate).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -254,3 +255,18 @@ demand. The rail never had one. The decision text above, which keeps the main wi
 shadow, still holds for the visible state. Each window's neutral border keeps marking its edge
 while hidden. If a faint rectangle remains in a recording after this, it is the `under-window`
 material's backdrop leaking, which would reopen the ghost-glass decision. Not verified live.
+
+## Amendment (2026-11-05, Windows build gate)
+
+`platformSupportsContentProtection` treated every Windows as able to hide. Electron's
+`setContentProtection` docs (44.1.1) say Windows calls `SetWindowDisplayAffinity` with
+`WDA_EXCLUDEFROMCAPTURE`, which removes the window from capture only on Windows 10 version 2004
+(build 19041) and later; older versions "behave as if `WDA_MONITOR` is applied capturing a black
+window". That is not hidden, and a black rectangle is itself a tell, so reporting "Hidden" there
+broke this ADR's rule that a false hidden is the answer that can hurt.
+
+`canHideFromCapture` now also takes `os.release()` and, on `win32`, is true only for a release
+`>= 10.0.19041`; an older or unparsable release reports "cannot hide", exactly like Linux, so every
+indicator says Visible. macOS is unaffected. The decision text above is unchanged. The shadow
+amendment's `setHasShadow(false)` has no Windows counterpart here; its effect on Windows is not
+verified. Not verified on Windows.

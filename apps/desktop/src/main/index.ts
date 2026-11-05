@@ -1,4 +1,5 @@
 import electronUpdater from "electron-updater";
+import { release } from "node:os";
 import { join } from "node:path";
 import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
@@ -1022,6 +1023,7 @@ async function bootstrap(): Promise<void> {
     canHide: canHideFromCapture({
       buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
       platform: process.platform,
+      osRelease: release(),
     }),
   });
   const sessionWindowIpc = registerSessionWindowIpc({
