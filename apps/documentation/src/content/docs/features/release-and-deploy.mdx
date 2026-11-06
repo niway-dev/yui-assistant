@@ -36,7 +36,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 | Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`          |
 | The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                    |
 | Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                      |
-| PR review, and the public-repo pinning    | `.github/workflows/agent-review.yml`, `.github/agent-review.md`; every action is pinned to a commit SHA |
+| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/agent-review.md`; every action is pinned to a commit SHA |
 | The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                       |
 
 ## How it works

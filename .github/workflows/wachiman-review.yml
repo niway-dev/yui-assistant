@@ -2,7 +2,7 @@
 # ready for review or leaves draft. The engine lives in niway-dev/wachiman; see ADR 0065.
 # Wachiman v1.7.0 can also review every push (`synchronize`); it is left out on purpose, for the
 # same cost reason. Adding `synchronize` to the `pull_request` types below would turn it on.
-name: Agent review
+name: Wachiman review
 # Get the key at https://console.anthropic.com and save it as the repository secret ANTHROPIC_API_KEY.
 # The reusable workflow is pinned to a full commit SHA (the exact release tag v1.8.0) because this
 # repository is public: releases never move a tag, but a repository admin could, and only a SHA is
@@ -11,9 +11,9 @@ name: Agent review
 # notice on the pull request instead of failing silently; `on_provider_unavailable` keeps its
 # default `warn` (notice posted, check passes), so a missing-credit day never blocks a merge.
 # The review focus for this repository is in `.github/agent-review.md`.
-# First install: the installing pull request gets only the automatic review. `/wachi review` works
+# First install: the installing pull request gets only the automatic review. `/wachiman review` works
 # from the next pull request, because `issue_comment` runs from the default branch. A reply in a
-# review thread starts no run by itself; comment `/wachi review` to have open threads answered.
+# review thread starts no run by itself; comment `/wachiman review` to have open threads answered.
 # Opus 5.5 instead of the Sonnet 5.5 default: about twice the per-token price for a deeper review.
 # The default caps still bound each run ($0.75 per batch, $3 per review).
 on:
