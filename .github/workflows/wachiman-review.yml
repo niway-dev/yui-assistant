@@ -4,7 +4,7 @@
 # same cost reason. Adding `synchronize` to the `pull_request` types below would turn it on.
 name: Wachiman review
 # Get the key at https://console.anthropic.com and save it as the repository secret ANTHROPIC_API_KEY.
-# The reusable workflow is pinned to a full commit SHA (the exact release tag v1.8.0) because this
+# The reusable workflow is pinned to a full commit SHA (the exact release tag v1.9.0) because this
 # repository is public: releases never move a tag, but a repository admin could, and only a SHA is
 # immutable. To update, resolve the new tag's SHA and replace it; never use a floating tag.
 # When the Anthropic account rejects every call (no credit, bad key, rate limit), v1.6.0+ posts a
@@ -22,7 +22,7 @@ on:
 permissions: { contents: read, pull-requests: write, issues: read }
 jobs:
   review:
-    uses: niway-dev/wachiman/.github/workflows/review.yml@983cd0a1d7d4b2fdf1da200f4052e9b98e5e1a63 # v1.8.0
+    uses: niway-dev/wachiman/.github/workflows/review.yml@b3f60be4c939d1779bab86ed92d12f538c14295a # v1.9.0
     with:
       operator: csdev19
       model: claude-opus-5-5
