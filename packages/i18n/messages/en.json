@@ -1409,7 +1409,8 @@
     },
     "pricing": {
       "headline": "Simple pricing.",
-      "body": "Free during early access. A paid Yui license is planned for Local and Bring Your Own Key. We’ll explain any change to your free access before it takes effect.",
+      "body": "Try Yui in 3 sessions with no account. Sign in to get 5 more. After that, Yui stays free until licenses open, and we’ll tell you before that changes.",
+      "counts": "A session counts when Yui gives you its first answer.",
       "free": "Free",
       "earlyAccess": "Early access",
       "local": {
