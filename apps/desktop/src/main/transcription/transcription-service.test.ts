@@ -111,9 +111,17 @@ const tickHealth = () => {
   for (const tick of healthTicks) tick();
 };
 
+/**
+ * Every service a test builds, stopped after it. A service left running keeps
+ * real timers (the gap coalescing window, a restart backoff) that would fire
+ * during a later test and write into that test's `appended`: on a slow CI
+ * runner the file outlives the 2 s gap window, and unrelated tests saw gaps.
+ */
+let built: TranscriptionService[] = [];
+
 function service(over: Partial<TranscriptionServiceDeps> = {}, port?: TranscriptionPort) {
   handle = fakeHandle();
-  return new TranscriptionService({
+  const s = new TranscriptionService({
     userData: "/tmp/x",
     getModelId: () => "large-v3-turbo",
     getCurrentSessionId: () => currentSession,
@@ -144,6 +152,8 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
     },
     ...over,
   });
+  built.push(s);
+  return s;
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 /**
@@ -167,7 +177,10 @@ beforeEach(() => {
   clock = 1_000_000;
   healthTicks = [];
 });
-afterEach(() => {
+afterEach(async () => {
+  const running = built;
+  built = [];
+  for (const s of running) await s.stop();
   vi.useRealTimers();
 });
 
