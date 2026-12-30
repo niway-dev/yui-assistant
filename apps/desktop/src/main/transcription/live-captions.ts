@@ -124,6 +124,17 @@ export class LiveCaptions {
     if (shown && shown.caption.sequence <= sequence) this.remove(channel);
   }
 
+  /**
+   * The channel fell silent. The final is submitted a moment after that report,
+   * so the safety net counts its full wait again from here.
+   */
+  stoppedSpeaking(channel: CaptureChannel): void {
+    const shown = this.shown[channel];
+    if (!shown) return;
+    clearTimeout(shown.expiry);
+    shown.expiry = this.expireAfter(channel, CAPTION_TTL_MS);
+  }
+
   /** Removes every caption and forgets whatever is waiting or decoding. */
   clear(): void {
     this.decoding?.abort();

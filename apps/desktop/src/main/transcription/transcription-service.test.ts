@@ -1753,7 +1753,10 @@ describe("TranscriptionService live captions", () => {
 
     speaking([]);
     expect(removals()).toEqual([]); // the report alone removes nothing
-    await vi.advanceTimersByTimeAsync(500);
+    // The final follows that report: the full wait starts over, whatever was left of it.
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(removals()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
     expect(removals()).toHaveLength(1);
 
     await shown(h, "again");
@@ -1761,6 +1764,19 @@ describe("TranscriptionService live captions", () => {
     expect(removals()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(removals()).toHaveLength(2);
+  });
+
+  it("refuses a preview after a pause reported without channels", async () => {
+    const h = await ready();
+    h.s.reportCaptureState({
+      sessionId: "s1",
+      engineRunId: h.run,
+      speakingChannels: [],
+      captureErrors: { mic: null, system: null },
+      running: false,
+    });
+
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
   });
 
   it.each([

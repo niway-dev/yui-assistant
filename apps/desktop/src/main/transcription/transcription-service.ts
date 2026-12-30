@@ -222,6 +222,7 @@ export class TranscriptionService {
   private detail: string | null = null;
   private droppedCount = 0;
   private speakingChannels: CaptureChannel[] = [];
+  private capturePaused = false;
   private waiters = new Set<Waiter>();
   /** Why the engine went to `error`, as the closed set health reports. */
   private downReason: HealthReason | null = null;
@@ -487,6 +488,7 @@ export class TranscriptionService {
     this.speakingChannels = [];
     this.downReason = null;
     this.capture = null;
+    this.capturePaused = false;
     this.lastLoss = null;
     this.lost = { segments: 0, ms: 0, lastAt: null };
     this.lastSpeechAt = null;
@@ -761,6 +763,7 @@ export class TranscriptionService {
     this.stopHealthTick();
     this.downReason = null;
     this.capture = null;
+    this.capturePaused = false;
     this.speakingChannels = [];
     this.detail = null;
     this.setStatus("stopped");
@@ -885,7 +888,7 @@ export class TranscriptionService {
     ) {
       return refuse("preview belongs to another session");
     }
-    if (this.capture?.running === false) return refuse("capture is not running");
+    if (this.capturePaused) return refuse("capture is not running");
     if (preview.sequence <= run.lastAccepted[preview.channel]) {
       return refuse("segment already closed");
     }
@@ -917,7 +920,13 @@ export class TranscriptionService {
 
   reportCaptureState(report: CaptureStateReport): void {
     if (!this.run || report.engineRunId !== this.run.id) return;
+    const stopped = this.speakingChannels.filter(
+      (channel) => !report.speakingChannels.includes(channel),
+    );
     this.speakingChannels = [...report.speakingChannels];
+    for (const channel of stopped) this.captions.stoppedSpeaking(channel);
+    // Kept apart from `this.capture`: an older sender's report carries no channels.
+    this.capturePaused = report.running === false;
     // What Pause sends. A channel merely falling silent removes nothing: that
     // report lands before the segment's final does.
     if (report.running === false) this.captions.clear();
