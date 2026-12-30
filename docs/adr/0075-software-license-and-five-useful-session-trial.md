@@ -1,6 +1,6 @@
 # ADR 0075 — Local and BYOK use a software license after a five-useful-session trial
 
-- **Status:** accepted product direction by the owner (2026-10-21; trial mechanics, early access and offline direction settled in a second owner review the same day, before this record was first committed); implemented only as public copy: the site says "free during early access" and shows no Cloud price ([#258](https://github.com/csdev19/invisible-assistant/pull/258)). No trial, grant, ledger or enforcement exists. Prices, offline validity/renewal/recovery, and early-access dates and notice remain open in the linked spec. No new public agreement or payment capability is created by this record. Amended 2026-10-23: plan selection closed in the API and dashboard during early access (PR [#275](https://github.com/csdev19/invisible-assistant/pull/275)).
+- **Status:** accepted product direction by the owner (2026-10-21; trial mechanics, early access and offline direction settled in a second owner review the same day, before this record was first committed); implemented only as public copy: the site says "free during early access" and shows no Cloud price ([#258](https://github.com/csdev19/invisible-assistant/pull/258)). No trial, grant, ledger or enforcement exists. Prices, offline validity/renewal/recovery, and early-access dates and notice remain open in the linked spec. No new public agreement or payment capability is created by this record. Amended 2026-10-23: plan selection closed in the API and dashboard during early access (PR [#275](https://github.com/csdev19/invisible-assistant/pull/275)). **Amended in part 2026-12-30 by [ADR-0095](0095-free-sessions-before-a-license.md):** the pool is now 3 local sessions plus 5 per account; decisions 8 and 9 (no trial spending or count in early access, online authorization at session start) are superseded. Policy only, not wired.
 - **Date:** 2026-10-21
 - **Supersedes in part:** [ADR-0053](0053-launch-pricing-and-question-allowance.md), its free Local/BYOC and unconditional fallback rules; [ADR-0070](0070-cloud-usage-is-metered-in-credits.md), its preserved free Local/BYOK premise and unconditional fallback. Cloud credit accounting remains separate and proposed.
 - **Relates to:** [ADR-0054](0054-an-account-for-every-mode.md), [ADR-0052](0052-polar-billing-behind-a-port.md), [ADR-0046](0046-website-accounts-on-better-auth-and-neon.md).
@@ -59,3 +59,19 @@ Plan selection, switching and cancelling are now closed while billing is not liv
 Still not built: the trial, grant, ledger and Polar checkout ([ADR-0052](0052-polar-billing-behind-a-port.md)). Existing plan rows are untouched and still returned by `GET /account`; the web ignores them.
 
 To reopen plan selection, flip `PLAN_SELECTION_OPEN` once ADR-0052's checkout exists, with the notice and effective date decision 8 requires.
+
+## Amendment (2026-12-30)
+
+[ADR-0095](0095-free-sessions-before-a-license.md) changes the free allowance: **3 sessions per Mac
+without an account, then 5 per account**, spent locally first, for a total of 8. It supersedes
+decision 8's rule that early access spends no trial and shows no count, and decision 9's online
+authorization at session start. Kept: one pool for Local and own keys (decision 2), no cut in an
+open counted session (decision 5), and local content staying readable and exportable after the
+limit (decision 10). The useful-session rule and the per-account 5 stay.
+
+After the 8, `soft` is the shipped direction until a license can be bought: answers continue and a
+notice is shown. `hard` is built and tested but off. On the day licenses open, each account that
+spent sessions in early access gets its 5 back once; that is planned and built with billing.
+
+**Policy only, not wired:** the pure policy and ledger store exist in `packages/overlay-core` and
+`apps/desktop` main, and nothing calls them yet, so no trial, count or enforcement is live.
