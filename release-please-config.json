@@ -15,6 +15,11 @@
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     },
+    "apps/cloud": {
+      "component": "cloud",
+      "tag-separator": "-",
+      "changelog-path": "CHANGELOG.md"
+    },
     "apps/api": {
       "component": "api",
       "tag-separator": "-",

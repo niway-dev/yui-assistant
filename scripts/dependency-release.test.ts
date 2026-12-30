@@ -27,6 +27,7 @@ const commit = (sha: string, subject: string, files: string[], body = ""): Commi
 const closures: Record<App, string[]> = {
   api: ["packages/infra-db", "packages/domain"],
   web: ["packages/web-ui", "packages/domain"],
+  cloud: ["packages/domain", "packages/application", "packages/infra-email"],
   desktop: ["packages/overlay-core"],
   ops: ["packages/domain"],
 };
@@ -34,10 +35,10 @@ const closures: Record<App, string[]> = {
 describe("dependency-release", () => {
   test("affectedApps keeps only the release apps, from packages and tasks", () => {
     const json = {
-      packages: ["//", "@invisible-assistant/infra-db", "api", "documentation"],
+      packages: ["//", "@invisible-assistant/infra-db", "api", "cloud", "documentation"],
       tasks: [{ package: "documentation" }, { package: "web" }],
     };
-    expect(affectedApps(json)).toEqual(["web", "api"]);
+    expect(affectedApps(json)).toEqual(["web", "cloud", "api"]);
     expect(affectedApps({})).toEqual([]);
   });
 
@@ -192,6 +193,15 @@ describe("dependency-release", () => {
     expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
       "feat(ops): ops flag schema (packages/domain, 10000000)",
     ]);
+  });
+
+  test("closure attribution: cloud gets shared-domain changes and no web-ui", () => {
+    const commits = [
+      commit("1", "fix(domain): a", ["packages/domain/a.ts"]),
+      commit("2", "fix(ui): b", ["packages/web-ui/b.ts"]),
+    ];
+    const [cloud] = buildPlan(["cloud"], commits, closures).indirect;
+    expect(cloud.commits.map((c) => c.source.subject)).toEqual(["fix(domain): a"]);
   });
 
   test("closure attribution: desktop does not get an infra-db change", () => {

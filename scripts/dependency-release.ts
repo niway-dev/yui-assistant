@@ -31,7 +31,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The release units: workspace name equals the directory under `apps/`. */
-export const APPS = ["web", "api", "desktop", "ops"] as const;
+export const APPS = ["web", "cloud", "desktop", "api", "ops"] as const;
 export type App = (typeof APPS)[number];
 
 export const MARKER_FILE = ".dependency-release";

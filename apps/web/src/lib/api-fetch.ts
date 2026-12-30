@@ -1,10 +1,6 @@
-import { createServiceFetch } from "@invisible-assistant/infra-cloudflare";
-
-export const apiFetch = createServiceFetch(async () => {
-  try {
-    const { env } = await import("cloudflare:workers");
-    return env.API_SERVICE ?? null;
-  } catch {
-    return null;
-  }
-});
+// The web app has no Service Binding since the Convex cutover: the proxy
+// always fetches its configured backend URL through the runtime's fetch.
+export function apiFetch(request: Request | string, init?: RequestInit): Promise<Response> {
+  const req = request instanceof Request ? request : new Request(request, init);
+  return fetch(req);
+}

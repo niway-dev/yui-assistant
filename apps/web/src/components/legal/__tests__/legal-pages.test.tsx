@@ -107,6 +107,18 @@ describe("Privacy Policy content", () => {
       .closest("section")!;
     expect(section).toHaveTextContent("They are not sent to Yui’s servers.");
   });
+
+  it("names Convex as the account database host and Cloudflare as the website host", () => {
+    render(<PrivacyPolicy />);
+    const section = screen
+      .getByRole("heading", { name: "Who else processes data" })
+      .closest("section")!;
+    expect(section).toHaveTextContent("Cloudflare hosts the askyui.app website.");
+    expect(section).toHaveTextContent(
+      "Convex hosts the database that holds accounts, sessions, plans and Macs.",
+    );
+    expect(section).not.toHaveTextContent("Neon");
+  });
 });
 
 describe("Terms of Service content", () => {
