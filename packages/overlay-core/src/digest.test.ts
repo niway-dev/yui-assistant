@@ -28,6 +28,7 @@ import {
 } from "./session-store";
 import type { ProviderPort } from "./provider-port";
 import type { SessionEvent } from "./session-context";
+import { emptySessionSpeakers } from "./speakers";
 
 let profilesRoot: string;
 let sessionsRoot: string;
@@ -585,6 +586,83 @@ describe("runSessionDigest", () => {
       expect(history.content).toBe("");
     },
   );
+
+  it("passes loadSpeakers metadata into the digest transcript and falls back when it rejects", async () => {
+    const profile = await createProfile(profilesRoot, { name: "Interview" });
+    const makeVoicedSession = async (): Promise<string> => {
+      const handle = await createSession(sessionsRoot, {
+        profileSlug: profile.slug,
+        startedAt: 1000,
+      });
+      await appendSessionEvent(sessionsRoot, handle.sessionId, {
+        t: 1500,
+        kind: "speech",
+        speaker: "them",
+        text: "first",
+        voiceId: "them:1",
+      });
+      await appendSessionEvent(sessionsRoot, handle.sessionId, {
+        t: 2500,
+        kind: "speech",
+        speaker: "them",
+        text: "second",
+        voiceId: "them:2",
+      });
+      await closeSession(sessionsRoot, handle.sessionId, 3000);
+      return handle.sessionId;
+    };
+    const capturePort = () => {
+      let content = "";
+      const port: ProviderPort = {
+        sendToProvider: (request) => ({
+          [Symbol.asyncIterator]: async function* () {
+            content = String(request.messages[0]?.content ?? "");
+            yield {
+              type: "done" as const,
+              model: "fake-model",
+              text: "Summary",
+              finishReason: "stop" as const,
+            };
+          },
+        }),
+      };
+      return { port, captured: () => content };
+    };
+    const resolveProvider = (port: ProviderPort) => async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "fake-model",
+      reasoningMode: "gemini",
+    });
+
+    const speakers = {
+      ...emptySessionSpeakers(),
+      labels: { "them:1": { name: "Ana" } },
+    };
+    const named = capturePort();
+    const namedOutcome = await runSessionDigest(await makeVoicedSession(), {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: resolveProvider(named.port),
+      loadSpeakers: async () => speakers,
+    });
+    expect(namedOutcome.kind).toBe("complete");
+    expect(named.captured()).toContain("them (Ana): first");
+    expect(named.captured()).toContain("them (Speaker 2): second");
+
+    const rejected = capturePort();
+    const rejectedOutcome = await runSessionDigest(await makeVoicedSession(), {
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: resolveProvider(rejected.port),
+      loadSpeakers: async () => {
+        throw new Error("speakers.json unreadable");
+      },
+    });
+    expect(rejectedOutcome.kind).toBe("complete");
+    expect(rejected.captured()).not.toContain("Ana");
+    expect(rejected.captured()).toContain("them (Speaker 1): first");
+  });
 });
 
 describe("buildDigestTranscript ordering (spec §6)", () => {
@@ -605,5 +683,23 @@ describe("buildDigestTranscript — gaps (ADR-0037)", () => {
         { t: 2, kind: "gap", channel: "mic", durationMs: 2_400, reason: "decode-failed" },
       ]),
     ).toBe("me: Hi.\n[gap: 2 s of me not transcribed]");
+  });
+});
+
+describe("buildDigestTranscript — speaker labels", () => {
+  it("uses resolved speaker names and numbers, and plain channels for unattributed voices", () => {
+    const speakers = {
+      ...emptySessionSpeakers(),
+      labels: { "them:1": { name: "Ana" } },
+    };
+    const text = buildDigestTranscript(
+      [
+        { t: 1, kind: "speech", speaker: "them", text: "hello", voiceId: "them:1" },
+        { t: 2, kind: "speech", speaker: "them", text: "hi", voiceId: "them:2" },
+        { t: 3, kind: "speech", speaker: "them", text: "unknown" },
+      ],
+      speakers,
+    );
+    expect(text).toBe("them (Ana): hello\nthem (Speaker 2): hi\nthem: unknown");
   });
 });

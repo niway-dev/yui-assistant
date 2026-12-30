@@ -272,12 +272,6 @@ export function recapSegmentKey(event: { t: number; speaker: "me" | "them" }): s
   return `${event.t}:${event.speaker}`;
 }
 
-/**
- * Speech in time order, echo-flagged turns left out (D23: they are the other
- * side's voice heard through the mic), each with the person's edit applied.
- * A segment whose text is empty after the edit is left out too: there is
- * nothing to cite.
- */
 function formatRecapSpeakerLabel(voice: ResolvedVoice): string {
   if (voice.customName !== null) return voice.customName;
   const channel = voice.channel === "me" ? "ME" : "THEM";
@@ -285,6 +279,12 @@ function formatRecapSpeakerLabel(voice: ResolvedVoice): string {
   return channel;
 }
 
+/**
+ * Speech in time order, echo-flagged turns left out (D23: they are the other
+ * side's voice heard through the mic), each with the person's edit applied.
+ * A segment whose text is empty after the edit is left out too: there is
+ * nothing to cite.
+ */
 export function buildRecapSegments(
   events: readonly SessionEvent[],
   edits: Readonly<Record<string, string>> = {},
@@ -401,7 +401,7 @@ const RECAP_JSON_SHAPE = `{
 const RECAP_RULES = `Rules:
 - Reply with one JSON object and nothing else: no prose, no code fences.
 - "evidence" lists the bracketed numbers of the transcript lines a point is based on. Cite only numbers that appear in the input. Every decision needs at least one.
-- Transcript lines are labelled ME (the person using the app), THEM, THEM · Speaker N, or a participant's name (everyone else on the call). Use those labels as written; never invent participant names, and say "Speaker 1" when the transcript names nobody.
+- Transcript lines are labelled ME or THEM (the microphone channels: the person using the app and everyone else on the call), or with a resolved speaker label naming a voice on either channel, such as a participant's name or a numbered label like THEM · Speaker N. Use those labels as written; never invent participant names, and say "Speaker 1" when the transcript names nobody.
 - When a transcript line labels a named speaker, also set "owner_label" on an open or action item owned by them to that exact label; leave it out otherwise. Keep "owner" as "me" or "them".
 - Write only what was actually said. Do not infer or invent.
 - Use [] for a section with nothing to report.

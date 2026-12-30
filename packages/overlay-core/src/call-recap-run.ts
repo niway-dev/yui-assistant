@@ -370,7 +370,20 @@ export async function generateCallRecapBody(
 }
 
 function partialText(reply: JsonReply): string {
-  return reply.ok ? JSON.stringify(reply.body) : reply.raw.trim();
+  if (!reply.ok) return reply.raw.trim();
+  const { body } = reply;
+  // The reduce prompt re-parses these partials through `RecapBodySchema`, which
+  // expects the model's snake_case `owner_label`; the stored body uses
+  // `ownerLabel`. Serialize back to the snake_case shape so it is not stripped.
+  const toModelItem = <T extends { ownerLabel?: string }>(item: T): Record<string, unknown> => {
+    const { ownerLabel, ...rest } = item;
+    return ownerLabel === undefined ? rest : { ...rest, owner_label: ownerLabel };
+  };
+  return JSON.stringify({
+    ...body,
+    open_items: body.open_items.map(toModelItem),
+    action_items: body.action_items.map(toModelItem),
+  });
 }
 
 async function askForJson(
