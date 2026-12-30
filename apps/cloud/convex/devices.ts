@@ -18,6 +18,9 @@ export const deviceRecord = v.object({
 
 export type DeviceRecord = Infer<typeof deviceRecord>;
 
+/** Upper bound on device rows a user can own, so account deletion stays a bounded transaction. */
+export const MAX_DEVICES_PER_USER = 50;
+
 function toRecord(doc: Doc<"devices">): DeviceRecord {
   return {
     id: doc._id as string,
@@ -121,6 +124,7 @@ export const registerOrCheckIn = internalMutation({
   returns: v.union(
     v.object({ kind: v.literal("ok"), device: deviceRecord }),
     v.object({ kind: v.literal("revoked") }),
+    v.object({ kind: v.literal("limit") }),
   ),
   handler: async (ctx, { userId, deviceId: requestedId, name, osVersion, appVersion, now }) => {
     const deviceId = requestedId ?? newDeviceId();
@@ -134,6 +138,11 @@ export const registerOrCheckIn = internalMutation({
       await ctx.db.patch(existing._id, patch);
       return { kind: "ok" as const, device: toRecord({ ...existing, ...patch }) };
     }
+    const rows = await ctx.db
+      .query("devices")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(MAX_DEVICES_PER_USER);
+    if (rows.length >= MAX_DEVICES_PER_USER) return { kind: "limit" as const };
     const id = await ctx.db.insert("devices", {
       deviceId,
       userId,

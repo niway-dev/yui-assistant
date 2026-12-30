@@ -13,6 +13,13 @@ export class DeviceRevokedError extends Error {
   }
 }
 
+export class DeviceLimitError extends Error {
+  constructor() {
+    super("Device limit reached. Sign out an unused Mac first.");
+    this.name = "DeviceLimitError";
+  }
+}
+
 export interface RegisteredDevice extends Device {
   deviceId: string;
 }
@@ -79,6 +86,7 @@ export class ConvexDeviceRepository implements IDeviceRepository {
       now: params.now.getTime(),
     });
     if (outcome.kind === "revoked") throw new DeviceRevokedError();
+    if (outcome.kind === "limit") throw new DeviceLimitError();
     return { ...toDevice(outcome.device), deviceId: outcome.device.deviceId };
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { internal } from "../_generated/api";
+import { MAX_DEVICES_PER_USER } from "../devices";
 import {
   browser,
   deleteAuthUser,
@@ -125,6 +126,27 @@ describe("account and devices API", () => {
     expect(bearer.status).toBe(200);
   });
 
+  it("never falls back to a session cookie when a bearer token is missing a signature or forged", async () => {
+    const t = deployment();
+    const { client, signedToken } = await signedIn(t, "ada@example.com");
+    const bare = signedToken.split(".")[0]!;
+    const forged = `${bare}.${btoa("x".repeat(32))}`;
+
+    for (const authorization of [`Bearer ${bare}`, `Bearer ${forged}`]) {
+      const response = await client.request("/api/v1/devices/register", {
+        method: "POST",
+        origin: "https://evil.example",
+        headers: { authorization },
+        body: REGISTER_BODY,
+      });
+      expect([401, 403], authorization).toContain(response.status);
+    }
+
+    const listed = await client.request("/api/v1/devices");
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual([]);
+  });
+
   it("answers null plan and refuses plan selection while PLAN_SELECTION_OPEN is false", async () => {
     const t = deployment();
     const { client, account } = await signedIn(t, "ada@example.com");
@@ -204,6 +226,13 @@ describe("account and devices API", () => {
     expect(revoke.status).toBe(200);
     expect(await revoke.json()).toEqual({ ok: true });
 
+    const revokedCheckin = await client.request("/api/v1/devices/register", {
+      method: "POST",
+      headers: { authorization },
+      body: { ...REGISTER_BODY, deviceId: first.deviceId },
+    });
+    expect(revokedCheckin.status).toBe(409);
+
     const remaining = (await (
       await client.request("/api/v1/devices", { headers: { authorization } })
     ).json()) as RegisteredDevice[];
@@ -249,6 +278,23 @@ describe("account and devices API", () => {
     });
     expect(await graceList.json()).toEqual([]);
 
+    const graceDevice = await registerDevice(grace.client, grace.authorization, {
+      ...REGISTER_BODY,
+      deviceId: adaDevice.deviceId,
+      name: "Grace's Mac",
+    });
+    expect(graceDevice.id).not.toBe(adaDevice.id);
+    expect(graceDevice.deviceId).toBe(adaDevice.deviceId);
+
+    const graceDevices = (await (
+      await grace.client.request("/api/v1/devices", {
+        headers: { authorization: grace.authorization },
+      })
+    ).json()) as RegisteredDevice[];
+    expect(graceDevices.map((device) => ({ id: device.id, name: device.name }))).toEqual([
+      { id: graceDevice.id, name: "Grace's Mac" },
+    ]);
+
     const intruderRevoke = await grace.client.request(`/api/v1/devices/${adaDevice.id}/revoke`, {
       method: "POST",
       headers: { authorization: grace.authorization },
@@ -258,7 +304,9 @@ describe("account and devices API", () => {
     const adaList = (await (
       await ada.client.request("/api/v1/devices", { headers: { authorization: ada.authorization } })
     ).json()) as RegisteredDevice[];
-    expect(adaList.map((device) => device.id)).toEqual([adaDevice.id]);
+    expect(adaList.map((device) => ({ id: device.id, name: device.name }))).toEqual([
+      { id: adaDevice.id, name: "Ada's Mac" },
+    ]);
 
     const graceAccount = (await (
       await grace.client.request("/api/v1/account", {
@@ -278,6 +326,67 @@ describe("account and devices API", () => {
       trialEndsAt: null,
       priceMonthlyUsd: 8,
     });
+  });
+
+  it("marks every /api/v1 response private and uncacheable", async () => {
+    const t = deployment();
+    const { client, authorization } = await signedIn(t, "ada@example.com");
+
+    const ok = await client.request("/api/v1/account", { headers: { authorization } });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("private, no-store");
+
+    const anon = await browser(t).request("/api/v1/account");
+    expect(anon.status).toBe(401);
+    expect(anon.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("enforces one account plan per user", async () => {
+    const t = deployment();
+    const user = await seedUser(t, "ada@example.com");
+    const create = (kind: "license" | "cloud", status: "trial" | "active") =>
+      t.run((ctx) =>
+        ctx.runMutation(internal.accountPlans.create, {
+          userId: user._id,
+          kind,
+          status,
+        }),
+      );
+
+    await create("license", "trial");
+    await expect(create("cloud", "active")).rejects.toThrow();
+    const plans = await t.run((ctx) => ctx.db.query("accountPlans").collect());
+    expect(plans).toHaveLength(1);
+  });
+
+  it("caps stored devices per user", async () => {
+    const t = deployment();
+    const { client, authorization, userId } = await signedIn(t, "ada@example.com");
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < MAX_DEVICES_PER_USER; i++) {
+        await ctx.db.insert("devices", {
+          deviceId: `seed-${i}`,
+          userId,
+          name: `Seed Mac ${i}`,
+          osVersion: "macOS 26.0",
+          appVersion: "1.4.0",
+          lastCheckAt: now,
+          revokedAt: null,
+          createdAt: now,
+        });
+      }
+    });
+
+    const response = await client.request("/api/v1/devices/register", {
+      method: "POST",
+      headers: { authorization },
+      body: REGISTER_BODY,
+    });
+    expect(response.status).toBe(409);
+
+    const stored = await t.run(async (ctx) => (await ctx.db.query("devices").collect()).length);
+    expect(stored).toBe(MAX_DEVICES_PER_USER);
   });
 
   it("cascades accountPlans and devices when user.onDelete runs", async () => {

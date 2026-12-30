@@ -7,7 +7,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { ConvexAccountPlanRepository } from "../accountRepository";
-import { ConvexDeviceRepository, DeviceRevokedError } from "../deviceRepository";
+import { ConvexDeviceRepository, DeviceLimitError, DeviceRevokedError } from "../deviceRepository";
 import { authMiddleware, type ApiContext } from "./context";
 
 const registeredDeviceSchema = deviceViewSchema.extend({ deviceId: z.string() });
@@ -79,7 +79,7 @@ export const devicesRouter = impl.router({
       });
       return { deviceId: device.deviceId, ...toDeviceView(device, now) };
     } catch (error) {
-      if (error instanceof DeviceRevokedError) {
+      if (error instanceof DeviceRevokedError || error instanceof DeviceLimitError) {
         throw new ORPCError("CONFLICT", { message: error.message });
       }
       throw error;

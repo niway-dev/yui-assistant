@@ -8,7 +8,7 @@ import { implement, onError, ORPCError } from "@orpc/server";
 
 import { httpAction, type ActionCtx } from "../../_generated/server";
 import { withoutUnsignedBearer } from "../bearer";
-import { csrfRefusal, DESKTOP_TRUSTED_ORIGIN } from "../csrf";
+import { csrfGuard, DESKTOP_TRUSTED_ORIGIN } from "../csrf";
 import { ConfigError, getEnv, type Env } from "../env";
 import { jsonNotFound, proxyForbidden, serverNotConfigured } from "../http";
 import { verifyProxySecret } from "../proxyAuth";
@@ -46,17 +46,23 @@ async function answer(ctx: ActionCtx, request: Request): Promise<Response> {
     env = getEnv();
   } catch (err) {
     if (!(err instanceof ConfigError)) throw err;
-    // Variable names and reasons only; the response says nothing about them.
-    console.error(err.message);
     return serverNotConfigured(err);
   }
 
   if (!(await verifyProxySecret(request.headers, env.proxySecret))) return proxyForbidden();
 
-  const csrf = csrfRefusal(request, [...env.corsOrigins, DESKTOP_TRUSTED_ORIGIN]);
-  if (csrf) return csrf;
-
-  const headers = withoutUnsignedBearer(request.headers);
+  let headers = withoutUnsignedBearer(request.headers);
+  const trustedOrigins = [
+    new URL(env.betterAuthUrl).origin,
+    ...env.corsOrigins,
+    DESKTOP_TRUSTED_ORIGIN,
+  ];
+  const csrf = csrfGuard(request.method, headers, trustedOrigins);
+  if (csrf.refusal) return csrf.refusal;
+  if (csrf.stripCookies) {
+    headers = new Headers(headers);
+    headers.delete("cookie");
+  }
   const clean = headers === request.headers ? request : new Request(request, { headers });
   const { matched, response } = await openApi.handle(clean, {
     prefix: "/api/v1",
