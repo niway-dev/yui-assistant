@@ -97,8 +97,9 @@ works without an account.
   sits at the right end of the same row. A footnote under the card says invoices, payment method,
   devices and account deletion live on askyui.app/account. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
 - **"Sign out"** (a quiet button, last in the button row) asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
-  stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
-  stays) and deletes the local session. The page stays open and shows the sign-in panel again.
+  stay on this Mac." and then signs out. It always deletes the local session, and asks the
+  server to end this Mac's session only (the browser's stays). If the server cannot be reached or
+  refuses, the failure is logged, this Mac still signs out, and the server's copy can stay active. The page stays open and shows the sign-in panel again.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
@@ -167,8 +168,8 @@ A press that cannot be sent shows "That didn’t go through. Try again." The des
 at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
 out for losing their connection. Only the server saying the session is gone (401, or an empty session)
 signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
-Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
-clears that origin's file.
+Signing out in Settings always clears that origin's file. Ending this Mac's session on the server is
+best effort: when the request fails it is logged and not retried, and the browser's session is never touched.
 
 Every launch deletes the old `userData/account.json` the simulated adapter wrote, so a demo account can
 never appear, and the `userData/account.enc` every build shared before per-origin files, whose origin is

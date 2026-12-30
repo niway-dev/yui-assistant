@@ -20,8 +20,8 @@ unlocks nothing in the desktop app, and it stands between a new person and their
 
 ## Decision
 
-1. **No screen, window or action in the desktop app requires an account.** The first launch opens the
-   setup wizard; every later launch opens Home.
+1. **No screen, window or action in the desktop app requires an account.** A launch opens the
+   setup wizard until setup is finished or skipped ("Set up later"), and Home after that.
 2. **Signing in is optional and lives in Settings › Account**, with the same browser flow, paste-code
    path and failures as before. Signing out stays on that page.
 3. **Nothing is counted or limited without an account.** There is no local allowance.

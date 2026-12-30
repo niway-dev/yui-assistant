@@ -10,6 +10,7 @@
   Amended 2026-11-05: a first run is visible to capture, with a switch in the setup wizard (see Amendment).
   Amended 2026-11-05: no OS window shadow while hidden (see Amendment).
   Amended 2026-11-05: Windows can hide only from build 19041 (see Amendment, Windows build gate).
+  Amended 2026-12-30: the first run is the setup wizard alone, with no welcome screen (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.

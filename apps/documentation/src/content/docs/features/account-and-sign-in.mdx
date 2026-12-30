@@ -58,8 +58,8 @@ see [Release and deploy](/features/release-and-deploy)).
 6. **Abuse limits** (`apps/api/src/security/`). Magic-link requests get 5 a minute per IP and 1 per
    address, else 429. A state-changing `/api/v1/*` call needs a bearer token or a trusted `Origin`,
    else 403. The API has no `workers.dev` URL; only the web Worker's binding reaches it.
-7. **Signing out.** Signing out on the desktop ends only the desktop's session. Being offline never
-   signs anyone out; only a 401 does.
+7. **Signing out** on the desktop clears the local session and asks the server, best effort, to end
+   that session only. Being offline never signs anyone out; only a 401 does.
 
 ## Why it is this way
 

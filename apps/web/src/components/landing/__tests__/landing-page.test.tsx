@@ -34,7 +34,17 @@ describe("Home", () => {
     for (const link of downloads) expect(link).toHaveAttribute("href", DMG);
     const closing = screen.getByRole("region", { name: "Bring Yui to your next call." });
     expect(closing).toHaveTextContent("macOS 13 or later");
-    expect(closing).not.toHaveTextContent(/account is required/i);
+  });
+
+  it("never says an account is required, in either locale", () => {
+    const { container, unmount } = render(<LandingPage locale="en" pathname="/en" />);
+    expect(container).toHaveTextContent("macOS 13 or later");
+    expect(container).not.toHaveTextContent(/account is required/i);
+    unmount();
+
+    const spanish = render(<LandingPage locale="es" pathname="/es" />);
+    expect(spanish.container).toHaveTextContent("macOS 13 o posterior");
+    expect(spanish.container).not.toHaveTextContent(/necesitas una cuenta/i);
   });
 
   it("never labels a link as a download while no verified build exists", () => {
