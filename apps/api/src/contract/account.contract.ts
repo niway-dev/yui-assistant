@@ -10,8 +10,8 @@ import {
 
 /**
  * Website account: the signed-in user's plan and seats. All procedures require a
- * session. Unlike `todo`, these return the payload directly (no `{ data, error }`
- * envelope); failures are oRPC errors (401 UNAUTHORIZED, 403 FORBIDDEN, 404 NOT_FOUND).
+ * session. These return the payload directly (no `{ data, error }` envelope);
+ * failures are oRPC errors (401 UNAUTHORIZED, 403 FORBIDDEN, 404 NOT_FOUND).
  */
 export const accountContract = {
   get: oc.route({ method: "GET", path: "/account" }).output(accountViewSchema),

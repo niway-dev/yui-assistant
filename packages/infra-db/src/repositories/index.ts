@@ -1,4 +1,3 @@
-export { TodoRepository } from "./todo.repository";
 export {
   AccountPlanRepository,
   DeviceRepository,

@@ -11,7 +11,7 @@ export type SitePage = "home" | "features";
  * Map a public route pathname to its locale.
  *
  * Only paths that start with a supported locale segment carry one; "/",
- * "/features" and anything else (auth, todos) fall back to the default
+ * "/features" and anything else (auth, dashboard) fall back to the default
  * locale rather than throwing.
  */
 export function localeFromPathname(pathname: string): Locale {

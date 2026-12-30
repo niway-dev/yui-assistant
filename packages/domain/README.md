@@ -1,23 +1,20 @@
 # @invisible-assistant/domain
 
-Domain constants, types, and utilities for the invisible-assistant project.
-
-## Purpose
-
-This package centralizes all domain-level constants and types, providing a single source of truth for enum-like values used throughout the application.
+Pure domain types, schemas, constants and repository interfaces for invisible-assistant.
 
 ## Structure
 
 ```
 packages/domain/
 ├── src/
-│   ├── constants/          # Domain constants
-│   │   ├── currency.ts
-│   │   ├── todo-status.ts
-│   │   └── index.ts
-│   └── types/              # Utility types
-│       └── index.ts
-├── dist/                   # Built output
+│   ├── accounts/       # Account plan and device domain logic
+│   ├── answering/      # Answering contracts shared with apps/desktop
+│   ├── constants/      # Plan and device constants
+│   ├── repositories/   # Repository interfaces
+│   ├── schemas/        # Zod schemas (account, pagination)
+│   ├── testing/        # Test fixtures
+│   └── types/          # Utility and Result types
+├── dist/               # Built output
 ├── package.json
 ├── tsconfig.json
 └── tsdown.config.ts
@@ -25,44 +22,17 @@ packages/domain/
 
 ## Usage
 
-### Importing Constants
-
 ```typescript
-import { CURRENCIES, CURRENCY_INFO, TODO_STATUSES } from "@invisible-assistant/domain/constants";
-```
-
-### Importing Types
-
-```typescript
-import type { Currency, TodoStatus } from "@invisible-assistant/domain/constants";
-```
-
-### Importing Utility Types
-
-```typescript
+import { PLAN_KINDS } from "@invisible-assistant/domain/constants";
 import type { ObjectProperties } from "@invisible-assistant/domain/types";
 ```
 
-## Development
+`apps/desktop` imports this package only through `@invisible-assistant/domain/answering` (ADR-0069).
 
-### Build
+## Development
 
 ```bash
 bun run build
-```
-
-### Watch Mode
-
-```bash
 bun run dev:watch
-```
-
-### Type Check
-
-```bash
 bun run check-types
 ```
-
-## Constants Pattern
-
-This package follows the type-safe constants pattern. See the [Constants Pattern documentation](../../apps/documentation/src/content/docs/constants-pattern.mdx) for details.

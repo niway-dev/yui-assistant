@@ -8,7 +8,7 @@
  * expressive (dark marketing) layer.
  *
  * The site does not consume `@invisible-assistant/tokens` (that package feeds
- * web-ui's shadcn theme for the template's auth/todos pages), so the design
+ * web-ui's shadcn theme for the template's remaining pages), so the design
  * system's values are mapped once here as `--y-*` custom properties scoped
  * to `.y-site`, and every rule reads those. Classes are prefixed `y-` so
  * nothing collides with web-ui's Tailwind utilities.

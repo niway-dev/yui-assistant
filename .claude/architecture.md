@@ -22,10 +22,9 @@ A **Client-Server Hono + oRPC (apps/web + apps/api)** project (DDD + Hexagonal A
 - `config/` — Shared tsconfig
 
 **Dependency rule (strict):** `domain <- application <- infra-*`; only apps wire them together.
-`domain` is a leaf, so importing it can never transitively pull in server code. The desktop app's
-renderer never touches Node — everything crosses the preload bridge to the main process, which is
-the second adapter of `ITodoRepository` (on-device SQLite, running the same `application` use cases
-the server does).
+`domain` is a leaf, so importing it can never transitively pull in server code. The desktop app
+imports `packages/domain` only through its `answering` module and never touches Node in
+the renderer — everything crosses the preload bridge to the main process.
 
 ## Apps
 

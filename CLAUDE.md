@@ -15,10 +15,9 @@ two unrelated products:
   product's home, served as one app on `askyui.app` (`docs/features/accounts-billing-and-web.md`).
   `apps/web` serves Yui's public landing site (`/`, `/en`, `/es`, `/features`, prerendered) and the
   signed-in account dashboard at `/dashboard/*` (client-rendered, `ssr: false`; sign-in is `/login`,
-  and `/account` redirects to it), alongside the template's DDD + Hexagonal Client-Server Hono
-  auth/todos example under `_app`. The landing, `/login` and `/dashboard/*` sit outside `_app`, so
-  they carry none of its chrome or session fetch. Still not wired into the overlay's `verify`/CI
-  gate, since the two products remain unrelated.
+  and `/account` redirects to it). The landing, `/login` and `/dashboard/*` carry no shared template
+  chrome or session fetch. Still not wired into the overlay's `verify`/CI gate, since the two
+  products remain unrelated.
 
 Plus `apps/documentation` (Astro Starlight, describes the Hono pattern, not the overlay product).
 
@@ -41,9 +40,9 @@ here):
 
 ## Package Import Rules
 
-These apply to `apps/web` / `apps/api` and `packages/domain` / `packages/application`
-(the Hono pattern's Todo example) — `apps/desktop` does not use `packages/application` and uses
-`packages/domain` only through its `answering` module (see below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped).
+These apply to `apps/web` / `apps/api` and `packages/domain` / `packages/application` —
+`apps/desktop` does not use `packages/application` and uses `packages/domain` only through its
+`answering` module (see below). Its own pure domain package is `packages/overlay-core` (Phase 5, shipped).
 
 - `domain` never imports from `application` or `infra-*`
 - `application` never imports from `infra-*` (uses domain interfaces)
@@ -60,9 +59,8 @@ These apply to `apps/web` / `apps/api` and `packages/domain` / `packages/applica
 - `src/main/index.ts` composes one `register*(…)` subsystem function per concern, all called inside
   `app.whenReady()` (`general-knowledge/desktop/main-process-architecture.md`).
 - No `packages/application` import. `packages/domain` is imported **only** through
-  `@invisible-assistant/domain/answering` (types, constants and pure functions); the Todo example
-  these packages backed was removed in Phase 1. This product's own pure domain package is
-  `packages/overlay-core` (Phase 5 of `docs/execution-plan.md`, shipped): VAD, event log, profiles,
+  `@invisible-assistant/domain/answering` (types, constants and pure functions). This product's own
+  pure domain package is `packages/overlay-core` (Phase 5 of `docs/execution-plan.md`, shipped): VAD, event log, profiles,
   reasoning selection and the local model catalog live there.
 - Reusing code from `kaipu-record` (named `kaipu-record-monorepo` in older records) requires an
   explicit per-package approval recorded in `docs/architecture.md` (`## Invariants`) and
