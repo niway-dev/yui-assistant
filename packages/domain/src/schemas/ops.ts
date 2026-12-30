@@ -4,8 +4,10 @@ import { planKindSchema, planStatusSchema } from "./account";
 /** Yui Ops feature flag contracts (ADR 0095). */
 
 export const opsFlagDecisionSchema = z.enum(["on", "off"]);
+/** Bare decision map returned by ops `GET /internal/flag-decisions`. */
 export const opsFlagDecisionsSchema = z.record(z.string(), opsFlagDecisionSchema);
 
+/** Client-facing `GET /api/v1/flags` response from Yui Cloud (wraps `opsFlagDecisionsSchema`). */
 export const opsFlagsResponseSchema = z.object({
   available: z.boolean(),
   flags: opsFlagDecisionsSchema,

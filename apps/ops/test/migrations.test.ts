@@ -38,6 +38,11 @@ describe("D1 migrations", () => {
     expect(results).toContainEqual(
       expect.objectContaining({ name: "featureGrant_userId_key_uidx", unique: 1 }),
     );
+
+    const { results: columns } = await testEnv.DB.prepare(
+      'pragma index_info("featureGrant_userId_key_uidx")',
+    ).all<{ name: string }>();
+    expect(columns.map((column) => column.name)).toEqual(["userId", "key"]);
   });
 
   it("let a grant name a Yui Cloud account that ops does not store", async () => {

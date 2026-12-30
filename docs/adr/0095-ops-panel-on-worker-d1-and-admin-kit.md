@@ -25,9 +25,9 @@ sign-up stays open, so waitlist, early-access and invitation pieces do not apply
 
 1. **A separate Worker and D1 for operators.** `apps/ops` is the Hono Worker `yui-ops` on
    `https://ops.askyui.app` (`workers_dev` and `preview_urls` off, static assets in `dist/client`
-   served only after the guard). Its D1 database `yui-ops` stores only operator auth sessions and
-   `niway-admin-kit` 1.2.0 `features` add-on state and grants. Yui Cloud accounts, plans, devices
-   and blocks never live in ops D1. Configuration comes from `.env` locally and Worker secrets in
+   served only after the guard). Its D1 database `yui-ops` stores only Better Auth operator
+   records and sessions (`0001_better_auth.sql`) and `niway-admin-kit` 1.2.0 `features` add-on
+   state and grants. Yui Cloud accounts, plans, devices and blocks never live in ops D1. Configuration comes from `.env` locally and Worker secrets in
    production; there is no `vars` block in `wrangler.jsonc`.
 2. **Double guard.** Every request, including static assets, passes `verifyAccessJwt` (Cloudflare
    Access RS256 JWT: issuer, audience, required `exp`, non-blank `email`). The only exceptions are
