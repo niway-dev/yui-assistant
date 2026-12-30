@@ -1,6 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { CaptureChannel, SessionEvent } from "@shared/types";
+import {
+  emptySessionSpeakers,
+  type CaptureChannel,
+  type SessionEvent,
+  type VoiceId,
+} from "@shared/types";
 import { hydrateSettings } from "@renderer/app/settings-store";
 import { TEST_SETTINGS, ThreadTestProviders } from "@renderer/features/thread/test-thread-render";
 import { installFakeApi } from "@renderer/test/fake-api";
@@ -85,6 +90,34 @@ describe("ThreadTab", () => {
     expect(screen.getByText("Checklist item c1")).toBeInTheDocument();
   });
 
+  it("forwards the speaker sidecar so resolved names render in the thread", () => {
+    installFakeApi();
+    const speakers = {
+      ...emptySessionSpeakers(),
+      labels: { "them:1": { name: "Ana" } },
+    };
+    render(
+      <ThreadTestProviders>
+        <ThreadTab
+          events={[
+            {
+              t: 1_000,
+              kind: "speech",
+              speaker: "them",
+              text: "hi there",
+              voiceId: "them:1",
+            },
+          ]}
+          sessionId="s1"
+          sessionStartedAt={STARTED_AT}
+          speakers={speakers}
+        />
+      </ThreadTestProviders>,
+    );
+
+    expect(screen.getByTestId("thread-view")).toHaveTextContent("Ana");
+  });
+
   it("shows the engine status line, selected by its test id rather than by role", async () => {
     installFakeApi({ transcriptionState: { status: "ready", queueDepth: 2 } });
     renderThreadTab(EVENTS, STARTED_AT);
@@ -112,13 +145,22 @@ describe("ThreadTab — live captions", () => {
     state: ReturnType<typeof installFakeApi>,
     channel: CaptureChannel,
     text: string | null,
-    { sessionId = "s1", startedAt = 5_000 } = {},
+    {
+      sessionId = "s1",
+      startedAt = 5_000,
+      voiceId,
+    }: {
+      sessionId?: string;
+      startedAt?: number;
+      voiceId?: VoiceId;
+    } = {},
   ): void {
     act(() =>
       state.emitLiveCaption({
         sessionId,
         channel,
-        caption: text === null ? null : { sequence: 0, startedAt, text },
+        caption:
+          text === null ? null : { sequence: 0, startedAt, text, ...(voiceId ? { voiceId } : {}) },
       }),
     );
   }
@@ -191,6 +233,56 @@ describe("ThreadTab — live captions", () => {
     render(tab([]));
 
     say(state, "system", "from somewhere else", { sessionId: "other" });
+
+    expect(captions()).toHaveLength(0);
+  });
+
+  it("labels a caption with its resolved voice, and keeps plain channel text without a voiceId (ADR-0096)", () => {
+    const state = installFakeApi();
+    const speakers = {
+      ...emptySessionSpeakers(),
+      labels: { "them:1": { name: "Ana" } },
+    };
+    render(
+      <ThreadTestProviders>
+        <ThreadTab events={[]} sessionId="s1" sessionStartedAt={STARTED_AT} speakers={speakers} />
+      </ThreadTestProviders>,
+    );
+
+    say(state, "system", "hello", { voiceId: "them:1" });
+    expect(captions()[0]).toHaveTextContent("Ana · Live · may change");
+
+    say(state, "system", "no voice yet");
+    expect(captions()[0]).toHaveTextContent("Them · Live · may change");
+    expect(captions()[0]).not.toHaveTextContent("Ana");
+  });
+
+  it("keeps the caption dedupe on channel and startedAt, not voiceId", () => {
+    const state = installFakeApi();
+    const view = render(
+      <ThreadTestProviders>
+        <ThreadTab events={[]} sessionId="s1" sessionStartedAt={STARTED_AT} />
+      </ThreadTestProviders>,
+    );
+    say(state, "system", "so the plan is", { startedAt: 5_000, voiceId: "them:2" });
+
+    view.rerender(
+      <ThreadTestProviders>
+        <ThreadTab
+          events={[
+            {
+              t: 5_000,
+              kind: "speech",
+              speaker: "them",
+              text: "So the plan is.",
+              voiceId: "them:1",
+            },
+          ]}
+          sessionId="s1"
+          sessionStartedAt={STARTED_AT}
+        />
+      </ThreadTestProviders>,
+    );
 
     expect(captions()).toHaveLength(0);
   });

@@ -15,6 +15,12 @@ export interface RowMetaProps {
    */
   at?: number | null;
   locale?: string;
+  /** Palette slot for a resolved speaker's colour dot (ADR-0096). */
+  colorIndex?: number;
+  /** The physical channel badge (`Me` / `Them`) shown beside a numbered voice. */
+  channelPrefix?: string;
+  /** When given, the label is a button that opens the inline rename popover. */
+  onLabelClick?: () => void;
 }
 
 /**
@@ -24,13 +30,56 @@ export interface RowMetaProps {
  * between two turns, with nothing saying a person took it, and an answer as
  * text with nothing saying the model wrote it; the transcript read as though
  * both had simply appeared.
+ *
+ * Resolved speakers (ADR-0096) add a colour dot and, for numbered voices, the
+ * channel badge; with `onLabelClick` the label becomes an in-DOM button so the
+ * rename popover never needs a native popup (ADR-0073). Without those props the
+ * markup is exactly the read-only line it always was.
  */
-export function RowMeta({ label, author, at = null, locale = "en" }: RowMetaProps) {
+export function RowMeta({
+  label,
+  author,
+  at = null,
+  locale = "en",
+  colorIndex,
+  channelPrefix,
+  onLabelClick,
+}: RowMetaProps) {
+  const hasDot = colorIndex !== undefined;
+  const slot = hasDot && Number.isFinite(colorIndex) ? ((Math.trunc(colorIndex) % 6) + 6) % 6 : 0;
+  const hasPrefix = channelPrefix !== undefined && channelPrefix.length > 0;
+  const labelText = (
+    <span className={styles.label} data-author={author}>
+      {label}
+    </span>
+  );
+  const labelWithChrome =
+    hasDot || hasPrefix ? (
+      <>
+        {hasDot && <span className={styles.dot} data-color-index={slot} aria-hidden="true" />}
+        {hasPrefix && <span className={styles.channelPrefix}>{channelPrefix}</span>}
+        {labelText}
+      </>
+    ) : (
+      labelText
+    );
+
   return (
     <span className={styles.meta}>
-      <span className={styles.label} data-author={author}>
-        {label}
-      </span>
+      {onLabelClick ? (
+        <button
+          type="button"
+          className={styles.labelButton}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={onLabelClick}
+        >
+          {labelWithChrome}
+        </button>
+      ) : hasDot || hasPrefix ? (
+        <span className={styles.labelGroup}>{labelWithChrome}</span>
+      ) : (
+        labelText
+      )}
       {at !== null && (
         <>
           <span className={styles.separator} aria-hidden="true">

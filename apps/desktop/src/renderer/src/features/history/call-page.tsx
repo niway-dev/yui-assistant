@@ -183,7 +183,13 @@ export function CallPage({
           )}
         </section>
 
-        <TranscriptSection events={events} shown={spoken} loading={loading} collapsible />
+        <TranscriptSection
+          sessionId={call.sessionId}
+          events={events}
+          shown={spoken}
+          loading={loading}
+          collapsible
+        />
       </div>
 
       {picking && (

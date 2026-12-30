@@ -59,6 +59,7 @@ import {
   buildBoundedTranscript,
 } from "@invisible-assistant/overlay-core/bounded-transcript";
 import { latestRecapAt } from "@invisible-assistant/overlay-core/recap";
+import { emptySessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import {
   ASK_SAVE_FAILED_MESSAGE,
@@ -73,6 +74,7 @@ import type {
   FreeSessionsGate,
   FreeSessionsSession,
 } from "../free-sessions/free-sessions-service";
+import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
 import {
@@ -368,12 +370,21 @@ export async function* runAsk(
   // rather than dropping the checkpoint whenever the newest is too new.
   const recap =
     policy.transcript === "bounded" ? latestRecapAt(events, cutoff?.atEpochMs ?? null) : null;
+  // Per-call speaker labels and merges (ADR-0096) live in the session's own
+  // `speakers.json`; a read failure leaves the prompt with plain channel
+  // labels instead of failing the ask.
+  const dir = deps.getSessionDir();
+  const speakers =
+    policy.transcript === "bounded" && dir !== null
+      ? await readSessionSpeakersAtDir(dir).catch(() => emptySessionSpeakers())
+      : null;
   const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
           ...BOUNDED_TRANSCRIPT_DEFAULTS,
           cutoffMs: cutoff?.atEpochMs ?? null,
           checkpoint: recap ? { text: recap.text, coverageEndMs: recap.coverageEndMs } : null,
+          speakers,
         })
       : null;
   const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";

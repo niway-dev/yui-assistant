@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProfile, writeNote } from "@invisible-assistant/overlay-core/profile";
+import { emptySessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import {
   createSession,
   readSessionMetadata,
@@ -28,7 +29,7 @@ afterEach(async () => {
 });
 
 describe("loadCallRecapInput", () => {
-  it("reads edits, the checklist at close and the profile's notes", async () => {
+  it("reads edits, the checklist at close, the speakers sidecar and the profile's notes", async () => {
     const profile = await createProfile(profilesRoot, { name: "Acme" });
     await writeNote(profilesRoot, profile.slug, "terms.md", "Two-year term", null);
     const { sessionId } = await createSession(sessionsRoot, { profileSlug: profile.slug });
@@ -44,11 +45,16 @@ describe("loadCallRecapInput", () => {
         items: [{ id: "p-1", text: "Confirm price", done: true, source: "profile" }],
       }),
     );
+    await writeFile(
+      join(dir, "speakers.json"),
+      JSON.stringify({ ...emptySessionSpeakers(), labels: { "them:1": { name: "Ana" } } }),
+    );
     const metadata = (await readSessionMetadata(sessionsRoot, sessionId))!;
     expect(await loadCallRecapInput({ sessionsRoot, profilesRoot }, sessionId, metadata)).toEqual({
       edits: { "5:them": "fixed" },
       checklist: [{ text: "Confirm price", done: true }],
       notes: [{ name: "terms.md", content: "Two-year term" }],
+      speakers: { ...emptySessionSpeakers(), labels: { "them:1": { name: "Ana" } } },
     });
   });
 
@@ -59,6 +65,7 @@ describe("loadCallRecapInput", () => {
       edits: {},
       checklist: [],
       notes: [],
+      speakers: emptySessionSpeakers(),
     });
     expect(await readdir(sessionDir(sessionsRoot, sessionId))).toEqual(["session.json"]);
   });
