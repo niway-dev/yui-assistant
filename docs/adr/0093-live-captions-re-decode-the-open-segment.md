@@ -43,7 +43,7 @@ owner's recording, the probe alone and not the app):
 **Contention, engine alone** ([the bench](https://github.com/csdev19/invisible-assistant/pull/358), M5, synthetic Spanish and English speech,
 2026-12-30): with both channels talking over each other, previews on minus off added **−13 ms** to a
 final's wait at p95, under the 250 ms limit set for keeping these values. A negative number is not
-"free": a final that did collide with a preview lost 25–55 ms at p95 against one that did not.
+"free": a final that did collide with a preview lost about 25 ms at p95 against one that did not, with the thread settings the app uses.
 The probe models the scheduling; the app, real microphones and slower Macs were not measured.
 
 ## Alternatives rejected

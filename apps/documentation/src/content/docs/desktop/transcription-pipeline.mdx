@@ -201,7 +201,7 @@ same: the same 560 ms of silence and 12 s ceiling cut the same finals.
 A final never waits for a preview, but the two share one engine process, so a
 preview already decoding can slow it. Measured on the engine alone ([the
 bench](https://github.com/csdev19/invisible-assistant/pull/358), M5, synthetic speech): previews added nothing measurable at p95,
-and a final that collided with one lost 25–55 ms at p95. Not measured in the
+and a final that collided with one lost about 25 ms at p95 (the app's thread settings). Not measured in the
 app. Each final's `transcription.latency` record carries numbers only: queue wait, decode
 time, and how many previews ran and for how long. Preview text is never logged
 or stored, and reaches no Ask, recap or digest.
