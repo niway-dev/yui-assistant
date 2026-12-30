@@ -10,6 +10,7 @@ import {
   emailRateLimitKey,
   ipRateLimitKey,
   isEmailSendingAuthRequest,
+  targetEmail,
 } from "../lib/authRateLimit";
 import {
   browser,
@@ -54,6 +55,18 @@ describe("auth email rate limits", () => {
     expect(emailKey).toMatch(/^auth-email:target:[0-9a-f]{64}$/);
     expect(ipKey).not.toContain("203.0.113.10");
     expect(emailKey).not.toContain("ada@example.com");
+  });
+
+  it("reads a trimmed, lowercased target email and ignores a missing or blank one", async () => {
+    const request = (body: unknown) =>
+      new Request("https://askyui.app/api/auth/sign-in/magic-link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect(await targetEmail(request({ email: " Ada@Example.com " }))).toBe("ada@example.com");
+    expect(await targetEmail(request({ email: "   " }))).toBeNull();
+    expect(await targetEmail(request({}))).toBeNull();
   });
 
   it("limits each IP to 5 email requests per minute across the route", async () => {

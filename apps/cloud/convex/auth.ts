@@ -67,6 +67,21 @@ const canRunMutations = (
 ): ctx is Extract<typeof ctx, { runMutation: unknown }> =>
   "runMutation" in ctx && typeof ctx.runMutation === "function";
 
+/**
+ * Public routes Convex's JWT verifier fetches directly from `*.convex.site`, so they carry no
+ * `X-Yui-Proxy-Secret` header from the `apps/web` Worker.
+ */
+const PUBLIC_AUTH_PATHS = new Set([
+  "/api/auth/convex/jwks",
+  "/api/auth/convex/.well-known/openid-configuration",
+]);
+
+function isPublicAuthRoute(method: string, url: string): boolean {
+  const upper = method.toUpperCase();
+  if (upper !== "GET" && upper !== "HEAD") return false;
+  return PUBLIC_AUTH_PATHS.has(new URL(url).pathname);
+}
+
 /** What the route table is read with when there are no variables yet. It serves no request. */
 const PLACEHOLDER_ENV: Env = {
   authSecret: "placeholder-while-loading-routes-0000",
@@ -175,7 +190,12 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
 
   const handler = async (incoming: Request): Promise<Response> => {
     if (configError) return serverNotConfigured(configError);
-    if (!(await verifyProxySecret(incoming.headers, env.proxySecret))) return proxyForbidden();
+    if (
+      !isPublicAuthRoute(incoming.method, incoming.url) &&
+      !(await verifyProxySecret(incoming.headers, env.proxySecret))
+    ) {
+      return proxyForbidden();
+    }
 
     const headers = withoutUnsignedBearer(incoming.headers);
     const request = headers === incoming.headers ? incoming : new Request(incoming, { headers });
@@ -211,6 +231,9 @@ export function createAuth(ctx: GenericCtx<DataModel>) {
  * just like the HTTP handler, so a bare session id never authenticates.
  */
 export async function getSession(ctx: GenericCtx<DataModel>, headers: Headers) {
+  // Validate the deployment variables first so an invalid deployment never verifies a session
+  // against PLACEHOLDER_ENV's secret.
+  getEnv();
   const auth = createAuth(ctx);
   return auth.api.getSession({ headers: withoutUnsignedBearer(headers) });
 }

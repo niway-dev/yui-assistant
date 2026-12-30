@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createAuth } from "../auth";
+import { createAuth, getSession } from "../auth";
 import { ConfigError, getEnv } from "../lib/env";
 import {
   APPLE_ENV,
@@ -66,6 +66,12 @@ describe("deployment variables", () => {
     await expectClosed(deployment());
     expect(network.logs.join("\n")).toContain(missing);
     expect(network.logs.join("\n")).not.toContain("only-one");
+  });
+
+  it("getSession fails closed when the deployment variables are invalid", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    const t = deployment();
+    await expect(t.run((ctx) => getSession(ctx, new Headers()))).rejects.toThrow(ConfigError);
   });
 
   it("reads and normalizes the explicit values", () => {

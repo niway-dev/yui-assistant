@@ -13,7 +13,7 @@ import {
 setupTestDeployment();
 
 describe("user.onDelete trigger", () => {
-  it("runs deleteUserData in the deleting transaction, with ids only in the log", async () => {
+  it("deletes an internal-adapter-seeded user, keeps the others, and logs ids only", async () => {
     const t = deployment();
     const ada = await seedUser(t, "ada@example.com", "Ada Lovelace");
     await seedUser(t, "grace@example.com", "Grace Hopper");
@@ -35,7 +35,7 @@ describe("user.onDelete trigger", () => {
     expect(allLogs).not.toContain("grace@example.com");
   });
 
-  it("deletes a user created through the real sign-in component", async () => {
+  it("fires the user.onDelete trigger when the internal adapter deletes a user", async () => {
     const t = deployment();
     await seedUser(t, "ada@example.com");
     const ada = await userByEmail(t, "ada@example.com");

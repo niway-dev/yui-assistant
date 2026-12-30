@@ -5,8 +5,8 @@ export default defineConfig({
     include: ["convex/__tests__/**/*.test.ts"],
     environment: "node",
     testTimeout: 30_000,
-    // Better Auth reads NODE_ENV once at import; a deployment runs in production, so keep its
-    // origin checks on in tests too.
+    // `NODE_ENV: "development"` only keeps NODE_ENV out of `"test"` so Better Auth's origin
+    // checks stay on, matching `tests/helpers.ts`.
     env: { NODE_ENV: "development" },
     server: { deps: { inline: ["convex-test", "@convex-dev/better-auth"] } },
   },

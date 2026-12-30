@@ -70,7 +70,9 @@ export async function targetEmail(request: Request): Promise<string | null> {
   try {
     const body: unknown = await request.clone().json();
     const email = (body as { email?: unknown } | null)?.email;
-    return typeof email === "string" && email.length > 0 ? email.trim().toLowerCase() : null;
+    if (typeof email !== "string") return null;
+    const normalized = email.trim().toLowerCase();
+    return normalized.length > 0 ? normalized : null;
   } catch {
     return null;
   }

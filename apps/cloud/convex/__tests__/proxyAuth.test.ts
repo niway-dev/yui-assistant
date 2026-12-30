@@ -35,6 +35,34 @@ describe("PROXY_SECRET guard", () => {
     expect(allowed.status).toBe(200);
   });
 
+  it("allows Convex's public JWKS and OIDC discovery routes without the proxy secret", async () => {
+    const t = deployment();
+    const jwks = await browser(t).request("/api/auth/convex/jwks", { proxySecret: null });
+    expect(jwks.status).toBe(200);
+    expect(await jwks.json()).toHaveProperty("keys");
+
+    const discovery = await browser(t).request(
+      "/api/auth/convex/.well-known/openid-configuration",
+      { proxySecret: null },
+    );
+    expect(discovery.status).toBe(200);
+
+    const postJwks = await browser(t).request("/api/auth/convex/jwks", {
+      method: "POST",
+      proxySecret: null,
+    });
+    expect(postJwks.status).toBe(403);
+
+    for (const path of [
+      "/api/auth/get-session",
+      "/api/auth/convex/token",
+      "/api/auth/convex/jwks/extra",
+    ]) {
+      const response = await browser(t).request(path, { proxySecret: null });
+      expect(response.status, path).toBe(403);
+    }
+  });
+
   it("guards /api/v1/health and serves it through the proxy", async () => {
     const t = deployment();
     const direct = await browser(t).request("/api/v1/health", { proxySecret: null });
