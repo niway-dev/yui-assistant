@@ -217,6 +217,7 @@
     "planLicenseCanceled": "Licencia · cancelada",
     "usageUntracked": "Prueba de Cloud: todavía no se cuenta",
     "seePlans": "Ver planes en askyui.app",
+    "optionalNote": "Iniciar sesión es opcional: Yui funciona sin cuenta. En los modos Local y Clave propia, tus llamadas, transcripciones y capturas nunca llegan a los servidores de Yui.",
     "cannotKeepSignIn": "Yui no puede mantener tu sesión iniciada en este Mac, porque no puede guardarla de forma segura. Tendrás que iniciar sesión cada vez que abras Yui."
   },
   "models": {
@@ -1429,7 +1430,7 @@
       "releaseBody": "Recibe ayuda con la pregunta, la conversación y lo que tienes en pantalla.",
       "releasePrimary": "Descargar para Mac",
       "releaseSecondary": "Explorar los casos de uso",
-      "releaseRequirements": "Para Mac con Apple silicon y macOS 13 o posterior. Necesitas una cuenta para usar Yui. Puede requerir configuración y descarga de modelos.",
+      "releaseRequirements": "Para Mac con Apple silicon y macOS 13 o posterior. Puede requerir configuración y descarga de modelos.",
       "homeHeadline": "Listo cuando tú lo estés.",
       "homeBody": "Tu próxima conversación, pregunta o gran idea: Yui está para ayudarte.",
       "homeTagline": "Lo que venga. Solo pregúntale a Yui.",
@@ -1565,11 +1566,6 @@
     }
   },
   "welcome": {
-    "label": "Bienvenida e inicio de sesión",
-    "subtitle": "Una cuenta para tu plan: la prueba gratis y Cloud si te quedas. Inicias sesión en askyui.app, en tu navegador.",
-    "privacyTitle": "Tu cuenta es solo para tu plan.",
-    "privacyBody": "En los modos Local y Clave propia, tus llamadas, transcripciones y capturas nunca llegan a los servidores de Yui. Las claves de API se quedan en el llavero de tu Mac.",
-    "transcriptionNote": "La transcripción siempre corre en este Mac. Empieza a descargarse en cuanto entres.",
     "continueInBrowser": "Continuar en tu navegador",
     "signInNote": "Google, Apple o un enlace por correo. Sin contraseña, sin tarjeta.",
     "or": "o",

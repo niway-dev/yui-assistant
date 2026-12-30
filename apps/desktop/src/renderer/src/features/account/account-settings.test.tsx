@@ -1,8 +1,8 @@
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AccountPlan, AccountSnapshot, AccountState } from "@shared/types";
+import type { AccountPlan, AccountSnapshot } from "@shared/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installFakeApi } from "@renderer/test/fake-api";
+import { FAKE_VALID_CODE, installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import { AccountSettings } from "./account-settings";
 
@@ -49,20 +49,44 @@ describe("AccountSettings", () => {
     vi.useRealTimers();
   });
 
-  it.each([
-    ["signed out", SIGNED_OUT.state],
-    ["waiting for the browser", { status: "waiting-browser", expiresAt: Date.now() + 180_000 }],
-  ] as const satisfies ReadonlyArray<readonly [string, AccountState]>)(
-    "draws nothing while %s: the welcome screen owns those states",
-    async (_name, state) => {
-      installFakeApi({ account: { canKeepSignIn: true, state } });
-      renderWithProviders(<AccountSettings />);
-      await act(async () => {});
+  it("signed out: offers the sign-in and says it is optional", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({ account: SIGNED_OUT });
+    renderWithProviders(<AccountSettings />);
 
-      expect(screen.queryByTestId("account-settings")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Sign in/ })).not.toBeInTheDocument();
-    },
-  );
+    const page = await screen.findByTestId("account-settings");
+    expect(within(page).getByText(/Yui works without an account/)).toBeInTheDocument();
+    expect(within(page).queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+    await user.click(within(page).getByRole("button", { name: "Continue in your browser" }));
+    expect(state.accountCalls).toEqual(["startSignIn"]);
+  });
+
+  it("signed out: warns when this Mac cannot keep the sign-in", async () => {
+    installFakeApi({ account: { ...SIGNED_OUT, canKeepSignIn: false } });
+    renderWithProviders(<AccountSettings />);
+
+    expect(await screen.findByTestId("account-cannot-keep-sign-in")).toBeInTheDocument();
+  });
+
+  it("waiting for the browser: a pasted code signs in and shows the plan", async () => {
+    const user = userEvent.setup();
+    installFakeApi({
+      account: {
+        canKeepSignIn: true,
+        state: { status: "waiting-browser", expiresAt: Date.now() + 180_000 },
+      },
+    });
+    renderWithProviders(<AccountSettings />);
+
+    await user.click(await screen.findByRole("button", { name: "Paste a code instead" }));
+    await user.type(
+      screen.getByLabelText("Code from the browser page"),
+      `${FAKE_VALID_CODE}{Enter}`,
+    );
+
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.queryByTestId("sign-in-panel")).not.toBeInTheDocument();
+  });
 
   it("signed in: shows who and the real plan, and says the Cloud trial is not tracked yet", async () => {
     installFakeApi({ account: signedIn() });
@@ -168,7 +192,7 @@ describe("AccountSettings", () => {
     expect(state.accountCalls).toEqual(["signOut"]);
   });
 
-  it("follows account:changed, and leaves the page when the account signs out", async () => {
+  it("follows account:changed, and offers the sign-in again when the account signs out", async () => {
     const state = installFakeApi({ account: signedIn() });
     renderWithProviders(<AccountSettings />);
     expect(await screen.findByText("Cloud trial")).toBeInTheDocument();
@@ -178,8 +202,7 @@ describe("AccountSettings", () => {
     expect(await screen.findByText("Cloud")).toBeInTheDocument();
 
     act(() => state.emitAccountChanged(SIGNED_OUT));
-    await vi.waitFor(() =>
-      expect(screen.queryByTestId("account-settings")).not.toBeInTheDocument(),
-    );
+    expect(await screen.findByTestId("sign-in-panel")).toBeInTheDocument();
+    expect(screen.queryByText("Alex Doe")).not.toBeInTheDocument();
   });
 });

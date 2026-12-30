@@ -4,6 +4,8 @@
   (a welcome and sign-in screen before onboarding) against the simulated account adapter; nothing
   has run against a real server, and decisions 2–4's server and Keychain work is not built.
   GitHub (decision 3) is built on the website, not yet run against GitHub (2026-10-19 amendment).
+  **Superseded in part by [ADR-0093](0093-the-account-is-optional.md) (2026-12-30):** decision 1
+  (an account for every mode, before onboarding) no longer holds; decisions 2–4 stand.
 - **Date:** 2026-10-18
 - **Supersedes in part:** [ADR-0051](0051-desktop-account-via-browser-sign-in.md) — its premise that
   "Local and own-key (BYOC) never need one". Its browser flow, PKCE, device-code fallback and
@@ -97,3 +99,9 @@ The owner chose a single entry: sign in first, then choose where answers run.
   emailed magic link. Decision 3 names Google, GitHub and a 6-digit code with no magic link; the
   6-digit code is not built, and Apple and the magic link were not removed. The desktop welcome
   screen still says "Google, Apple or an email link". The decision text is left as written.
+
+## Amendment (2026-12-30): the gate is removed
+
+The welcome screen and the gate in `MainSurface` are gone, and signing in moved to Settings ›
+Account ([ADR-0093](0093-the-account-is-optional.md)). The drop-off this ADR asked to measure was
+never measured, so the change is an owner decision, not a result.

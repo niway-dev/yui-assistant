@@ -10,6 +10,7 @@
   Amended 2026-11-05: a first run is visible to capture, with a switch in the setup wizard (see Amendment).
   Amended 2026-11-05: no OS window shadow while hidden (see Amendment).
   Amended 2026-11-05: Windows can hide only from build 19041 (see Amendment, Windows build gate).
+  Amended 2026-12-30: the first run is the setup wizard alone, with no welcome screen (see Amendment).
 - **Date:** 2026-10-20
 - **Amends:** [ADR 0008](0008-debug-capture-visibility-toggle.md) — keeps its mechanism and its
   never-persisted guarantee; replaces its "debug/demo only" framing and its red banner.
@@ -270,3 +271,9 @@ broke this ADR's rule that a false hidden is the answer that can hurt.
 indicator says Visible. macOS is unaffected. The decision text above is unchanged. The shadow
 amendment's `setHasShadow(false)` has no Windows counterpart here; its effect on Windows is not
 verified. Not verified on Windows.
+
+## Amendment (2026-12-30, the first run is the wizard alone)
+
+The welcome and sign-in screen is gone ([ADR-0093](0093-the-account-is-optional.md)), so the first
+run that lifts hiding is the setup wizard only, with or without an account, and there is no
+returning sign-in screen any more. The rest of the 2026-11-05 amendment stands.

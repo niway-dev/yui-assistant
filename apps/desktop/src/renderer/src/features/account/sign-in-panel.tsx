@@ -33,7 +33,7 @@ export interface SignInPanelProps {
 }
 
 /**
- * The right-hand side of the welcome screen (design "Onboarding v2", screen W):
+ * Signing in from Settings › Account (design "Onboarding v2", screen W):
  * idle, waiting for the browser (with the paste-a-code path), and the failures.
  * It draws the account snapshot main broadcasts and forwards presses to
  * `window.api.account`; the sign-in itself happens in the browser, so this never

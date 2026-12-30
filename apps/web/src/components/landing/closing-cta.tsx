@@ -9,8 +9,8 @@ import { YuiMascot } from "./yui-mascot";
  * Closing call to action shared by Home (H6) and Features (F9), in the one
  * site-wide availability state (`DOWNLOAD_URL`).
  *
- * Without a verified build it says so. Home leads to account creation (every
- * mode needs an account, ADR-0054); Features points back to Home's
+ * Without a verified build it says so. Home leads to account creation, which
+ * the app itself does not require (ADR-0093); Features points back to Home's
  * scenarios rather than to itself.
  */
 export function ClosingCta({ page }: { page: SitePage }) {

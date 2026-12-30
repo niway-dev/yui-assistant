@@ -1,11 +1,10 @@
 ---
 title: Onboarding
-description: What a person meets on first launch — the welcome and sign-in screen, then the setup wizard (Answers, Get ready, Save call audio, First conversation, an optional practice call) — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
+description: What a person meets on first launch — the setup wizard (Answers, Get ready, Save call audio, First conversation, an optional practice call) — with every control, its exact copy, what is real, what is simulated, what it reads live and what it writes.
 ---
 
-A first launch has two full-window screens in the base app window, one after the other:
-the [welcome and sign-in screen](#welcome-and-sign-in), then the setup wizard. This page
-starts with the first and then covers the wizard.
+A first launch opens the setup wizard, with no account and no sign-in: signing in is optional
+and lives in [Settings › Account](/desktop/flow/settings/#account--account) (ADR-0093).
 
 The wizard is a full-window screen inside the base app window
 (`apps/desktop/src/renderer/src/features/onboarding/setup-wizard.tsx`,
@@ -13,38 +12,30 @@ The wizard is a full-window screen inside the base app window
 capture ready, the "Save call audio" question answered, and optionally a first thread and a
 rehearsed first answer — while writing nothing else until they finish.
 
-On a **first run** the app is visible to screen capture from the welcome screen through the
-wizard, so the whole path can be recorded, and it goes back to hidden when setup ends. The wizard's
-stage rail has a "Visible in screen share" switch (on at first run) to hide it again. A replay from
-Settings and a signed-out returning person's welcome screen leave the mode as it was, so they never
-expose Yui during a share; the same switch shows it. The rail chip uses the one-word label
-("Visible" / "Hidden"). ADR-0066 amendment 2026-11-05. Not verified live.
+On a **first run** the app is visible to screen capture through the wizard, so the whole path can be
+recorded, and it goes back to hidden when setup ends. The wizard's stage rail has a "Visible in
+screen share" switch (on at first run) to hide it again. A replay from Settings leaves the mode as
+it was, so it never exposes Yui during a share; the same switch shows it. The rail chip uses the
+one-word label ("Visible" / "Hidden"). ADR-0066 amendment 2026-11-05. Not verified live.
 
 It follows the Claude Design "Onboarding v2" walkthrough. Not everything in that design exists
 behind it yet; this page marks every part that is **simulated** and every part that is
-**real**. The account sign-in is real since ADR-0059, but "not verified live" is kept wherever
-nobody has run it against a deployed askyui.app (see
-[What is real and what is simulated](#what-is-real-and-what-is-simulated)).
+**real** (see [What is real and what is simulated](#what-is-real-and-what-is-simulated)).
 
 ## Purpose and entry points
 
-- **First run.** Every mode needs an account (ADR-0054), so the main window
-  first shows the welcome screen until the account is signed in. Once it is,
-  `App` shows the wizard when `settings.hasCompletedOnboarding` is `false`
+- **First run.** `App` shows the wizard when `settings.hasCompletedOnboarding` is `false`,
+  signed in or not
   (`renderer/src/app/app.tsx`, `MainSurface`). This flag only decides whether the
   wizard opens by itself. On a first run `App` mounts only the wizard; Home is
   not mounted underneath.
-- **Signed out, setup already done.** The same welcome screen, in place of Home,
-  for anyone whose account is not signed in (for example after "Sign out" in
-  Settings › Account). Signing in returns to Home.
 - **Replay.** Settings › General › "Run setup again" opens the same wizard in
   `replay` mode, prefilled with the saved defaults (`SettingsPage`,
   `onReplayOnboarding`). Home's "Fix in setup" link, shown beside a blocked
   Start button, opens the same replay. On a replay Home stays mounted but
-  hidden, so Cancel and "Keep as is" return to the page the person left. A
-  replay opens straight on the wizard: the person is signed in by definition.
-- The widget, the panel and the rail's popover are separate windows and are
-  never gated by the account.
+  hidden, so Cancel and "Keep as is" return to the page the person left.
+- No window is gated by the account: not the main window, the widget, the panel or the
+  rail's popover.
 - **Testing a first run again (development).** With the app quit,
   `bun run reset:onboarding` in `apps/desktop` sets `hasCompletedOnboarding` back to
   `false` in this Mac's `settings.json` and keeps the previous file as
@@ -58,113 +49,20 @@ nobody has run it against a deployed askyui.app (see
 
 ## What is real and what is simulated
 
-| Part                                                           | Status                                                                                                                                                                                                                                                                              |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                                                                                                                 |
-| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                                                                                                                |
-| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                                                                                                                  |
-| Own key card: vendor choice, key stored and tested             | Real (credentials API): the full key row, saved the moment "Save" is pressed. The model is the vendor's one model, shown in a disabled select; the effort selects are disabled "Coming soon"                                                                                        |
-| Welcome and sign-in screen                                     | **Real** (ADR-0059): draws the `account` snapshot main broadcasts, and signing in goes through the browser on askyui.app. There is no simulated account, badge or demo row any more. Checked against a fake web server in the built app; not verified against a deployed askyui.app |
-| Cloud card                                                     | A **disabled** tree card with the tag "Coming soon" (ADR-0069). There is no Cloud panel: the account-status screen was retired (ADR-0068 amendment)                                                                                                                                 |
-| Cloud **answers**                                              | **Absent.** The app has no Yui Cloud model, and the card cannot be chosen until the hosted model ships (ADR-0068, ADR-0069)                                                                                                                                                         |
-| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                                                                                                        |
-| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                                                                                                         |
-| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                                                                                                          |
-| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                                                                                                             |
-| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                                                                                                       |
-| Trial counter in the practice call                             | None: no server counts Cloud trial questions yet (ADR-0053), so the practice call spends nothing and shows no number                                                                                                                                                                |
-
-## Welcome and sign-in
-
-`features/account/welcome-screen.tsx`, `WelcomeScreen`; design "App 3 Onboarding v2",
-screen **W**, which is not a stage of the wizard. It is the first thing the main
-window shows when the account is not signed in (ADR-0054 §1), whether this is a
-first run or a returning person who signed out. While the first account read is
-still pending, `App` renders nothing, so someone who is signed in never sees a flash
-of this screen. It uses the same fixed setup window size as the wizard
-(`mainWindow:set-mode`); going from here to the wizard keeps that size, and going
-to Home restores the app layout.
-
-Two columns, neutral ground, no dialog role (`<main>`, `aria-label` "Welcome and sign in"):
-
-- **Left:** Yui's face; the title "Hi, I’m Yui."; "One account for your plan: the free
-  trial, and Cloud if you keep it. You sign in on askyui.app, in your browser."; a boxed note with a lock
-  icon, "**Your account is only for your plan.** In Local and Own key modes, your calls,
-  transcripts and screenshots never reach Yui’s servers. API keys stay in your Mac’s
-  Keychain."; and the small note "Transcription always runs on this Mac. It starts
-  downloading as soon as you’re in." The download itself is not started here: it begins
-  when the wizard mounts, after sign-in.
-- **Right:** the sign-in panel (`features/account/sign-in-panel.tsx`, `SignInPanel`),
-  which draws the snapshot from `useAccount()` and forwards presses to
-  `window.api.account.*`. Sign-in itself happens in the browser on askyui.app; the
-  panel never shows a password or card field.
-
-| `AccountState`                   | What the panel shows                                                                                                                                                                                                                                                                    |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signed-out`, no failure         | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card." Nothing to paste yet: a pasted code needs the browser step first                                                               |
-| `waiting-browser`                | Spinner, "Waiting for your browser…", "Finish on askyui.app. This window picks it up by itself. If it doesn’t, paste the code the page shows.", a countdown to `expiresAt` (`m:ss`, 3 minutes), "Open browser again" (`startSignIn`), "Paste a code instead", "Cancel" (`cancelSignIn`) |
-| `waiting-browser`, pasting       | "Paste a code instead" reveals "Paste the code from the browser page.", a text field (label "Code from the browser page") and "Sign in" (disabled while the field is blank; Enter submits). The value goes to main as typed (`useCode(code)`); the renderer never decodes it            |
-| `signed-out`, `no-response`      | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`). Shown when the 3 minutes pass with no link and no code                                                                                            |
-| `signed-out`, `offline`          | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again". Shown when the code could not be exchanged because the network request failed                                                                                                          |
-| `signed-out`, `invalid-code`     | "That code didn’t work.", "It may have expired or been used already. Start again — each code works once.", "Try again". Shown when a pasted value is not a code at all (no request is made), or the server refuses it (a 4xx: expired after 300 s, or already used)                     |
-| `signed-out`, `not-started-here` | "This sign-in wasn’t started from this app.", "Start again from here, then use the new code.", "Try again". Shown when this run of the app holds no PKCE verifier for the code's state: a stale link, a code from before a restart, or one made for another app                         |
-| `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
-| `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
-
-None of these failures is shown for a code that arrives while the app is signed in: it changes
-nothing on screen and keeps the session, and is only logged as `account.sign-in.failed`. What
-counts is the state when the code arrives, so a sign-out made while that code was being exchanged
-shows no failure either. The common case is the same code arriving twice — the browser page shows
-"Open Yui" 4 s after it redirected, even when the app already opened, and the second exchange is
-refused because the code was used.
-
-If this Mac cannot store the sign-in securely (Electron `safeStorage` unavailable), a note under the
-panel says "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely.
-You’ll sign in again each time you open Yui." (`snapshot.canKeepSignIn === false`). The session is
-then kept in memory only and never written to disk.
-
-A press that cannot be sent shows "That didn’t go through. Try again." The design's
-"Copy link" is not built, and neither is the device-code sign-in: it was deferred to the playbook
-(ADR-0059), so the panel has no "Use a code instead" link and no code of its own to show.
-
-**How the sign-in works** (ADR-0059; `main/account/yui-account-adapter.ts`):
-
-1. "Continue in your browser" makes a PKCE verifier and a state in main and opens
-   `<web origin>/auth/desktop?client_id=yui-desktop&state=…&code_challenge=…` in the default browser.
-   The web origin is `MAIN_VITE_WEB_URL` (inlined at build time), else `http://localhost:3001` in
-   development. A packaged build has no default: made without it, "Continue in your browser"
-   reports "This build doesn’t know where to sign in", and the release workflow refuses to build
-   without it (`apps/desktop/.env.example`).
-2. On that page the person signs in (Google, Apple or an emailed link) or picks "Continue as …", then
-   the page opens `yui://auth/callback#token=<value>` and also shows the same `<value>`.
-3. A packaged Yui receives the link (macOS `open-url`; the single-instance `second-instance` argument
-   on Windows and Linux) and exchanges it. **A development build does not register the scheme**:
-   the app calls `setAsDefaultProtocolClient("yui")` only when packaged. macOS may still deliver a
-   link through its own registration, to the development app or to another packaged Yui on the same
-   Mac, so in development the person pastes the page's value into "Paste a code instead".
-4. The exchange creates this Mac's own session. The server answers with the session token both in the
-   body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
-   server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any
-   failed exchange the person starts again from the app. Signing in over an existing session also signs
-   the old one out on the server. Main keeps the token in one file per web origin,
-   `userData/account-<host>.enc` (`account-askyui.app.enc`, `account-localhost-3001.enc`), encrypted
-   with `safeStorage` (the macOS Keychain). The blob records its origin, so a development run and the
-   installed app never load or send each other's token. Main calls `/api/auth/get-session` and
-   `/api/v1/account` with `Authorization: Bearer`. The renderer only ever receives the snapshot
-   (email, name, plan). The token never crosses the bridge.
-5. Only `yui://auth/callback` is handled; `yui://billing/refresh` is reserved and ignored.
-
-**Refreshing.** Main re-reads the session and plan on launch and whenever the main window gains focus,
-at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
-out for losing their connection. Only the server saying the session is gone (401, or an empty session)
-signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
-Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
-clears that origin's file.
-
-Every launch deletes the old `userData/account.json` the simulated adapter wrote, so a demo account can
-never appear, and the `userData/account.enc` every build shared before per-origin files, whose origin is
-unknown: after updating, the person signs in once more. **Not verified live:** the macOS routing of `yui://` to a packaged
-build, the Keychain prompt behaviour of a signed build, and any run against a deployed askyui.app.
+| Part                                                           | Status                                                                                                                                                                                       |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Window size, automatic Parakeet download, rail download line   | Real (`mainWindow:set-mode`, main-process download)                                                                                                                                          |
+| Permissions, microphone meter, display list, transcription row | Real, read live from the OS and main                                                                                                                                                         |
+| Local card: model choice and download                          | Real (`llmModels`)                                                                                                                                                                           |
+| Own key card: vendor choice, key stored and tested             | Real (credentials API): the full key row, saved the moment "Save" is pressed. The model is the vendor's one model, shown in a disabled select; the effort selects are disabled "Coming soon" |
+| Cloud card                                                     | A **disabled** tree card with the tag "Coming soon" (ADR-0069). There is no Cloud panel: the account-status screen was retired (ADR-0068 amendment)                                          |
+| Cloud **answers**                                              | **Absent.** The app has no Yui Cloud model, and the card cannot be chosen until the hosted model ships (ADR-0068, ADR-0069)                                                                  |
+| "Create thread"                                                | Real: `meetings.create(name)`, the same thread History shows                                                                                                                                 |
+| "How should Yui help in this thread?" text                     | Collected on screen only: no thread field stores it yet, and the UI says so                                                                                                                  |
+| Suggested assistant style                                      | Illustrative: a fixed template per use case, no model call, nothing stored                                                                                                                   |
+| Relaunch button                                                | Not wired: no relaunch IPC exists, so the button is disabled and tagged                                                                                                                      |
+| Practice call                                                  | **Simulated**: scripted timers and fixed text; no audio, no capture, no model                                                                                                                |
+| Trial counter in the practice call                             | None: no server counts Cloud trial questions yet (ADR-0053), so the practice call spends nothing and shows no number                                                                         |
 
 ## Layout
 
@@ -254,8 +152,8 @@ and a mono status line (ADR-0069):
 Under the cards, the disabled tier's own message: "Yui Cloud is coming soon.
 Until then, answers run on this Mac or with your own key."
 
-There is no "no account" label on any card: every mode has an account
-(ADR-0054), and the person is already signed in when this stage opens.
+There is no "no account" label on any card: no mode needs an account, and signing in
+is optional (ADR-0093), so the person may be signed out when this stage opens.
 
 **The draft starts from the saved choice**, on a first run and on a replay, as
 this build can run it: a stored Cloud choice (kept in `settings.json`, see
@@ -534,21 +432,20 @@ previous final step, and Home has nothing to select for a thread.
 
 ## States
 
-| State                      | Trigger                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------- |
-| Welcome screen             | The account is not signed in (first run, or signed out later); Home and the wizard are not mounted |
-| Stage 1, Cloud coming soon | Always, while the tree says so (ADR-0069): Cloud disabled, This Mac or Own key selectable          |
-| Stage 1 connected          | A runnable local model chosen, or Own key with a stored key for the vendor                         |
-| Stage 2 pending rows       | A permission not yet answered, a download in progress                                              |
-| Stage 2 all ready          | Both permissions granted, checkpoint on disk, engine present                                       |
-| Stage 2 relaunch notice    | Screen & System Audio Recording turned granted while the wizard was open                           |
-| Stage 3 switch on          | Default until the question was answered; a replay after that starts on the saved `saveCallAudio`   |
-| Stage 3 switch off         | The person turned it off: helper and footer note switch to the "off" lines                         |
-| Stage 4 blocker line       | Any readiness fact still false                                                                     |
-| Stage 4 thread created     | `meetings.create` succeeded                                                                        |
-| Practice call phases       | idle → playing → heard → thinking → done, on timers                                                |
-| Saving                     | Finish pressed; buttons disabled until the write returns                                           |
-| Error                      | Settings write or thread creation failed; the wizard stays open with the message                   |
+| State                      | Trigger                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| Stage 1, Cloud coming soon | Always, while the tree says so (ADR-0069): Cloud disabled, This Mac or Own key selectable        |
+| Stage 1 connected          | A runnable local model chosen, or Own key with a stored key for the vendor                       |
+| Stage 2 pending rows       | A permission not yet answered, a download in progress                                            |
+| Stage 2 all ready          | Both permissions granted, checkpoint on disk, engine present                                     |
+| Stage 2 relaunch notice    | Screen & System Audio Recording turned granted while the wizard was open                         |
+| Stage 3 switch on          | Default until the question was answered; a replay after that starts on the saved `saveCallAudio` |
+| Stage 3 switch off         | The person turned it off: helper and footer note switch to the "off" lines                       |
+| Stage 4 blocker line       | Any readiness fact still false                                                                   |
+| Stage 4 thread created     | `meetings.create` succeeded                                                                      |
+| Practice call phases       | idle → playing → heard → thinking → done, on timers                                              |
+| Saving                     | Finish pressed; buttons disabled until the write returns                                         |
+| Error                      | Settings write or thread creation failed; the wizard stays open with the message                 |
 
 ## Platform notes
 
@@ -558,5 +455,4 @@ previous final step, and Home has nothing to select for a thread.
 | "Allow" shows a prompt only when the OS still can               | macOS `askForMediaAccess("microphone")`; for screen, a 1×1 `desktopCapturer.getSources` call triggers the native dialog (there is no prompt API); once denied, the only recourse is the System Settings deep link | Same shape on iOS: one prompt, then Settings                                                                                                              |
 | "macOS asks you to quit and reopen Yui once"                    | Screen Recording grants apply on the next launch — an OS limitation                                                                                                                                               | macOS native too; not applicable elsewhere                                                                                                                |
 | Microphone list excludes the `default`/`communications` aliases | `enumerateDevices` filtered in `features/capture/mic-capture.ts`; pinning an alias would silently follow the OS default                                                                                           | Native device enumeration exposes stable ids directly                                                                                                     |
-| Sign-in comes before setup                                      | `App` gates the main window on the account snapshot (`MainSurface`); the welcome screen is a full-window React screen, not part of the wizard                                                                     | A native port shows a sign-in screen first and only then the four-stage flow; the browser hand-off (ADR-0051) is the product requirement                  |
 | The wizard is a full-window screen inside the base app window   | A React screen with its own fixed window size, not an OS sheet                                                                                                                                                    | A native port can use a sheet or a full-screen flow; the four-stage structure and the "never write until a final action" rule are the product requirement |

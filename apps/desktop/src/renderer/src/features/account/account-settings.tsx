@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
-import type { AccountEntitlements, AccountPlan, AccountUser } from "@shared/types";
+import type { AccountEntitlements, AccountPlan, AccountSnapshot, AccountUser } from "@shared/types";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
   StatusPill,
 } from "@renderer/features/settings/settings-primitives";
 import styles from "./account-settings.module.css";
+import { SignInPanel } from "./sign-in-panel";
 import { useAccount } from "./use-account";
 
 /** The plan the person picked on askyui.app, as a badge; `null` when they have not picked one. */
@@ -32,7 +33,9 @@ export function initialsOf(user: AccountUser): string {
 }
 
 /**
- * Settings › Account (business/desktop-sign-in-and-entitlements). Sign-in and
+ * Settings › Account (business/desktop-sign-in-and-entitlements), the only place
+ * to sign in: the account is optional (ADR-0093), so nothing else asks for one.
+ * Signed out, it draws the sign-in panel; signed in, the plan. Sign-in and
  * every payment happen on askyui.app: this page never shows a password or a card
  * field. Everything here is driven by main's snapshot: the email and plan are
  * real, and the Cloud trial says "not tracked yet" because no server counts
@@ -41,20 +44,36 @@ export function initialsOf(user: AccountUser): string {
 export function AccountSettings() {
   const t = useTranslations();
   const snapshot = useAccount();
-  // Signing out lands on the welcome screen (ADR-0054), which owns every
-  // signed-out state, so a signed-out snapshot never reaches this page.
-  if (snapshot === null || snapshot.state.status !== "signed-in") return null;
+  if (snapshot === null) return null;
   const { state } = snapshot;
 
   return (
     <div className={styles.stack} data-testid="account-settings">
-      <SignedIn user={state.user} entitlements={state.entitlements} />
+      {state.status === "signed-in" ? (
+        <SignedIn user={state.user} entitlements={state.entitlements} />
+      ) : (
+        <SignedOut snapshot={snapshot} />
+      )}
       {!snapshot.canKeepSignIn && (
         <p className={styles.warning} role="note" data-testid="account-cannot-keep-sign-in">
           {t("account.cannotKeepSignIn")}
         </p>
       )}
     </div>
+  );
+}
+
+function SignedOut({ snapshot }: { snapshot: AccountSnapshot }) {
+  const t = useTranslations();
+  return (
+    <>
+      <SettingsCard>
+        <div className={styles.panel}>
+          <SignInPanel snapshot={snapshot} />
+        </div>
+      </SettingsCard>
+      <SettingsFootnote>{t("account.optionalNote")}</SettingsFootnote>
+    </>
   );
 }
 

@@ -217,6 +217,7 @@
     "planLicenseCanceled": "License · canceled",
     "usageUntracked": "Cloud trial: not tracked yet",
     "seePlans": "See plans on askyui.app",
+    "optionalNote": "Signing in is optional: Yui works without an account. In Local and Own key modes, your calls, transcripts and screenshots never reach Yui’s servers.",
     "cannotKeepSignIn": "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   },
   "models": {
@@ -1429,7 +1430,7 @@
       "releaseBody": "Get help with the question, the conversation and what is on your screen.",
       "releasePrimary": "Download for Mac",
       "releaseSecondary": "Explore the use cases",
-      "releaseRequirements": "For Mac with Apple silicon and macOS 13 or later. An account is required to use Yui. Setup and model downloads may be required.",
+      "releaseRequirements": "For Mac with Apple silicon and macOS 13 or later. Setup and model downloads may be required.",
       "homeHeadline": "Ready when you are.",
       "homeBody": "Your next conversation, question, or big idea — Yui is here to help.",
       "homeTagline": "Whatever comes next. Just Ask Yui.",
@@ -1565,11 +1566,6 @@
     }
   },
   "welcome": {
-    "label": "Welcome and sign in",
-    "subtitle": "One account for your plan: the free trial, and Cloud if you keep it. You sign in on askyui.app, in your browser.",
-    "privacyTitle": "Your account is only for your plan.",
-    "privacyBody": "In Local and Own key modes, your calls, transcripts and screenshots never reach Yui’s servers. API keys stay in your Mac’s Keychain.",
-    "transcriptionNote": "Transcription always runs on this Mac. It starts downloading as soon as you’re in.",
     "continueInBrowser": "Continue in your browser",
     "signInNote": "Google, Apple or an email link. No password, no card.",
     "or": "or",
