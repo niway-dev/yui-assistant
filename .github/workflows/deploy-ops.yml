@@ -1,6 +1,6 @@
 name: Deploy ops
 
-# Deploys the `ops` release unit (ADR 0077 amendment, ADR 0095): the operator Worker
+# Deploys the `ops` release unit (see docs/features/ops-panel.md): the operator Worker
 # (apps/ops, `yui-ops`) on ops.askyui.app.
 #
 # Trigger: release-please.yml calls this workflow (`workflow_call`) when an ops
@@ -52,8 +52,8 @@ permissions:
 
 jobs:
   # The release gate (ADR 0021 decision 1): nothing reaches Cloudflare until the
-  # exact SHA being deployed passes verification. Scoped to this unit (ADR 0077
-  # amendment): the repo-wide checks, then ops and the workspace packages it depends
+  # exact SHA being deployed passes verification. Scoped to this unit (see
+  # docs/features/ops-panel.md): the repo-wide checks, then ops and the workspace packages it depends
   # on. One job, so dependencies are installed once; the web, API and desktop suites
   # never run here.
   verify:

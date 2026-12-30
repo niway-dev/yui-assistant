@@ -1,6 +1,6 @@
 name: release-please
 
-# Four release units (ADR 0057, split by ADR 0077 and extended to ops by its amendment),
+# Four release units (ADR 0057 and ADR 0077; ops is documented in docs/features/ops-panel.md),
 # each with its own release PR, version and tag:
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,

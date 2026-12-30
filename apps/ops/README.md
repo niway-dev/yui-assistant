@@ -4,8 +4,7 @@ The Yui operator panel: `niway-admin-kit` 1.2.0's `AdminPanel` with only the `fe
 a host `People` section, on its own Cloudflare Worker (`yui-ops`) and its own D1 database
 (`yui-ops`). A session only comes from Cloudflare Access: the page signs in by itself through
 `POST /api/auth/cf-access/session`, which verifies the Access JWT and requires its email in
-`OPERATOR_EMAILS`. See [ADR 0095](../../docs/adr/0095-ops-panel-on-worker-d1-and-admin-kit.md) and
-the living doc [ops panel](../../apps/documentation/src/content/docs/features/ops-panel.mdx).
+`OPERATOR_EMAILS`. See the living doc [ops panel](../../docs/features/ops-panel.md).
 
 ## Run it locally
 
