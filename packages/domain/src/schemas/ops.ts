@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { planKindSchema, planStatusSchema } from "./account";
 
-/** Yui Ops feature flag contracts (ADR 0095). */
+/** Yui Ops feature flag contracts. */
 
 export const opsFlagDecisionSchema = z.enum(["on", "off"]);
 /** Bare decision map returned by ops `GET /internal/flag-decisions`. */

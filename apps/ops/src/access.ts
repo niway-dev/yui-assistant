@@ -54,7 +54,7 @@ let warnedInjectedIgnored = false;
 
 function keySetFor(env: AccessEnv, issuer: string): KeySet | null {
   let injected = env.ACCESS_JWKS_JSON?.trim();
-  // Loopback-only override (ADR 0095).
+  // Loopback-only override.
   if (injected && !isLoopbackHttpOrigin(env.BETTER_AUTH_URL)) {
     if (!warnedInjectedIgnored) {
       warnedInjectedIgnored = true;

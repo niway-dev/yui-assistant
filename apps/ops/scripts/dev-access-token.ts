@@ -1,4 +1,4 @@
-// Local dev Access token and JWKS (ADR 0095).
+// Local dev Access token and JWKS.
 import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import type { JWK } from "jose";
 import { normalizeTeamDomain } from "../src/access";

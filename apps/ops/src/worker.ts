@@ -60,7 +60,7 @@ app.use("*", async (c, next) => {
     if (!isAccessConfigured(c.env)) {
       return c.json({ error: "access_not_configured", message: "Access is not configured" }, 503);
     }
-    // Guard on static assets too (ADR 0095).
+    // Guard on static assets too.
     const claims = await verifyAccessJwt(c.env, c.req.raw);
     if (!claims) return c.json({ error: "access_jwt_required" }, 401);
     c.set("access", claims);

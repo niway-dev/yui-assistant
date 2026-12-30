@@ -82,7 +82,7 @@ export async function openSession(): Promise<Operator> {
 }
 
 export async function signOut(): Promise<void> {
-  // Sign-out order (ADR 0095): end the Better Auth session first, then leave Access.
+  // Sign-out order: end the Better Auth session first, then leave Access.
   await fetch("/api/auth/sign-out", {
     method: "POST",
     headers: { "content-type": "application/json" },

@@ -90,5 +90,5 @@ function App() {
   );
 }
 
-// StrictMode off (ADR 0095): its double effect would open two sessions on page load.
+// StrictMode off: its double effect would open two sessions on page load.
 createRoot(document.getElementById("root")!).render(<App />);

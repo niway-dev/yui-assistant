@@ -1,4 +1,4 @@
-// Prints the full auth + features schema SQL (ADR 0095). Copy the relevant statements by hand
+// Prints the full auth + features schema SQL. Copy the relevant statements by hand
 // into a new numbered migration; drop the foreign key from featureGrant.userId because it holds
 // a Yui Cloud account id, not an operator user id.
 import { Database } from "bun:sqlite";

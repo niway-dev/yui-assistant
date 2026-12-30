@@ -38,7 +38,7 @@ export function featuresAccess(env: AuthEnv): AccessConfig {
 }
 
 export function makeAuth(env: AuthEnv) {
-  // Secret required (ADR 0095): Better Auth falls back to a public default when empty.
+  // Secret required: Better Auth falls back to a public default when empty.
   if (!isAuthConfigured(env)) {
     throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters");
   }
@@ -50,7 +50,7 @@ export function makeAuth(env: AuthEnv) {
     session: { expiresIn: SESSION_SECONDS },
     rateLimit: { enabled: true, storage: "database" },
     advanced: {
-      // cf-connecting-ip only (ADR 0095): Better Auth trusts x-forwarded-for by default.
+      // cf-connecting-ip only: Better Auth trusts x-forwarded-for by default.
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     plugins: [
