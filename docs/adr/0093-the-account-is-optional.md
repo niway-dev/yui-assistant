@@ -1,7 +1,10 @@
 # ADR 0093 — The desktop account is optional
 
 - **Status:** accepted by the owner and implemented in `apps/desktop` (2026-12-30). Not verified
-  live in a packaged build.
+  live in a packaged build. **Superseded in part by [ADR-0095](0095-free-sessions-before-a-license.md)
+  (2026-12-30):** decision 3 (nothing is counted; no local allowance) no longer holds. Decision 2
+  stands. Decision 1 stands for launching and screens, not for asking Yui after the 3 local
+  sessions.
 - **Date:** 2026-12-30
 - **Supersedes in part:** [ADR-0054](0054-an-account-for-every-mode.md), its decision 1 (sign-in is
   required for every mode and comes before onboarding). Its decisions 2–4 stand.
@@ -44,3 +47,12 @@ unlocks nothing in the desktop app, and it stands between a new person and their
 ## What would reopen this
 
 - Cloud answers, the account trial or billing ship, and a mode needs to know who the person is.
+
+## Amendment (2026-12-30)
+
+**Decision 3 is superseded by [ADR-0095](0095-free-sessions-before-a-license.md).** The desktop now
+has a policy for 3 free sessions per Mac without an account and then 5 per account, spent locally
+first. At this point it is **policy only, not wired**: the pure policy and ledger store exist, but
+no screen, IPC, API or answer path calls them, so the app still counts and limits nothing. The
+optional sign-in in Settings › Account (2) stands. The no-gate decision (1) stands for launching and
+screens; once the desktop is wired, asking Yui after the 3 local sessions will need an account.

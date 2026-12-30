@@ -39,6 +39,7 @@ export default defineConfig({
     "transcription-port": "src/transcription-port.ts",
     "speech-from-transcription": "src/speech-from-transcription.ts",
     wer: "src/wer.ts",
+    "free-sessions": "src/free-sessions.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)
