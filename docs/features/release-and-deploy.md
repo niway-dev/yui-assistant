@@ -123,5 +123,7 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   R2 feed breaks updates.
 - `wachiman-review.yml` follows floating `@v1`: a new 1.x release runs with repository credentials
   before review. Pin an exact tag/SHA if that trade-off changes.
+- With `ledger_url` set, a repository not linked in the spend ledger stops the review before any
+  model call (`not_linked`, exit 3, red check); `ledger_unavailable: run` does not cover it.
 - `env:pull` writes only ignored `dev` `.env` files; never commit them or copy values into docs.
   `deploy-web.yml` creates and removes a temporary `apps/web/.env` only for the prerender.
