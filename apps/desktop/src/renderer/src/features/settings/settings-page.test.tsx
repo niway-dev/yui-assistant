@@ -423,7 +423,7 @@ describe("SettingsPage", () => {
     await screen.findByLabelText("Capture display");
   });
 
-  it("keeps live captions off until the switch is turned on, and says what it costs", async () => {
+  it("turns live captions on from the fixture's explicit off setting and says what it costs", async () => {
     const user = userEvent.setup();
     const state = installFakeApi();
     renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());

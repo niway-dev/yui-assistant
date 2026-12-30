@@ -110,7 +110,7 @@ export interface AppSettings {
   saveCallAudio: boolean;
   /**
    * Show the words of a sentence still being spoken as a provisional caption,
-   * decoded on this machine. Off by default. The committed transcript is the
+   * decoded on this machine. On by default. The committed transcript is the
    * same either way.
    */
   liveCaptions: boolean;
