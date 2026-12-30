@@ -5,9 +5,9 @@ context, and answers only when you ask.**
 
 <!-- TODO(owner): add a short demo GIF here (no screenshots or recordings are committed yet). -->
 
-> **Source-available, not open source.** The code is published under the
-> [PolyForm Noncommercial License 1.0.0](LICENSE). You can read, run and modify it for
-> noncommercial purposes; commercial use needs a [separate license](COMMERCIAL.md).
+> **Open source under the GNU AGPL v3.0 only.** Yui is licensed under
+> [AGPL-3.0-only](LICENSE): you can use, study, change and share it, including for commercial
+> work, provided you follow the license. See [License](#license).
 
 ## What it does
 
@@ -80,7 +80,7 @@ What is checked against the project's own docs and ADRs:
 
 Not verified here: this summary is derived from documentation, not from a network audit of the
 running app. The authoritative statements are the [privacy policy](apps/web/src/components/legal/privacy-policy.tsx)
-(still a draft with unconfirmed facts) and the ADRs.
+and the ADRs.
 
 ## Repository layout
 
@@ -101,16 +101,27 @@ Common commands: `bun run dev`, `bun run build`, `bun run check-types`, `bun run
 
 ## Contributing and security
 
-Issues are welcome; **outside pull requests are not accepted at this time**. See
-[CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in
-[SECURITY.md](SECURITY.md).
+Pull requests from outside contributors are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md)
+and sign the [Contributor License Agreement](CLA.md) before your first pull request. Issues
+start in the [issue tracker](https://github.com/csdev19/invisible-assistant/issues); report
+vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-- **Code:** [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use is permitted.
-  Anyone who receives a copy from you must also get the license terms and the
-  `Required Notice:` line in [LICENSE](LICENSE), which credits Cristian Sotomayor and Yui.
-- **Commercial use:** requires a separate license, see [COMMERCIAL.md](COMMERCIAL.md).
+Yui — Copyright (C) 2026 Cristian Sotomayor, published by Niway S.A.C.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, **version 3
+only** (`AGPL-3.0-only`) — not any later version. It is distributed WITHOUT ANY WARRANTY. The
+full text is in [LICENSE](LICENSE), unmodified.
+
+- **Use is free, commercial use included.** The license puts no limit on who uses Yui or why.
+  If you run a modified version as a network service, AGPL section 13 requires you to offer its
+  source to its users.
+- **Contributions** are accepted under the [Contributor License Agreement](CLA.md).
+- **Commercial license:** Niway S.A.C. offers a separate license for proprietary use that
+  cannot comply with AGPL; see [COMMERCIAL.md](COMMERCIAL.md) or write to
+  [contacto@niway.dev](mailto:contacto@niway.dev).
 - **Name and branding:** "Yui", the logo, the mascot and askyui.app are not licensed. See
   [TRADEMARKS.md](TRADEMARKS.md).
 - Runtime components and model weights downloaded by the setup scripts keep their own licenses

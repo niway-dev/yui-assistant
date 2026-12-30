@@ -32,16 +32,26 @@ ownership of author-written files, or copying Kaipu wholesale because it was MIT
 _Reopen when:_ a new Kaipu subsystem is needed (approve separately), or an IP review before a
 release finds the rewrite is not clean.
 
-### Source-available PolyForm Noncommercial license
+### Open source under AGPL-3.0-only with a Contributor License Agreement
 
-The repository is source-available under PolyForm Noncommercial License 1.0.0, not open source.
-Every `package.json` carries the SPDX id, `LICENSE` is the unmodified official text, commercial use
-needs `COMMERCIAL.md`, and the Yui name, logo, mascot and `askyui.app` are not licensed
-(`TRADEMARKS.md`). Outside pull requests are not accepted (`CONTRIBUTING.md`). _Why:_ keep the
-commercial right for signed builds, licenses and the hosted cloud while publishing the source.
-_Rejected:_ MIT/Apache-2.0, AGPL-3.0 dual licensing, FSL-1.1, and a custom license. _Reopen when:_
-accepting outside code (a CLA or another license is needed), a legal review finds PolyForm
-unsuitable for the distributed app, or commercial licensing demand changes the intent.
+Yui is open source. `LICENSE` is the unmodified GNU AGPL version 3 text (`AGPL-3.0-only`, not any
+later version) and every `package.json` carries that SPDX id. Code is Copyright (C) 2026 Cristian
+Sotomayor, published by Niway S.A.C. (Lima, Peru), the operator named in the website terms and
+privacy policy. Outside pull requests are accepted (`CONTRIBUTING.md`): an issue first for anything
+beyond a typo, AI use disclosed, a person behind every pull request, and a `CLA.md` signature before
+merge. Contributors keep their copyright and grant Niway S.A.C. the right to distribute their work
+under any terms. The AGPL does not restrict commercial use; Niway separately sells a commercial
+license for non-AGPL terms (`COMMERCIAL.md`). The Yui name, logo, mascot and `askyui.app` are not
+licensed (`TRADEMARKS.md`). Versions already published under PolyForm Noncommercial 1.0.0 keep
+those terms. _Why:_ trust, auditability and outside contributions are worth more than keeping the
+code closed to a competitor who can already read it; the durable advantages are the hosted cloud,
+cross-machine sync, signed builds, the update feed and the account relationship. _Rejected:_
+PolyForm Noncommercial (it blocked paid work use and contributions without stopping
+reimplementation), MIT or Apache-2.0 (a closed fork could ship without giving back), AGPL without a
+CLA (no dual licensing without every past contributor), and BSL or FSL (not OSI open source).
+_Reopen when:_ a legal review finds the AGPL unsuitable for the distributed app or the CLA
+unenforceable, the project stops accepting outside code or dual licensing, or another license is
+wanted.
 
 ### Local-first verification and per-unit release gates
 

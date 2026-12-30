@@ -2,7 +2,7 @@
   "name": "ops",
   "version": "0.1.0",
   "private": true,
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite build && wrangler dev --port 3002 --inspector-port 9231",
