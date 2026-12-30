@@ -32,6 +32,18 @@ export const EXTRA_SEAT_PRICE_MONTHLY_USD = 4;
 /** Macs every plan includes. A constant until seats become purchasable. */
 export const INCLUDED_SEATS = 2;
 
+/** Free sessions an account can claim across all its Macs (ADR-0095). */
+export const ACCOUNT_FREE_SESSIONS = 5;
+
+export const TRIAL_ENFORCEMENTS = ["soft", "hard"] as const;
+export type TrialEnforcement = (typeof TRIAL_ENFORCEMENTS)[number];
+
+/**
+ * What happens after an account's 5 free sessions are spent. `soft` keeps answering
+ * and shows a notice; flip to `hard` only when a license can be bought (ADR-0095).
+ */
+export const TRIAL_ENFORCEMENT: TrialEnforcement = "soft";
+
 /** Length of the free trial. It starts on the first Mac activation, not at sign-up. */
 export const TRIAL_DAYS = 14;
 

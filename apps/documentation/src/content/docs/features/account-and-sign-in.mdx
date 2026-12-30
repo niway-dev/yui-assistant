@@ -11,7 +11,7 @@ A person signs in on `/login` with Google (the primary button) or, behind "Conti
 link sent by email. GitHub and Apple stay wired but hidden (`ENABLED_SOCIAL_PROVIDERS`,
 `account-page.tsx`) until their secrets are set. No password. After signing in: `/dashboard`.
 
-The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`; the browser hands back a single-use code and the app exchanges it for its own session. Signing in is optional in [Settings › Account](/desktop/flow/settings/#account--account): the app opens on [onboarding](/desktop/flow/onboarding), then Home, with or without an account. Free sessions (3 local, then 5 per account) are checked in the desktop main process and shown across Home, the panel, History and Settings ([ADR-0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-free-sessions-before-a-license.md), [Free sessions](/features/free-sessions/)): Ask, Explain, live Recap and manual History actions are checked and a delivered result charges the session, while automatic digests and recaps are never checked. The server claim endpoint is not built in this branch, so signed-in claims stay queued on this Mac.
+The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`; the browser hands back a single-use code and the app exchanges it for its own session. Signing in is optional in [Settings › Account](/desktop/flow/settings/#account--account): the app opens on [onboarding](/desktop/flow/onboarding), then Home, with or without an account. Free sessions (3 local, then 5 per account) are checked in the desktop main process and shown across Home, the panel, History and Settings ([ADR-0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-free-sessions-before-a-license.md), [Free sessions](/features/free-sessions/)): Ask, Explain, live Recap and manual History actions are checked and a delivered result charges the session, while automatic digests and recaps are never checked. A claim the server cannot take yet stays queued on this Mac.
 
 **Status:** live. As of 2026-10-23 askyui.app serves Google sign-in and the dashboard (web 0.6.0;
 see [Release and deploy](/features/release-and-deploy)).
@@ -22,7 +22,7 @@ see [Release and deploy](/features/release-and-deploy)).
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Better Auth config (providers, link, no password)  | `packages/infra-auth/src/config/`                                                                                                                                                               |
 | The server's `betterAuth()` call                   | `apps/api/src/lib/auth.ts`                                                                                                                                                                      |
-| Account API (plan, Macs)                           | `apps/api/src/modules/account/`, `packages/application`, `packages/infra-db`                                                                                                                    |
+| Account API (plan, Macs, trial claims)             | `apps/api/src/modules/account/`, `packages/application`, `packages/infra-db`                                                                                                                    |
 | Sign-in email (Resend, template)                   | `packages/infra-email/src/`                                                                                                                                                                     |
 | Web pages                                          | `apps/web/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/`                                                                                                                 |
 | Web sign-in components and helpers                 | `apps/web/src/components/account/`, `apps/web/src/lib/auth/`                                                                                                                                    |
@@ -35,8 +35,7 @@ see [Release and deploy](/features/release-and-deploy)).
 1. **The web.** `/api/auth/*` and `/api/v1/*` are proxied to the API Worker, so the session cookie
    and `BETTER_AUTH_URL` belong to the web origin. `getAuthSession` passes on the cookies Better
    Auth renews; a confirmed session is reused 5 min across tabs; a failed check is never "signed out".
-2. **Providers.** A provider is on only when both its id and its secret are set. There is no other
-   switch.
+2. **Providers.** A provider is on only when both its id and its secret are set. There is no other switch.
 3. **The emailed link.**
    - When `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are set, it goes through Resend.
    - Without them, a local host prints the link to the API console.
@@ -48,8 +47,7 @@ see [Release and deploy](/features/release-and-deploy)).
      opens `yui://auth/callback#token=…` and shows the same code to copy.
    - **Exchange:** the app exchanges the code and receives a signed session token. It keeps the
      token in `userData/account-<host>.enc`, one file per web origin, encrypted with `safeStorage`,
-     and sends it only to that origin with `Authorization: Bearer`.
-   - **The renderer** never receives the token.
+     and sends it only to that origin with `Authorization: Bearer`; the renderer never receives it.
 5. **Plans are closed.** During early access `PUT /account/plan` and `POST /account/plan/cancel`
    answer 403 (`PLAN_SELECTION_OPEN` in `packages/domain`). The dashboard's Plan and Billing tabs
    show the early-access state, not a plan.
@@ -58,6 +56,8 @@ see [Release and deploy](/features/release-and-deploy)).
    else 403. The API has no `workers.dev` URL; only the web Worker's binding reaches it.
 7. **Signing out** on the desktop clears the local session and asks the server, best effort, to end
    that session only. Being offline never signs anyone out; only a 401 does.
+8. **Free sessions** (ADR-0095). `POST /account/trial/claims` records a useful session by its random UUID; a valid,
+   signed-in claim answers 200 with `AccountTrial` (`included`, `claimIds`, `enforcement`); a repeat or a sixth claim returns the current list. `GET /account` carries the same `trial`.
 
 ## Why it is this way
 
@@ -88,14 +88,12 @@ see [Release and deploy](/features/release-and-deploy)).
   scheme, `yui://other` included. `desktop-auth.test.ts` pins this, and the hub playbook expects
   the opposite (#205).
 - **The `verification` table must stay in `authSchema`;** without it every auth request fails (#199).
-- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`, with the scheme,**
-  or OAuth redirects land on the API (#190).
+- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`** (scheme included), or OAuth redirects land on the API (#190).
 
 ## Not verified live
 
 - The packaged build's deep link (no signed build yet) and Resend delivery from a deployed host.
-- The rate limits and the origin guard on a deployed Worker, and that `cf-connecting-ip` reaches
-  the API through the service binding (ADR-0084).
-- Free sessions against a deployed API or a packaged build: screens are built and tested in the
-  renderer and a seeded built app, but the server's `trial` field and claim endpoint are not in this
-  branch yet.
+- The trial claim and `trial` field on a deployed API.
+- The rate limits and the origin guard on a deployed Worker, and that `cf-connecting-ip` reaches the API through the service binding (ADR-0084).
+- Free sessions against a deployed API or a packaged build: the screens and the server are
+  tested apart, never together.

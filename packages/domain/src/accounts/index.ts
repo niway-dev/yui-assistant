@@ -1,11 +1,21 @@
 import {
+  ACCOUNT_FREE_SESSIONS,
   DEVICE_OFFLINE_AFTER_HOURS,
   DEVICE_OFFLINE_GRACE_DAYS,
   PLAN_PRICE_MONTHLY_USD,
   TRIAL_DAYS,
+  TRIAL_ENFORCEMENT,
   type PlanStatus,
 } from "../constants";
-import type { AccountPlan, Device, DeviceStatus, DeviceView, PlanView } from "../schemas/account";
+import type {
+  AccountPlan,
+  AccountTrial,
+  Device,
+  DeviceStatus,
+  DeviceView,
+  PlanView,
+  TrialSession,
+} from "../schemas/account";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -68,5 +78,14 @@ export function toDeviceView(device: Device, now: Date): DeviceView {
     appVersion: device.appVersion,
     lastCheckAt: device.lastCheckAt.toISOString(),
     ...deviceStatusAt(device.lastCheckAt, now),
+  };
+}
+
+/** The wire shape of a user's trial claims: ids ordered by slot, never a count. */
+export function toAccountTrial(sessions: TrialSession[]): AccountTrial {
+  return {
+    included: ACCOUNT_FREE_SESSIONS,
+    claimIds: [...sessions].sort((a, b) => a.slot - b.slot).map((session) => session.claimId),
+    enforcement: TRIAL_ENFORCEMENT,
   };
 }

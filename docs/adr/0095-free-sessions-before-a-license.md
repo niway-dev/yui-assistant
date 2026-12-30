@@ -1,11 +1,9 @@
 # ADR 0095 — Free sessions before a license
 
-- **Status:** accepted by the owner (2026-12-30). **Desktop wired; server not:** the policy,
-  ledger, desktop main checks (Ask, Explain, live Recap and manual History actions) and the screens
-  (Home line and card, gate, refused rows, History refusals, soft notice, Settings counts) exist,
-  with queued claims sent on account refresh. The server's `trial` field and claim endpoint are not
-  built or deployed (step 02). Over 8 the enforcement is `soft`; `hard` is built and tested and
-  stays off.
+- **Status:** accepted by the owner (2026-12-30). **Built, not deployed:** desktop (policy, ledger,
+  main checks and screens) and server (claim endpoint and `trial` field) are in the code. The
+  production table is not created and the two have not been run against each other. Over 8 the
+  enforcement is `soft`; `hard` is built and tested and stays off.
 - **Date:** 2026-12-30
 - **Supersedes in part:** [ADR-0093](0093-the-account-is-optional.md), its decision 3 ("Nothing is
   counted or limited without an account. There is no local allowance.") and its rejection of a
@@ -106,3 +104,8 @@ Not built yet: the server claim endpoint is not built (step 02), so signed-in cl
 and an account whose trial was never read is allowed with a claim queued. Tests fake the endpoint
 and the screens were checked in the renderer tests and a seeded built app; nothing here was verified
 against a deployed API, a real sign-in or a packaged run.
+
+## Amendment (2026-12-30)
+
+The server claim endpoint and the `trial` field, described above as not built, are now in the code.
+Neither is deployed.
