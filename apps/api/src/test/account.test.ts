@@ -35,6 +35,12 @@ describe("account API (integration)", () => {
     vi.restoreAllMocks();
   });
 
+  it("serves health without auth", async () => {
+    const res = await req("/api/v1/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "healthy" });
+  });
+
   it("rejects account and device reads without a session", async () => {
     expect((await req("/api/v1/account")).status).toBe(401);
     expect((await req("/api/v1/devices")).status).toBe(401);

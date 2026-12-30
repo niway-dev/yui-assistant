@@ -36,9 +36,6 @@ with `apps/api` NOT running. `/login`, `/dashboard/*` and `/auth/*` need `apps/a
   Router's per-route option), so the server sends only the document shell and the browser renders
   the page; it checks the session and renders the header and side nav
   (`components/dashboard/dashboard-shell.tsx`). The landing routes are not affected.
-- `src/routes/_app.tsx` wraps the template's `Header`, `Toaster` and dev-only devtools. Its
-  `beforeLoad` is the only place the template's pages read the session from. The landing, `/login`
-  and `/dashboard/*` are siblings of it, not children, so none of that chrome runs for them.
 
 ## Build and prerender
 
@@ -72,9 +69,7 @@ doc. `bun run verify` at the repo root builds it first; running this app's own
 `src/index.css` is the one Tailwind source for this app (hub:
 [tailwind-v4-split-css-cascade](https://github.com/csdev19/general-knowledge/blob/main/web/tailwind-v4-split-css-cascade.md)):
 `@import "@invisible-assistant/web-ui/styles.css"` first, then the Llimp'i Chicha palette
-overrides (`:root` tokens, `@theme inline` fonts/glows, the reveal/mask CSS) that retint every
-shadcn component for the landing without touching the components the template pages still use
-unstyled.
+overrides (`:root` tokens, `@theme inline` fonts/glows, the reveal/mask CSS).
 
 ## Deploy
 
