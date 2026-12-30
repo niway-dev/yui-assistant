@@ -41,6 +41,7 @@ import { resolveAnswerModel } from "@renderer/features/models/answer-model";
 import { useLlmDownloads } from "@renderer/features/models/use-llm-downloads";
 import { useTranscriptionEngines } from "@renderer/features/models/use-transcription-engines";
 import { useAccount } from "@renderer/features/account/use-account";
+import { HomeFreeSessions } from "@renderer/features/free-sessions/home-free-sessions";
 import { useSetupHandoff } from "@renderer/features/onboarding/setup-handoff";
 import { usePermissionStatuses } from "@renderer/features/onboarding/use-permission-statuses";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
@@ -560,6 +561,7 @@ export function HomePage({
           <CircleHelp className={styles.icon} aria-hidden="true" />
         </Button>
       </header>
+      <HomeFreeSessions />
       <UpdateReadyBanner />
 
       {howOpen && (

@@ -12,6 +12,8 @@ import {
   type RecapChecklistStatus,
   type RecapOwner,
 } from "@shared/types";
+import { FreeSessionsRefusal } from "@renderer/features/free-sessions/free-sessions-refusal";
+import { handleFreeSessionsRefusal } from "@renderer/features/free-sessions/gate-store";
 import { Button } from "@renderer/ui/button";
 import { useReplayPage } from "./replay-page-context";
 import { formatClock } from "./replay-transcript";
@@ -51,8 +53,12 @@ function useEngineLabel(): (engine: CallRecapEngine) => string {
 export function RecapCard({ sessionId, startedAt }: { sessionId: string; startedAt: number }) {
   const t = useTranslations();
   const locale = useLocale();
-  const { view, error, version, selectVersion, regenerate } = useCallRecap(sessionId);
+  const { view, error, refusal, version, selectVersion, regenerate } = useCallRecap(sessionId);
   const engineLabel = useEngineLabel();
+
+  useEffect(() => {
+    if (refusal) handleFreeSessionsRefusal(refusal);
+  }, [refusal]);
 
   const state: CallRecapState | undefined = view?.state;
   const recap = view?.recap ?? null;
@@ -143,6 +149,11 @@ export function RecapCard({ sessionId, startedAt }: { sessionId: string; started
         <p className={styles.error} role="alert">
           {t("recap.loadFailed", { message: error })}
         </p>
+      )}
+      {refusal && (
+        <div className={styles.freeSessionsRefusal} data-testid="recap-free-sessions-refusal">
+          <FreeSessionsRefusal code={refusal} />
+        </div>
       )}
       {body}
     </section>

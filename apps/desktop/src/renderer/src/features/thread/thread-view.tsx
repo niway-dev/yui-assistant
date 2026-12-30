@@ -15,6 +15,7 @@ import {
   type ThreadRow,
 } from "@invisible-assistant/overlay-core/thread-view";
 import type { AskPendingDecision } from "@shared/types/ask";
+import type { FreeSessionsRefusal } from "@shared/types";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
 import { GapNotice } from "./gap-notice";
@@ -60,6 +61,8 @@ export interface ThreadViewProps {
   failedExplainParentAskId?: string | null;
   /** The specific failure message for the row named above (e.g. `SCREENSHOT_UNAVAILABLE`'s text) — rendered in place of the generic `thread.explainUnavailable` when present. */
   failedExplainMessage?: string | null;
+  /** The free-sessions code of a refused explanation, so the row can pick its copy by code. */
+  failedExplainCode?: FreeSessionsRefusal | null;
   /**
    * The synthesized pending row's own extra controls/state (composer
    * cleanup plan, PR 1) — matched to the row sharing its `t` rather than its
@@ -120,6 +123,7 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     pendingExplanation,
     failedExplainParentAskId,
     failedExplainMessage,
+    failedExplainCode = null,
     pendingRowControls,
     tail,
     tailKey,
@@ -241,6 +245,11 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
                   ? failedExplainMessage
                   : undefined
               }
+              explanationFailedCode={
+                row.kind === "ask" && failedExplainParentAskId === row.askId
+                  ? failedExplainCode
+                  : null
+              }
               pendingRowControls={
                 row.kind === "ask" && pendingRowControls && pendingRowControls.t === row.t
                   ? pendingRowControls
@@ -261,6 +270,7 @@ function ThreadRowView({
   pendingExplanation,
   explanationFailed,
   explanationFailedMessage,
+  explanationFailedCode,
   pendingRowControls,
 }: {
   row: ThreadRow;
@@ -270,6 +280,7 @@ function ThreadRowView({
   pendingExplanation?: string;
   explanationFailed: boolean;
   explanationFailedMessage?: string | null;
+  explanationFailedCode?: FreeSessionsRefusal | null;
   pendingRowControls?: {
     searching: boolean;
     decision?: { pendingSegments: number; reason: string };
@@ -294,6 +305,7 @@ function ThreadRowView({
           pendingExplanation={pendingExplanation}
           explanationFailed={explanationFailed}
           explanationFailedMessage={explanationFailedMessage}
+          explanationFailedCode={explanationFailedCode}
           onCancel={pendingRowControls?.onCancel}
           onResolvePending={pendingRowControls?.onResolvePending}
           searching={pendingRowControls?.searching}

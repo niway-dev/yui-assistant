@@ -23,7 +23,13 @@ import {
 } from "@renderer/features/share-visibility/share-visibility-indicator";
 import { Button } from "@renderer/ui/button";
 import type { AskPendingDecision } from "@shared/types/ask";
-import { PANEL_TABS, type PanelTab, type ScriptDto, type SessionEvent } from "@shared/types";
+import {
+  PANEL_TABS,
+  type FreeSessionsRefusal,
+  type PanelTab,
+  type ScriptDto,
+  type SessionEvent,
+} from "@shared/types";
 import { ScriptTab } from "@renderer/features/script/script-tab";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
@@ -129,6 +135,7 @@ export function Panel(props: PanelProps) {
   const [failedExplain, setFailedExplain] = useState<{
     parentAskId: string;
     message: string | null;
+    code: FreeSessionsRefusal | null;
   } | null>(null);
   // Stable identity, on purpose: `AskPanel`'s own effect depends on this
   // callback, and a fresh arrow function on every Panel render would rerun
@@ -137,7 +144,8 @@ export function Panel(props: PanelProps) {
   // creates a new arrow — an infinite render loop from a single
   // non-memoized prop, not merely a wasted render.
   const onExplanationFailed = useCallback(
-    (parentAskId: string, message: string | null) => setFailedExplain({ parentAskId, message }),
+    (parentAskId: string, message: string | null, code: FreeSessionsRefusal | null) =>
+      setFailedExplain({ parentAskId, message, code }),
     [],
   );
   const onPendingAskChange = useCallback((pending: PendingAsk | null): void => {
@@ -331,6 +339,7 @@ export function Panel(props: PanelProps) {
             }
             failedExplainParentAskId={failedExplain?.parentAskId ?? null}
             failedExplainMessage={failedExplain?.message ?? null}
+            failedExplainCode={failedExplain?.code ?? null}
             onCancelPending={() => cancelRequestRef.current?.()}
             onResolvePending={(decision) => resolvePendingRef.current?.(decision)}
           />

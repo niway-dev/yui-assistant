@@ -127,6 +127,7 @@ describe("FreeSessionsService — checking and charging", () => {
       account: null,
       enforcement: "soft",
       next: "open",
+      canSignIn: true,
     });
 
     spend(service, "s1");
@@ -177,6 +178,7 @@ describe("FreeSessionsService — checking and charging", () => {
       account: { used: 5, included: 5 },
       enforcement: "soft",
       next: "soft-exhausted",
+      canSignIn: true,
     });
 
     // Soft: the 9th is allowed and charges nothing; the view keeps saying soft-exhausted.
@@ -215,6 +217,7 @@ describe("FreeSessionsService — checking and charging", () => {
       account: null,
       enforcement: "soft",
       next: "open",
+      canSignIn: false,
     });
   });
 
@@ -340,8 +343,20 @@ describe("FreeSessionsService — checking and charging", () => {
     spend(service, "s1");
     spend(service, "s2");
     expect(views).toEqual([
-      { local: { used: 1, included: 3 }, account: null, enforcement: "soft", next: "open" },
-      { local: { used: 2, included: 3 }, account: null, enforcement: "soft", next: "open" },
+      {
+        local: { used: 1, included: 3 },
+        account: null,
+        enforcement: "soft",
+        next: "open",
+        canSignIn: true,
+      },
+      {
+        local: { used: 2, included: 3 },
+        account: null,
+        enforcement: "soft",
+        next: "open",
+        canSignIn: true,
+      },
     ]);
     off();
     spend(service, "s3");

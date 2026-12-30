@@ -222,6 +222,21 @@
     "optionalNote": "Iniciar sesión es opcional: Yui funciona sin cuenta. En los modos Local y Clave propia, tus llamadas, transcripciones y capturas nunca llegan a los servidores de Yui.",
     "cannotKeepSignIn": "Yui no puede mantener tu sesión iniciada en este Mac, porque no puede guardarla de forma segura. Tendrás que iniciar sesión cada vez que abras Yui."
   },
+  "freeSessions": {
+    "homeLeftLocal": "{left} de 3 sesiones gratuitas disponibles",
+    "homeLeftAccount": "{left} de 5 sesiones gratuitas disponibles en tu cuenta",
+    "cardTitle": "Has usado tus 3 sesiones gratuitas",
+    "gateBody": "Inicia sesión para conseguir 5 más. Tus llamadas siguen en este Mac y puedes seguir abriéndolas y exportándolas.",
+    "signInAction": "Iniciar sesión y conseguir 5 más",
+    "notNow": "Ahora no",
+    "close": "Cerrar",
+    "notice": "Has usado tus 8 sesiones gratuitas. Yui sigue siendo gratis hasta que se abran las licencias, y te avisaremos antes de que cambie.",
+    "trialExhausted": "Has usado tus 8 sesiones gratuitas.",
+    "settingsTitle": "Sesiones gratuitas",
+    "settingsLocalCount": "Este Mac: {used} de {included} sesiones gratuitas usadas",
+    "settingsAccountCount": "Cuenta: {used} de {included} sesiones gratuitas usadas",
+    "whatCounts": "Una sesión cuenta cuando Yui te da su primera respuesta. La transcripción nunca cuenta."
+  },
   "models": {
     "title": "Modelo de transcripción",
     "hint": "Se descarga una vez y se queda en esta máquina.",

@@ -6,7 +6,7 @@ import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { LiveCaptionBubble } from "@renderer/features/thread/live-caption-bubble";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import type { AskPendingDecision } from "@shared/types/ask";
-import type { CaptureChannel, SessionEvent } from "@shared/types";
+import type { CaptureChannel, FreeSessionsRefusal, SessionEvent } from "@shared/types";
 import styles from "./panel.module.css";
 
 /**
@@ -42,6 +42,7 @@ export function ThreadTab({
   pendingExplanation,
   failedExplainParentAskId,
   failedExplainMessage,
+  failedExplainCode,
   onCancelPending,
   onResolvePending,
 }: {
@@ -69,6 +70,8 @@ export function ThreadTab({
   failedExplainParentAskId?: string | null;
   /** The specific failure message for the row named above, if any — forwarded to `ThreadView`. */
   failedExplainMessage?: string | null;
+  /** The free-sessions code of the refused explanation, forwarded to `ThreadView`. */
+  failedExplainCode?: FreeSessionsRefusal | null;
   /** Ends the pending row's own in-flight ask — forwarded to `ThreadView`'s `pendingRowControls`. */
   onCancelPending?: () => void;
   /** Answers the pending row's own pending-speech decision — forwarded alongside `onCancelPending`. */
@@ -130,6 +133,7 @@ export function ThreadTab({
         pendingExplanation={pendingExplanation}
         failedExplainParentAskId={failedExplainParentAskId}
         failedExplainMessage={failedExplainMessage}
+        failedExplainCode={failedExplainCode}
         pendingRowControls={
           pendingAsk && pendingAsk.action !== "explain"
             ? {
