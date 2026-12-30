@@ -1,0 +1,31 @@
+{
+  "name": "@invisible-assistant/cloud",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "convex dev",
+    "codegen": "convex codegen",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@better-auth/electron": "1.7.32",
+    "@convex-dev/better-auth": "0.13.1",
+    "@invisible-assistant/application": "workspace:*",
+    "@invisible-assistant/domain": "workspace:*",
+    "@invisible-assistant/infra-email": "workspace:*",
+    "better-auth": "catalog:",
+    "convex": "1.52.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@invisible-assistant/config": "workspace:*",
+    "@types/node": "^22.14.1",
+    "convex-test": "0.0.76",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
