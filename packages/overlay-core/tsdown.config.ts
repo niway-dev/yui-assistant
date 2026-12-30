@@ -40,6 +40,7 @@ export default defineConfig({
     "speech-from-transcription": "src/speech-from-transcription.ts",
     wer: "src/wer.ts",
     "free-sessions": "src/free-sessions.ts",
+    speakers: "src/speakers.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)
