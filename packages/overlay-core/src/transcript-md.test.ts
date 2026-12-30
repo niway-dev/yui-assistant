@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { renderTranscriptMarkdown, type TranscriptSessionInfo } from "./transcript-md";
-import type { SessionEvent } from "./session-context";
+import type { SessionEvent, VoiceId } from "./session-context";
+import { emptySessionSpeakers, type SessionSpeakers } from "./speakers";
+
+const voiced = (
+  t: number,
+  speaker: "me" | "them",
+  text: string,
+  voiceId: VoiceId,
+): SessionEvent => ({
+  t,
+  kind: "speech",
+  speaker,
+  text,
+  voiceId,
+});
+const speakersWith = (partial: Partial<SessionSpeakers> = {}): SessionSpeakers => ({
+  ...emptySessionSpeakers(),
+  ...partial,
+});
 
 const SESSION: TranscriptSessionInfo = {
   sessionId: "2026-09-04T12-00-00-000Z-abcd1234",
@@ -206,5 +224,44 @@ describe("renderTranscriptMarkdown — gaps (ADR-0037)", () => {
       { t: 0, kind: "gap", channel: "system", durationMs: 12_000, reason: "engine-down" },
     ]);
     expect(md).toContain("_[gap: 12 s of them not transcribed — engine-down]");
+  });
+});
+
+describe("renderTranscriptMarkdown — speaker labels", () => {
+  it("renders a custom speaker name and a call-wide speaker number", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const md = renderTranscriptMarkdown(
+      SESSION,
+      [voiced(1_000, "them", "hello", "them:1"), voiced(2_000, "them", "hi", "them:2")],
+      speakers,
+    );
+    expect(md).toContain("**Ana** _(1970-01-01T00:00:01.000Z)_: hello");
+    expect(md).toContain("**Speaker 2** _(1970-01-01T00:00:02.000Z)_: hi");
+  });
+
+  it("renders an unattributed segment on a multi-voice channel as plain Them, never a known name", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const md = renderTranscriptMarkdown(
+      SESSION,
+      [
+        voiced(1_000, "them", "known", "them:1"),
+        { t: 2_000, kind: "speech", speaker: "them", text: "unattributed" },
+        voiced(3_000, "them", "second voice", "them:2"),
+      ],
+      speakers,
+    );
+    const line = md.split("\n").find((candidate) => candidate.includes("unattributed"));
+    expect(line).toMatch(/^\*\*Them\*\* /);
+    expect(line).not.toContain("Ana");
+    expect(md).toContain("**Ana**");
+  });
+
+  it("keeps Me/Them output identical when speakers are omitted", () => {
+    const md = renderTranscriptMarkdown(SESSION, [
+      { t: 1_000, kind: "speech", speaker: "me", text: "a" },
+      { t: 2_000, kind: "speech", speaker: "them", text: "b" },
+    ]);
+    expect(md).toContain("**Me** _(1970-01-01T00:00:01.000Z)_: a");
+    expect(md).toContain("**Them** _(1970-01-01T00:00:02.000Z)_: b");
   });
 });

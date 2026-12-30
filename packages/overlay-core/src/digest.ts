@@ -46,6 +46,7 @@ import { readHistory, readProfileDocument, writeHistory } from "./profile";
 import { collectProviderResponse, ProviderCancelledError } from "./provider-port";
 import { withDeadlines, type DeadlineKind } from "./stream-deadlines";
 import type { ReasoningSessionResult } from "./reasoning-session";
+import { formatSpeakerPromptLabel, resolveSessionSpeakers, type SessionSpeakers } from "./speakers";
 import {
   gapSeconds,
   gapSpeaker,
@@ -102,7 +103,11 @@ Do not invent or infer anything the transcript does not say. Keep the whole summ
  * screenshots/asks/checklist entries the digest prompt has no use for). A gap
  * is in it so the summary does not read across a hole as if nobody spoke.
  */
-export function buildDigestTranscript(events: readonly SessionEvent[]): string {
+export function buildDigestTranscript(
+  events: readonly SessionEvent[],
+  speakers?: SessionSpeakers | null,
+): string {
+  const resolved = resolveSessionSpeakers(events, speakers);
   const lines = [...events]
     .sort((a, b) => a.t - b.t)
     .flatMap((event) => {
@@ -111,7 +116,9 @@ export function buildDigestTranscript(events: readonly SessionEvent[]): string {
       }
       // A resumed call (ADR-0083): the model reads where the next part begins.
       if (isPartEvent(event)) return [`[part ${event.index + 1}: the call resumed]`];
-      if (isSpeechEvent(event) && !event.echo) return [`${event.speaker}: ${event.text}`];
+      if (isSpeechEvent(event) && !event.echo) {
+        return [`${formatSpeakerPromptLabel(resolved.voiceOf(event))}: ${event.text}`];
+      }
       return [];
     });
   return lines.length > 0 ? lines.join("\n") : "(no speech was captured in this session)";
@@ -150,6 +157,8 @@ export interface RunDigestDeps {
   signal?: AbortSignal;
   /** Defaults to {@link DIGEST_FIRST_CHUNK_TIMEOUT_MS} / {@link DIGEST_OVERALL_TIMEOUT_MS}; tests inject milliseconds. */
   deadlines?: { firstChunkMs: number; overallMs: number };
+  /** Reads the session's `speakers.json` sidecar; a failure falls back to no speaker metadata. */
+  loadSpeakers?: (sessionId: string) => Promise<SessionSpeakers | null>;
 }
 
 export type DigestRunOutcome =
@@ -241,7 +250,10 @@ export async function runSessionDigest(
   let timedOut: DeadlineKind | null = null;
   try {
     const events = await readSessionEvents(deps.sessionsRoot, sessionId);
-    const transcript = buildDigestTranscript(events);
+    const speakers = deps.loadSpeakers
+      ? await deps.loadSpeakers(sessionId).catch(() => null)
+      : null;
+    const transcript = buildDigestTranscript(events, speakers);
     const deadlines = deps.deadlines ?? {
       firstChunkMs: DIGEST_FIRST_CHUNK_TIMEOUT_MS,
       overallMs: DIGEST_OVERALL_TIMEOUT_MS,
