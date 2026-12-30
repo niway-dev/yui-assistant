@@ -16,17 +16,17 @@ recorded yet.
 
 ## Where it lives
 
-| Part                                | Path (under `apps/desktop/src/` unless it starts with `apps/` or `packages/`)                |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| Preview cadence, live and replay    | `renderer/src/features/capture/capture-engine.ts` (`offerPreview`)                           |
-| Toggle fed to the capture owner     | `renderer/src/features/widget-surface/use-session-capture.ts`                                |
-| IPC types and channels              | `shared/types/transcription.ts`, `shared/types/ipc.ts`                                       |
-| Main: slots, rest, breaker, removal | `main/transcription/live-captions.ts`                                                        |
-| Main: when a preview may run        | `main/transcription/transcription-service.ts` (`submitPreview`, `idleEngine`)                |
-| Captions on screen for a session    | `renderer/src/features/transcription/use-live-captions.ts`                                   |
-| The line and where it hangs         | `renderer/src/features/thread/{live-caption-bubble,thread-view}.tsx`, `panel/thread-tab.tsx` |
-| The setting                         | `renderer/src/features/settings/audio-section.tsx` (`settings.liveCaptions`)                 |
-| Copy                                | `packages/i18n/messages/{en,es}.json` (`thread.liveCaption`, `settings.liveCaptions*`)       |
+| Part                                | Path (under `apps/desktop/src/` unless it starts with `apps/` or `packages/`)                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Preview cadence, live and replay    | `renderer/src/features/capture/capture-engine.ts` (`offerPreview`)                                                 |
+| Toggle fed to the capture owner     | `renderer/src/features/widget-surface/use-session-capture.ts`                                                      |
+| IPC types and channels              | `shared/types/transcription.ts`, `shared/types/ipc.ts`                                                             |
+| Main: slots, rest, breaker, removal | `main/transcription/live-captions.ts`                                                                              |
+| Main: when a preview may run        | `main/transcription/transcription-service.ts` (`submitPreview`, `idleEngine`)                                      |
+| Captions on screen for a session    | `renderer/src/features/transcription/use-live-captions.ts`                                                         |
+| The line and where it hangs         | `renderer/src/features/thread/{live-caption-bubble,thread-view}.tsx`, `renderer/src/features/panel/thread-tab.tsx` |
+| The setting                         | `renderer/src/features/settings/audio-section.tsx` (`settings.liveCaptions`)                                       |
+| Copy                                | `packages/i18n/messages/{en,es}.json` (`thread.liveCaption`, `settings.liveCaptions*`)                             |
 
 What the screens show: [Panel](/desktop/flow/panel/#live-captions),
 [Settings](/desktop/flow/settings). The rules and numbers:
