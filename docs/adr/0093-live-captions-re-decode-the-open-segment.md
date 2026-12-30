@@ -25,7 +25,8 @@ M5 Pro it decodes a segment in about 60–100 ms, several times faster than spee
    same local engine, and shown as a provisional line that the final replaces.
 2. Segmentation does not change. The committed transcript is the same with captions on or off.
 3. The setting is **off by default**: it costs processing while someone speaks.
-4. Previews never delay or enter the committed transcript. They wait in their own slot, start only
+4. Previews never enter the committed transcript, and a final never waits for one to finish,
+   though a preview already decoding can slow it. They wait in their own slot, start only
    when no final or Ask is waiting, rest after each decode, and are dropped when stale. Their text
    is not stored, not logged, and not read by an Ask, a recap or the digest. A preview that fails
    records no gap; two in a row turn previews off for that engine generation.

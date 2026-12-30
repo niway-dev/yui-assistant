@@ -134,7 +134,7 @@
     "saveCallAudioBadgeOn": "Activado",
     "saveCallAudioKept": "Se guarda {retention} (Privacidad y datos). No se sube nada.",
     "liveCaptionsTitle": "Texto en vivo",
-    "liveCaptionsDescription": "Muestra las palabras mientras alguien todavía está hablando. Pueden cambiar hasta que termine la frase, y usa más procesamiento en este Mac.",
+    "liveCaptionsDescription": "Muestra las palabras mientras alguien todavía está hablando. Pueden cambiar hasta que una pausa guarde la línea, y usa más procesamiento en este Mac.",
     "dataRetentionTitle": "Conservar el audio de las llamadas",
     "dataRetention30": "30 días",
     "dataRetention90": "90 días",

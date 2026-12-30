@@ -430,7 +430,7 @@ describe("SettingsPage", () => {
     const captions = screen.getByRole("switch", { name: "Live captions" });
     expect(captions).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("settings-audio-captions")).toHaveTextContent(
-      "They can change until the sentence ends, and it uses more processing on this Mac.",
+      "They can change until a pause saves the line, and it uses more processing on this Mac.",
     );
 
     await user.click(captions);

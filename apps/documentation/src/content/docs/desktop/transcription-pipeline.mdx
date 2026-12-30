@@ -185,18 +185,18 @@ as a `session-closed` gap.
 Off by default (`settings.liveCaptions`,
 [ADR-0093](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0093-live-captions-re-decode-the-open-segment.md)).
 On, the engine that decodes finals also decodes the audio of a segment that is
-**still open**, so words show before the sentence ends. Segmentation is the
+**still open**, so words show before the segment closes. Segmentation is the
 same: the same 560 ms of silence and 12 s ceiling cut the same finals.
 
-| Stage   | Rule                                                                                                                                                              |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Capture | Per channel: at most one preview every 600 ms, from 600 ms of open audio, only when the audio grew. Numbered with the sequence its final will have.               |
-| Waiting | One latest-wins slot per channel, apart from the final queue. A newer preview replaces the older one.                                                             |
-| Start   | Only when the engine is ready, no final is queued or decoding and no Ask is waiting. One preview at a time; the channels take turns.                              |
-| Rest    | After a preview that took D ms, the next starts no sooner than 2 × D later.                                                                                       |
-| Failure | 2 s deadline. Two failures or timeouts in a row turn previews off for that engine generation (`transcription.previewsOff`).                                       |
-| Result  | Dropped if the session, run or generation changed, a final with that sequence or a later one was accepted, or a microphone preview reads as echo.                 |
-| Removal | When its final is appended or given up on; on Pause, End, engine failure or restart, and the setting going off. A 3 s safety net covers a final that never comes. |
+| Stage   | Rule                                                                                                                                                                                                 |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capture | Per channel: at most one preview every 600 ms, from 600 ms of open audio, only when the audio grew. Numbered with the sequence its final will have.                                                  |
+| Waiting | One latest-wins slot per channel, apart from the final queue. A newer preview replaces the older one.                                                                                                |
+| Start   | Only when the engine is ready, no final is queued or decoding and no Ask is waiting. One preview at a time; the channels take turns.                                                                 |
+| Rest    | After a preview that took D ms, the next starts no sooner than 2 × D later.                                                                                                                          |
+| Failure | 2 s deadline. Two failures or timeouts in a row turn previews off for that engine generation (`transcription.previewsOff`).                                                                          |
+| Result  | Dropped if the session, run or generation changed, a final with that sequence or a later one was accepted, the text is empty or fails the confidence filters, or a microphone preview reads as echo. |
+| Removal | When its final is appended or given up on; on Pause, End, engine failure or restart, and the setting going off. A 3 s safety net covers a final that never comes.                                    |
 
 A final never waits for a preview, but the two share one engine process, so a
 preview already decoding can slow it. Measured on the engine alone ([the

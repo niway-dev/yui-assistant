@@ -134,7 +134,7 @@
     "saveCallAudioBadgeOn": "On",
     "saveCallAudioKept": "Kept {retention} (Privacy and data). Nothing is uploaded.",
     "liveCaptionsTitle": "Live captions",
-    "liveCaptionsDescription": "Shows the words while someone is still speaking. They can change until the sentence ends, and it uses more processing on this Mac.",
+    "liveCaptionsDescription": "Shows the words while someone is still speaking. They can change until a pause saves the line, and it uses more processing on this Mac.",
     "dataRetentionTitle": "Keep call audio for",
     "dataRetention30": "30 days",
     "dataRetention90": "90 days",
