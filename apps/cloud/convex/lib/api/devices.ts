@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { ConvexAccountPlanRepository } from "../accountRepository";
 import { ConvexDeviceRepository, DeviceLimitError, DeviceRevokedError } from "../deviceRepository";
+import { ConvexTrialSessionRepository } from "../trialSessionRepository";
 import { authMiddleware, type ApiContext } from "./context";
 
 const registeredDeviceSchema = deviceViewSchema.extend({ deviceId: z.string() });
@@ -44,6 +45,7 @@ function repos(context: ApiContext): AccountRepos {
   return {
     plans: new ConvexAccountPlanRepository(context.ctx),
     devices: new ConvexDeviceRepository(context.ctx),
+    trialSessions: new ConvexTrialSessionRepository(context.ctx),
   };
 }
 

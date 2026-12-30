@@ -31,6 +31,7 @@ interface AccountBody {
     priceMonthlyUsd: number;
   } | null;
   seats: { used: number; included: number };
+  trial: { included: number; claimIds: string[]; enforcement: string };
 }
 
 interface RegisteredDevice {
@@ -76,6 +77,11 @@ describe("account and devices API", () => {
       { method: "GET", path: "/api/v1/devices" },
       { method: "PUT", path: "/api/v1/account/plan", body: { kind: "license" } },
       { method: "POST", path: "/api/v1/account/plan/cancel" },
+      {
+        method: "POST",
+        path: "/api/v1/account/trial/claims",
+        body: { claimId: "7f1c2b9e-3d4a-4c5b-9e8f-0a1b2c3d4e5f" },
+      },
       { method: "POST", path: "/api/v1/devices/device-1/revoke" },
       { method: "POST", path: "/api/v1/devices/register", body: REGISTER_BODY },
     ];
@@ -425,5 +431,35 @@ describe("account and devices API", () => {
     }));
     expect(remaining.plans.map((plan) => plan.userId)).toEqual([grace._id]);
     expect(remaining.devices.map((device) => device.userId)).toEqual([grace._id]);
+  });
+
+  it("claims free sessions once each, up to five, and keeps them per user", async () => {
+    const t = deployment();
+    const ada = await signedIn(t, "ada@example.com");
+    const grace = await signedIn(t, "grace@example.com");
+    expect(ada.account.trial).toEqual({ included: 5, claimIds: [], enforcement: "soft" });
+
+    const claim = async (who: typeof ada, claimId: string) => {
+      const response = await who.client.request("/api/v1/account/trial/claims", {
+        method: "POST",
+        headers: { authorization: who.authorization },
+        body: { claimId },
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as AccountBody["trial"];
+    };
+    const ids = Array.from({ length: 6 }, () => crypto.randomUUID());
+
+    await claim(ada, ids[0]!);
+    // The same claim spelled another way does not take a second session.
+    expect((await claim(ada, ids[0]!.toUpperCase())).claimIds).toEqual([ids[0]]);
+    for (const claimId of ids.slice(1, 5)) await claim(ada, claimId);
+    expect((await claim(ada, ids[5]!)).claimIds).toEqual(ids.slice(0, 5));
+
+    expect((await claim(grace, ids[0]!)).claimIds).toEqual([ids[0]]);
+
+    await deleteAuthUser(t, ada.userId);
+    const left = await t.run((ctx) => ctx.db.query("trialSessions").collect());
+    expect(left.map((row) => row.userId)).toEqual([grace.userId]);
   });
 });

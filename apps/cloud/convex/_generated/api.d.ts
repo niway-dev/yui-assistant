@@ -26,7 +26,9 @@ import type * as lib_env from "../lib/env.js";
 import type * as lib_http from "../lib/http.js";
 import type * as lib_magicLink from "../lib/magicLink.js";
 import type * as lib_proxyAuth from "../lib/proxyAuth.js";
+import type * as lib_trialSessionRepository from "../lib/trialSessionRepository.js";
 import type * as rateLimits from "../rateLimits.js";
+import type * as trialSessions from "../trialSessions.js";
 import type * as users from "../users.js";
 
 import type {
@@ -54,7 +56,9 @@ declare const fullApi: ApiFromModules<{
   "lib/http": typeof lib_http;
   "lib/magicLink": typeof lib_magicLink;
   "lib/proxyAuth": typeof lib_proxyAuth;
+  "lib/trialSessionRepository": typeof lib_trialSessionRepository;
   rateLimits: typeof rateLimits;
+  trialSessions: typeof trialSessions;
   users: typeof users;
 }>;
 

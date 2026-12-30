@@ -2,7 +2,8 @@ import type { MutationCtx } from "./_generated/server";
 
 /**
  * Runs inside the transaction that deletes the Better Auth user. Convex does not cascade deletes,
- * so app tables owned by the user are removed here as they are added: `accountPlans` and
+ * so app tables owned by the user are removed here as they are added: `accountPlans`,
+ * `trialSessions` and
  * `devices` (plus rate limits, which hold hashed addresses rather than user ids). Every query is
  * bounded by an index on `userId`.
  *
@@ -14,6 +15,12 @@ export async function deleteUserData(ctx: MutationCtx, userId: string): Promise<
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .collect();
   for (const plan of plans) await ctx.db.delete(plan._id);
+
+  const trialSessions = await ctx.db
+    .query("trialSessions")
+    .withIndex("by_user_slot", (q) => q.eq("userId", userId))
+    .collect();
+  for (const trialSession of trialSessions) await ctx.db.delete(trialSession._id);
 
   const devices = await ctx.db
     .query("devices")

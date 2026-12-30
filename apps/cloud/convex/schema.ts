@@ -26,6 +26,17 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_user", ["userId"]),
 
+  /**
+   * One useful session an account spent on any of its Macs (the free trial). A slot and a claim id
+   * are unique per user; `trialSessions.insertIfFree` enforces both.
+   */
+  trialSessions: defineTable({
+    userId: v.string(),
+    claimId: v.string(),
+    slot: v.number(),
+    createdAt: v.number(),
+  }).index("by_user_slot", ["userId", "slot"]),
+
   /** Macs signed in to an account. A revoked Mac stays for history but frees its seat. */
   devices: defineTable({
     deviceId: v.string(),
