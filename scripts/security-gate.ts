@@ -138,17 +138,29 @@ function isCodeFile(path: string, text: string): boolean {
   );
 }
 
+function prevCodePoint(text: string, end: number): { char: string; start: number } | undefined {
+  if (end <= 0) return undefined;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xdc00 && last <= 0xdfff && end >= 2) {
+    const high = text.charCodeAt(end - 2);
+    if (high >= 0xd800 && high <= 0xdbff) {
+      return { char: text.slice(end - 2, end), start: end - 2 };
+    }
+  }
+  return { char: text.charAt(end - 1), start: end - 1 };
+}
+
 function insideEmojiZwj(text: string, at: number): boolean {
-  const before = Array.from(text.slice(0, at));
-  let i = before.length - 1;
-  while (i >= 0 && /[\u{fe0f}\u{1f3fb}-\u{1f3ff}]/u.test(before[i]!)) i--;
-  const previous = before[i];
-  const next = Array.from(text.slice(at + 1))[0];
+  let pos = at;
+  let prev = prevCodePoint(text, pos);
+  while (prev && /[\u{fe0f}\u{1f3fb}-\u{1f3ff}]/u.test(prev.char)) {
+    pos = prev.start;
+    prev = prevCodePoint(text, pos);
+  }
+  const nextCp = text.codePointAt(at + 1);
+  const next = nextCp !== undefined ? String.fromCodePoint(nextCp) : undefined;
   return (
-    previous !== undefined &&
-    next !== undefined &&
-    EMOJI_BASE.test(previous) &&
-    EMOJI_BASE.test(next)
+    prev !== undefined && next !== undefined && EMOJI_BASE.test(prev.char) && EMOJI_BASE.test(next)
   );
 }
 

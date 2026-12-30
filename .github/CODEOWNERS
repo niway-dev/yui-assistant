@@ -1,0 +1,4 @@
+# Require maintainer review on workflow and fork-gate changes.
+# Enforce via GitHub Ruleset ("Require review from Code Owners") on `main`.
+/.github/ @csdev19
+/scripts/security-gate.ts @csdev19
