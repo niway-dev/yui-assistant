@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
-import type { AskPendingDecision, AskRequest, AskStreamEvent } from "@shared/types";
+import type {
+  AskPendingDecision,
+  AskRequest,
+  AskStreamEvent,
+  FreeSessionsRefusal,
+} from "@shared/types";
 
 export type AskStatus =
   | "idle"
@@ -18,6 +23,8 @@ export interface AskState {
   text: string;
   /** Set on `error`/`refused`/`context-incomplete`; `null` otherwise. */
   message: string | null;
+  /** Set on a `refused` event that carried a free-sessions code; `null` otherwise. */
+  code: FreeSessionsRefusal | null;
   toolCalls: { toolCallId: string; toolName: string }[];
   /** How many capture segments are still processing — set by `context-incomplete`, `0` otherwise. */
   pendingSegments: number;
@@ -38,6 +45,7 @@ const IDLE_STATE: AskState = {
   status: "idle",
   text: "",
   message: null,
+  code: null,
   toolCalls: [],
   pendingSegments: 0,
   askId: null,
@@ -71,7 +79,12 @@ function applyAskEvent(previous: AskState, event: AskStreamEvent): AskState {
     case "error":
       return { ...previous, status: "error", message: event.message };
     case "refused":
-      return { ...previous, status: "refused", message: event.reason };
+      return {
+        ...previous,
+        status: "refused",
+        message: event.reason,
+        code: event.code ?? null,
+      };
     case "context-incomplete":
       return {
         ...previous,
@@ -186,6 +199,7 @@ export function useAsk(): {
           status: "error",
           text: "",
           message: t("ask.sessionEnded"),
+          code: null,
           toolCalls: [],
           pendingSegments: 0,
           askId: previous.askId,
@@ -206,6 +220,7 @@ export function useAsk(): {
         status: "streaming",
         text: "",
         message: null,
+        code: null,
         toolCalls: [],
         pendingSegments: 0,
         askId: null,
@@ -265,6 +280,7 @@ export function useAsk(): {
             status: "error",
             text: "",
             message: t("ask.requestFailed"),
+            code: null,
             toolCalls: [],
             pendingSegments: 0,
             askId: null,

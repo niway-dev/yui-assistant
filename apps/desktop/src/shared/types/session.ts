@@ -14,6 +14,7 @@ export type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import type { SessionDigestState } from "@invisible-assistant/overlay-core/session-store";
+import type { FreeSessionsRefusal } from "./free-sessions";
 import { isSessionKind, type SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import { isAudioMode, type AudioMode } from "./capture";
 import { DEFAULT_LLM_MODEL_ID, llmCatalogEntry } from "../models/llm-catalog";
@@ -148,9 +149,21 @@ export function digestAwaitsRetry(digest: SessionDigestState): boolean {
   );
 }
 
-/** What `session:redigest-failed` answers: every session id it queued, in the order they will run. */
+/** A History call the free-sessions policy refused; it was not queued. */
+export interface RefusedSession {
+  sessionId: string;
+  code: FreeSessionsRefusal;
+}
+
+/** What `session:generate-digest` answers: `refused` when free sessions refuse the manual run. */
+export interface DigestActionRefusal {
+  refused?: FreeSessionsRefusal;
+}
+
+/** What `session:redigest-failed` and `session:resummarize` answer: the ids queued in run order, and the calls skipped by refusal. */
 export interface RedigestFailedResult {
   sessionIds: string[];
+  refused: RefusedSession[];
 }
 
 /** main -> renderer, broadcast on `session:digest-finished` — see `session.ipc.ts`. */

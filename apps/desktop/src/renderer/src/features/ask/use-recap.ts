@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AskPendingDecision } from "@shared/types";
+import type { AskPendingDecision, FreeSessionsRefusal } from "@shared/types";
 import type { RecapStreamEvent } from "@shared/types/recap";
 
 export type RecapStatus =
@@ -8,6 +8,7 @@ export type RecapStatus =
   | "context-incomplete"
   | "done"
   | "failed"
+  | "refused"
   | "cancelled";
 
 export interface RecapState {
@@ -17,9 +18,17 @@ export interface RecapState {
   chunks: number;
   /** Set on `context-incomplete`/`failed`; `null` otherwise. */
   message: string | null;
+  /** Set on `refused`; `null` otherwise. */
+  code: FreeSessionsRefusal | null;
 }
 
-const IDLE_STATE: RecapState = { status: "idle", chunk: 0, chunks: 0, message: null };
+const IDLE_STATE: RecapState = {
+  status: "idle",
+  chunk: 0,
+  chunks: 0,
+  message: null,
+  code: null,
+};
 
 function applyRecapEvent(previous: RecapState, event: RecapStreamEvent): RecapState {
   switch (event.type) {
@@ -31,6 +40,8 @@ function applyRecapEvent(previous: RecapState, event: RecapStreamEvent): RecapSt
       return { ...previous, status: "done", message: null };
     case "failed":
       return { ...previous, status: "failed", message: event.message };
+    case "refused":
+      return { ...previous, status: "refused", message: null, code: event.code };
     case "cancelled":
       // Distinct from `idle`, on purpose (this block's own fix): collapsing
       // straight back to `idle` left a person who cancelled a recap with no
@@ -70,7 +81,7 @@ export function useRecap(): {
   );
 
   const generate = useCallback((): void => {
-    setState({ status: "running", chunk: 0, chunks: 0, message: null });
+    setState({ status: "running", chunk: 0, chunks: 0, message: null, code: null });
     void window.api.ask
       .requestCaptureCutoff()
       .then((captureCutoff) => window.api.recap.generate({ captureCutoff }))
@@ -95,6 +106,7 @@ export function useRecap(): {
           chunk: 0,
           chunks: 0,
           message: error instanceof Error ? error.message : String(error),
+          code: null,
         });
       });
   }, []);
@@ -102,7 +114,12 @@ export function useRecap(): {
   const resolvePending = useCallback((decision: AskPendingDecision): void => {
     const recapId = activeRecapId.current;
     if (!recapId) return;
-    setState((previous) => ({ ...previous, status: "running", message: null }));
+    setState((previous) => ({
+      ...previous,
+      status: "running",
+      message: null,
+      code: null,
+    }));
     void window.api.recap.resolvePending(recapId, decision);
   }, []);
 

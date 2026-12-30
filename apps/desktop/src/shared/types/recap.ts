@@ -5,6 +5,7 @@
  * predecessor recap. This module carries only the IPC-facing shapes; the
  * job itself is `../main/ai/recap-session.ts`.
  */
+import type { FreeSessionsRefusal } from "./free-sessions";
 import type { CaptureCutoff } from "./transcription";
 
 /** The renderer's request to start a recap run. */
@@ -30,4 +31,5 @@ export type RecapStreamEvent =
   | { type: "context-incomplete"; pendingSegments: number; reason: string }
   | { type: "done" }
   | { type: "failed"; message: string }
+  | { type: "refused"; code: FreeSessionsRefusal }
   | { type: "cancelled" };

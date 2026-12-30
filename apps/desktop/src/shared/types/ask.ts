@@ -10,6 +10,7 @@
  */
 export type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/provider-port";
 import type { ProviderStreamEvent } from "@invisible-assistant/overlay-core/provider-port";
+import type { FreeSessionsRefusal } from "./free-sessions";
 import type { CaptureCutoff } from "./transcription";
 
 /** The source boundary a person chose for this Ask. It is explicit rather
@@ -72,8 +73,8 @@ export type AskPendingDecision = "wait" | "proceed" | "cancel";
 
 export type AskStreamEvent =
   | ProviderStreamEvent
-  /** N6/D13: the confidential hard stop refused before any provider adapter was ever constructed. */
-  | { type: "refused"; reason: string }
+  /** N6/D13: the confidential hard stop refused before any provider adapter was ever constructed; `code` is set when the free-sessions policy refused. */
+  | { type: "refused"; reason: string; code?: FreeSessionsRefusal }
   /** The 3 s preparation limit expired (or pre-cutoff work was lost): the renderer must answer with `ask.resolvePending`. */
   | { type: "context-incomplete"; pendingSegments: number; reason: string }
   | { type: "cancelled" };

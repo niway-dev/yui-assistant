@@ -363,6 +363,7 @@ describe("registerSessionIpc", () => {
 
     await expect(invoke("session:redigest-failed")).resolves.toEqual({
       sessionIds: [failed.sessionId, pendingWithError.sessionId],
+      refused: [],
     });
     await done;
     expect(finished).toEqual([failed.sessionId, pendingWithError.sessionId]);

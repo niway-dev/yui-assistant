@@ -28,6 +28,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type FreeSessionsView,
   type CaptionPreview,
   type LiveCaptionUpdate,
   type PowerEvent,
@@ -366,6 +367,14 @@ const api: DesktopApi = {
       const handler = (_event: unknown, snapshot: AccountSnapshot): void => listener(snapshot);
       ipcRenderer.on(IPC_CHANNELS.accountChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.accountChanged, handler);
+    },
+  },
+  freeSessions: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.freeSessionsGet),
+    onChanged: (listener: (view: FreeSessionsView) => void) => {
+      const handler = (_event: unknown, view: FreeSessionsView): void => listener(view);
+      ipcRenderer.on(IPC_CHANNELS.freeSessionsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.freeSessionsChanged, handler);
     },
   },
   sessionWindow: {

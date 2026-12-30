@@ -671,10 +671,13 @@ export class SessionManager {
    * and an app quit mid-way leaves the rest exactly as they were, eligible
    * for another click. Each outcome arrives via `onDigestFinished`.
    */
-  async redigestFailedSessions(): Promise<string[]> {
+  async redigestFailedSessions(
+    allow?: (sessionId: string, startedAt: number) => boolean,
+  ): Promise<string[]> {
     const sessions = await listSessions(this.deps.sessionsRoot);
     const queued = sessions
       .filter((summary) => digestAwaitsRetry(summary.digest))
+      .filter((summary) => allow?.(summary.sessionId, summary.startedAt) ?? true)
       .map((summary) => summary.sessionId);
     void this.runQueuedDigestsSequentially(queued);
     return queued;
@@ -715,7 +718,10 @@ export class SessionManager {
    * are (including a complete digest that has its file) are dropped. Returns
    * the queued ids instantly; outcomes arrive via `onDigestFinished`.
    */
-  async resummarize(sessionIds: readonly string[]): Promise<string[]> {
+  async resummarize(
+    sessionIds: readonly string[],
+    allow?: (sessionId: string, startedAt: number) => boolean,
+  ): Promise<string[]> {
     const wanted = new Set(sessionIds.filter((id) => isValidSessionId(id)));
     const sessions = await listSessions(this.deps.sessionsRoot);
     const queued: string[] = [];
@@ -726,7 +732,9 @@ export class SessionManager {
       const missingFile =
         summary.digest.status === "complete" &&
         (await readSessionDigest(this.deps.sessionsRoot, summary.sessionId)) === null;
-      if (needsRetry || missingFile) queued.push(summary.sessionId);
+      if (!needsRetry && !missingFile) continue;
+      if (allow && !allow(summary.sessionId, summary.startedAt)) continue;
+      queued.push(summary.sessionId);
     }
     void this.runQueuedDigestsSequentially(queued);
     return queued;
@@ -757,11 +765,17 @@ export class SessionManager {
    * after that session stopped being current fails instead of landing in no
    * session or in the next one; reads return nothing.
    */
-  bindCurrentSession(): { eventLog: SessionEventLog; getSessionDir: () => string | null } {
+  bindCurrentSession(): {
+    eventLog: SessionEventLog;
+    getSessionDir: () => string | null;
+    session: { sessionId: string; startedAt: number } | null;
+  } {
     const sessionId = this.current?.sessionId ?? null;
+    const startedAt = this.current?.startedAt ?? null;
     const isStillCurrent = (): boolean =>
       sessionId !== null && this.current?.sessionId === sessionId;
     return {
+      session: sessionId !== null && startedAt !== null ? { sessionId, startedAt } : null,
       eventLog: {
         append: async (event: SessionEvent): Promise<void> => {
           if (!isStillCurrent() || sessionId === null) {

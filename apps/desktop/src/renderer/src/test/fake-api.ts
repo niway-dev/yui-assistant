@@ -8,6 +8,13 @@ const SIGNED_OUT_ACCOUNT: AccountSnapshot = {
   canKeepSignIn: true,
 };
 
+const DEFAULT_FREE_SESSIONS: FreeSessionsView = {
+  local: { used: 0, included: 3 },
+  account: null,
+  enforcement: "soft",
+  next: "open",
+};
+
 /** The one pasted code `account.useCode()` of the fake accepts; any other ends as `invalid-code`. */
 export const FAKE_VALID_CODE = "valid-code";
 
@@ -78,6 +85,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type FreeSessionsView,
   type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
@@ -319,6 +327,8 @@ export function installFakeApi(
     };
     /** Seeds `account.get()`. Defaults to signed out. */
     account?: AccountSnapshot;
+    /** Seeds `freeSessions.get()`. Defaults to an empty local pool and an open next state. */
+    freeSessions?: FreeSessionsView;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
@@ -475,6 +485,10 @@ export function installFakeApi(
   accountCalls: string[];
   /** Publishes an `account:changed`-shaped event and stores the snapshot — drive any account state from a test. */
   emitAccountChanged: (snapshot: AccountSnapshot) => void;
+  /** The free-sessions view `freeSessions.get()` answers. */
+  freeSessions: FreeSessionsView;
+  /** Publishes a `free-sessions:changed`-shaped event and stores the view. */
+  emitFreeSessionsChanged: (view: FreeSessionsView) => void;
   /** Every `{ slug, name }` `meetings.rename()` received, in order. */
   renameMeetingCalls: { slug: string; name: string }[];
   /** Every slug `meetings.delete()` received, in order. */
@@ -765,6 +779,11 @@ export function installFakeApi(
     createMeetingCalls: [] as string[],
     account: initial.account ?? SIGNED_OUT_ACCOUNT,
     accountCalls: [] as string[],
+    freeSessions: initial.freeSessions ?? DEFAULT_FREE_SESSIONS,
+    emitFreeSessionsChanged: (view: FreeSessionsView): void => {
+      state.freeSessions = view;
+      for (const listener of freeSessionsListeners) listener(view);
+    },
     renameMeetingCalls: [] as { slug: string; name: string }[],
     deleteMeetingCalls: [] as string[],
     submittedSegments: [] as SubmittedSegment[],
@@ -983,6 +1002,7 @@ export function installFakeApi(
     }
   };
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
+  const freeSessionsListeners = new Set<(view: FreeSessionsView) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
@@ -1647,6 +1667,7 @@ export function installFakeApi(
       getDigest: async (sessionId: string) => initial.sessionDigestBySessionId?.[sessionId] ?? null,
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
+        return {};
       },
       redigestFailed: async () => {
         state.redigestFailedCalls += 1;
@@ -1654,11 +1675,12 @@ export function installFakeApi(
           sessionIds: state.sessionHistory
             .filter((session) => digestAwaitsRetry(session.digest))
             .map((session) => session.sessionId),
+          refused: [],
         };
       },
       resummarize: async (sessionIds: string[]) => {
         state.resummarizeCalls = [...state.resummarizeCalls, sessionIds];
-        return { sessionIds };
+        return { sessionIds, refused: [] };
       },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);
@@ -1841,6 +1863,13 @@ export function installFakeApi(
       onChanged: (listener) => {
         accountChangedListeners.add(listener);
         return () => accountChangedListeners.delete(listener);
+      },
+    },
+    freeSessions: {
+      get: async () => state.freeSessions,
+      onChanged: (listener) => {
+        freeSessionsListeners.add(listener);
+        return () => freeSessionsListeners.delete(listener);
       },
     },
     sessionWindow: {
