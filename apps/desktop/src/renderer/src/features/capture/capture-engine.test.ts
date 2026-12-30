@@ -1641,8 +1641,14 @@ describe("captureEngine — live caption previews", () => {
   const INTERVAL_FRAMES = 30;
   const SILENCE_FRAMES = DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1;
 
+  /** Main's side of the setting: the fake refuses previews while it is off. */
+  const allow = (h: ReturnType<typeof harness>): void => {
+    h.state.settings = { ...h.state.settings, liveCaptions: true };
+  };
+
   async function capturing(on = true) {
     const h = harness();
+    allow(h);
     engine = h.engine;
     engine.setLiveCaptions(on);
     await engine.start(RUN);
@@ -1680,6 +1686,7 @@ describe("captureEngine — live caption previews", () => {
   it("sends nothing again while the open segment has no new audio", async () => {
     let clock = 100_000;
     const h = harness({ now: () => clock });
+    allow(h);
     engine = h.engine;
     engine.setLiveCaptions(true);
     await engine.start(RUN);
@@ -1787,6 +1794,7 @@ describe("captureEngine — live caption previews", () => {
       const h = harness({ now: () => Date.now() }, [
         { channel: "system", sampleRate: SEGMENT_SAMPLE_RATE, pcm16: floatTo16BitPcm(samples) },
       ]);
+      allow(h);
       engine = h.engine;
       engine.setLiveCaptions(true);
 
