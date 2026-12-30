@@ -30,16 +30,16 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## Where it lives
 
-| Part                                      | Path                                                                                                                                            |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`                                           |
-| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                                                               |
-| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                                                                    |
-| Web, API and ops deploys                  | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `deploy-ops.yml`; `.github/scripts/write-secrets-file.mjs`, `check-ops-deploy-config.mjs` |
-| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                                                            |
-| Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                                                              |
-| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/wachiman.md`; every action is pinned to a commit SHA                                          |
-| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                                                               |
+| Part                                      | Path                                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`                                                    |
+| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                                                                        |
+| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                                                                             |
+| Web, API and ops deploys                  | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `deploy-ops.yml`; `.github/scripts/write-secrets-file.mjs`, `check-ops-deploy-config.mjs`          |
+| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                                                                     |
+| PR validation and manual workflows        | `pr-validation.yml` (`pull_request` with fork security gate, and `workflow_dispatch`), `ci-desktop.yml`; `pr-integration.yml` and `pullfrog.yml` removed |
+| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/wachiman.md`; every action is pinned to a commit SHA                                                   |
+| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                                                                        |
 
 ## How it works
 
