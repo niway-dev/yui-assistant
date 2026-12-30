@@ -20,7 +20,8 @@ import {
   type TranscriptionServiceDeps,
 } from "./transcription-service";
 import type { EngineProcessHandle } from "./engine-process";
-import type { LiveDiarizerPort } from "../diarization/live-diarizer";
+import type { SpeakerEmbeddingPort } from "@invisible-assistant/overlay-core/speaker-embedding-port";
+import { LiveDiarizer, type LiveDiarizerPort } from "../diarization/live-diarizer";
 
 /** A port whose every call is a deferred the test resolves or rejects by hand, in order. */
 function controlledPort() {
@@ -1767,26 +1768,44 @@ describe("TranscriptionService live captions", () => {
   });
 
   it("gives a final its speaker while a preview embedding runs and stalls new previews", async () => {
-    const previewVoice = deferred<VoiceId | null>();
-    const finalEmbedding = deferred<Float32Array | null>();
-    let extractionStarted = false;
-    const { diarizer, calls: voiceCalls } = previewDiarizer(() => previewVoice.promise);
-    diarizer.extractForFinal = () => {
-      extractionStarted = true;
-      return finalEmbedding.promise;
-    };
+    const extractionCalls: Array<{
+      pcm16: Int16Array;
+      resolve: (embedding: Float32Array | null) => void;
+    }> = [];
+    const createPort = vi.fn(
+      (): SpeakerEmbeddingPort => ({
+        extract: (pcm16) =>
+          new Promise((resolve) => {
+            extractionCalls.push({ pcm16, resolve });
+          }),
+      }),
+    );
+    const diarizer = new LiveDiarizer({
+      modelPath: "/tmp/campplus.onnx",
+      enabled: () => true,
+      createPort,
+    });
     const h = await ready({ liveDiarizer: diarizer });
+    expect(diarizer.assign("me", new Float32Array([1, 0, 0, 0]), 2_000)).toBe("me:1");
 
     await shown(h, "live words", { endedAt: 11_400 });
-    expect(voiceCalls).toHaveLength(1);
+    expect(extractionCalls).toHaveLength(1);
+    expect(extractionCalls[0]!.pcm16).toHaveLength(12_800); // the preview owns the worker
 
     h.s.submit(final(h.run, "mic", 0));
-    expect(extractionStarted).toBe(true);
-    expect(h.s.submitPreview(preview(h.run, { sequence: 1, endedAt: 11_400 })).accepted).toBe(true);
-    expect(h.calls).toEqual([TAG.mic, TAG.final]);
-    expect(voiceCalls).toHaveLength(1);
+    expect(diarizer.hasWaitingFinal()).toBe(true);
+    expect(extractionCalls).toHaveLength(1); // final waits in the priority slot
+    await expect(
+      diarizer.previewVoiceId("mic", new Uint8Array(25_600), 16_000, 1_400),
+    ).resolves.toBeNull();
+    expect(extractionCalls).toHaveLength(1);
 
-    finalEmbedding.resolve(new Float32Array([1, 0, 0, 0]));
+    // The preview finishes first; the waiting final then gets the worker.
+    extractionCalls[0]!.resolve(new Float32Array([1, 0, 0, 0]));
+    await settle();
+    expect(extractionCalls).toHaveLength(2);
+
+    extractionCalls[1]!.resolve(new Float32Array([1, 0, 0, 0]));
     h.c.resolveNext("final words");
     await settle();
     await settle();
@@ -1795,7 +1814,7 @@ describe("TranscriptionService live captions", () => {
       text: "final words",
       voiceId: "me:1",
     });
-    expect(voiceCalls).toHaveLength(1);
+    expect(createPort).toHaveBeenCalledTimes(1);
     await h.s.stop();
   });
 

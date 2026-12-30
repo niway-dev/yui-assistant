@@ -330,11 +330,12 @@ export class LiveDiarizer implements LiveDiarizerPort {
     sampleRate: number,
     durationMs: number,
     signal?: AbortSignal,
+    maxAudioBytes = this.maxFinalAudioBytes,
   ): Promise<Float32Array | null> {
     if (this.pendingFinals > 0 || this.inFlight !== null || !this.canExtract() || signal?.aborted) {
       return Promise.resolve(null);
     }
-    return this.startJob("preview", pcm16, sampleRate, durationMs, signal);
+    return this.startJob("preview", pcm16, sampleRate, durationMs, signal, maxAudioBytes);
   }
 
   /**
@@ -357,11 +358,17 @@ export class LiveDiarizer implements LiveDiarizerPort {
     const speaker: Speaker = channel === "mic" ? "me" : "them";
     if (this.clusterers[speaker].clusterCount() === 0) return Promise.resolve(null);
     if (sampleRate !== SAMPLE_RATE) return Promise.resolve(null);
-    const cropped = this.cropAudio(pcm16, PREVIEW_CROP_AUDIO_BYTES);
-    if (cropped.byteLength < 2) return Promise.resolve(null);
-    return this.extractForPreview(cropped, sampleRate, durationMs, signal).then((embedding) =>
-      embedding ? this.previewAssign(speaker, embedding, durationMs) : null,
-    );
+    const sessionAtStart = this.sessionId;
+    return this.extractForPreview(
+      pcm16,
+      sampleRate,
+      durationMs,
+      signal,
+      PREVIEW_CROP_AUDIO_BYTES,
+    ).then((embedding) => {
+      if (!embedding || this.sessionId !== sessionAtStart) return null;
+      return this.previewAssign(speaker, embedding, durationMs);
+    });
   }
 
   dispose(): void {
@@ -469,12 +476,13 @@ export class LiveDiarizer implements LiveDiarizerPort {
     sampleRate: number,
     durationMs: number,
     signal?: AbortSignal,
+    maxAudioBytes = this.maxFinalAudioBytes,
   ): Promise<Float32Array | null> {
     if (!this.canExtract() || signal?.aborted) return Promise.resolve(null);
     if (sampleRate !== SAMPLE_RATE || !Number.isFinite(durationMs) || durationMs <= 0) {
       return Promise.resolve(null);
     }
-    const bytes = this.cropAudio(pcm16);
+    const bytes = this.cropAudio(pcm16, maxAudioBytes);
     if (bytes.byteLength < 2) return Promise.resolve(null);
     const job: InFlightJob = { priority };
     this.inFlight = job;

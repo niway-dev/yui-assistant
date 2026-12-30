@@ -292,6 +292,25 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
     await expect(finalPromise).resolves.toEqual(embeddingA);
     expect(busyPort).toHaveBeenCalledTimes(1);
   });
+
+  it("returns null when the session changes while preview audio is extracting", async () => {
+    let resolveExtraction!: (value: Float32Array | null) => void;
+    const createPort = vi.fn(
+      (): SpeakerEmbeddingPort => ({
+        extract: () =>
+          new Promise((resolve) => {
+            resolveExtraction = resolve;
+          }),
+      }),
+    );
+    const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    diarizer.onSessionStarted("s1");
+    expect(diarizer.assign("them", embeddingA, 2_000)).toBe("them:1");
+    const pending = diarizer.previewVoiceId("system", pcm(16_000, 0x01), 16_000, 2_000);
+    diarizer.onSessionStarted("s2");
+    resolveExtraction(embeddingA);
+    await expect(pending).resolves.toBeNull();
+  });
 });
 
 describe("LiveDiarizer session and cluster lifecycle", () => {
