@@ -13,6 +13,7 @@ const DEFAULT_FREE_SESSIONS: FreeSessionsView = {
   account: null,
   enforcement: "soft",
   next: "open",
+  canSignIn: true,
 };
 
 /** The one pasted code `account.useCode()` of the fake accepts; any other ends as `invalid-code`. */
@@ -85,7 +86,9 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type FreeSessionsRefusal,
   type FreeSessionsView,
+  type RefusedSession,
   type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
@@ -329,6 +332,14 @@ export function installFakeApi(
     account?: AccountSnapshot;
     /** Seeds `freeSessions.get()`. Defaults to an empty local pool and an open next state. */
     freeSessions?: FreeSessionsView;
+    /** What `session.generateDigest()` reports as refused by free sessions. */
+    generateDigestRefusal?: FreeSessionsRefusal;
+    /** Refused sessions `session.redigestFailed()` reports without queueing them. */
+    redigestRefused?: RefusedSession[];
+    /** Refused sessions `session.resummarize()` reports without queueing them. */
+    resummarizeRefused?: RefusedSession[];
+    /** What `callRecap.regenerate()` reports as refused by free sessions. */
+    callRecapRegenerateRefusal?: FreeSessionsRefusal;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
@@ -1667,20 +1678,25 @@ export function installFakeApi(
       getDigest: async (sessionId: string) => initial.sessionDigestBySessionId?.[sessionId] ?? null,
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
-        return {};
+        return initial.generateDigestRefusal ? { refused: initial.generateDigestRefusal } : {};
       },
       redigestFailed: async () => {
         state.redigestFailedCalls += 1;
+        const refused = initial.redigestRefused ?? [];
+        const refusedIds = new Set(refused.map((entry) => entry.sessionId));
         return {
           sessionIds: state.sessionHistory
             .filter((session) => digestAwaitsRetry(session.digest))
-            .map((session) => session.sessionId),
-          refused: [],
+            .map((session) => session.sessionId)
+            .filter((id) => !refusedIds.has(id)),
+          refused,
         };
       },
       resummarize: async (sessionIds: string[]) => {
         state.resummarizeCalls = [...state.resummarizeCalls, sessionIds];
-        return { sessionIds, refused: [] };
+        const refused = initial.resummarizeRefused ?? [];
+        const refusedIds = new Set(refused.map((entry) => entry.sessionId));
+        return { sessionIds: sessionIds.filter((id) => !refusedIds.has(id)), refused };
       },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);
@@ -2120,6 +2136,9 @@ export function installFakeApi(
         (state.callRecapFiles[sessionId] ?? []).map((file) => file.version).sort((a, b) => a - b),
       regenerate: async (sessionId: string) => {
         state.callRecapRegenerateCalls = [...state.callRecapRegenerateCalls, sessionId];
+        if (initial.callRecapRegenerateRefusal) {
+          return { started: false, refused: initial.callRecapRegenerateRefusal };
+        }
         const started = initial.callRecapRegenerateStarts ?? true;
         if (started) {
           const current = state.callRecapStates[sessionId] ?? {

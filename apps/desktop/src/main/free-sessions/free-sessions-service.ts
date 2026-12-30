@@ -113,6 +113,7 @@ export class FreeSessionsService implements FreeSessionsGate, TrialClaimPort {
       account,
       enforcement,
       next: this.nextState(localUsed, identity),
+      canSignIn: this.options.canSignIn,
     };
   }
 

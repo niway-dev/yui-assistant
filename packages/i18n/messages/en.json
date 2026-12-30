@@ -222,6 +222,21 @@
     "optionalNote": "Signing in is optional: Yui works without an account. In Local and Own key modes, your calls, transcripts and screenshots never reach Yui’s servers.",
     "cannotKeepSignIn": "Yui can’t keep you signed in on this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   },
+  "freeSessions": {
+    "homeLeftLocal": "{left} of 3 free sessions left",
+    "homeLeftAccount": "{left} of 5 free sessions left on your account",
+    "cardTitle": "You've used your 3 free sessions",
+    "gateBody": "Sign in to get 5 more. Your calls stay on this Mac, and you can still open and export them.",
+    "signInAction": "Sign in and get 5 more",
+    "notNow": "Not now",
+    "close": "Close",
+    "notice": "You've used your 8 free sessions. Yui stays free until licenses open, and we'll tell you before that changes.",
+    "trialExhausted": "You've used your 8 free sessions.",
+    "settingsTitle": "Free sessions",
+    "settingsLocalCount": "This Mac: {used} of {included} free sessions used",
+    "settingsAccountCount": "Account: {used} of {included} free sessions used",
+    "whatCounts": "A session counts when Yui gives you its first answer. Transcription never counts."
+  },
   "models": {
     "title": "Transcription model",
     "hint": "Downloaded once and kept on this machine.",

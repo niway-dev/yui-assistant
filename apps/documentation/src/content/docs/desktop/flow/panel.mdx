@@ -300,15 +300,22 @@ Ask choice; a confidential profile forces local. Effort `medium` (from the regis
 
 `runAsk` (every action, Explain included, before the pending-speech wait) and
 `runRecap` check the free-sessions policy first (ADR-0095). A refused Ask or
-Explain never reaches a provider: the person sees the existing refused outcome
-row (`Not sent: …`) or explanation failure, and main records the refused row
-with its `code` (`sign-in-required` or `trial-exhausted`). A refused Recap
-yields `{ type: "refused", code }`, appends nothing and the Recap button stops
-running (no dedicated notice yet). Only a delivered result counts: a saved
-answer, an Explain `done` with text, or a saved `recap` event charges the
-session; error, timeout, empty, cancelled and interrupted attempts charge
-nothing. Counts, the sign-in gate and the notice are not built yet; History's
-refusal results are not shown in the UI yet either.
+Explain never reaches a provider: main records the refused row with its `code`
+(`sign-in-required` or `trial-exhausted`), and the row or the explanation slot
+shows the localized refusal and action chosen by `code` — never by matching
+text. On `sign-in-required` the panel window's `FreeSessionsGate` opens over
+it: title "You've used your 3 free sessions", body "Sign in to get 5 more.
+Your calls stay on this Mac, and you can still open and export them.", the
+reused `SignInPanel` ("Sign in and get 5 more") and "Not now". It closes itself
+when the account becomes signed in and never resends the refused question. The
+inline refusal reads the title and that body with the sign-in button; once
+signed in, an earlier refused row keeps only the title. On
+`trial-exhausted` the refusal carries "See plans on askyui.app" (`upgrade-cloud`)
+instead. A refused Recap yields `{ type: "refused", code }`, appends nothing,
+shows the same refusal under the composer, and the Recap button stops running.
+Only a delivered result counts: a saved answer, an Explain `done` with text, or
+a saved `recap` event charges the session; error, timeout, empty, cancelled and
+interrupted attempts charge nothing. See [Free sessions](/features/free-sessions/).
 
 ## Ask Yui tab
 

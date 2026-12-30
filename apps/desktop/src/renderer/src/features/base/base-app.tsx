@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { type MessageKey, useTranslations } from "@invisible-assistant/i18n";
 import { TrialEndDialog } from "@renderer/features/account/trial-end-dialog";
+import { FreeSessionsGate } from "@renderer/features/free-sessions/free-sessions-gate";
+import { FreeSessionsNotice } from "@renderer/features/free-sessions/free-sessions-notice";
 import { HistoryPage } from "@renderer/features/history/history-page";
 import { useSessionHistory } from "@renderer/features/history/use-session-history";
 import { HomePage } from "@renderer/features/home/home-page";
@@ -138,6 +140,8 @@ export function BaseApp({ onReplayOnboarding }: BaseAppProps) {
         onSwitchLocal={() => openSettings("localModel")}
         onUseOwnKey={() => openSettings("geminiKey")}
       />
+      <FreeSessionsNotice />
+      <FreeSessionsGate />
     </div>
   );
 }

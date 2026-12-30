@@ -228,6 +228,7 @@ describe("free sessions — desktop main with the real account adapter", () => {
       account: { used: 0, included: 5 },
       enforcement: "soft",
       next: "open",
+      canSignIn: true,
     });
 
     for (let i = 4; i <= 8; i++) {
@@ -247,6 +248,7 @@ describe("free sessions — desktop main with the real account adapter", () => {
       account: { used: 5, included: 5 },
       enforcement: "soft",
       next: "soft-exhausted",
+      canSignIn: true,
     });
 
     // Soft: the 9th still answers, charges nothing, and the notice state stays.

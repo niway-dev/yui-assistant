@@ -25,6 +25,8 @@ export interface FreeSessionsView {
   account: FreeSessionsCount | null;
   enforcement: TrialEnforcement;
   next: FreeSessionsNext;
+  /** `false` for a build with no web origin: it cannot sign in, so the renderer shows no counts, card or gate. */
+  canSignIn: boolean;
 }
 
 /**

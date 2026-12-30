@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslations, type MessageKey } from "@invisible-assistant/i18n";
 import type { AccountEntitlements, AccountPlan, AccountSnapshot, AccountUser } from "@shared/types";
+import { FreeSessionsSettings } from "@renderer/features/free-sessions/free-sessions-settings";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
 import { Button } from "@renderer/ui/button";
 import {
@@ -54,6 +55,7 @@ export function AccountSettings() {
       ) : (
         <SignedOut snapshot={snapshot} />
       )}
+      <FreeSessionsSettings />
       {!snapshot.canKeepSignIn && (
         <p className={styles.warning} role="note" data-testid="account-cannot-keep-sign-in">
           {t("account.cannotKeepSignIn")}

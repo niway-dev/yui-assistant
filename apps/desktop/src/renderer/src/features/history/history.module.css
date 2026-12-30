@@ -11,6 +11,14 @@
   min-height: 0;
 }
 
+.freeSessionsRefusal {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--ov-card);
+}
+
 .groups {
   display: flex;
   flex-direction: column;

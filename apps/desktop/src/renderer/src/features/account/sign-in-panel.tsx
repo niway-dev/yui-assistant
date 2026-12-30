@@ -30,6 +30,10 @@ const FAILURE_TEXT = {
 export interface SignInPanelProps {
   /** Only the signed-out family of states is drawn; a signed-in snapshot renders nothing. */
   snapshot: AccountSnapshot;
+  /** Overrides the idle primary button's label where a surrounding card names the action. */
+  actionLabel?: string;
+  /** Hides the idle heading and note where a surrounding card already carries them. */
+  hideIntro?: boolean;
 }
 
 /**
@@ -40,7 +44,7 @@ export interface SignInPanelProps {
  * shows a password or a card field, and the renderer never sees or decodes the
  * session token: a pasted code goes to main as typed.
  */
-export function SignInPanel({ snapshot }: SignInPanelProps) {
+export function SignInPanel({ snapshot, actionLabel, hideIntro = false }: SignInPanelProps) {
   const t = useTranslations();
   const [actionFailed, setActionFailed] = useState(false);
   const { state } = snapshot;
@@ -106,14 +110,14 @@ export function SignInPanel({ snapshot }: SignInPanelProps) {
     } else {
       content = (
         <>
-          <h2 className={styles.title}>{t("onboarding.cloudSignIn")}</h2>
+          {!hideIntro && <h2 className={styles.title}>{t("onboarding.cloudSignIn")}</h2>}
           <div className={styles.actions}>
             <Button type="button" variant="primary" onClick={startSignIn}>
               <ExternalLink size={14} aria-hidden="true" />
-              {t("welcome.continueInBrowser")}
+              {actionLabel ?? t("welcome.continueInBrowser")}
             </Button>
           </div>
-          <p className={styles.note}>{t("welcome.signInNote")}</p>
+          {!hideIntro && <p className={styles.note}>{t("welcome.signInNote")}</p>}
         </>
       );
     }

@@ -2,9 +2,11 @@ import { memo } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { AskOutcomePhase } from "@invisible-assistant/overlay-core/session-context";
 import type { AskThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { FreeSessionsRefusal } from "@renderer/features/free-sessions/free-sessions-refusal";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import type { AskPendingDecision } from "@shared/types/ask";
+import type { FreeSessionsRefusal as FreeSessionsRefusalCode } from "@shared/types";
 import { AnswerMarkdown } from "./answer-markdown";
 import { askRowLabelKey } from "./ask-row-label";
 import { ExplanationBlock } from "./explanation-block";
@@ -57,6 +59,8 @@ interface AskBubbleProps {
    * not meant for this slot).
    */
   explanationFailedMessage?: string | null;
+  /** The free-sessions code of a refused explanation, so the row picks its copy and sign-in action by code. */
+  explanationFailedCode?: FreeSessionsRefusalCode | null;
   /**
    * Ends this row's own in-flight ask — only ever passed for the composer's
    * synthesized pending row (`thread-tab.tsx`), never for a durable one.
@@ -99,6 +103,7 @@ function AskBubbleImpl({
   pendingExplanation,
   explanationFailed,
   explanationFailedMessage,
+  explanationFailedCode = null,
   onCancel,
   onResolvePending,
   searching,
@@ -154,14 +159,18 @@ function AskBubbleImpl({
         // answer (composer cleanup plan, PR 1, decision 4: human message on
         // the row, technical detail in the JSONL log only).
         <div className={styles.outcome} data-testid="ask-outcome">
-          <p className={`${styles.pending} ${styles.faceRow}`}>
-            <YuiFace state="failed" size={20} />
-            {row.outcome!.kind === "refused"
-              ? t("thread.outcomeRefused", { reason: row.outcome!.message ?? "" })
-              : row.outcome!.kind === "cancelled"
-                ? t("thread.outcomeCancelled")
-                : t("thread.outcomeError")}
-          </p>
+          {row.outcome!.kind === "refused" && row.outcome!.code ? (
+            <FreeSessionsRefusal code={row.outcome!.code} />
+          ) : (
+            <p className={`${styles.pending} ${styles.faceRow}`}>
+              <YuiFace state="failed" size={20} />
+              {row.outcome!.kind === "refused"
+                ? t("thread.outcomeRefused", { reason: row.outcome!.message ?? "" })
+                : row.outcome!.kind === "cancelled"
+                  ? t("thread.outcomeCancelled")
+                  : t("thread.outcomeError")}
+            </p>
+          )}
           <p className={styles.outcomeStage}>{t(OUTCOME_STAGE_KEY[row.outcome!.phase])}</p>
         </div>
       ) : isCompleted ? (
@@ -249,9 +258,13 @@ function AskBubbleImpl({
             {row.explanation ? (
               <ExplanationBlock text={row.explanation.text} />
             ) : explanationFailed ? (
-              <p className={styles.pending}>
-                {explanationFailedMessage || t("thread.explainUnavailable")}
-              </p>
+              explanationFailedCode ? (
+                <FreeSessionsRefusal code={explanationFailedCode} />
+              ) : (
+                <p className={styles.pending}>
+                  {explanationFailedMessage || t("thread.explainUnavailable")}
+                </p>
+              )
             ) : pendingExplanation ? (
               <ExplanationBlock text={pendingExplanation} />
             ) : (
@@ -307,6 +320,7 @@ function areEqual(prev: AskBubbleProps, next: AskBubbleProps): boolean {
     prev.pendingExplanation === next.pendingExplanation &&
     prev.explanationFailed === next.explanationFailed &&
     prev.explanationFailedMessage === next.explanationFailedMessage &&
+    prev.explanationFailedCode === next.explanationFailedCode &&
     prev.onCancel === next.onCancel &&
     prev.onResolvePending === next.onResolvePending &&
     prev.searching === next.searching &&

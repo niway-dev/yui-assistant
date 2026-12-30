@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
+import { FreeSessionsGate } from "@renderer/features/free-sessions/free-sessions-gate";
 import { useSessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { useSession } from "@renderer/features/session/session-context";
 import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
@@ -77,6 +78,7 @@ export function PanelSurface() {
           if (sessionId) void window.api.checklist.add(sessionId, text);
         }}
       />
+      <FreeSessionsGate />
     </section>
   );
 }

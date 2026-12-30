@@ -24,6 +24,7 @@ const VIEW: FreeSessionsView = {
   account: { used: 2, included: 5 },
   enforcement: "soft",
   next: "open",
+  canSignIn: true,
 };
 
 let sent: Array<{ window: number; channel: string; payload: unknown }>;
