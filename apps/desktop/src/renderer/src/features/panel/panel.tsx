@@ -31,6 +31,7 @@ import {
   type SessionEvent,
 } from "@shared/types";
 import { ScriptTab } from "@renderer/features/script/script-tab";
+import { useSessionSpeakers } from "@renderer/features/thread/use-session-speakers";
 import { AnswersTab } from "./answers-tab";
 import styles from "./panel.module.css";
 import { RecapsTab } from "./recaps-tab";
@@ -80,6 +81,10 @@ export interface PanelProps {
   scripts: ScriptDto[] | undefined;
   /** The running session, so the Script tab opens each new one on the last-used script. */
   sessionId: string | null;
+  /** The session's Profile slug, for speaker rename suggestions (ADR-0096). */
+  profileSlug?: string | null;
+  /** The session's Thread slug, when it has one, for rename suggestions. */
+  meetingSlug?: string | null;
   onToggleChecklistItem(itemId: string): void;
   onAddChecklistItem(text: string): void;
 }
@@ -107,6 +112,16 @@ export interface PanelProps {
 export function Panel(props: PanelProps) {
   const t = useTranslations();
   const { captureVisible } = useCaptureVisibility();
+  const {
+    speakers,
+    suggestions: speakerSuggestions,
+    rename: onRenameSpeaker,
+  } = useSessionSpeakers(
+    props.sessionId,
+    props.profileSlug
+      ? { profileSlug: props.profileSlug, meetingSlug: props.meetingSlug ?? null }
+      : null,
+  );
   // The in-flight exchange, owned here so the thread can render it and the
   // composer stays a fixed height. `t` is stamped once, when the ask starts:
   // re-reading the clock on every streamed token would change the row's key
@@ -330,6 +345,9 @@ export function Panel(props: PanelProps) {
             events={props.events}
             sessionId={props.sessionId}
             sessionStartedAt={props.sessionStartedAt}
+            speakers={speakers}
+            onRenameSpeaker={onRenameSpeaker}
+            speakerSuggestions={speakerSuggestions}
             pendingAsk={pendingAsk}
             onExplain={(id) => explainRequestRef.current?.(id)}
             pendingExplanation={

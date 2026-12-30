@@ -8,6 +8,7 @@ import {
 } from "@invisible-assistant/overlay-core/digest";
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import {
   sessionParts,
@@ -29,6 +30,7 @@ import {
   type SessionMetadata,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
+import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
 import {
   continueRefusal,
   digestAwaitsRetry,
@@ -350,6 +352,7 @@ type RunDigestFn = (
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
     signal?: AbortSignal;
+    loadSpeakers?: (sessionId: string) => Promise<SessionSpeakers | null>;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -492,7 +495,10 @@ export class SessionManager {
     if (!this.current) return null;
     const sessionId = this.current.sessionId;
     this.current = null;
-    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now(), endReason);
+    const speakers = await readSessionSpeakersAtDir(
+      sessionDir(this.deps.sessionsRoot, sessionId),
+    ).catch(() => null);
+    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now(), endReason, speakers);
     // Fast local I/O like the close itself; a failure here costs the recap, never the close.
     await this.deps.callRecap?.markPendingAtClose(sessionId).catch(() => {});
     void this.runDigestDetached(sessionId);
@@ -554,6 +560,8 @@ export class SessionManager {
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
         signal: controller.signal,
+        loadSpeakers: (id) =>
+          readSessionSpeakersAtDir(sessionDir(this.deps.sessionsRoot, id)).catch(() => null),
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
     } finally {

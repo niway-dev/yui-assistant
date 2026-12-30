@@ -1,0 +1,93 @@
+/*
+ * In-DOM rename popover for one speaker voice (ADR-0096, ADR-0073): a small
+ * panel drawn inside the window that owns it, never a native prompt, so it
+ * stays under the panel's capture protection.
+ */
+.popover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(17rem, 100%);
+  margin-top: 0.25rem;
+  padding: 0.625rem;
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-card);
+  background: var(--ov-shell-menu);
+  color: var(--ov-t1);
+  box-shadow: var(--ov-shadow);
+}
+
+.title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ov-t1);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.input {
+  width: 100%;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
+  color: var(--ov-t1);
+  padding: 0.375rem 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  caret-color: var(--ov-accent);
+}
+
+.input:focus-visible {
+  border-color: var(--ov-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.suggestionsHeading {
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ov-t3);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.pill {
+  border: 1px solid var(--ov-border);
+  border-radius: var(--radius-pill);
+  background: var(--ov-quiet);
+  color: var(--ov-t1);
+  padding: 0.125rem 0.5rem;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: var(--ov-hover);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.reset {
+  margin-right: auto;
+}

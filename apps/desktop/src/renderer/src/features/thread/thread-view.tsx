@@ -15,7 +15,7 @@ import {
   type ThreadRow,
 } from "@invisible-assistant/overlay-core/thread-view";
 import type { AskPendingDecision } from "@shared/types/ask";
-import type { FreeSessionsRefusal } from "@shared/types";
+import type { FreeSessionsRefusal, SessionSpeakers, VoiceId } from "@shared/types";
 import { AskBubble } from "./ask-bubble";
 import { ChecklistNotice } from "./checklist-notice";
 import { GapNotice } from "./gap-notice";
@@ -87,6 +87,12 @@ export interface ThreadViewProps {
   tail?: ReactNode;
   /** Changes whenever `tail` does, so a growing tail stays in view like a new row. */
   tailKey?: string;
+  /** Per-call speaker labels/merges (`speakers.json`, ADR-0096), passed to the projection. */
+  speakers?: SessionSpeakers | null;
+  /** Saves a speaker name; absent in read-only views such as History. */
+  onRenameSpeaker?: (voiceId: VoiceId, name: string | null) => void;
+  /** Recent names from the same Thread and Profile, for rename suggestion pills. */
+  speakerSuggestions?: readonly string[];
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -127,6 +133,9 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     pendingRowControls,
     tail,
     tailKey,
+    speakers,
+    onRenameSpeaker,
+    speakerSuggestions,
   },
   ref,
 ) {
@@ -137,7 +146,10 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
   // value-based memo every leaf bubble relies on. A string prop goes through
   // that memo like any other field (`thread-view.performance.test.tsx`).
   const locale = useLocale();
-  const rows = useMemo(() => projectThread(events, options), [events, options]);
+  const rows = useMemo(
+    () => projectThread(events, speakers !== undefined ? { ...options, speakers } : options),
+    [events, options, speakers],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const [focusedAskKey, setFocusedAskKey] = useState<string | null>(null);
 
@@ -255,6 +267,8 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
                   ? pendingRowControls
                   : undefined
               }
+              onRenameSpeaker={onRenameSpeaker}
+              speakerSuggestions={speakerSuggestions}
             />
           ))}
       {tail}
@@ -272,6 +286,8 @@ function ThreadRowView({
   explanationFailedMessage,
   explanationFailedCode,
   pendingRowControls,
+  onRenameSpeaker,
+  speakerSuggestions,
 }: {
   row: ThreadRow;
   locale: string;
@@ -289,10 +305,19 @@ function ThreadRowView({
     /** A settled answer whose durable row could not be written. */
     unsaved?: boolean;
   };
+  onRenameSpeaker?: (voiceId: VoiceId, name: string | null) => void;
+  speakerSuggestions?: readonly string[];
 }) {
   switch (row.kind) {
     case "speech":
-      return <SpeechBubble row={row} locale={locale} />;
+      return (
+        <SpeechBubble
+          row={row}
+          locale={locale}
+          onRenameSpeaker={onRenameSpeaker}
+          speakerSuggestions={speakerSuggestions}
+        />
+      );
     case "screen":
       return <ScreenshotThumbnail row={row} locale={locale} />;
     case "ask":

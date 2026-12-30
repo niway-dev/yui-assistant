@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,9 +7,12 @@ import {
   type DigestRunOutcome,
 } from "@invisible-assistant/overlay-core/digest";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
+import { emptySessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import {
   listSessions,
   readSessionMetadata,
+  readTranscript,
+  sessionDir,
   sessionKindOf,
   updateSessionMetadata,
   writeSessionDigest,
@@ -593,6 +596,41 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
 
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
     expect(metadata?.endedAt).toBeTypeOf("number");
+  });
+
+  it("closeSession writes resolved speaker labels into transcript.md and passes speakers to the digest (ADR-0096)", async () => {
+    const captured: {
+      loadSpeakers?: (sessionId: string) => Promise<unknown>;
+    } = {};
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (_sessionId, deps) => {
+        captured.loadSpeakers = deps.loadSpeakers;
+        return { kind: "complete", summary: "x" } satisfies DigestRunOutcome;
+      },
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.eventLog.append({
+      t: 1,
+      kind: "speech",
+      speaker: "them",
+      text: "hi",
+      voiceId: "them:1",
+    });
+    const speakers = { ...emptySessionSpeakers(), labels: { "them:1": { name: "Ana" } } };
+    await writeFile(
+      join(sessionDir(sessionsRoot, sessionId), "speakers.json"),
+      JSON.stringify(speakers),
+    );
+
+    await manager.closeSession();
+
+    await vi.waitFor(() => expect(captured.loadSpeakers).toBeDefined());
+    expect(await readTranscript(sessionsRoot, sessionId)).toContain("**Ana**");
+    expect(await captured.loadSpeakers!(sessionId)).toEqual(speakers);
   });
 
   it("startSession stores the given settings and getCurrentSession returns them with startedAt", async () => {

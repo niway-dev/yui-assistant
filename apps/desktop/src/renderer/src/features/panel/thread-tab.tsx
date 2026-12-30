@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import type { PendingAsk } from "@renderer/features/ask/ask-panel";
 import { useLiveCaptions } from "@renderer/features/transcription/use-live-captions";
@@ -6,7 +7,14 @@ import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { LiveCaptionBubble } from "@renderer/features/thread/live-caption-bubble";
 import { ThreadView } from "@renderer/features/thread/thread-view";
 import type { AskPendingDecision } from "@shared/types/ask";
-import type { CaptureChannel, FreeSessionsRefusal, SessionEvent } from "@shared/types";
+import {
+  resolveSessionSpeakers,
+  type CaptureChannel,
+  type FreeSessionsRefusal,
+  type SessionEvent,
+  type SessionSpeakers,
+  type VoiceId,
+} from "@shared/types";
 import styles from "./panel.module.css";
 
 /**
@@ -45,6 +53,9 @@ export function ThreadTab({
   failedExplainCode,
   onCancelPending,
   onResolvePending,
+  speakers,
+  onRenameSpeaker,
+  speakerSuggestions,
 }: {
   events: readonly SessionEvent[];
   /** The running session: captions of any other are ignored. */
@@ -76,9 +87,19 @@ export function ThreadTab({
   onCancelPending?: () => void;
   /** Answers the pending row's own pending-speech decision — forwarded alongside `onCancelPending`. */
   onResolvePending?: (decision: AskPendingDecision) => void;
+  /** Per-call speaker sidecar (ADR-0096), forwarded to the thread and live captions. */
+  speakers?: SessionSpeakers | null;
+  /** Saves a speaker name from the live thread. */
+  onRenameSpeaker?: (voiceId: VoiceId, name: string | null) => void;
+  /** Recent names from the same Thread and Profile, for rename suggestion pills. */
+  speakerSuggestions?: readonly string[];
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const resolved = useMemo(
+    () => resolveSessionSpeakers(events, speakers ?? null),
+    [events, speakers],
+  );
   // Main removes a caption only after the event replacing it is appended, but
   // the two arrive as separate messages: a caption whose turn is already in
   // `events` is dropped here, so the sentence is never on screen twice. Both
@@ -108,6 +129,11 @@ export function ThreadTab({
                   key={caption.channel}
                   channel={caption.channel}
                   text={caption.text}
+                  resolvedSpeaker={
+                    caption.voiceId
+                      ? resolved.resolveVoice(SPEAKER[caption.channel], caption.voiceId)
+                      : null
+                  }
                 />
               ))
             : undefined
@@ -129,6 +155,9 @@ export function ThreadTab({
             : events
         }
         className={styles.threadScroll}
+        speakers={speakers ?? null}
+        onRenameSpeaker={onRenameSpeaker}
+        speakerSuggestions={speakerSuggestions}
         onExplain={onExplain}
         pendingExplanation={pendingExplanation}
         failedExplainParentAskId={failedExplainParentAskId}

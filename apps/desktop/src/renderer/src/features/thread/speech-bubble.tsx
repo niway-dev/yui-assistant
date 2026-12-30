@@ -1,8 +1,10 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import type { SpeechThreadRow } from "@invisible-assistant/overlay-core/thread-view";
+import { formatSpeakerTextLabel, type VoiceId } from "@shared/types";
 import { rowKey } from "./row-key";
 import { RowMeta } from "./row-meta";
+import { SpeakerLabelPopover } from "./speaker-label-popover";
 import styles from "./speech-bubble.module.css";
 import { useRenderCount } from "./use-render-count";
 
@@ -15,6 +17,10 @@ interface SpeechBubbleProps {
    * field, and the thread reads it once for every bubble (`thread-view.tsx`).
    */
   locale: string;
+  /** Saves a per-call speaker name (ADR-0096); absent in read-only views. */
+  onRenameSpeaker?: (voiceId: VoiceId, name: string | null) => void;
+  /** Recent names from the same Thread and Profile, for rename pills. */
+  speakerSuggestions?: readonly string[];
 }
 
 /**
@@ -31,10 +37,29 @@ interface SpeechBubbleProps {
  * speaker on its own while scrolling, without relying on the colour of the
  * bar. The time is the block's start, not the moment of everything inside it;
  * a citation that needs the precise moment points at the event, not the row.
+ *
+ * A resolved voice (ADR-0096) replaces the plain channel label with its name
+ * or `Speaker N`, with a colour dot; when rename is available the label opens
+ * the inline in-DOM popover beside this bubble.
  */
-function SpeechBubbleImpl({ row, locale }: SpeechBubbleProps) {
+function SpeechBubbleImpl({ row, locale, onRenameSpeaker, speakerSuggestions }: SpeechBubbleProps) {
   const t = useTranslations();
   const renderCount = useRenderCount();
+  const [renameOpen, setRenameOpen] = useState(false);
+  const voice = row.resolvedSpeaker;
+  const channelLabel = row.speaker === "me" ? t("thread.speakerMe") : t("thread.speakerThem");
+  const label = voice
+    ? formatSpeakerTextLabel(voice, {
+        me: t("thread.speakerMe"),
+        them: t("thread.speakerThem"),
+        numbered: (number) => t("speakers.numbered", { number }),
+      })
+    : channelLabel;
+  const distinctVoice =
+    voice !== undefined &&
+    voice.voiceId !== null &&
+    (voice.customName !== null || voice.speakerNumber !== null);
+  const voiceId = typeof row.voiceId === "string" ? row.voiceId : null;
 
   return (
     <div
@@ -44,11 +69,33 @@ function SpeechBubbleImpl({ row, locale }: SpeechBubbleProps) {
       data-render-count={renderCount}
     >
       <RowMeta
-        label={row.speaker === "me" ? t("thread.speakerMe") : t("thread.speakerThem")}
+        label={label}
         author={row.speaker}
         at={row.startedAt}
         locale={locale}
+        colorIndex={
+          voice !== undefined &&
+          voice.voiceId !== null &&
+          (voice.customName !== null || voice.speakerNumber !== null)
+            ? voice.colorIndex
+            : undefined
+        }
+        channelPrefix={distinctVoice && voice.speakerNumber !== null ? channelLabel : undefined}
+        onLabelClick={
+          voiceId !== null && onRenameSpeaker !== undefined
+            ? () => setRenameOpen((open) => !open)
+            : undefined
+        }
       />
+      {voiceId !== null && onRenameSpeaker !== undefined && renameOpen && (
+        <SpeakerLabelPopover
+          voiceId={voiceId}
+          currentName={voice?.customName ?? null}
+          suggestions={speakerSuggestions ?? []}
+          onRename={(name) => onRenameSpeaker(voiceId, name)}
+          onClose={() => setRenameOpen(false)}
+        />
+      )}
       <p className={styles.text}>{row.text}</p>
       {row.echo && (
         <span className={styles.echoNotice} role="note">
@@ -66,7 +113,13 @@ function areEqual(prev: SpeechBubbleProps, next: SpeechBubbleProps): boolean {
     prev.row.text === next.row.text &&
     prev.row.startedAt === next.row.startedAt &&
     prev.row.endedAt === next.row.endedAt &&
-    Boolean(prev.row.echo) === Boolean(next.row.echo)
+    Boolean(prev.row.echo) === Boolean(next.row.echo) &&
+    prev.row.voiceId === next.row.voiceId &&
+    prev.row.resolvedSpeaker?.customName === next.row.resolvedSpeaker?.customName &&
+    prev.row.resolvedSpeaker?.speakerNumber === next.row.resolvedSpeaker?.speakerNumber &&
+    prev.row.resolvedSpeaker?.colorIndex === next.row.resolvedSpeaker?.colorIndex &&
+    Boolean(prev.onRenameSpeaker) === Boolean(next.onRenameSpeaker) &&
+    prev.speakerSuggestions === next.speakerSuggestions
   );
 }
 

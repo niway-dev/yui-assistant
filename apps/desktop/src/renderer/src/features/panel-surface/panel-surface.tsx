@@ -71,6 +71,8 @@ export function PanelSurface() {
         profileName={summary?.name ?? null}
         scripts={scripts}
         sessionId={sessionId}
+        profileSlug={currentSession?.profileSlug}
+        meetingSlug={null}
         onToggleChecklistItem={(itemId) => {
           if (sessionId) void window.api.checklist.toggle(sessionId, itemId);
         }}
