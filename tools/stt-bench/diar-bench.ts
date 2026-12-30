@@ -89,7 +89,8 @@ function assignedSpeaker(predicted: string | null | undefined): predicted is str
 /**
  * Maximizes the number of segments whose predicted cluster is matched one-to-one
  * to its true speaker, returning matched / total. Exact branch-and-bound up to
- * 12 distinct true speakers; greedy edge selection above 12. Empty returns `1`.
+ * 12 distinct true and predicted speakers; greedy edge selection above 12 on
+ * either side. Empty returns `1`.
  */
 export function optimalPermutationAccuracy(pairs: readonly SpeakerPair[]): number {
   if (pairs.length === 0) return 1;
@@ -97,7 +98,7 @@ export function optimalPermutationAccuracy(pairs: readonly SpeakerPair[]): numbe
   const predictedSpeakers: string[] = [];
   const trueIndex = new Map<string, number>();
   const predictedIndex = new Map<string, number>();
-  const counts: number[][] = [];
+  const entries: Array<{ trueIndex: number; predictedIndex: number | null }> = [];
 
   for (const pair of pairs) {
     let ti = trueIndex.get(pair.trueSpeaker);
@@ -105,32 +106,45 @@ export function optimalPermutationAccuracy(pairs: readonly SpeakerPair[]): numbe
       ti = trueSpeakers.length;
       trueIndex.set(pair.trueSpeaker, ti);
       trueSpeakers.push(pair.trueSpeaker);
-      counts.push([]);
     }
-    if (!assignedSpeaker(pair.predictedSpeaker)) continue;
-    let pi = predictedIndex.get(pair.predictedSpeaker);
-    if (pi === undefined) {
-      pi = predictedSpeakers.length;
-      predictedIndex.set(pair.predictedSpeaker, pi);
-      predictedSpeakers.push(pair.predictedSpeaker);
+    let pi: number | null = null;
+    if (assignedSpeaker(pair.predictedSpeaker)) {
+      const existing = predictedIndex.get(pair.predictedSpeaker);
+      if (existing === undefined) {
+        pi = predictedSpeakers.length;
+        predictedIndex.set(pair.predictedSpeaker, pi);
+        predictedSpeakers.push(pair.predictedSpeaker);
+      } else {
+        pi = existing;
+      }
     }
-    counts[ti]![pi] = (counts[ti]![pi] ?? 0) + 1;
+    entries.push({ trueIndex: ti, predictedIndex: pi });
   }
 
   const trueCount = trueSpeakers.length;
   const predictedCount = predictedSpeakers.length;
   if (predictedCount === 0) return 0;
 
+  const counts = Array.from({ length: trueCount }, () =>
+    Array.from({ length: predictedCount }, () => 0),
+  );
+  for (const entry of entries) {
+    if (entry.predictedIndex !== null) {
+      counts[entry.trueIndex]![entry.predictedIndex] =
+        counts[entry.trueIndex]![entry.predictedIndex]! + 1;
+    }
+  }
+
   let matched = 0;
-  if (trueCount <= 12) {
+  if (Math.max(trueCount, predictedCount) <= 12) {
     // Order true speakers by their most-used cluster so a strong solution is
     // found early and the remaining-row upper bound prunes the rest.
     const rows = Array.from({ length: trueCount }, (_, i) => i).sort((a, b) => {
-      const maxA = Math.max(0, ...(counts[a] ?? []));
-      const maxB = Math.max(0, ...(counts[b] ?? []));
+      const maxA = Math.max(0, ...counts[a]!);
+      const maxB = Math.max(0, ...counts[b]!);
       return maxB - maxA;
     });
-    const rowMax = rows.map((row) => Math.max(0, ...(counts[row] ?? [])));
+    const rowMax = rows.map((row) => Math.max(0, ...counts[row]!));
     const suffixMax = Array.from({ length: trueCount + 1 }, () => 0);
     for (let i = trueCount - 1; i >= 0; i -= 1) {
       suffixMax[i] = suffixMax[i + 1]! + rowMax[i]!;
@@ -145,7 +159,7 @@ export function optimalPermutationAccuracy(pairs: readonly SpeakerPair[]): numbe
       }
       const row = rows[position]!;
       for (let p = 0; p < predictedCount; p += 1) {
-        const weight = counts[row]![p] ?? 0;
+        const weight = counts[row]![p]!;
         if (used[p] || weight === 0) continue;
         used[p] = true;
         search(position + 1, current + weight);
@@ -159,7 +173,7 @@ export function optimalPermutationAccuracy(pairs: readonly SpeakerPair[]): numbe
     const edges: Array<{ row: number; col: number; weight: number }> = [];
     for (let r = 0; r < trueCount; r += 1) {
       for (let c = 0; c < predictedCount; c += 1) {
-        const weight = counts[r]![c] ?? 0;
+        const weight = counts[r]![c]!;
         if (weight > 0) edges.push({ row: r, col: c, weight });
       }
     }
@@ -191,6 +205,22 @@ function percentileNearestRank(sorted: readonly number[], fraction: number): num
   return sorted[Math.min(sorted.length - 1, rank - 1)]!;
 }
 
+function latencyPercentiles(latencies: readonly (number | null | undefined)[]): {
+  p50LatencyMs: number | null;
+  p95LatencyMs: number | null;
+} {
+  const valid = latencies
+    .filter(
+      (latency): latency is number =>
+        typeof latency === "number" && Number.isFinite(latency) && latency >= 0,
+    )
+    .sort((a, b) => a - b);
+  return {
+    p50LatencyMs: valid.length > 0 ? percentileNearestRank(valid, 0.5) : null,
+    p95LatencyMs: valid.length > 0 ? percentileNearestRank(valid, 0.95) : null,
+  };
+}
+
 export function scoreChannelDiarization(
   truth: readonly TruthSegment[],
   predicted: readonly PredictedSegment[],
@@ -218,14 +248,12 @@ export function scoreChannelDiarization(
       latencies.push(latency);
     }
   }
-  latencies.sort((a, b) => a - b);
   return {
     segments: truth.length,
     accuracy: optimalPermutationAccuracy(pairs),
     trueSpeakerCount: trueSpeakers.size,
     predictedSpeakerCount: predictedSpeakers.size,
-    p50LatencyMs: latencies.length > 0 ? percentileNearestRank(latencies, 0.5) : null,
-    p95LatencyMs: latencies.length > 0 ? percentileNearestRank(latencies, 0.95) : null,
+    ...latencyPercentiles(latencies),
   };
 }
 
@@ -313,6 +341,38 @@ function parseCall(raw: unknown, index: number): DiarizationBenchCall {
   return { name, truth, predicted };
 }
 
+function aggregateChannelScore(
+  calls: readonly (DiarizationBenchCall & { score: CallDiarizationScore })[],
+  channel: CallChannel,
+): ChannelDiarizationScore {
+  const segments = calls.reduce((total, call) => total + call.score[channel].segments, 0);
+  const accuracy =
+    segments === 0
+      ? 1
+      : calls.reduce(
+          (total, call) => total + call.score[channel].accuracy * call.score[channel].segments,
+          0,
+        ) / segments;
+  const latencies = calls.flatMap((call) =>
+    call.predicted
+      .filter((segment) => segment.channel === channel)
+      .map((segment) => segment.latencyMs),
+  );
+  return {
+    segments,
+    accuracy,
+    trueSpeakerCount: calls.reduce(
+      (total, call) => total + call.score[channel].trueSpeakerCount,
+      0,
+    ),
+    predictedSpeakerCount: calls.reduce(
+      (total, call) => total + call.score[channel].predictedSpeakerCount,
+      0,
+    ),
+    ...latencyPercentiles(latencies),
+  };
+}
+
 /** Validates and scores a parsed manifest. */
 export function scoreManifest(raw: unknown): DiarizationBenchResult {
   if (!isRecord(raw) || !Array.isArray(raw.calls)) {
@@ -323,22 +383,12 @@ export function scoreManifest(raw: unknown): DiarizationBenchResult {
     ...call,
     score: scoreCallDiarization(call.truth, call.predicted),
   }));
-  const combinedTruth: CallTruthSegment[] = [];
-  const combinedPredicted: CallPredictedSegment[] = [];
-  for (const call of calls) {
-    combinedTruth.push(...call.truth);
-    combinedPredicted.push(...call.predicted);
-  }
-  const micTruth = combinedTruth.filter((segment) => segment.channel === "mic");
-  const micPredicted = combinedPredicted.filter((segment) => segment.channel === "mic");
-  const systemTruth = combinedTruth.filter((segment) => segment.channel === "system");
-  const systemPredicted = combinedPredicted.filter((segment) => segment.channel === "system");
   const channelScores = perCall.flatMap((call) => [call.score.mic, call.score.system]);
   return {
     calls: calls.length,
     channels: {
-      mic: scoreChannelDiarization(micTruth, micPredicted),
-      system: scoreChannelDiarization(systemTruth, systemPredicted),
+      mic: aggregateChannelScore(perCall, "mic"),
+      system: aggregateChannelScore(perCall, "system"),
     },
     falseSplitRate: falseSplitRate(channelScores),
     perCall,

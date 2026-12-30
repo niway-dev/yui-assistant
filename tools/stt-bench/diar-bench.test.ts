@@ -46,12 +46,33 @@ describe("optimalPermutationAccuracy", () => {
     ).toBeCloseTo(2 / 3);
   });
 
+  test("scores 10 sparse off-diagonal speakers quickly", () => {
+    const pairs = Array.from({ length: 10 }, (_, i) => {
+      const predictedSpeaker = `voice-${(i + 3) % 10}`;
+      return [
+        { trueSpeaker: `speaker-${i}`, predictedSpeaker },
+        { trueSpeaker: `speaker-${i}`, predictedSpeaker },
+      ];
+    }).flat();
+    const started = performance.now();
+    expect(optimalPermutationAccuracy(pairs)).toBe(1);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   test("falls back to greedy above 12 speakers", () => {
     const pairs = Array.from({ length: 13 }, (_, i) => ({
       trueSpeaker: `speaker-${i}`,
       predictedSpeaker: `voice-${i}`,
     }));
     expect(optimalPermutationAccuracy(pairs)).toBe(1);
+  });
+
+  test("falls back to greedy above 12 predicted clusters", () => {
+    const pairs = Array.from({ length: 13 }, (_, i) => ({
+      trueSpeaker: "single-speaker",
+      predictedSpeaker: `over-segmented-${i}`,
+    }));
+    expect(optimalPermutationAccuracy(pairs)).toBeCloseTo(1 / 13);
   });
 });
 
@@ -193,6 +214,48 @@ describe("scoreManifest", () => {
     expect(result.channels.mic.accuracy).toBe(0.5);
     expect(result.channels.system.accuracy).toBe(1);
     expect(result.perCall.map((call) => call.name)).toEqual(["one-speaker-call", "group-call"]);
+  });
+
+  test("does not pool per-call speaker labels across calls", () => {
+    const result = scoreManifest({
+      calls: [
+        {
+          name: "call-a",
+          truth: [
+            { channel: "system", trueSpeaker: "A" },
+            { channel: "system", trueSpeaker: "A" },
+            { channel: "system", trueSpeaker: "B" },
+            { channel: "system", trueSpeaker: "B" },
+          ],
+          predicted: [
+            { channel: "system", predictedSpeaker: "them:1", latencyMs: 10 },
+            { channel: "system", predictedSpeaker: "them:1", latencyMs: 20 },
+            { channel: "system", predictedSpeaker: "them:2", latencyMs: 30 },
+            { channel: "system", predictedSpeaker: "them:2", latencyMs: 40 },
+          ],
+        },
+        {
+          name: "call-b",
+          truth: [
+            { channel: "system", trueSpeaker: "A" },
+            { channel: "system", trueSpeaker: "A" },
+            { channel: "system", trueSpeaker: "B" },
+            { channel: "system", trueSpeaker: "B" },
+          ],
+          predicted: [
+            { channel: "system", predictedSpeaker: "them:2", latencyMs: 50 },
+            { channel: "system", predictedSpeaker: "them:2", latencyMs: 60 },
+            { channel: "system", predictedSpeaker: "them:1", latencyMs: 70 },
+            { channel: "system", predictedSpeaker: "them:1", latencyMs: 80 },
+          ],
+        },
+      ],
+    });
+    expect(result.perCall.map((call) => call.score.system.accuracy)).toEqual([1, 1]);
+    expect(result.channels.system.accuracy).toBe(1);
+    expect(result.channels.system.segments).toBe(8);
+    expect(result.channels.system.p50LatencyMs).toBe(40);
+    expect(result.channels.system.p95LatencyMs).toBe(80);
   });
 
   test("rejects missing calls", () => {
