@@ -246,8 +246,12 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
   ipcMain.handle(
     IPC_CHANNELS.sessionGenerateDigest,
     async (_event, rawSessionId: unknown): Promise<DigestActionRefusal> => {
+      // Checked before the id becomes a path in the metadata read below.
       if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
         throw new Error("session:generate-digest expects a non-empty sessionId");
+      }
+      if (!isValidSessionId(rawSessionId)) {
+        throw new Error("session:generate-digest expects a valid sessionId");
       }
       const metadata = await readSessionMetadata(sessionsRoot, rawSessionId);
       if (metadata) {

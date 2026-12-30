@@ -21,6 +21,7 @@
  *    its terminal (ADR-0032): kept and labelled, never a completed answer.
  */
 
+import { afterStartReply } from "./after-start-reply";
 import {
   readChecklist,
   readHistory,
@@ -178,6 +179,8 @@ function cancelCause(signal: AbortSignal): "user" | "session-closed" {
   return signal.reason === "user" ? "user" : "session-closed";
 }
 
+const ASK_NO_SESSION_MESSAGE = "Start a session before asking Yui.";
+
 /**
  * Runs one Ask end to end, yielding `AskStreamEvent`s as they occur. The
  * caller (`ask.ipc.ts`) is responsible for broadcasting each yielded event
@@ -193,9 +196,16 @@ export async function* runAsk(
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
   // Top of every Ask, before the explain branch and before the pending-speech
   // wait: a refused session starts nothing and charges nothing.
+  // With no session there is nothing to check or charge against, so nothing is asked either.
+  if (deps.freeSessions && !deps.session) {
+    await afterStartReply();
+    yield { type: "error", message: ASK_NO_SESSION_MESSAGE };
+    return;
+  }
   const access = deps.freeSessions && deps.session ? deps.freeSessions.check(deps.session) : null;
   if (access && !access.ok) {
     log("warn", "ask.refused", { askId, reason: access.code });
+    await afterStartReply();
     yield {
       type: "refused",
       reason: FREE_SESSIONS_REFUSAL_MESSAGES[access.code],

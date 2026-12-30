@@ -15,6 +15,7 @@
  * deadline instead of hanging with earlier chunks' work already spent.
  */
 
+import { afterStartReply } from "./after-start-reply";
 import { formatClock, mergeTurns } from "@invisible-assistant/overlay-core/bounded-transcript";
 import {
   RECAP_CHUNK_MAX_CHARS,
@@ -67,6 +68,7 @@ export async function* runRecap(
   // Top of every recap, before the barrier: a refused recap starts nothing and charges nothing.
   const access = deps.freeSessions && deps.session ? deps.freeSessions.check(deps.session) : null;
   if (access && !access.ok) {
+    await afterStartReply();
     yield { type: "refused", code: access.code };
     return;
   }

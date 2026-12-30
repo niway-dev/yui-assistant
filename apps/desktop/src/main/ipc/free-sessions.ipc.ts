@@ -16,7 +16,13 @@ export interface RegisterFreeSessionsIpcOptions {
 export function registerFreeSessionsIpc({ service }: RegisterFreeSessionsIpcOptions): void {
   service.onChange((view: FreeSessionsView) => {
     for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(IPC_CHANNELS.freeSessionsChanged, view);
+      // A closing window must not break the charge or refresh that emitted this.
+      try {
+        if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
+        window.webContents.send(IPC_CHANNELS.freeSessionsChanged, view);
+      } catch (error) {
+        console.warn("free-sessions: could not send the view to a window", error);
+      }
     }
   });
 

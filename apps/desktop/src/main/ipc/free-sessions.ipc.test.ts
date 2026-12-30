@@ -37,7 +37,9 @@ beforeEach(() => {
     [0, 1].map(
       (window) =>
         ({
+          isDestroyed: () => false,
           webContents: {
+            isDestroyed: () => false,
             send: (channel: string, payload: unknown) => sent.push({ window, channel, payload }),
           },
         }) as unknown as InstanceType<typeof BrowserWindow>,
