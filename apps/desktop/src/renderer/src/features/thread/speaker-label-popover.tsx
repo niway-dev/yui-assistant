@@ -32,6 +32,8 @@ export function SpeakerLabelPopover({
 }: SpeakerLabelPopoverProps) {
   const t = useTranslations();
   const [value, setValue] = useState(currentName ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -50,29 +52,32 @@ export function SpeakerLabelPopover({
       event.stopPropagation();
       onClose();
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("mousedown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("mousedown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [onClose]);
 
-  const commit = (name: string | null): void => {
-    let result: void | Promise<void>;
+  const commit = async (name: string | null): Promise<void> => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
     try {
-      result = onRename(name);
+      await onRename(name);
     } catch {
+      setError(t("common.error"));
+      setSaving(false);
       return;
     }
-    void Promise.resolve(result).catch(() => {});
     onClose();
   };
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const trimmed = value.trim();
-    commit(trimmed.length === 0 ? null : trimmed);
+    void commit(trimmed.length === 0 ? null : trimmed);
   };
 
   return (
@@ -94,7 +99,10 @@ export function SpeakerLabelPopover({
           placeholder={t("speakers.renamePlaceholder")}
           aria-label={t("speakers.renamePlaceholder")}
           data-testid="speaker-label-input"
-          onChange={(event) => setValue(event.target.value.slice(0, SPEAKER_NAME_MAX_LENGTH))}
+          onChange={(event) => {
+            setValue(event.target.value.slice(0, SPEAKER_NAME_MAX_LENGTH));
+            setError(null);
+          }}
         />
         {suggestions.length > 0 && (
           <div className={styles.suggestions}>
@@ -106,7 +114,7 @@ export function SpeakerLabelPopover({
                   type="button"
                   className={styles.pill}
                   data-testid="speaker-suggestion"
-                  onClick={() => commit(name)}
+                  onClick={() => void commit(name)}
                 >
                   {name}
                 </button>
@@ -114,19 +122,30 @@ export function SpeakerLabelPopover({
             </div>
           </div>
         )}
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
         <div className={styles.actions}>
           <Button
             type="button"
             variant="ghost"
             className={styles.reset}
-            onClick={() => commit(null)}
+            onClick={() => void commit(null)}
+            disabled={saving}
           >
             {t("speakers.renameClear")}
           </Button>
           <Button type="button" variant="ghost" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" data-testid="speaker-label-save">
+          <Button
+            type="submit"
+            variant="primary"
+            data-testid="speaker-label-save"
+            disabled={saving}
+          >
             {t("speakers.renameSave")}
           </Button>
         </div>

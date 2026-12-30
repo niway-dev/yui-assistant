@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
@@ -78,6 +78,28 @@ describe("SpeakerLabelPopover", () => {
     await user.clear(screen.getByTestId("speaker-label-input"));
     await user.click(screen.getByTestId("speaker-label-save"));
     expect(onRename).toHaveBeenCalledWith(null);
+  });
+
+  it("keeps the popover open with an inline error when the rename is rejected", async () => {
+    const user = userEvent.setup();
+    const onRename = vi.fn().mockRejectedValue(new Error("disk full"));
+    const onClose = vi.fn();
+    renderWithProviders(
+      <SpeakerLabelPopover
+        voiceId="them:1"
+        currentName={null}
+        suggestions={[]}
+        onRename={onRename}
+        onClose={onClose}
+      />,
+    );
+
+    await user.type(screen.getByTestId("speaker-label-input"), "Ana{Enter}");
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(onRename).toHaveBeenCalledWith("Ana");
+    expect(screen.getByRole("dialog", { name: t.renameTitle })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("closes on Escape without saving", async () => {
