@@ -79,7 +79,7 @@ host-rendered People section; Yui Cloud records live in Convex, never in ops D1.
 - **Kaipu `apps/ops` pattern adapted under explicit per-package approval.** ADR 0002 rule 5 and
   ADR 0005 approve adapting the owner's own `niway-dev/kaipu-record` `apps/ops` pattern (Access
   guard, `cf-access` plugin, `features`, D1 migrations, flag endpoint, directory client, Worker
-  layout); the provenance ledger records it and no third-party notice applies (ADR 0086), with
+  layout); the provenance ledger records it and no third-party notice applies (the owner's own copyright), with
   invitations, waitlist, early access and Kaipu naming excluded. _Rejected:_ clean-room
   reimplementation or copying excluded pieces. _Reopen when:_ another Kaipu subsystem is reused or
   the source stops being the owner's.

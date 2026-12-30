@@ -1,7 +1,7 @@
 # Trademarks and branding
 
-The code in this repository is licensed under [PolyForm Noncommercial 1.0.0](LICENSE). That
-license covers the software. **It does not license any name or brand.**
+The code in this repository is licensed under [AGPL-3.0-only](LICENSE). That license covers the
+software. **It does not license any name or brand.**
 
 These are not licensed to you:
 
@@ -11,8 +11,8 @@ These are not licensed to you:
 
 ## If you fork or redistribute
 
-A noncommercial fork or modified build must not present itself as Yui or as an official build.
-At a minimum, change:
+A fork or modified build must follow the AGPL-3.0 terms, and must not present itself as Yui or
+as an official build. At a minimum, change:
 
 - the product name and every place the logo or mascot appears;
 - the app id `com.invisibleassistant.desktop` (macOS keys permissions and the app's data

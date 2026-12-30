@@ -22,8 +22,9 @@ source code from those repositories is included in this application. See
 
 ## License
 
-Source-available under the [PolyForm Noncommercial License 1.0.0](../../LICENSE) (ADR 0086). The
-name, logo and app id are not licensed; see [`TRADEMARKS.md`](../../TRADEMARKS.md).
+Open source under [AGPL-3.0-only](../../LICENSE) ([why](../../docs/architecture.md#open-source-under-agpl-30-only-with-a-contributor-license-agreement)); contributions are accepted under
+the [Contributor License Agreement](../../CLA.md). The name, logo and app id are not licensed;
+see [`TRADEMARKS.md`](../../TRADEMARKS.md).
 
 ## Commands
 
