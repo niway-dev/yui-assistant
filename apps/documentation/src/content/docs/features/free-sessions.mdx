@@ -44,7 +44,7 @@ the server cannot take yet stays queued.
 ## How to test it
 
 - Component tests in English and Spanish, one per screen row:
-  `bunx vitest run src/renderer/src/features/free-sessions/free-sessions.test.tsx` from `apps/desktop`.
+  `bun run test:dom src/renderer/src/features/free-sessions/free-sessions.test.tsx` from `apps/desktop`.
 - Main policy, IPC and integration tests: `bun run --cwd apps/desktop test` (includes
   `src/main/free-sessions/`, `src/main/ipc/*.free-sessions.test.ts` and the fake-endpoint integration).
 - Built-app E2E with a seeded ledger of 3 local entries and the gate when asking:

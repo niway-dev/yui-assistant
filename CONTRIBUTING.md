@@ -40,7 +40,8 @@ explains.
 ## Quickstart for your first pull request
 
 1. **Fork the repository and branch from the current `main`.** You need Git and
-   [Bun](https://bun.sh) 1.3.4 or later (the version CI pins).
+   [Bun](https://bun.sh) 1.5.0 or later (the version CI pins); an older one stops with a
+   message asking for `bun upgrade`.
 
    ```sh
    git clone https://github.com/<you>/invisible-assistant.git
@@ -86,6 +87,9 @@ explains.
    cd apps/web
    bun run test -- src/components/legal/__tests__/legal-pages.test.tsx
    ```
+
+   In `apps/desktop`, use `bun test <path>` for main-process files and
+   `bun run test:dom <path>` for files under `src/renderer`.
 
    `bun run test` without a path runs that package's whole suite. `bun run test` from the
    repository root runs every package's tests.

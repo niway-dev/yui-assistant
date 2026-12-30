@@ -358,8 +358,10 @@ describe("captureEngine", () => {
       engine = h.engine;
       await engine.start(RUN);
       const before = h.state.captureStateReports.length;
-      await new Promise((r) => setTimeout(r, 45));
-      expect(h.state.captureStateReports.length - before).toBeGreaterThanOrEqual(2);
+      await vi.waitFor(
+        () => expect(h.state.captureStateReports.length - before).toBeGreaterThanOrEqual(2),
+        { interval: 5 },
+      );
       await engine.stop();
       const after = h.state.captureStateReports.length;
       await new Promise((r) => setTimeout(r, 30));

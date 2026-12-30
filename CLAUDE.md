@@ -129,10 +129,13 @@ Rules that keep this honest:
   make Node `require` a `.ts` file at runtime. Keeping them in `devDependencies` bundles them into
   `out/` and keeps the source out of the shipped asar. Full reasoning in
   `docs/features/desktop-overlay-and-windowing.md`.
-- **web-ui needs `dist/`:** `@invisible-assistant/web-ui` exports point to built files, and `dist/` is
-  NOT committed — a fresh clone has none. Run `bun run build --filter='@invisible-assistant/*'` before
-  `bun run check-types` (`bun run verify` does this for you), or the apps that import web-ui fail with "Cannot find module". CI already
-  builds packages first. Rebuild after editing web-ui components.
+- **web-ui needs `dist/`:** `@invisible-assistant/web-ui` exports its components from built files, and
+  `dist/` is NOT committed. `apps/web` imports only its `styles.css` (from `src/`), so type checks and
+  tests need no build today; an app that imports a component must build it first
+  (`bun run build --filter='@invisible-assistant/*'`), or it fails with "Cannot find module".
+- **Checks run on Bun 1.5's built-in tools** (`bun lint`, `bun fmt`, `bun check`, `bun test`), not
+  oxlint, oxfmt, tsc or Vitest. What stays on Vitest, and the traps (`--no-script`, `./` in test
+  paths, mocking `electron`), are in `docs/features/release-and-deploy.md`.
 
 ## Common Commands
 

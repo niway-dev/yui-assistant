@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProfile, writeNote } from "@invisible-assistant/overlay-core/profile";
 import {
   createSession,
@@ -9,6 +9,9 @@ import {
   sessionDir,
 } from "@invisible-assistant/overlay-core/session-store";
 import { loadCallRecapInput } from "./call-recap-input";
+
+// The code under test needs no window; loading its imports must not need Electron.
+vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
 
 let root: string;
 let sessionsRoot: string;

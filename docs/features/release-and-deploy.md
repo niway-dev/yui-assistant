@@ -27,13 +27,15 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 ## How it works
 
-- **Verification scripts.** `verify:shared` runs lint (oxlint plus native-title/important-cursor
-  scripts), format check, `bun test ./scripts/` and the generated answering-doc check.
+- **Verification scripts.** They run on Bun's own tools (1.5 or later): `bun lint`, `bun fmt`,
+  `bun check` for types, `bun test` and `bun build`. `verify:shared` runs lint (plus the
+  native-title/important-cursor scripts), format check, `bun test ./scripts/` and the generated
+  answering-doc check.
   `verify:web`, `verify:api` and `verify:desktop` build that app's workspace dependencies then
   type-check/test it and them. `verify` runs everything including tests; pre-push runs
   `verify:changed` (`verify:shared`, package builds, then type-check/test for changed workspaces
   and dependents). `pr-validation.yml` (full `verify`) runs on every `pull_request` and on
-  `workflow_dispatch`; `ci-desktop.yml` (desktop tests + E2E smoke) is `workflow_dispatch` only.
+  `workflow_dispatch`, with no dependency or Turbo cache; `ci-desktop.yml` (desktop tests + E2E smoke) is `workflow_dispatch` only.
   Hardware E2E specs are manual; release workflows always run a Linux `verify` job on the shipped
   SHA.
 - **Fork security gate.** For a fork pull request, the base commit's `scripts/security-gate.ts`
@@ -90,6 +92,14 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   requests run no local hooks, so they get the gate and `verify` in CI. _Rejected:_ trusting
   bypassable hooks alone, or running pull request code before the fork gate passes. _Reopen when:_
   outside pull requests stop being accepted, or `verify` becomes too slow.
+- **Bun's built-in tools run the checks; Vite and Vitest stay only where Bun cannot replace them.**
+  _Why:_ `verify` took about six minutes of a pull request run, mostly Vitest and `tsc` start-up on
+  a two-core runner. _Kept:_ the ops suite (Vitest inside the Workers runtime), the API integration
+  suite (aliases `cloudflare:workers`), and the Vite builds of web, ops, web-ui and desktop; the
+  `vitest` package also types the test files. _Trade-off:_ desktop main-process unit tests run on
+  Bun, not Node, so Electron's own runtime is covered only by the E2E specs. _Rejected:_ sharding
+  the old suite across jobs, or skipping suites on pull requests. _Reopen when:_ a bug reaches the
+  app because Bun and Electron's Node behave differently.
 - **Desktop ships arm64 only, engines inside the signed app, core E2E before signing.** _Why:_
   bundled arm64 engines cannot be downloaded, and a red E2E must fail before signing. _Rejected:_
   x64 DMG, R2 engine downloads, or a skip-E2E escape hatch. _Reopen when:_ Windows/Linux or x64 is
@@ -117,6 +127,12 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 - Do not add `on: push: tags` expecting release-please tags to fire; the same `release-please.yml`
   run calls the reusable workflows. Merging the release PR is what ships.
+- Calling `bun lint`, `bun fmt` or `bun check` needs `--no-script`: without it, a `package.json`
+  script of the same name runs instead. On Bun older than 1.5 `bun lint` always runs the script, so
+  root scripts and lefthook run `scripts/require-bun.ts` first.
+- `bun test` paths need `./`: a bare word such as `scripts` matches any path containing it.
+- Desktop modules that import `electron` need `vi.mock("electron", …)` in their test, with every
+  name the module imports.
 - Release desktop fails without `production` secrets (`CSC_*`, `APPLE_API_*`, `R2_*`) and the
   `MAIN_VITE_WEB_URL` variable; it publishes only when `RELEASE_TAG` is set.
 - A release gate verifies only `verify:shared` plus its own app scope; it does not run other apps'

@@ -12,6 +12,9 @@ import {
 } from "@invisible-assistant/overlay-core/session-store";
 import { CallRecapRunner, type CallRecapRunnerDeps } from "./call-recap-runner";
 
+// The code under test needs no window; loading its imports must not need Electron.
+vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
+
 let sessionsRoot: string;
 
 beforeEach(async () => {

@@ -7,6 +7,9 @@ import {
   PANEL_MIN_SIZE,
 } from "./panel-window";
 
+// Only the pure functions are tested here; loading the module must not need Electron.
+vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
+
 describe("the panel's sizes", () => {
   /**
    * Pinned because nothing else does. The default is what a person sees the

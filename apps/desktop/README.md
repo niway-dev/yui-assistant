@@ -33,7 +33,7 @@ bun run dev              # start with HMR (from the repo root: bun run dev:deskt
 bun run test             # unit tests (main process) + component tests (renderer)
 bun run test:e2e         # build, then run the Phase 1 Playwright smoke test against the BUILT app
 bun run test:e2e:overlay # build, then run the Phase 2 protected-overlay acceptance suite
-bun run check-types      # tsc for the node and web projects
+bun run check-types      # `bun check` for the node and web projects
 bun run build            # type-check, then electron-vite build -> out/
 
 bun run package:dev      # unpacked build, for a quick local smoke test
@@ -259,14 +259,15 @@ stored preference, Electron makes the renderer's `prefers-color-scheme` follow i
 
 ## Testing
 
-- **Unit / component** (`bun run test`) — `vitest`. Main-process code runs under Node; renderer
-  components render against a jsdom + a fake `window.api` (`src/renderer/src/test/fake-api.ts`),
-  so no real Electron or IPC is needed for these.
+- **Unit / component** (`bun run test`) — `bun test`, in two suites. `test:main` runs main-process
+  code on Bun, with `electron` mocked; `test:renderer` renders components against jsdom and a fake
+  `window.api` (`src/renderer/src/test/fake-api.ts`). Neither needs a real Electron or IPC. For one
+  file: `bun test <path>` for main, `bun run test:dom <path>` for the renderer.
 - **E2E** (`bun run test:e2e`) — `@playwright/test` drives the real packaged app
   (`out/main/index.js`) via Electron's CDP bridge, not the dev server. `e2e/app.spec.ts` asserts
   the window exists and that the renderer cannot reach Node (`require`/`process` are both
   `undefined`) — the Phase 1 exit criterion. CI runs it per OS in `.github/workflows/
-ci-desktop.yml`; Linux needs a virtual display (`xvfb-run`) and `--no-sandbox` — see
+  ci-desktop.yml`; Linux needs a virtual display (`xvfb-run`) and `--no-sandbox` — see
   `general-knowledge/monorepos/pr-checks.md`.
 
 ## Signing and release

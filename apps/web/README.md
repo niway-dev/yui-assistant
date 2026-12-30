@@ -60,11 +60,10 @@ pathname to its locale and computes the nav's EN/ES switch target; it has its ow
 
 ## web-ui and the Chicha palette
 
-This app imports `@invisible-assistant/web-ui`, which ships from `dist/`, not `src/` — see the
-hub's [web-ui-package](https://github.com/csdev19/general-knowledge/blob/main/web/web-ui-package.md)
-doc. `bun run verify` at the repo root builds it first; running this app's own
-`build`/`check-types` directly without that step can fail with "Cannot find module" if
-`packages/web-ui/dist` doesn't exist yet.
+This app takes only the stylesheet from `@invisible-assistant/web-ui`, which is read from its
+`src/`. The package's components ship from `dist/` — see the hub's
+[web-ui-package](https://github.com/csdev19/general-knowledge/blob/main/web/web-ui-package.md) doc —
+so importing one here would need `packages/web-ui` built first.
 
 `src/index.css` is the one Tailwind source for this app (hub:
 [tailwind-v4-split-css-cascade](https://github.com/csdev19/general-knowledge/blob/main/web/tailwind-v4-split-css-cascade.md)):

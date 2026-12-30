@@ -12,10 +12,9 @@
     "jsx": "react-jsx",
     "resolveJsonModule": true,
     "types": ["vite/client", "@testing-library/jest-dom"],
-    "baseUrl": ".",
     "paths": {
-      "@renderer/*": ["src/renderer/src/*"],
-      "@shared/*": ["src/shared/*"]
+      "@renderer/*": ["./src/renderer/src/*"],
+      "@shared/*": ["./src/shared/*"]
     }
   }
 }
