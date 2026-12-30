@@ -17,8 +17,10 @@ import {
   CAPTURE_CHANNELS,
   SEGMENT_SAMPLE_RATE,
   isSegmentEndReason,
+  type CaptionPreview,
   type CaptureChannel,
   type CaptureStateReport,
+  type LiveCaptionUpdate,
   type SubmitSegmentResult,
   type SubmittedSegment,
   type TranscriptionEngineState,
@@ -28,6 +30,7 @@ import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reason
 import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineFor } from "./engines";
 import { type RuntimeResolution } from "./runtime-locator";
 import { type EngineProcessHandle } from "./engine-process";
+import { LiveCaptions, type PreviewEngine } from "./live-captions";
 
 export interface TranscriptionServiceDeps {
   userData: string;
@@ -49,6 +52,13 @@ export interface TranscriptionServiceDeps {
   getCurrentSessionId: () => string | null;
   appendAndBroadcast: (event: SessionEvent) => Promise<void>;
   onStateChanged: (state: TranscriptionEngineState) => void;
+  /**
+   * The `liveCaptions` setting, read on every preview and never cached at
+   * `start()`: turning it off takes effect at once. Absent means off.
+   */
+  getLiveCaptions?: () => boolean;
+  /** A channel's provisional caption changed, or was removed. */
+  onCaption?: (update: LiveCaptionUpdate) => void;
   /** Test seam. When absent the engine the session chose supplies this (`engines.ts`). */
   locate?: (userData: string, modelId: string) => Promise<RuntimeResolution>;
   startProcess?: (options: {
@@ -60,10 +70,9 @@ export interface TranscriptionServiceDeps {
   cleanupOrphans?: (userData: string) => Promise<unknown>;
   createPort?: (baseUrl: string) => TranscriptionPort;
   /**
-   * Injected clock, part of the deps contract the IPC surface and the
-   * benchmark construct. The service itself reads no wall clock: every time it
-   * reasons about (`t`, `durationMs`, the echo window) is audio time carried
-   * on the segment, so a fake clock changes nothing here today.
+   * Injected clock for health, latency numbers and the preview lane's rest.
+   * Transcript times (`t`, `durationMs`, the echo window) are audio time
+   * carried on the segment and do not read it.
    */
   now?: () => number;
   /**
@@ -154,6 +163,8 @@ interface Run {
   /** Accepted, not yet settled, per channel — the settle barrier's only input. */
   outstanding: Record<CaptureChannel, Set<number>>;
   seen: Record<CaptureChannel, Set<number>>;
+  /** The highest final sequence accepted per channel, −1 before the first. */
+  lastAccepted: Record<CaptureChannel, number>;
   recentThem: EchoCandidateTurn[];
   consecutiveFailures: number;
   /**
@@ -204,6 +215,9 @@ function emptyChannels<T>(make: () => T): Record<CaptureChannel, T> {
  */
 export class TranscriptionService {
   private run: Run | null = null;
+  private readonly captions: LiveCaptions;
+  /** When main took each final, for its queue-wait number. */
+  private readonly receivedAt = new WeakMap<SubmittedSegment, number>();
   private status: TranscriptionEngineState["status"] = "stopped";
   private detail: string | null = null;
   private droppedCount = 0;
@@ -248,7 +262,7 @@ export class TranscriptionService {
   constructor(private readonly deps: TranscriptionServiceDeps) {
     this.maxQueueDepth = deps.maxQueueDepth ?? 20;
     const maxSeconds = deps.maxSegmentSeconds ?? DEFAULT_VAD_CONFIG.maxSegmentSeconds;
-    this.maxBytes = (maxSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
+    this.maxBytes = maxSegmentBytes(maxSeconds);
     this.failureLimit = deps.consecutiveFailureLimit ?? 3;
     this.exitGraceMs = deps.exitGraceMs ?? DEFAULT_EXIT_GRACE_MS;
     this.maxRestarts = deps.maxRestarts ?? 3;
@@ -256,6 +270,14 @@ export class TranscriptionService {
     this.restartBackoffMs = deps.restartBackoffMs ?? DEFAULT_RESTART_BACKOFF_MS;
     this.decodeDeadline = deps.decodeDeadline ?? decodeDeadlineMs;
     this.gapCoalesceMs = deps.gapCoalesceMs ?? 2_000;
+    this.captions = new LiveCaptions({
+      enabled: () => deps.getLiveCaptions?.() ?? false,
+      idleEngine: () => this.idleEngine(),
+      isAwaitingFinal: (channel) =>
+        this.speakingChannels.includes(channel) || (this.run?.outstanding[channel].size ?? 0) > 0,
+      broadcast: (update) => deps.onCaption?.(update),
+      now: () => this.now(),
+    });
   }
 
   /**
@@ -445,6 +467,7 @@ export class TranscriptionService {
       inFlight: null,
       outstanding: emptyChannels(() => new Set<number>()),
       seen: emptyChannels(() => new Set<number>()),
+      lastAccepted: emptyChannels(() => -1),
       recentThem: [],
       consecutiveFailures: 0,
       queueOverflowDrops: 0,
@@ -508,6 +531,7 @@ export class TranscriptionService {
    */
   private async prepare(run: Run, first: boolean): Promise<void> {
     run.generation += 1;
+    this.captions.newGeneration();
     const generation = run.generation;
     const current = (): boolean => !run.invalidated && !run.down && run.generation === generation;
     try {
@@ -602,6 +626,7 @@ export class TranscriptionService {
     message: string,
   ): void {
     if (run.invalidated || run.down) return;
+    this.captions.clear();
     const handle = run.handle;
     run.handle = null;
     run.port = null;
@@ -678,6 +703,7 @@ export class TranscriptionService {
     this.downReason = reason;
     // Nothing is transcribing any more, so nothing is "in progress" either.
     this.speakingChannels = [];
+    this.captions.clear();
     run.down = true;
     run.restarting = false;
     run.generation += 1;
@@ -720,6 +746,7 @@ export class TranscriptionService {
     if (!run) return;
     // What was already found missing is still the session's to know about.
     this.writePendingGaps();
+    this.captions.clear();
     run.invalidated = true;
     run.generation += 1;
     if (run.restartTimer) clearTimeout(run.restartTimer);
@@ -817,6 +844,12 @@ export class TranscriptionService {
       };
     }
     run.seen[segment.channel].add(segment.sequence);
+    run.lastAccepted[segment.channel] = Math.max(
+      run.lastAccepted[segment.channel],
+      segment.sequence,
+    );
+    this.captions.finalAccepted(segment.channel, segment.sequence);
+    this.receivedAt.set(segment, this.now());
     run.outstanding[segment.channel].add(segment.sequence);
     run.queue.push(segment);
     if (run.queue.length > this.maxQueueDepth) {
@@ -835,9 +868,59 @@ export class TranscriptionService {
     return { accepted: true };
   }
 
+  /**
+   * An open segment offered for a provisional caption. A refusal is silent: no
+   * audio is lost, so nothing is counted, logged or shown.
+   */
+  submitPreview(preview: CaptionPreview): SubmitSegmentResult {
+    const refuse = (reason: string): SubmitSegmentResult => ({ accepted: false, reason });
+    const run = this.run;
+    if (!run || run.invalidated || run.down || this.status !== "ready") {
+      return refuse("transcription is not ready");
+    }
+    if (preview.engineRunId !== run.id) return refuse("stale engine run");
+    if (
+      preview.sessionId !== run.sessionId ||
+      preview.sessionId !== this.deps.getCurrentSessionId()
+    ) {
+      return refuse("preview belongs to another session");
+    }
+    if (this.capture?.running === false) return refuse("capture is not running");
+    if (preview.sequence <= run.lastAccepted[preview.channel]) {
+      return refuse("segment already closed");
+    }
+    if (!this.captions.offer(preview)) return refuse("live captions are off");
+    return { accepted: true };
+  }
+
+  /** The settings changed: with live captions now off, none stays on screen. */
+  applyLiveCaptionsSetting(): void {
+    if (!this.deps.getLiveCaptions?.()) this.captions.clear();
+  }
+
+  /** The engine as a preview may use it — only when nothing else wants it. */
+  private idleEngine(): PreviewEngine | null {
+    const run = this.run;
+    if (!run || run.invalidated || run.down || this.status !== "ready" || !run.port) return null;
+    if (run.inFlight || run.queue.length > 0 || this.waiters.size > 0) return null;
+    const generation = run.generation;
+    return {
+      port: run.port,
+      isCurrent: () =>
+        this.run === run &&
+        run.generation === generation &&
+        run.sessionId === this.deps.getCurrentSessionId(),
+      lastAccepted: (channel) => run.lastAccepted[channel],
+      recentThem: () => run.recentThem,
+    };
+  }
+
   reportCaptureState(report: CaptureStateReport): void {
     if (!this.run || report.engineRunId !== this.run.id) return;
     this.speakingChannels = [...report.speakingChannels];
+    // What Pause sends. A channel merely falling silent removes nothing: that
+    // report lands before the segment's final does.
+    if (report.running === false) this.captions.clear();
     // Older senders report no channels; they say nothing about liveness, and
     // health then rests on the engine alone.
     for (const gap of report.gaps ?? []) {
@@ -965,6 +1048,7 @@ export class TranscriptionService {
   private settle(run: Run, segment: SubmittedSegment, dropped: boolean): void {
     if (!run.outstanding[segment.channel].delete(segment.sequence)) return;
     if (dropped) this.droppedCount += 1;
+    this.captions.finalSettled(segment.channel, segment.sequence);
     this.resolveWaiters(false);
   }
 
@@ -995,6 +1079,8 @@ export class TranscriptionService {
         this.detail = null;
         this.emit();
       }
+      // The engine is free: a preview held back behind the finals may run.
+      this.captions.kick();
       return;
     }
     const abort = new AbortController();
@@ -1010,6 +1096,11 @@ export class TranscriptionService {
       },
       this.decodeDeadline(segment.closedAt - segment.startedAt),
     );
+    const decodeStartedAt = this.now();
+    const queueWaitMs = Math.max(
+      0,
+      decodeStartedAt - (this.receivedAt.get(segment) ?? decodeStartedAt),
+    );
     try {
       const response = await run.port.transcribe(
         encodeWav16(segment.pcm16, SEGMENT_SAMPLE_RATE),
@@ -1019,6 +1110,7 @@ export class TranscriptionService {
       // this run's any more: the segment was handed back and will be decoded
       // again, so appending this would say it twice.
       if (run.invalidated || run.generation !== generation) return;
+      const decodeMs = Math.max(0, this.now() - decodeStartedAt);
       const stillCurrent =
         this.run === run &&
         segment.sessionId === this.deps.getCurrentSessionId() &&
@@ -1081,6 +1173,15 @@ export class TranscriptionService {
         if (event.speaker === "them")
           run.recentThem.push({ t: event.t, speaker: "them", text: event.text });
       }
+      // Numbers only. `appendedMs` runs from the renderer closing the segment
+      // to it being in the log; absent when nothing was appended.
+      log("info", "transcription.latency", {
+        channel: segment.channel,
+        queueWaitMs,
+        decodeMs,
+        ...(event ? { appendedMs: Math.max(0, this.now() - segment.emittedAt) } : {}),
+        ...this.captions.takeStats(segment.channel),
+      });
       this.settle(run, segment, false);
     } catch (error) {
       if (run.invalidated || run.down || run.generation !== generation) return;
@@ -1167,6 +1268,11 @@ function nextSegment(queue: SubmittedSegment[]): SubmittedSegment | undefined {
     if (overlapping > 0) return queue.splice(overlapping, 1)[0];
   }
   return queue.shift();
+}
+
+/** The largest PCM16 payload main decodes: a full-length segment and a second of slack. */
+export function maxSegmentBytes(maxSegmentSeconds = DEFAULT_VAD_CONFIG.maxSegmentSeconds): number {
+  return (maxSegmentSeconds + 1) * SEGMENT_SAMPLE_RATE * 2;
 }
 
 type Validation = { ok: true; segment: SubmittedSegment } | { ok: false; reason: string };

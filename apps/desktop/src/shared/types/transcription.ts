@@ -78,6 +78,39 @@ export interface SubmitSegmentResult {
   reason?: string;
 }
 
+/**
+ * The segment a channel still has open, renderer → main, decoded for a
+ * provisional caption. Never part of the transcript.
+ */
+export interface CaptionPreview {
+  sessionId: string;
+  engineRunId: string;
+  channel: CaptureChannel;
+  /** The sequence this channel's next {@link SubmittedSegment} will carry. */
+  sequence: number;
+  /** Epoch ms of the audio onset. */
+  startedAt: number;
+  /** Epoch ms of the last audio included (trailing silence excluded). */
+  endedAt: number;
+  /** Little-endian 16-bit mono PCM at {@link SEGMENT_SAMPLE_RATE}. */
+  pcm16: Uint8Array;
+}
+
+/** The words so far of a sentence still being spoken, or still being transcribed. */
+export interface LiveCaption {
+  /** The sequence of the final that replaces it. */
+  sequence: number;
+  startedAt: number;
+  text: string;
+}
+
+/** main → all windows: what a channel's provisional caption is now; `null` removes it. */
+export interface LiveCaptionUpdate {
+  sessionId: string;
+  channel: CaptureChannel;
+  caption: LiveCaption | null;
+}
+
 export interface TranscriptionEngineState {
   status: TranscriptionEngineStatus;
   engineRunId: string | null;

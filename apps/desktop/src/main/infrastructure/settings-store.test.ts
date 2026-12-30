@@ -57,6 +57,7 @@ describe("SettingsStore", () => {
     },
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: false,
@@ -436,6 +437,16 @@ describe("SettingsStore", () => {
 
       store().update({ microphoneDeviceId: null });
       expect(store().get().microphoneDeviceId).toBeNull();
+    });
+  });
+
+  describe("live captions", () => {
+    it("persists the choice and reads anything but an explicit true as off", () => {
+      store().update({ liveCaptions: true });
+      expect(store().get().liveCaptions).toBe(true);
+
+      writeFileSync(filePath, JSON.stringify({ liveCaptions: "yes" }));
+      expect(store().get().liveCaptions).toBe(false);
     });
   });
 

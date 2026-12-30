@@ -81,10 +81,12 @@ import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent } from "./thread";
 import type {
+  CaptionPreview,
   CaptureCutoff,
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
+  LiveCaptionUpdate,
   PowerEvent,
   ReplayFixture,
   SubmitSegmentResult,
@@ -319,6 +321,9 @@ export interface DesktopApi {
     onFlushRequest(listener: (request: FlushRequest) => void): () => void;
     flushComplete(reply: FlushComplete): Promise<void>;
     reportCaptureState(report: CaptureStateReport): Promise<void>;
+    /** Offers an open segment for a provisional caption. Refused while live captions are off. */
+    submitPreview(preview: CaptionPreview): Promise<SubmitSegmentResult>;
+    onLiveCaption(listener: (update: LiveCaptionUpdate) => void): () => void;
     /** Revives a session whose transcription is `down`: a new engine generation in the same run (ADR-0036). `false` when nothing was down. */
     retry(): Promise<boolean>;
     /** Sleep and wake from main's `powerMonitor` — see {@link PowerEvent}. Returns an unsubscribe. */

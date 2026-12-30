@@ -90,6 +90,7 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     answers: GEMINI_ANSWERS,
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: false,

@@ -3,15 +3,17 @@ import {
   CAPTURE_CHANNELS,
   CAPTURE_GAP_REASONS,
   IPC_CHANNELS,
+  type CaptionPreview,
   type CaptureStateReport,
   type FlushComplete,
   type FlushRequest,
+  type LiveCaptionUpdate,
   type ReplayFixture,
   type TranscriptionEngineOption,
   type TranscriptionEngineState,
 } from "@shared/types";
 import { isChannelHealth } from "@invisible-assistant/overlay-core/transcription-health";
-import type { TranscriptionService } from "../transcription/transcription-service";
+import { maxSegmentBytes, type TranscriptionService } from "../transcription/transcription-service";
 
 export interface RegisterTranscriptionIpcOptions {
   service: TranscriptionService;
@@ -32,6 +34,8 @@ export interface TranscriptionIpc {
   awaitFlushComplete: (requestId: string, timeoutMs: number) => Promise<FlushComplete | null>;
   /** The `TranscriptionService.onStateChanged` sink — see `bootstrap()`. */
   broadcastState: (state: TranscriptionEngineState) => void;
+  /** The `TranscriptionService.onCaption` sink. */
+  broadcastCaption: (update: LiveCaptionUpdate) => void;
 }
 
 function isSequenceMap(value: unknown): boolean {
@@ -94,16 +98,44 @@ function isCaptureStateReport(value: unknown): value is CaptureStateReport {
   );
 }
 
+/** A malformed payload kills the engine server, so a preview is checked like a segment. */
+function isCaptionPreview(value: unknown): value is CaptionPreview {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const pcm16 = v["pcm16"];
+  return (
+    typeof v["sessionId"] === "string" &&
+    v["sessionId"].length > 0 &&
+    typeof v["engineRunId"] === "string" &&
+    v["engineRunId"].length > 0 &&
+    (v["channel"] === "mic" || v["channel"] === "system") &&
+    typeof v["sequence"] === "number" &&
+    Number.isInteger(v["sequence"]) &&
+    v["sequence"] >= 0 &&
+    typeof v["startedAt"] === "number" &&
+    Number.isFinite(v["startedAt"]) &&
+    typeof v["endedAt"] === "number" &&
+    Number.isFinite(v["endedAt"]) &&
+    v["startedAt"] <= v["endedAt"] &&
+    pcm16 instanceof Uint8Array &&
+    pcm16.byteLength > 0 &&
+    pcm16.byteLength % 2 === 0 &&
+    pcm16.byteLength <= maxSegmentBytes()
+  );
+}
+
 /**
  * Spec §2's channel table. One window owns capture in this build; "capture
  * owner" is every window today, filtered by run id on the renderer side.
  *
- * Nothing here carries transcribed text: speech reaches the renderer only
- * through the existing `thread:event-appended` broadcast, appended by the
- * service via `ThreadIpc.appendAndBroadcast`. Everything the renderer sends is
- * re-validated here — `submit-segment` inside `TranscriptionService.submit`,
- * the two smaller payloads by the guards above — because the renderer is an
- * untrusted boundary even though we wrote both sides of it.
+ * Committed speech reaches the renderer only through the existing
+ * `thread:event-appended` broadcast, appended by the service via
+ * `ThreadIpc.appendAndBroadcast`; the only text sent from here is the
+ * provisional caption, which is never written down. Everything the renderer
+ * sends is re-validated here — `submit-segment` inside
+ * `TranscriptionService.submit`, the other payloads by the guards above —
+ * because the renderer is an untrusted boundary even though we wrote both
+ * sides of it.
  */
 export function registerTranscriptionIpc(
   options: RegisterTranscriptionIpcOptions,
@@ -118,6 +150,13 @@ export function registerTranscriptionIpc(
   ipcMain.handle(IPC_CHANNELS.transcriptionSubmitSegment, (_event, segment: unknown) =>
     service.submit(segment),
   );
+
+  ipcMain.handle(IPC_CHANNELS.transcriptionSubmitPreview, (_event, preview: unknown) => {
+    if (!isCaptionPreview(preview)) {
+      throw new Error("transcription:submit-preview expects a CaptionPreview");
+    }
+    return service.submitPreview(preview);
+  });
 
   ipcMain.handle(IPC_CHANNELS.transcriptionGetState, () => service.getState());
 
@@ -158,5 +197,6 @@ export function registerTranscriptionIpc(
         });
       }),
     broadcastState: (state) => broadcast(IPC_CHANNELS.transcriptionStateChanged, state),
+    broadcastCaption: (update) => broadcast(IPC_CHANNELS.transcriptionLiveCaption, update),
   };
 }

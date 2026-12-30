@@ -55,6 +55,7 @@ import {
   type AskStreamEvent,
   type CaptureCutoff,
   type CaptureDisplayOption,
+  type CaptionPreview,
   type CaptureStateReport,
   type CaptureVisibilityStatus,
   type ChecklistItem,
@@ -77,6 +78,7 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
   type LogFields,
@@ -555,6 +557,10 @@ export function installFakeApi(
   flushCompletes: FlushComplete[];
   /** Every report `transcription.reportCaptureState()` received, in order. */
   captureStateReports: CaptureStateReport[];
+  /** Every `transcription.submitPreview()` argument, in order. */
+  captionPreviews: CaptionPreview[];
+  /** Publishes a `transcription:live-caption`-shaped event to every subscriber. */
+  emitLiveCaption: (update: LiveCaptionUpdate) => void;
   /** How many times `transcription.retry()` was called. */
   transcriptionRetryCalls: number;
   /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
@@ -659,6 +665,7 @@ export function installFakeApi(
       },
       microphoneDeviceId: null,
       saveCallAudio: false,
+      liveCaptions: false,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: 30,
       // A settled person: the call-audio question was already put to them and the
@@ -763,6 +770,7 @@ export function installFakeApi(
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
+    captionPreviews: [] as CaptionPreview[],
     transcriptionRetryCalls: 0,
     resolvePendingCalls: [] as {
       askId: string;
@@ -876,6 +884,9 @@ export function installFakeApi(
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
     },
+    emitLiveCaption: (update: LiveCaptionUpdate): void => {
+      for (const listener of liveCaptionListeners) listener(update);
+    },
     emitPowerEvent: (event: PowerEvent): void => {
       for (const listener of powerEventListeners) listener(event);
     },
@@ -976,6 +987,7 @@ export function installFakeApi(
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
+  const liveCaptionListeners = new Set<(update: LiveCaptionUpdate) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const railSideListeners = new Set<(side: RailSide) => void>();
   const panelMovedListeners = new Set<(moved: boolean) => void>();
@@ -1463,6 +1475,14 @@ export function installFakeApi(
       onPowerEvent: (listener) => {
         powerEventListeners.add(listener);
         return () => powerEventListeners.delete(listener);
+      },
+      submitPreview: async (preview) => {
+        state.captionPreviews = [...state.captionPreviews, preview];
+        return { accepted: true };
+      },
+      onLiveCaption: (listener) => {
+        liveCaptionListeners.add(listener);
+        return () => liveCaptionListeners.delete(listener);
       },
       retry: async () => {
         state.transcriptionRetryCalls += 1;

@@ -261,6 +261,10 @@ export const IPC_CHANNELS = {
   transcriptionFlushRequest: "transcription:flush-request",
   /** capture owner -> main: the flush's last submitted sequence per channel. */
   transcriptionFlushComplete: "transcription:flush-complete",
+  /** capture owner -> main: a segment still open, to decode into a provisional caption. */
+  transcriptionSubmitPreview: "transcription:submit-preview",
+  /** main -> all windows: a channel's provisional caption, or its removal. */
+  transcriptionLiveCaption: "transcription:live-caption",
   /** capture owner -> main: which channels currently have open audio, and real capture errors. */
   transcriptionReportCaptureState: "transcription:report-capture-state",
   /** main -> capture owner: the machine is going to sleep, or woke up a second ago (`powerMonitor`). */

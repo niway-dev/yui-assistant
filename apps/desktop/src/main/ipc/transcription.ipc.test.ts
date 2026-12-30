@@ -3,6 +3,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IPC_CHANNELS,
+  type CaptionPreview,
   type CaptureStateReport,
   type ReplayFixture,
   type TranscriptionEngineState,
@@ -191,5 +192,72 @@ describe("registerTranscriptionIpc", () => {
       }),
     ).rejects.toThrow(/report-capture-state/);
     expect(service.reportCaptureState).not.toHaveBeenCalled();
+  });
+});
+
+describe("registerTranscriptionIpc live captions", () => {
+  const PREVIEW: CaptionPreview = {
+    sessionId: "s1",
+    engineRunId: "run",
+    channel: "mic",
+    sequence: 3,
+    startedAt: 10_000,
+    endedAt: 10_800,
+    pcm16: new Uint8Array(25_600),
+  };
+
+  function register() {
+    const submitPreview = vi.fn(() => ({ accepted: true }));
+    const ipc = registerTranscriptionIpc({
+      service: { ...fakeService(), submitPreview } as unknown as TranscriptionService,
+      getReplayFixtures: async () => [],
+      listEngines: async () => [],
+    });
+    return { ipc, submitPreview };
+  }
+
+  it("routes a well-formed preview to the service", async () => {
+    const { submitPreview } = register();
+
+    await expect(invoke(IPC_CHANNELS.transcriptionSubmitPreview, PREVIEW)).resolves.toEqual({
+      accepted: true,
+    });
+    expect(submitPreview).toHaveBeenCalledWith(PREVIEW);
+  });
+
+  it.each([
+    ["not an object", null],
+    ["no session id", { ...PREVIEW, sessionId: "" }],
+    ["no run id", { ...PREVIEW, engineRunId: undefined }],
+    ["an unknown channel", { ...PREVIEW, channel: "room" }],
+    ["a fractional sequence", { ...PREVIEW, sequence: 1.5 }],
+    ["a negative sequence", { ...PREVIEW, sequence: -1 }],
+    ["empty pcm16", { ...PREVIEW, pcm16: new Uint8Array(0) }],
+    ["odd-length pcm16", { ...PREVIEW, pcm16: new Uint8Array(3) }],
+    ["pcm16 that is not bytes", { ...PREVIEW, pcm16: [1, 2] }],
+    ["pcm16 over the size limit", { ...PREVIEW, pcm16: new Uint8Array(13 * 16_000 * 2 + 2) }],
+    ["a non-finite start", { ...PREVIEW, startedAt: Number.NaN }],
+    ["a non-finite end", { ...PREVIEW, endedAt: Number.POSITIVE_INFINITY }],
+    ["a start after the end", { ...PREVIEW, startedAt: 10_801 }],
+  ])("refuses %s before it reaches the engine", async (_name, payload) => {
+    const { submitPreview } = register();
+
+    await expect(
+      Promise.resolve().then(() => invoke(IPC_CHANNELS.transcriptionSubmitPreview, payload)),
+    ).rejects.toThrow("CaptionPreview");
+    expect(submitPreview).not.toHaveBeenCalled();
+  });
+
+  it("broadcasts a caption to every window", () => {
+    const { ipc } = register();
+    const update = {
+      sessionId: "s1",
+      channel: "mic" as const,
+      caption: { sequence: 3, startedAt: 10_000, text: "so far" },
+    };
+
+    ipc.broadcastCaption(update);
+
+    expect(sentTo).toEqual([{ channel: IPC_CHANNELS.transcriptionLiveCaption, payload: update }]);
   });
 });

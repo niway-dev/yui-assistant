@@ -54,6 +54,7 @@ interface SettingsState {
   setHasCompletedOnboarding: (hasCompletedOnboarding: boolean) => Promise<void>;
   /** Turns call-audio saving on or off. `acknowledgeConsent` also records that the person has seen the consent sheet. */
   setSaveCallAudio: (saveCallAudio: boolean, acknowledgeConsent?: boolean) => Promise<void>;
+  setLiveCaptions: (liveCaptions: boolean) => Promise<void>;
   setCallAudioRetentionDays: (days: CallAudioRetentionDays) => Promise<void>;
   /**
    * The answer to the one-time "Save call audio" question (the setup wizard's
@@ -116,6 +117,7 @@ export const useSettingsStore = create<SettingsState>((set) => {
           : { saveCallAudio },
       ),
     setCallAudioRetentionDays: (callAudioRetentionDays) => write({ callAudioRetentionDays }),
+    setLiveCaptions: (liveCaptions) => write({ liveCaptions }),
     answerCallAudioPrompt: (answer) =>
       write(
         answer === "on"
