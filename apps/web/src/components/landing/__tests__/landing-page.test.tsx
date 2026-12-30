@@ -34,7 +34,7 @@ describe("Home", () => {
     for (const link of downloads) expect(link).toHaveAttribute("href", DMG);
     const closing = screen.getByRole("region", { name: "Bring Yui to your next call." });
     expect(closing).toHaveTextContent("macOS 13 or later");
-    expect(closing).toHaveTextContent("An account is required to use Yui.");
+    expect(closing).not.toHaveTextContent(/account is required/i);
   });
 
   it("never labels a link as a download while no verified build exists", () => {
