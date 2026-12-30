@@ -7,7 +7,7 @@ import {
 } from "@shared/types";
 import { useSettings } from "@renderer/app/settings-store";
 import { Select } from "@renderer/ui/select";
-import { TranscriptionEngineRow } from "./transcription-engine-section";
+import { SpeakerSeparationRow, TranscriptionEngineRow } from "./transcription-engine-section";
 import { SettingsCard, SettingsFootnote, SettingsRow } from "./settings-primitives";
 import styles from "./transcription-section.module.css";
 
@@ -68,6 +68,7 @@ export function TranscriptionSection() {
           such setting. Parakeet detects the language itself and exposes no
           language argument (`detectsLanguage`), so there is nothing to store. */}
         <TranscriptionEngineRow />
+        <SpeakerSeparationRow />
       </SettingsCard>
       <SettingsFootnote>{t("settings.transcriptionFootnote")}</SettingsFootnote>
     </>

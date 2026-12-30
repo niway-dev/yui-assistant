@@ -331,17 +331,33 @@ ignores the capture display. Not verified in the running app.
 
 ### Transcription — "Transcription" / "How speech becomes text."
 
-`transcription-section.tsx` and `transcription-engine-section.tsx`. One card:
+`transcription-section.tsx` and `transcription-engine-section.tsx`. One card
+with two rows:
 
-| Row                           | Shows                                                                                                                     | Control                                                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Parakeet" (audio-lines tile) | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages") | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads |
+| Row                               | Shows                                                                                                                                      | Control                                                                                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Parakeet" (audio-lines tile)     | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages")                  | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads                                                               |
+| "Speaker separation" (users tile) | "Identify different voices in your mic and call audio on this Mac." and "Voice models: 3D-Speaker CAM++ (Apache-2.0) & Pyannote 3.0 (MIT)" | A state pill (green "On this Mac · ready", "On this Mac · downloading", amber "On this Mac · not downloaded", "Checking…" while the model list loads) beside a switch "Separate voices automatically" (`speakerDiarizationEnabled`, default `true`) |
 
 While the checkpoint is not on disk, the shared download panel sits under the
 meta line ("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} ·
 \{free\} free", the checksum and engine-missing messages, "Retry" after an
 error). Footnote: "Transcription always runs on this Mac, whichever answer mode
 you use. There is nothing to choose."
+
+`SpeakerSeparationRow` sits directly beneath the Parakeet row (ADR-0096). Its
+two pinned ONNX weights (CAM++ embeddings and Pyannote Segmentation 3.0 int8,
+about 29.8 MB combined) download on demand into
+`<userData>/models/diarization/sherpa-diarization-v1`. While they are missing,
+the row draws an inline "Download" button, a progress bar with "\{received\} of
+\{total\}" and "Cancel", a checksum failure or main's error, and "Retry" after a
+failure. Download stays enabled even when the optional Stage B offline
+diarization binary is missing, because Stage A live clustering only needs the
+ONNX weights; a missing binary or model never blocks starting a session or
+transcribing. The switch writes `speakerDiarizationEnabled` through
+`settings:update` (a preference, not a download check) and is independent of
+whether the weights are on disk. The model row, its download and its progress
+are component-tested; not verified live in the running app.
 
 The mode select is gone, with one exception: **"Transcription mode"** appears
 above the Parakeet row only while the stored `transcriptionMode` is not an

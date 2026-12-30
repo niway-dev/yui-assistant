@@ -105,6 +105,7 @@ import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
+import { registerDiarizationModelIpc } from "./ipc/diarization-model.ipc";
 import { installLogging } from "./observability/install";
 import { log } from "./observability/log";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
@@ -731,6 +732,11 @@ async function bootstrap(): Promise<void> {
       transcriptionService.retryIfDown("model-missing");
     },
   });
+
+  // The speaker-diarization ONNX bundle's in-app download (ADR-0096). A
+  // missing bundle never blocks session startup: live clustering and offline
+  // refinement simply stay off until the two pinned files are on disk.
+  registerDiarizationModelIpc({ userData, broadcast: broadcastToAllWindows });
 
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via
