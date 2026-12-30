@@ -1,44 +1,27 @@
 name: PR Validation
 
-# The on-demand clean-environment check: `bun run verify` and nothing else —
-# lint, format check, build the workspace packages, type-check and test every
-# workspace. Since ADR 0077 it is the only place that checks all of them at once:
-# pre-push runs `verify:changed` and each release gate runs only its own app. It is
-# dispatched by hand; see the trigger note below for when.
+# The clean-environment check: `bun run verify` and, on pull requests from forks, a
+# security gate before anything is installed.
 #
-# It DOES run the tests, because `bun run verify` includes them as of ADR 0021,
-# which superseded ADR 0020's decision 1. ADR 0020 had taken them out to make the
-# per-PR job cheap; once this workflow stopped running per PR there was nothing
-# left to make cheap, and one definition of "verified" is worth more than a
-# cheaper one. It still does not build apps/web or apps/api — both apps are inert
+# Runs on every `pull_request` since 2026-12-30, when the repository is opened to
+# outside contributions. ADR 0021 had retired the `pull_request` trigger for a single
+# trusted maintainer; opening the repository to fork pull requests reopens that
+# decision, so `Validate PR` runs on PRs again and can be made a required check.
+# `workflow_dispatch` stays for validating a branch on demand.
+#
+# Fork security: `security-gate` checks out the base commit and runs that commit's
+# `scripts/security-gate.ts` against the pull request tree, before `bun install` or any
+# repository script. It rejects invisible/lookalike characters, symlinks, submodules and
+# forbidden workflow triggers, and warns about changed files that decide what CI runs.
+# The validate job waits for the gate on fork pull requests and fails closed otherwise.
+# Fork runs restore caches without saving them.
+#
+# Both jobs carry `permissions: contents: read` only, use no secrets, and declare no
+# Environment. It DOES run the tests, because `bun run verify` includes them as of
+# ADR 0021. It still does not build apps/web or apps/api — both apps are inert
 # (ADR-0003) and `check-types` covers them.
-#
-# ---------------------------------------------------------------------------
-# NOT A PR CHECK ANY MORE (2026-09-24, ADR 0021). This workflow no longer runs
-# on `pull_request`. In September it was 46 runs and 244 Linux minutes — 8 % of
-# the whole account's Actions cost — for a check that nothing enforced: this
-# repository has no branch protection and no rulesets, so a red `Validate PR`
-# never blocked a merge. It re-ran, in the cloud, the exact `bun run verify` that
-# the lefthook `pre-push` hook had already run on the same commit.
-#
-# Where that coverage went instead:
-#   - iteration: `pre-push` runs `bun run verify:changed` (ADR 0077) for free;
-#   - the SHA that ships: the `verify` job that `release-desktop.yml` and
-#     `deploy-api.yml` / `deploy-web.yml` sit behind via `needs:`. (The release-candidate tier
-#     that also ran here was retired on 2026-10-19, ADR 0057.)
-#
-# WHEN TO DISPATCH THIS BY HAND (the risky-change list in ADR 0021): before
-# merging a PR that touches `bun.lock`, `scripts/`, `.github/workflows/` or a
-# package's build config — the cases where a clean environment can fail while a
-# warm local checkout passes. Actions tab -> PR Validation -> Run workflow, and
-# pick the PR's branch. Minutes per use, not per push.
-#
-# REVERSE THIS the day a second person merges: restore the `pull_request`
-# trigger and make `Validate PR` a required check. ADR 0021 names that as the
-# condition that reopens the decision.
-# ---------------------------------------------------------------------------
-
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -49,19 +32,98 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
-    name: Validate PR
+  security-gate:
+    name: Security gate
+    if: >-
+      ${{
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name != github.repository
+      }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - name: Checkout code
+      - name: Check out the pull request tree
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: pr
+          persist-credentials: false
+          # The base commit must be reachable to diff the changed entries.
+          fetch-depth: 0
+
+      - name: Check out the base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/security-gate.ts
+          sparse-checkout-cone-mode: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.4
 
+      - name: Check the pull request tree with the base commit's gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          gate="$GITHUB_WORKSPACE/base/scripts/security-gate.ts"
+          if [ ! -f "$gate" ]; then
+            echo "::error title=Security gate missing::The base commit has no scripts/security-gate.ts, so this pull request cannot be checked."
+            exit 1
+          fi
+          # Not from the checkout: Bun reads bunfig.toml (whose preload runs code) from cwd.
+          cd "$RUNNER_TEMP"
+          bun "$gate" --root "$GITHUB_WORKSPACE/pr" --base "$BASE_SHA"
+
+  validate:
+    name: Validate PR
+    runs-on: ubuntu-latest
+    needs: security-gate
+    # Always run on a fork PR even when the gate failed or was skipped, so this
+    # required check reports the failure instead of staying neutral as skipped.
+    if: ${{ always() }}
+    permissions:
+      contents: read
+    steps:
+      - name: Require the security gate to pass on fork pull requests
+        env:
+          IS_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          GATE: ${{ needs['security-gate'].result }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          if [ "$IS_FORK" = "true" ] && [ "$GATE" != "success" ]; then
+            echo "::error title=Security gate did not pass::Fork pull requests must pass the security gate before validation runs (gate result: $GATE)."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.4
+
+      - name: Restore Bun dependency cache (fork PR, no save)
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
       - name: Cache bun dependencies
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.bun/install/cache
@@ -83,7 +145,17 @@ jobs:
       # task's own input hash, so an entry that predates the current code is
       # partially reused, never wrongly reused.
       # See general-knowledge/monorepos/actions-cache-lifecycle.md.
+      - name: Restore turbo outputs (fork PR, no save)
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ hashFiles('bun.lock', 'turbo.json') }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+
       - name: Cache turbo outputs
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .turbo
@@ -92,7 +164,9 @@ jobs:
             ${{ runner.os }}-turbo-
 
       - name: Install dependencies
+        timeout-minutes: 10
         run: bun install --frozen-lockfile
 
       - name: Verify
+        timeout-minutes: 30
         run: bun run verify
