@@ -79,6 +79,34 @@ The thread sticks to the bottom while the person is at the bottom (within
 shortcuts for jumping between answers or scrolling the thread (removed,
 ADR-0049).
 
+### Live captions
+
+Only with **Live captions** on
+([Settings](/desktop/flow/settings/#audio-and-screen--what-yui-hears-and-sees-during-a-call),
+off by default). While someone is speaking, the Thread tab adds one
+**provisional line** per speaking channel under the last row
+(`features/thread/live-caption-bubble.tsx`): on the same side and at the same
+width as that speaker's bubbles, with a dashed edge, dimmer text and the label
+"Me · Live · may change" or "Them · Live · may change". Both speaking at once
+gives two lines, the one that started first on top.
+
+- The words can change until the segment closes (a 560 ms pause, or 12 s of
+  speech, even mid-sentence). When it does, the committed
+  text takes the line's place (in a new bubble, or added to that speaker's previous one when the
+  two turns are close enough to merge); the two are never on screen together.
+- The line goes away on Pause, End, an engine failure or restart, and when the
+  setting is turned off. It is never saved: History, `events.jsonl`, an Ask and
+  the recap read committed turns only.
+- "Nothing yet — …" is hidden while a line shows. The thread follows a growing
+  line by the same rule as a new row: only while the person is at the bottom.
+- The line is not announced to screen readers as it changes (no live region).
+- A tab opened mid-sentence shows the line from the next preview on.
+
+How it is produced:
+[transcription pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment).
+Run once in the built app with replayed speech (2026-12-30); not verified in a real call or a screen
+share.
+
 ### The ask bubble
 
 `features/thread/ask-bubble.tsx`. "Me" + the question (or, for a no-text ask,
@@ -379,7 +407,8 @@ capture-failed message.
 ## Data summary
 
 Reads: `thread:get-events` once, then `thread:event-appended`;
-`session:changed`; `transcription:state-changed`; `checklist:get` and
+`session:changed`; `transcription:state-changed`; `transcription:live-caption`;
+`checklist:get` and
 `checklist:changed`; `scripts:list` and `scripts:changed` for the Script tab; `panel:get-moved`; `ask:chunk` for its own run;
 `thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 

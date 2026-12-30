@@ -1,0 +1,67 @@
+---
+title: Live captions
+description: The provisional line under the thread while someone is still speaking, how it is decoded, and why it never enters the transcript.
+lastVerified: 2026-12-30
+tags: [desktop, transcription]
+---
+
+## What it does
+
+With **Live captions** on in Settings › Audio and screen (off by default), the panel's Thread tab
+shows the words while someone is still speaking: one provisional line per speaking channel,
+labelled "Live · may change", replaced by the committed bubble when the segment closes.
+
+**Status:** built; run in the app with replayed speech only. What it adds to a final's wait is not
+recorded yet.
+
+## Where it lives
+
+| Part                                | Path (under `apps/desktop/src/` unless it starts with `apps/` or `packages/`)                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Preview cadence, live and replay    | `renderer/src/features/capture/capture-engine.ts` (`offerPreview`)                                                 |
+| Toggle fed to the capture owner     | `renderer/src/features/widget-surface/use-session-capture.ts`                                                      |
+| IPC types and channels              | `shared/types/transcription.ts`, `shared/types/ipc.ts`                                                             |
+| Main: slots, rest, breaker, removal | `main/transcription/live-captions.ts`                                                                              |
+| Main: when a preview may run        | `main/transcription/transcription-service.ts` (`submitPreview`, `idleEngine`)                                      |
+| Captions on screen for a session    | `renderer/src/features/transcription/use-live-captions.ts`                                                         |
+| The line and where it hangs         | `renderer/src/features/thread/{live-caption-bubble,thread-view}.tsx`, `renderer/src/features/panel/thread-tab.tsx` |
+| The setting                         | `renderer/src/features/settings/audio-section.tsx` (`settings.liveCaptions`)                                       |
+| Copy                                | `packages/i18n/messages/{en,es}.json` (`thread.liveCaption`, `settings.liveCaptions*`)                             |
+
+What the screens show: [Panel](/desktop/flow/panel/#live-captions),
+[Settings](/desktop/flow/settings). The rules and numbers:
+[transcription pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment).
+
+## How it works
+
+1. The capture owner (the rail window) snapshots the open segment from the voice detector and sends
+   it with the sequence its final will have (`transcription:submit-preview`). Nothing is consumed:
+   the final is cut and numbered as before.
+2. Main keeps the latest preview per channel and decodes it only when nothing else wants the engine.
+3. A usable result is broadcast as `transcription:live-caption`; `caption: null` removes it.
+4. The Thread tab draws it through `ThreadView`'s `tail`, which History never passes.
+
+## Why it is this way
+
+| Decision                                                      | ADR                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Re-decode the open segment; keep segmentation; off by default | [ADR-0094](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0094-live-captions-re-decode-the-open-segment.md) |
+| Previews never delay a final's start or enter the transcript  | ADR-0094                                                                                                                       |
+
+## Gotchas
+
+- **Previews are decoded even when nobody is looking.** The capture owner does not know whether the
+  panel is open or which tab shows.
+- **The tab drops a caption whose turn is already in the thread.** The appended event and the
+  caption's removal are two messages; both carry the segment's start time.
+- **A channel falling silent removes nothing.** That report arrives before the final does, so the
+  line waits for the final to settle.
+- **Turning it off is checked twice:** main stops decoding and clears, and the renderer shows none.
+- A preview already decoding shares the engine's threads with a final, so it can slow it.
+
+## Not verified live
+
+- A real call, a real microphone and a screen share. The one run of the built app (2026-12-30, Mac
+  mini) replayed synthetic speech: the line appeared, grew and was replaced; off showed none.
+- The added wait for a final inside the app (measured on the engine alone: nothing at p95 on an
+  M5), and the processing cost on battery.

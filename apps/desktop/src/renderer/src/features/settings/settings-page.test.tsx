@@ -421,6 +421,24 @@ describe("SettingsPage", () => {
     await screen.findByLabelText("Capture display");
   });
 
+  it("keeps live captions off until the switch is turned on, and says what it costs", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+    await openSection(user, "Audio and screen");
+
+    const captions = screen.getByRole("switch", { name: "Live captions" });
+    expect(captions).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("settings-audio-captions")).toHaveTextContent(
+      "They can change until a pause saves the line, and it uses more processing on this Mac.",
+    );
+
+    await user.click(captions);
+
+    await waitFor(() => expect(state.settings.liveCaptions).toBe(true));
+    await waitFor(() => expect(captions).toHaveAttribute("aria-checked", "true"));
+  });
+
   describe("save call audio", () => {
     const saveSwitch = () => screen.getByRole("switch", { name: "Save call audio" });
 
