@@ -93,3 +93,13 @@ A push that changes only a shared package never produced an `api` release (PR #2
 that fixes it, and the alternatives rejected, are decided in
 [ADR 0078](0078-shared-package-changes-release-the-apps-that-bundle-them.md). The three release
 units above are unchanged.
+
+## Amendment (2026-12-30): `ops` is a fourth release unit
+
+`apps/ops` (`yui-ops`, [ADR 0095](0095-ops-panel-on-worker-d1-and-admin-kit.md)) joins the
+release units as `ops` with its own `ops-v*` tag. It gets the same per-unit verification split as
+the other apps: `verify:ops` builds the app's workspace dependencies
+(`turbo run build --filter='ops^...'`) and runs type checks and tests for the app and those
+dependencies (`turbo run check-types test --filter='ops...'`). Its release gate runs
+`verify:shared` and `verify:ops`, like each existing unit. The decision text above is unchanged;
+this amendment only adds the unit.
