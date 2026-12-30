@@ -34,7 +34,7 @@
     "package:linux": "bun run build && electron-builder --linux --publish never"
   },
   "dependencies": {
-    "@better-auth/electron": "1.7.11",
+    "@better-auth/electron": "1.7.32",
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@google/genai": "^2.21.0",
