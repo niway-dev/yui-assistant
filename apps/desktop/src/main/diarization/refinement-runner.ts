@@ -29,10 +29,7 @@ import {
   type Speaker,
   type VoiceId,
 } from "@invisible-assistant/overlay-core/session-context";
-import {
-  emptySessionSpeakers,
-  type SessionSpeakers,
-} from "@invisible-assistant/overlay-core/speakers";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import {
   CALL_AUDIO_DIR_NAME,
   CALL_AUDIO_FILENAME,
@@ -123,10 +120,16 @@ export function parseDiarizationRedetectRequest(raw: unknown): DiarizationRedete
   return { sessionId: value.sessionId, numSpeakersHint: hint };
 }
 
+interface ScheduledRun {
+  hint: number | null;
+  cancelled: boolean;
+  controller: AbortController | null;
+  promise: Promise<void>;
+}
+
 export class RefinementRunner {
   private chain: Promise<void> = Promise.resolve();
-  private readonly scheduled = new Map<string, Promise<void>>();
-  private readonly cancelled = new Set<string>();
+  private readonly scheduled = new Map<string, ScheduledRun>();
   private running: string | null = null;
   private runningController: AbortController | null = null;
   private readonly controllers = new Set<AbortController>();
@@ -140,10 +143,16 @@ export class RefinementRunner {
   /** Awaited by `SessionManager` before Call Recap starts. Never rejects. */
   refineBeforeRecap(sessionId: string): Promise<void> {
     if (this.quitting || !isValidSessionId(sessionId)) return Promise.resolve();
+    const existing = this.scheduled.get(sessionId);
+    if (existing) return existing.promise;
     return this.enqueue(sessionId, null);
   }
 
-  /** Manual "Re-detect speakers…" (`diarization:redetect`). Never rejects. */
+  /**
+   * Manual "Re-detect speakers…" (`diarization:redetect`). Never rejects.
+   * A requested speaker hint always runs: an existing automatic or earlier
+   * run for the same call is superseded rather than silently kept.
+   */
   redetect(request: DiarizationRedetectRequest): Promise<void> {
     if (!isValidSessionId(request.sessionId)) return Promise.resolve();
     const hint = request.numSpeakersHint ?? null;
@@ -154,6 +163,8 @@ export class RefinementRunner {
       return Promise.resolve();
     }
     if (this.quitting) return Promise.resolve();
+    const existing = this.scheduled.get(request.sessionId);
+    if (existing) this.supersede(request.sessionId, existing);
     return this.enqueue(request.sessionId, hint);
   }
 
@@ -168,10 +179,12 @@ export class RefinementRunner {
   /**
    * Continuing a call (ADR-0083) reopens it: its queued Stage B turn is
    * skipped and an active run is aborted right beside its recap (ADR-0096).
+   * The entry leaves `scheduled` immediately so a subsequent enqueue chains a
+   * fresh run instead of attaching to the aborting promise.
    */
   cancel(sessionId: string): void {
-    if (this.running === sessionId) this.runningController?.abort();
-    else if (this.scheduled.has(sessionId)) this.cancelled.add(sessionId);
+    const entry = this.scheduled.get(sessionId);
+    if (entry) this.supersede(sessionId, entry);
   }
 
   /** App quit: abort the active child and stop anything queued from starting. */
@@ -180,43 +193,50 @@ export class RefinementRunner {
     for (const controller of this.controllers) controller.abort();
   }
 
+  private supersede(sessionId: string, entry: ScheduledRun): void {
+    entry.cancelled = true;
+    if (this.scheduled.get(sessionId) === entry) this.scheduled.delete(sessionId);
+    entry.controller?.abort();
+  }
+
   private enqueue(sessionId: string, hint: number | null): Promise<void> {
-    const existing = this.scheduled.get(sessionId);
-    if (existing) {
-      this.cancelled.delete(sessionId);
-      return existing;
-    }
-    const done = this.chain.then(() => this.runOne(sessionId, hint));
+    const entry: ScheduledRun = {
+      hint,
+      cancelled: false,
+      controller: null,
+      promise: Promise.resolve(),
+    };
+    const done = this.chain.then(() => this.runOne(sessionId, hint, entry));
+    entry.promise = done;
     this.chain = done.catch(() => {});
-    this.scheduled.set(sessionId, done);
+    this.scheduled.set(sessionId, entry);
     return done;
   }
 
-  private async runOne(sessionId: string, hint: number | null): Promise<void> {
-    if (this.quitting || this.cancelled.delete(sessionId)) {
-      this.scheduled.delete(sessionId);
+  private async runOne(sessionId: string, hint: number | null, entry: ScheduledRun): Promise<void> {
+    if (this.quitting || entry.cancelled) {
+      if (this.scheduled.get(sessionId) === entry) this.scheduled.delete(sessionId);
       return;
     }
     const controller = new AbortController();
+    entry.controller = controller;
     this.controllers.add(controller);
     this.running = sessionId;
     this.runningController = controller;
-    let previousRefined: Record<string, VoiceId> = {};
     let previousRefinement: SessionSpeakers["refinement"] | null = null;
-    let attempts = 0;
+    let attempts = 1;
     try {
-      const current = await readSessionSpeakers(this.deps.sessionsRoot, sessionId).catch(() =>
-        emptySessionSpeakers(),
+      const current = await readSessionSpeakers(this.deps.sessionsRoot, sessionId).catch(
+        () => null,
       );
-      previousRefined = { ...current.refined };
-      previousRefinement = cloneRefinement(current.refinement);
-      attempts = current.refinement.attempts + 1;
+      if (current) previousRefinement = cloneRefinement(current.refinement);
+      attempts = (current?.refinement.attempts ?? 0) + 1;
       const hintPair = hint !== null ? { me: hint, them: hint } : undefined;
 
       const jobs = await this.planJobs(sessionId);
-      if (controller.signal.aborted) throw abortError();
+      if (controller.signal.aborted || entry.cancelled) throw abortError();
       if (typeof jobs === "string") {
-        await this.writeState(sessionId, previousRefined, {
+        await this.writePreservingRefined(sessionId, {
           status: "skipped",
           coversParts: [],
           attempts,
@@ -226,7 +246,7 @@ export class RefinementRunner {
         return;
       }
 
-      await this.writeState(sessionId, previousRefined, {
+      await this.writePreservingRefined(sessionId, {
         status: "running",
         coversParts: [],
         attempts,
@@ -239,18 +259,20 @@ export class RefinementRunner {
         if (event.kind === "speech" && event.voiceId) liveVoices.add(event.voiceId);
       }
       const reserved = new Set<VoiceId>(liveVoices);
-      for (const voiceId of Object.keys(current.labels)) {
-        if (isVoiceId(voiceId)) reserved.add(voiceId);
-      }
-      for (const [from, into] of Object.entries(current.merges)) {
-        if (isVoiceId(from)) reserved.add(from);
-        if (isVoiceId(into)) reserved.add(into);
-      }
-      for (const voiceId of Object.values(current.overrides)) {
-        if (isVoiceId(voiceId)) reserved.add(voiceId);
-      }
-      for (const voiceId of Object.values(current.refined)) {
-        if (isVoiceId(voiceId)) reserved.add(voiceId);
+      if (current) {
+        for (const voiceId of Object.keys(current.labels)) {
+          if (isVoiceId(voiceId)) reserved.add(voiceId);
+        }
+        for (const [from, into] of Object.entries(current.merges)) {
+          if (isVoiceId(from)) reserved.add(from);
+          if (isVoiceId(into)) reserved.add(into);
+        }
+        for (const voiceId of Object.values(current.overrides)) {
+          if (isVoiceId(voiceId)) reserved.add(voiceId);
+        }
+        for (const voiceId of Object.values(current.refined)) {
+          if (isVoiceId(voiceId)) reserved.add(voiceId);
+        }
       }
 
       const refined: Record<string, VoiceId> = {};
@@ -293,13 +315,13 @@ export class RefinementRunner {
         ...(hintPair ? { numSpeakersHint: hintPair } : {}),
       });
     } catch (error) {
-      if (controller.signal.aborted || this.quitting) {
+      if (controller.signal.aborted || entry.cancelled || this.quitting) {
         if (previousRefinement) {
-          await this.writeState(sessionId, previousRefined, previousRefinement);
+          await this.writePreservingRefined(sessionId, previousRefinement);
         }
       } else {
         const message = error instanceof Error ? error.message : String(error);
-        await this.writeState(sessionId, previousRefined, {
+        await this.writePreservingRefined(sessionId, {
           status: "failed",
           coversParts: [],
           attempts,
@@ -309,8 +331,9 @@ export class RefinementRunner {
     } finally {
       this.controllers.delete(controller);
       if (this.runningController === controller) this.runningController = null;
-      this.running = null;
-      this.scheduled.delete(sessionId);
+      if (this.running === sessionId) this.running = null;
+      if (this.scheduled.get(sessionId) === entry) this.scheduled.delete(sessionId);
+      entry.controller = null;
     }
   }
 
@@ -360,6 +383,23 @@ export class RefinementRunner {
       }
     }
     return jobs.length > 0 ? jobs : "no saved call audio";
+  }
+
+  /**
+   * Writes only `refinement` while keeping whatever `refined` labels are
+   * already on disk. If the existing sidecar cannot be read, nothing is
+   * written rather than wiping its refined labels with an empty map.
+   */
+  private async writePreservingRefined(
+    sessionId: string,
+    refinement: SessionSpeakers["refinement"],
+  ): Promise<void> {
+    const current = await readSessionSpeakers(this.deps.sessionsRoot, sessionId).catch(() => null);
+    if (!current) {
+      log("warn", "diarization.refinementPreservedAfterReadFailure", { sessionId });
+      return;
+    }
+    await this.writeState(sessionId, { ...current.refined }, refinement);
   }
 
   private async writeState(

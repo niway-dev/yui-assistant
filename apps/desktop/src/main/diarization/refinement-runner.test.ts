@@ -238,7 +238,7 @@ describe("RefinementRunner", () => {
   });
 
   it("skips immediately without spawning when disabled, missing models/binary, or missing audio", async () => {
-    await seedCall("call-c");
+    await seedCall("call-c", undefined, { refined: { "9:them": "them:1" } });
     const diarizeTrack = vi.fn(async () => []);
     for (const [overrides, reason] of [
       [{ isEnabled: () => false }, /disabled/],
@@ -251,6 +251,7 @@ describe("RefinementRunner", () => {
       const speakers = await readSessionSpeakers(sessionsRoot, "call-c");
       expect(speakers.refinement.status).toBe("skipped");
       expect(speakers.refinement.lastError).toMatch(reason);
+      expect(speakers.refined).toEqual({ "9:them": "them:1" });
     }
     expect(diarizeTrack).not.toHaveBeenCalled();
   });
@@ -301,6 +302,75 @@ describe("RefinementRunner", () => {
     expect(speakers.refinement.numSpeakersHint).toEqual({ me: 3, them: 3 });
   });
 
+  it("redetect supersedes an active automatic run so a new numSpeakersHint always runs", async () => {
+    await seedCall("call-r", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
+    const hints: Array<number | null> = [];
+    const signals: AbortSignal[] = [];
+    let calls = 0;
+    const runner = makeRunner({
+      diarizeTrack: (request) => {
+        calls += 1;
+        hints.push(request.numSpeakers);
+        signals.push(request.signal);
+        if (calls === 1) {
+          return new Promise((_resolve, reject) => {
+            request.signal.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
+          });
+        }
+        return Promise.resolve([]);
+      },
+    });
+    const auto = runner.refineBeforeRecap("call-r");
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const manual = runner.redetect({ sessionId: "call-r", numSpeakersHint: 4 });
+    await Promise.all([auto, manual]);
+    expect(hints).toEqual([null, 4]);
+    expect(signals[0]?.aborted).toBe(true);
+    const speakers = await readSessionSpeakers(sessionsRoot, "call-r");
+    expect(speakers.refinement.status).toBe("complete");
+    expect(speakers.refinement.numSpeakersHint).toEqual({ me: 4, them: 4 });
+  });
+
+  it("re-enqueues a fresh run after cancel instead of attaching to the aborting promise", async () => {
+    await seedCall("call-s", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
+    let calls = 0;
+    let releaseSecond: (() => void) | null = null;
+    const signals: AbortSignal[] = [];
+    const runner = makeRunner({
+      diarizeTrack: (request) => {
+        calls += 1;
+        signals.push(request.signal);
+        if (calls === 1) {
+          return new Promise((_resolve, reject) => {
+            request.signal.addEventListener("abort", () =>
+              reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+            );
+          });
+        }
+        return new Promise((resolve) => {
+          releaseSecond = () => resolve([]);
+        });
+      },
+    });
+    const first = runner.refineBeforeRecap("call-s");
+    await vi.waitFor(() => expect(calls).toBe(1));
+    runner.cancel("call-s");
+    expect(runner.isScheduled("call-s")).toBe(false);
+    const second = runner.refineBeforeRecap("call-s");
+    expect(runner.isScheduled("call-s")).toBe(true);
+    await first;
+    await vi.waitFor(() => expect(calls).toBe(2));
+    // The aborted run's finally must not delete the newer scheduled entry.
+    expect(runner.isScheduled("call-s")).toBe(true);
+    releaseSecond!();
+    await second;
+    expect(signals[0]?.aborted).toBe(true);
+    expect(runner.isScheduled("call-s")).toBe(false);
+    expect((await readSessionSpeakers(sessionsRoot, "call-s")).refinement.status).toBe("complete");
+  });
+
   it("single-flights per call and globally queues runs", async () => {
     await seedCall("call-g", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
     await seedCall("call-h", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
@@ -325,7 +395,9 @@ describe("RefinementRunner", () => {
   });
 
   it("cancel aborts an active run and skips a queued one; abortAll stops everything", async () => {
-    await seedCall("call-i", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
+    await seedCall("call-i", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }], {
+      refined: { "8:them": "them:1" },
+    });
     await seedCall("call-j", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
     await seedCall("call-k", [{ startedAt: 1_000_000, durationMs: 10_000, tracks: ["them"] }]);
     const signals = new Map<string, AbortSignal>();
@@ -355,10 +427,14 @@ describe("RefinementRunner", () => {
     expect(called).toEqual(["call-i"]);
     expect(runner.isScheduled("call-i")).toBe(false);
     expect(runner.isScheduled("call-j")).toBe(false);
-    // The aborted run restored the earlier state instead of leaving "running".
+    // The aborted run restored the earlier state instead of leaving "running",
+    // and kept the refined labels it already had.
     expect((await readSessionSpeakers(sessionsRoot, "call-i")).refinement.status).toBe(
       "not-started",
     );
+    expect((await readSessionSpeakers(sessionsRoot, "call-i")).refined).toEqual({
+      "8:them": "them:1",
+    });
 
     const k = runner.refineBeforeRecap("call-k");
     await vi.waitFor(() => expect(signals.get("call-k")).toBeDefined());

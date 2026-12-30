@@ -591,23 +591,29 @@ export class SessionManager {
           readSessionSpeakersAtDir(sessionDir(this.deps.sessionsRoot, id)).catch(() => null),
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
+      // Continuing the call (or quitting) during the digest skips both Stage B
+      // refinement and the recap: the reopened call must not get the old
+      // part's refinement or recap.
+      if (controller.signal.aborted || this.quitting) return;
+      // Stage B refinement runs after the digest and before the recap, so the
+      // recap reads the refined labels. The digest stays registered as in
+      // flight through this await, so continuing the call aborts this same
+      // controller and skips the recap below.
+      await this.deps.diarizationRefinement?.refineBeforeRecap(sessionId).catch(() => {});
+      if (controller.signal.aborted || this.quitting) return;
     } finally {
+      // Released only here, after Stage B, right before the recap.
       this.inFlightDigests.delete(sessionId);
       this.digestControllers.delete(controller);
       if (this.digestControllersBySession.get(sessionId) === controller) {
         this.digestControllersBySession.delete(sessionId);
       }
     }
-    // Stage B refinement runs after the digest and before the recap, so the
-    // recap reads the refined labels. It never blocks the close (the digest
-    // is detached) and never throws at the caller.
-    if (!this.quitting) {
-      await this.deps.diarizationRefinement?.refineBeforeRecap(sessionId).catch(() => {});
-      // The recap follows its digest on this runner (a sequential re-digest
-      // waits for it too). It only runs when its own mark says `pending`.
-      await this.deps.callRecap?.runAfterDigest(sessionId);
-      this.deps.onSessionFinalized?.(sessionId);
-    }
+    if (controller.signal.aborted || this.quitting) return;
+    // The recap follows its digest and Stage B on this runner (a sequential
+    // re-digest waits for it too). It only runs when its own mark says `pending`.
+    await this.deps.callRecap?.runAfterDigest(sessionId);
+    this.deps.onSessionFinalized?.(sessionId);
   }
 
   /** Whether this call's digest is running now; the recap's resume scan leaves such a call to `runAfterDigest`. */

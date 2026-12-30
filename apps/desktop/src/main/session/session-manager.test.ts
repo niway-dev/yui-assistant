@@ -1491,12 +1491,13 @@ describe("SessionManager — Stage B refinement before recap (ADR-0096)", () => 
     expect(order).toEqual(["digest", "refine", "recap"]);
   });
 
-  it("continueSession cancels an in-flight Stage B refinement", async () => {
+  it("continueSession cancels an in-flight Stage B refinement and skips the recap", async () => {
     let signal: AbortSignal | undefined;
     let started!: () => void;
     const refinementStarted = new Promise<void>((resolve) => {
       started = resolve;
     });
+    const runAfterDigest = vi.fn(async () => {});
     const runner = new RefinementRunner({
       sessionsRoot,
       userData: join(sessionsRoot, "user-data"),
@@ -1523,6 +1524,10 @@ describe("SessionManager — Stage B refinement before recap (ADR-0096)", () => 
       diarizationRefinement: {
         refineBeforeRecap: (sessionId) => runner.refineBeforeRecap(sessionId),
         cancel: (sessionId) => runner.cancel(sessionId),
+      },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest,
       },
     });
     const { sessionId } = await manager.startSession("interview");
@@ -1560,5 +1565,43 @@ describe("SessionManager — Stage B refinement before recap (ADR-0096)", () => 
     await expect(manager.continueSession(sessionId)).resolves.toEqual({ ok: true, sessionId });
     expect(signal?.aborted).toBe(true);
     await vi.waitFor(() => expect(runner.isScheduled(sessionId)).toBe(false));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runAfterDigest).not.toHaveBeenCalled();
+  });
+
+  it("continueSession while the digest runs skips both Stage B and the recap", async () => {
+    const refineBeforeRecap = vi.fn(async () => {});
+    const runAfterDigest = vi.fn(async () => {});
+    let digestStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      digestStarted = resolve;
+    });
+    let releaseDigest!: () => void;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      getCallAudioMs: async () => 0,
+      runDigest: () =>
+        new Promise<DigestRunOutcome>((resolve) => {
+          digestStarted();
+          releaseDigest = () => resolve({ kind: "complete", summary: "x" });
+        }),
+      diarizationRefinement: { refineBeforeRecap },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest,
+      },
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.closeSession();
+    await started;
+
+    await expect(manager.continueSession(sessionId)).resolves.toEqual({ ok: true, sessionId });
+    releaseDigest!();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(refineBeforeRecap).not.toHaveBeenCalled();
+    expect(runAfterDigest).not.toHaveBeenCalled();
   });
 });
