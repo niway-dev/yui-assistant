@@ -34,7 +34,7 @@ export interface FreeSessionsLedger {
   entries: LedgerEntry[];
 }
 
-/** The pool a session is charged to when it starts. */
+/** The pool a session is charged to when it first delivers a result. */
 export type ChargeTarget = { to: "local" } | { to: "account"; origin: string; accountId: string };
 
 /**
@@ -62,7 +62,7 @@ export type AccessDecision =
   | { allowed: false; refusal: FreeSessionsRefusal };
 
 /**
- * Decides whether a session may start and which pool it spends, in the order
+ * Decides whether Yui may be asked in a session and which pool it spends, in the order
  * ADR-0095 fixes: no way to sign in, a session older than the ledger, a
  * session already charged, a license, the 3 local sessions, sign-in, an
  * unread account, the remaining account trial, and finally the server's

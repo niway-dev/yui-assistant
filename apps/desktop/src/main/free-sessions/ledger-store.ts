@@ -14,12 +14,15 @@ export const FREE_SESSIONS_FILENAME = "free-sessions.json";
  * or a quit cannot interleave a write.
  *
  * A missing or corrupt file starts empty with `introducedAt` set to now and is
- * written back. A failed write keeps the ledger in memory and logs; no method
- * throws at its caller. The file holds no email, name, title or token.
+ * written back. A file that exists but cannot be read is never overwritten:
+ * the store works in memory until the next launch. A failed write keeps the
+ * ledger in memory and logs; no method throws at its caller. The file holds no
+ * email, name, title or token.
  */
 export class FreeSessionsLedgerStore {
   private readonly filePath: string;
   private ledger: FreeSessionsLedger | null = null;
+  private unreadable = false;
 
   constructor(
     userData: string,
@@ -30,7 +33,14 @@ export class FreeSessionsLedgerStore {
 
   load(): FreeSessionsLedger {
     if (this.ledger !== null) return this.ledger;
-    const fromDisk = readLedger(this.filePath);
+    let fromDisk: FreeSessionsLedger | null = null;
+    try {
+      fromDisk = readLedger(this.filePath);
+    } catch (error) {
+      // The spent sessions may be in there: keep the file as it is.
+      this.unreadable = true;
+      console.warn("free-sessions: could not read the ledger; keeping it in memory", error);
+    }
     if (fromDisk !== null) {
       this.ledger = fromDisk;
       return fromDisk;
@@ -42,15 +52,18 @@ export class FreeSessionsLedgerStore {
   }
 
   save(ledger: FreeSessionsLedger): void {
-    this.ledger = ledger;
-    this.write(ledger);
+    // A save before any load must still notice a file that cannot be read.
+    this.load();
+    this.ledger = normalizeLedger(ledger);
+    this.write(this.ledger);
   }
 
   private write(ledger: FreeSessionsLedger): void {
+    if (this.unreadable) return;
     try {
       mkdirSync(dirname(this.filePath), { recursive: true });
       const tmpPath = `${this.filePath}.tmp`;
-      writeFileSync(tmpPath, JSON.stringify(normalizeLedger(ledger)));
+      writeFileSync(tmpPath, JSON.stringify(ledger));
       renameSync(tmpPath, this.filePath);
     } catch (error) {
       console.warn("free-sessions: could not write the ledger; keeping it in memory", error);
@@ -58,12 +71,16 @@ export class FreeSessionsLedgerStore {
   }
 }
 
+/** `null` for a missing or corrupt file; throws when the file cannot be read. */
 function readLedger(filePath: string): FreeSessionsLedger | null {
   let raw: string;
   try {
     raw = readFileSync(filePath, "utf8");
-  } catch {
-    return null;
+  } catch (error) {
+    // ENOTDIR: userData is not a folder, so there is no file to protect either.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw error;
   }
   let parsed: unknown;
   try {

@@ -7,9 +7,9 @@
 - **Date:** 2026-12-30
 - **Supersedes in part:** [ADR-0093](0093-the-account-is-optional.md), its decision 3 ("Nothing is
   counted or limited without an account. There is no local allowance.") and its rejection of a
-  session limit. Its decision 1 (no screen, window or action requires an account) and decision 2
-  (optional sign-in in Settings › Account) stand. ADR-0093's reopening condition is met by this
-  owner decision.
+  session limit. Its decision 2 (optional sign-in in Settings › Account) stands. Its decision 1
+  stands for launching and for screens, and is narrowed for actions: after the 3 local sessions,
+  asking Yui needs an account. ADR-0093's reopening condition is met by this owner decision.
 - **Supersedes in part:** [ADR-0075](0075-software-license-and-five-useful-session-trial.md), its
   early-access rule (decision 8: early access spends no trial and shows no count) and its online
   trial authorization (decision 9). Its one pool for Local and own keys (decision 2), no cut

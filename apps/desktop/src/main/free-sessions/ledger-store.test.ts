@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -136,6 +137,24 @@ describe("FreeSessionsLedgerStore", () => {
     expect(store.load()).toEqual(updated);
     expect(warn).toHaveBeenCalledTimes(2);
   });
+
+  // chmod cannot make a file unreadable on Windows or for root.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "never overwrites a file it cannot read",
+    () => {
+      new FreeSessionsLedgerStore(dir, () => NOW).save(LEDGER);
+      chmodSync(file, 0o000);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const store = new FreeSessionsLedgerStore(dir, () => NOW);
+
+      expect(store.load()).toEqual({ version: 1, introducedAt: NOW, entries: [] });
+      store.save({ version: 1, introducedAt: NOW, entries: [] });
+      expect(warn).toHaveBeenCalledTimes(1);
+
+      chmodSync(file, 0o600);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(LEDGER);
+    },
+  );
 
   it("writes no email, name, title, token or extra field", () => {
     const withExtras = {

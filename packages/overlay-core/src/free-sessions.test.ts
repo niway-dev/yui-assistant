@@ -186,6 +186,32 @@ describe("decideAccess", () => {
     });
   });
 
+  it("adds distinct server and unsent claims up to the limit", () => {
+    const ledger = ledgerWith([
+      ...localSessions(LOCAL_FREE_SESSIONS),
+      accountEntry("session-a", "unsent-1"),
+      accountEntry("session-b", "unsent-2"),
+    ]);
+    const withEnforcement = (enforcement: "soft" | "hard") =>
+      decide({
+        ledger,
+        account: account({
+          trial: { included: 5, claimIds: claimIds("server", 3), enforcement },
+        }),
+      });
+
+    expect(withEnforcement("soft")).toEqual({ allowed: true, charge: null, exhausted: true });
+    expect(withEnforcement("hard")).toEqual({ allowed: false, refusal: "trial-exhausted" });
+  });
+
+  it("charges nothing for an exempt session while local sessions remain", () => {
+    const free = { allowed: true, charge: null, exhausted: false };
+
+    expect(decide({ sessionStartedAt: INTRODUCED_AT - 1 })).toEqual(free);
+    expect(decide({ ledger: ledgerWith([local("session-1")]) })).toEqual(free);
+    expect(decide({ hasLicense: true })).toEqual(free);
+  });
+
   it("counts a claim present on the server and unsent locally only once", () => {
     expect(
       decide({
