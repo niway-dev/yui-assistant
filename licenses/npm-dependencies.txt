@@ -6,16 +6,16 @@ Package  License  Source
 @ag-ui/core@1.0.0  MIT  https://github.com/ag-ui-protocol/ag-ui
 @anthropic-ai/sdk@0.97.1  MIT  https://github.com/anthropics/anthropic-sdk-typescript
 @babel/runtime@7.28.6  MIT  https://github.com/babel/babel
-@better-auth/core@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/drizzle-adapter@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/electron@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/kysely-adapter@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/memory-adapter@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/mongo-adapter@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/prisma-adapter@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/telemetry@1.7.11  MIT  https://github.com/better-auth/better-auth
-@better-auth/utils@0.5.0  MIT  https://github.com/better-auth/utils
-@better-fetch/fetch@1.3.2  MIT  https://github.com/better-auth/better-fetch
+@better-auth/core@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/drizzle-adapter@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/electron@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/kysely-adapter@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/memory-adapter@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/mongo-adapter@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/prisma-adapter@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/telemetry@1.7.32  MIT  https://github.com/better-auth/better-auth
+@better-auth/utils@0.5.3  MIT  https://github.com/better-auth/utils
+@better-fetch/fetch@1.3.3  MIT  https://github.com/better-auth/better-fetch
 @electron-toolkit/preload@3.0.2  MIT  https://github.com/alex8088/electron-toolkit
 @electron-toolkit/utils@4.0.0  MIT  https://github.com/alex8088/electron-toolkit
 @formatjs/fast-memoize@3.1.7  MIT  https://github.com/formatjs/formatjs
@@ -52,8 +52,8 @@ agent-base@7.1.4  MIT  https://github.com/TooTallNate/proxy-agents
 argparse@2.0.1  Python-2.0  https://github.com/nodeca/argparse
 bail@2.0.2  MIT  https://github.com/wooorm/bail
 base64-js@1.5.1  MIT  https://github.com/beatgammit/base64-js
-better-auth@1.7.11  MIT  https://github.com/better-auth/better-auth
-better-call@1.4.2  MIT  https://github.com/better-auth/better-call
+better-auth@1.7.32  MIT  https://github.com/better-auth/better-auth
+better-call@1.4.6  MIT  https://github.com/better-auth/better-call
 bignumber.js@9.3.1  MIT  https://github.com/MikeMcl/bignumber.js
 buffer-equal-constant-time@1.0.1  BSD-3-Clause  https://github.com/goinstant/buffer-equal-constant-time
 builder-util-runtime@9.7.0  MIT  https://github.com/electron-userland/electron-builder
@@ -271,7 +271,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/core@1.7.11 (MIT)
+@better-auth/core@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -296,7 +296,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/drizzle-adapter@1.7.11 (MIT)
+@better-auth/drizzle-adapter@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -321,7 +321,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/electron@1.7.11 (MIT)
+@better-auth/electron@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -346,7 +346,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/kysely-adapter@1.7.11 (MIT)
+@better-auth/kysely-adapter@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -371,7 +371,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/memory-adapter@1.7.11 (MIT)
+@better-auth/memory-adapter@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -396,7 +396,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/mongo-adapter@1.7.11 (MIT)
+@better-auth/mongo-adapter@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -421,7 +421,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/prisma-adapter@1.7.11 (MIT)
+@better-auth/prisma-adapter@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -446,7 +446,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/telemetry@1.7.11 (MIT)
+@better-auth/telemetry@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -471,13 +471,33 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-@better-auth/utils@0.5.0 (MIT)
+@better-auth/utils@0.5.3 (MIT)
 https://github.com/better-auth/utils
 ==============================================================================
-(the package ships no license file; its package.json declares MIT)
+MIT License
+
+Copyright (c) 2024 - present, Bereket Engida
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ==============================================================================
-@better-fetch/fetch@1.3.2 (MIT)
+@better-fetch/fetch@1.3.3 (MIT)
 https://github.com/better-auth/better-fetch
 ==============================================================================
 MIT License
@@ -1838,7 +1858,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ==============================================================================
-better-auth@1.7.11 (MIT)
+better-auth@1.7.32 (MIT)
 https://github.com/better-auth/better-auth
 ==============================================================================
 The MIT License (MIT)
@@ -1863,7 +1883,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-better-call@1.4.2 (MIT)
+better-call@1.4.6 (MIT)
 https://github.com/better-auth/better-call
 ==============================================================================
 MIT License
