@@ -63,7 +63,7 @@ Add in `packages/overlay-core/src/`:
   `PREPARE_FILENAME`), `MeetingDocumentFields` (`name`, `style`,
   `confidential`, `model`, `context` body), `read/writeMeetingDocument`,
   `read/writeChecklist`, `read/writeHistory`, `listNotes/readNote/writeNote/
-deleteNote`, `read/writePrepare`, `listMeetings`, `createMeeting`,
+  deleteNote`, `read/writePrepare`, `listMeetings`, `createMeeting`,
   `deleteMeeting`, `meetingExists`. Reuse `isValidProfileSlug`,
   `deriveProfileSlug`, `isValidNoteFilename` by re-export under meeting
   names; do not fork the regexes.
@@ -73,7 +73,7 @@ deleteNote`, `read/writePrepare`, `listMeetings`, `createMeeting`,
   `seedGeneralStyle(stylesRoot)` using `PROFILE_INSTRUCTIONS_SEED`
   (`base-instructions.ts`).
 - `memory.ts`: `parseMemory(content)` → `{ open: MemoryItem[], decisions:
-MemoryItem[], unknown: string[] }` reading the HTML-comment provenance
+  MemoryItem[], unknown: string[] }` reading the HTML-comment provenance
   tokens `since`, `session`, `owner`, `resolved`, `current`; `serializeMemory`;
   `applyMemoryBounds` (40 open, 40 decisions, newest 20 resolved kept);
   `resolveOpenItem`, `addDecision`, `addOpenItem` as pure functions. Never
@@ -159,7 +159,7 @@ yet.
   `assembleStablePrefix` signature unchanged.
 - `digest.ts` + `session-manager.ts`: `DigestProfileForProvider` →
   `DigestSubject { kind: "meeting" | "profile" | "none", slug?,
-confidential, model? }`, read from the digested session's record
+  confidential, model? }`, read from the digested session's record
   (ADR-0019). Append to `meetings/<slug>/history.md` with the session id in
   the heading, or to the profile's `history.md` on the legacy path, or to
   `sessions/<id>/digest.md` for `none`. Then `deriveReviewSuggestions` →

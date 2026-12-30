@@ -350,14 +350,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -408,14 +406,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           };
         })(),
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-3.8-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-3.8-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -541,14 +537,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
             profilesRoot,
             eventLog,
             resolveProvider: fakeAskProviderResolver(
-              vi.fn(
-                async (): Promise<ReasoningSessionResult> => ({
-                  ok: true,
-                  port,
-                  modelId: "gemini-2.5-flash",
-                  reasoningMode: "gemini",
-                }),
-              ),
+              vi.fn(async (): Promise<ReasoningSessionResult> => ({
+                ok: true,
+                port,
+                modelId: "gemini-2.5-flash",
+                reasoningMode: "gemini",
+              })),
             ),
             readScreenshotAsDataUrl: vi.fn(),
             getLocale: () => "en",
@@ -617,14 +611,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           profilesRoot,
           eventLog,
           resolveProvider: fakeAskProviderResolver(
-            vi.fn(
-              async (): Promise<ReasoningSessionResult> => ({
-                ok: true,
-                port,
-                modelId: "gemini-2.5-flash",
-                reasoningMode: "gemini",
-              }),
-            ),
+            vi.fn(async (): Promise<ReasoningSessionResult> => ({
+              ok: true,
+              port,
+              modelId: "gemini-2.5-flash",
+              reasoningMode: "gemini",
+            })),
           ),
           readScreenshotAsDataUrl: vi.fn(async () => "data:image/png;base64,AA=="),
           getLocale: () => "en",
@@ -648,13 +640,11 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       confidential: true,
     });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "This profile is marked confidential...",
-        reasoningMode: "local-llama",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "This profile is marked confidential...",
+      reasoningMode: "local-llama",
+    }));
 
     const events = await drain(
       runAsk(
@@ -684,14 +674,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       { type: "text-delta", text: "answer is 42." },
       { type: "done", text: "The answer is 42.", finishReason: "stop" },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -727,14 +715,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       { type: "text-delta", text: "partial" },
       { type: "error", message: "provider unavailable" },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -791,14 +777,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -845,14 +829,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
     const readScreenshotAsDataUrl = vi.fn(async () => "data:image/png;base64,ZmFrZS1wbmctYnl0ZXM=");
 
     await drain(
@@ -910,14 +892,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2089,14 +2069,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
   ): Promise<{ events: unknown[]; eventLog: ReturnType<typeof fakeEventLog> }> {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -2206,14 +2184,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
 
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events: unknown[] = [];
     const iterator = runAsk(
@@ -2330,14 +2306,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         },
       },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2386,14 +2360,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
     const records = collector();
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const port = fakePort([{ type: "done", text: "ok", finishReason: "stop" }]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2426,13 +2398,11 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
   it("a refused ask logs ask.refused and never ask.finished", async () => {
     const records = collector();
     const profile = await createProfile(profilesRoot, { name: "Confidential", confidential: true });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "This profile is marked confidential...",
-        reasoningMode: "local-llama",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "This profile is marked confidential...",
+      reasoningMode: "local-llama",
+    }));
 
     await drain(
       runAsk(
@@ -2470,14 +2440,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2515,14 +2483,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const iterator = runAsk(
       { profileSlug: profile.slug, question: "?" },
@@ -2571,14 +2537,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(

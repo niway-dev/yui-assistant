@@ -64,13 +64,11 @@ export function registerCallRecapIpc(options: RegisterCallRecapIpcOptions): void
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.callRecapListVersions,
-    (_event, rawId: unknown): Promise<number[]> =>
-      listCallRecapVersions(
-        sessionsRoot,
-        validateSessionId(rawId, IPC_CHANNELS.callRecapListVersions),
-      ),
+  ipcMain.handle(IPC_CHANNELS.callRecapListVersions, (_event, rawId: unknown): Promise<number[]> =>
+    listCallRecapVersions(
+      sessionsRoot,
+      validateSessionId(rawId, IPC_CHANNELS.callRecapListVersions),
+    ),
   );
 
   ipcMain.handle(

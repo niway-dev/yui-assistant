@@ -70,7 +70,10 @@ the same download panel, and refuses to start while the checkpoint is missing.
 Which engine and checkpoint ran is in the log, once per engine generation:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"parakeet-tdt-0.6b-v3-int8","generation":1}}
+{
+  "event": "transcription.ready",
+  "fields": { "engine": "local-parakeet", "model": "parakeet-tdt-0.6b-v3-int8", "generation": 1 }
+}
 ```
 
 (Illustrative values.) That line exists because a session once looked like a

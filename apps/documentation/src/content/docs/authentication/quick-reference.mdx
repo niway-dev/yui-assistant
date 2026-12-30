@@ -3,7 +3,7 @@ title: Quick Reference
 description: Common patterns and code snippets for authentication
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 ## Quick Start
 
@@ -218,9 +218,9 @@ function Dashboard() {
 ```typescript
 // src/lib/auth/auth-client.ts
 export const authClient = createAuthClient({
-  basePath: "/api/auth",  // Uses proxy
+  basePath: "/api/auth", // Uses proxy
   fetchOptions: {
-    credentials: "include",  // Send cookies
+    credentials: "include", // Send cookies
   },
 });
 ```
@@ -229,9 +229,7 @@ export const authClient = createAuthClient({
 
 ```typescript
 // src/lib/auth/auth-server.ts
-export const auth = createBackendAuth(
-  import.meta.env.VITE_APP_URL || "http://localhost:3001"
-);
+export const auth = createBackendAuth(import.meta.env.VITE_APP_URL || "http://localhost:3001");
 ```
 
 ### Session Cache

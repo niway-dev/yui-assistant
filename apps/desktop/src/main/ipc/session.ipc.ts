@@ -188,9 +188,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionClose,
-    (): Promise<{ sessionId: string } | null> => closeCurrent("ended"),
+  ipcMain.handle(IPC_CHANNELS.sessionClose, (): Promise<{ sessionId: string } | null> =>
+    closeCurrent("ended"),
   );
 
   // Continuing a call (ADR-0083) is a start of its next part: the same
@@ -212,9 +211,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionListHistory,
-    (): Promise<SessionSummary[]> => listSessions(sessionsRoot),
+  ipcMain.handle(IPC_CHANNELS.sessionListHistory, (): Promise<SessionSummary[]> =>
+    listSessions(sessionsRoot),
   );
 
   ipcMain.handle(

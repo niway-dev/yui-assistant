@@ -76,7 +76,7 @@ Every tool speaks two file formats, so any fixture works with any engine:
   `prepare-librispeech.ts` (a public corpus) or `make-noise-clips.ts`
   (synthetic non-speech).
 - **A results file** — one JSON line per segment: `{engine, file, startMs,
-durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
+  durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
   `score.ts`.
 
 Cutting a recording the way the app cuts it is the point. A whole-file

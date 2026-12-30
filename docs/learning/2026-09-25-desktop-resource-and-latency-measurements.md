@@ -195,7 +195,9 @@ about half a second.
 // measure.mjs — node measure.mjs
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { _electron: electron } = require(require.resolve("@playwright/test", { paths: [process.cwd()] }));
+const { _electron: electron } = require(
+  require.resolve("@playwright/test", { paths: [process.cwd()] }),
+);
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -203,23 +205,39 @@ import { execSync } from "node:child_process";
 
 const ENTRY = join(process.cwd(), "out/main/index.js");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tree = (pid) => [pid, ...execSync(`pgrep -P ${pid} || true`).toString().split("\n").filter(Boolean).flatMap((c) => tree(Number(c)))];
+const tree = (pid) => [
+  pid,
+  ...execSync(`pgrep -P ${pid} || true`)
+    .toString()
+    .split("\n")
+    .filter(Boolean)
+    .flatMap((c) => tree(Number(c))),
+];
 function footprint(pids) {
   let total = 0;
   for (const p of pids) {
-    const m = execSync(`footprint -p ${p} 2>/dev/null || true`).toString().match(/phys_footprint: ([\d.]+) (KB|MB|GB)/);
+    const m = execSync(`footprint -p ${p} 2>/dev/null || true`)
+      .toString()
+      .match(/phys_footprint: ([\d.]+) (KB|MB|GB)/);
     if (m) total += m[2] === "GB" ? m[1] * 1024 : m[2] === "KB" ? m[1] / 1024 : Number(m[1]);
   }
   return Math.round(total);
 }
-const cpu = (pids) => execSync(`ps -o %cpu= -p ${pids.join(",")}`).toString().split("\n").filter(Boolean).map(Number).reduce((a, b) => a + b, 0);
+const cpu = (pids) =>
+  execSync(`ps -o %cpu= -p ${pids.join(",")}`)
+    .toString()
+    .split("\n")
+    .filter(Boolean)
+    .map(Number)
+    .reduce((a, b) => a + b, 0);
 
 for (let run = 0; run < 4; run++) {
   const dir = mkdtempSync(join(tmpdir(), "ia-measure-"));
   const t0 = Date.now();
   const app = await electron.launch({ args: [ENTRY, `--user-data-dir=${dir}`] });
   const tLaunch = Date.now() - t0;
-  const page = app.windows().find((p) => p.url().includes("surface=main")) ??
+  const page =
+    app.windows().find((p) => p.url().includes("surface=main")) ??
     (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
   await page.getByRole("navigation", { name: "Invisible Assistant" }).waitFor();
   const result = { run, tLaunch, tUi: Date.now() - t0 };
@@ -230,7 +248,10 @@ for (let run = 0; run < 4; run++) {
     await sleep(20000);
     result.idleMb = footprint(pids);
     result.idleCpu = [];
-    for (let i = 0; i < 5; i++) { result.idleCpu.push(cpu(pids)); await sleep(1000); }
+    for (let i = 0; i < 5; i++) {
+      result.idleCpu.push(cpu(pids));
+      await sleep(1000);
+    }
     result.mic = await page.evaluate(async () => {
       const t0 = performance.now();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -243,7 +264,10 @@ for (let run = 0; run < 4; run++) {
       let tFirst = null;
       while (performance.now() - t0 < 3000) {
         analyser.getFloatTimeDomainData(buf);
-        if (buf.some((v) => v !== 0)) { tFirst = performance.now() - t0; break; }
+        if (buf.some((v) => v !== 0)) {
+          tFirst = performance.now() - t0;
+          break;
+        }
         await new Promise((r) => setTimeout(r, 5));
       }
       const settings = stream.getAudioTracks()[0].getSettings();
@@ -272,14 +296,24 @@ const U = `${process.env.HOME}/Library/Application Support/desktop`;
 const R = join(U, "runtimes/sherpa-onnx/v1.13.8");
 const M = join(U, "models/parakeet/parakeet-tdt-0.6b-v2-int8");
 const port = 47123;
-const fp = (pid) => { const m = execSync(`footprint -p ${pid}`).toString().match(/phys_footprint: ([\d.]+) (MB|GB)/); return m ? (m[2] === "GB" ? m[1] * 1024 : +m[1]) : null; };
+const fp = (pid) => {
+  const m = execSync(`footprint -p ${pid}`)
+    .toString()
+    .match(/phys_footprint: ([\d.]+) (MB|GB)/);
+  return m ? (m[2] === "GB" ? m[1] * 1024 : +m[1]) : null;
+};
 
 // Same wire format as sherpa-transcription.ts: int32 LE sample rate, int32 LE byte length, float32 samples.
 function utterance(seconds, freq) {
-  const sr = 16000, s = new Float32Array(sr * seconds);
-  for (let i = 0; i < s.length; i++) s[i] = freq ? 0.2 * Math.sin((2 * Math.PI * freq * i) / sr) : 0;
-  const p = new Uint8Array(8 + s.byteLength), v = new DataView(p.buffer);
-  v.setInt32(0, sr, true); v.setInt32(4, s.byteLength, true); p.set(new Uint8Array(s.buffer), 8);
+  const sr = 16000,
+    s = new Float32Array(sr * seconds);
+  for (let i = 0; i < s.length; i++)
+    s[i] = freq ? 0.2 * Math.sin((2 * Math.PI * freq * i) / sr) : 0;
+  const p = new Uint8Array(8 + s.byteLength),
+    v = new DataView(p.buffer);
+  v.setInt32(0, sr, true);
+  v.setInt32(4, s.byteLength, true);
+  p.set(new Uint8Array(s.buffer), 8);
   return p;
 }
 function send(payload, timeout = 5000) {
@@ -287,24 +321,47 @@ function send(payload, timeout = 5000) {
     const t0 = performance.now();
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
     ws.binaryType = "arraybuffer";
-    const timer = setTimeout(() => { ws.close(); resolve(null); }, timeout);
-    ws.onopen = () => { for (let o = 0; o < payload.length; o += 10240) ws.send(payload.subarray(o, Math.min(o + 10240, payload.length)).slice().buffer); };
-    ws.onmessage = () => { clearTimeout(timer); ws.close(); resolve(performance.now() - t0); };
-    ws.onerror = ws.onclose = () => { clearTimeout(timer); resolve(null); };
+    const timer = setTimeout(() => {
+      ws.close();
+      resolve(null);
+    }, timeout);
+    ws.onopen = () => {
+      for (let o = 0; o < payload.length; o += 10240)
+        ws.send(payload.subarray(o, Math.min(o + 10240, payload.length)).slice().buffer);
+    };
+    ws.onmessage = () => {
+      clearTimeout(timer);
+      ws.close();
+      resolve(performance.now() - t0);
+    };
+    ws.onerror = ws.onclose = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
   });
 }
 
 const t0 = performance.now();
-const child = spawn(join(R, "bin/sherpa-onnx-offline-websocket-server"), [
-  `--port=${port}`, "--num-work-threads=4",
-  `--tokens=${M}/tokens.txt`, `--encoder=${M}/encoder.int8.onnx`,
-  `--decoder=${M}/decoder.int8.onnx`, `--joiner=${M}/joiner.int8.onnx`,
-  "--model-type=nemo_transducer",
-], { stdio: "ignore", env: { ...process.env, DYLD_LIBRARY_PATH: join(R, "lib") } });
+const child = spawn(
+  join(R, "bin/sherpa-onnx-offline-websocket-server"),
+  [
+    `--port=${port}`,
+    "--num-work-threads=4",
+    `--tokens=${M}/tokens.txt`,
+    `--encoder=${M}/encoder.int8.onnx`,
+    `--decoder=${M}/decoder.int8.onnx`,
+    `--joiner=${M}/joiner.int8.onnx`,
+    "--model-type=nemo_transducer",
+  ],
+  { stdio: "ignore", env: { ...process.env, DYLD_LIBRARY_PATH: join(R, "lib") } },
+);
 
 let readyMs = null;
 while (performance.now() - t0 < 60000) {
-  if ((await send(utterance(0.1), 2000)) !== null) { readyMs = performance.now() - t0; break; }
+  if ((await send(utterance(0.1), 2000)) !== null) {
+    readyMs = performance.now() - t0;
+    break;
+  }
   await new Promise((r) => setTimeout(r, 50));
 }
 const idleMb = fp(child.pid);
@@ -317,5 +374,7 @@ const afterMb = fp(child.pid);
 await new Promise((r) => setTimeout(r, 3000));
 const idleCpu = execSync(`ps -o %cpu= -p ${child.pid}`).toString().trim();
 child.kill("SIGTERM");
-console.log(JSON.stringify({ readyMs: Math.round(readyMs), idleMb, afterMb, idleCpu, latency }, null, 1));
+console.log(
+  JSON.stringify({ readyMs: Math.round(readyMs), idleMb, afterMb, idleCpu, latency }, null, 1),
+);
 ```

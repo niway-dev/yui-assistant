@@ -44,7 +44,7 @@ decide anything the spec has not.
   prose fallback, is the cheap source for suggestions. The digest's own
   output is a suggestion source, never memory (ADR-0045, ADR-0048).
 - **Per-session copy.** Writing `sessions/<id>/digest.md`, and `stats: {asks,
-captures, durationMs}` into `session.json` at close (with a lazy backfill
+  captures, durationMs}` into `session.json` at close (with a lazy backfill
   in `listSessions`), gives History its one-line summary and counts without
   re-reading `events.jsonl`.
 - **Checklist rows.** A carried row needs `source: "carried"` with `from` /

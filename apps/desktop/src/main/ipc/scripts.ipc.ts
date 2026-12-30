@@ -34,9 +34,8 @@ export function registerScriptsIpc(options: RegisterScriptsIpcOptions): void {
   const { scriptsRoot, broadcast } = options;
   const changed = (): void => broadcast(IPC_CHANNELS.scriptsChanged);
 
-  ipcMain.handle(
-    IPC_CHANNELS.scriptsList,
-    async (): Promise<ScriptDto[]> => (await listScripts(scriptsRoot)).map(toDto),
+  ipcMain.handle(IPC_CHANNELS.scriptsList, async (): Promise<ScriptDto[]> =>
+    (await listScripts(scriptsRoot)).map(toDto),
   );
 
   ipcMain.handle(
