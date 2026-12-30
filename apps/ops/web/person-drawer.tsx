@@ -50,12 +50,27 @@ function dateInputValue(timestamp: number): string {
 function dateInputTimestamp(value: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (!match) return null;
-  const timestamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const timestamp = date.getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
 function datePlusDays(value: string, days: number): string {
-  const base = dateInputTimestamp(value) ?? Date.now();
+  const existing = dateInputTimestamp(value);
+  const now = Date.now();
+  const base = existing !== null && existing > now ? existing : now;
   return new Date(base + days * DAY_MS).toISOString().slice(0, 10);
 }
 

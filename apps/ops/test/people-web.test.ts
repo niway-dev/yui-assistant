@@ -44,7 +44,7 @@ describe("people panel helpers", () => {
 
   it("formats dates and reports an unknown timestamp", () => {
     expect(formatDate(Number.NaN)).toBe("Unknown date");
-    expect(formatDate(Date.UTC(2026, 0, 2))).toBe("Jan 2, 2026");
+    expect(formatDate(Date.UTC(2026, 0, 2, 12))).toBe("Jan 2, 2026");
   });
 
   it("lists people with query parameters and keeps only declared fields", async () => {

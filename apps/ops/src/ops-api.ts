@@ -150,7 +150,7 @@ export function registerOpsApi(app: App) {
     if (!users) return notLinked(c);
     const body = await jsonObject(c);
     const parsed = opsPlanSetInputSchema.safeParse(body);
-    if (!parsed.success) return invalid(c);
+    if (!parsed.success || !isId(parsed.data.userId)) return invalid(c);
     try {
       return c.json(await users.setPlan({ ...parsed.data, actorEmail: c.get("operatorEmail") }));
     } catch (error) {
