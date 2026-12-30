@@ -100,6 +100,6 @@ units above are unchanged.
 release units as `ops` with its own `ops-v*` tag. It gets the same per-unit verification split as
 the other apps: `verify:ops` builds the app's workspace dependencies
 (`turbo run build --filter='ops^...'`) and runs type checks and tests for the app and those
-dependencies (`turbo run check-types test --filter='ops...'`). Its release gate runs
-`verify:shared` and `verify:ops`, like each existing unit. The decision text above is unchanged;
-this amendment only adds the unit.
+dependencies (`turbo run check-types test --filter='ops...'`). Its CI release gate (planned in
+the follow-up release PR) will run `verify:shared` and `verify:ops`, like each existing unit.
+The decision text above is unchanged; this amendment only adds the unit.

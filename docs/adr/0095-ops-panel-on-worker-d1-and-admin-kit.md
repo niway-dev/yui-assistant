@@ -111,8 +111,8 @@ All routes require the bearer secret; wrong or missing secret is `401`, unset/sh
   secret over HTTPS works in both directions, needs no extra credential to rotate and keeps ops
   able to be reached while Convex is down.
 - **A `vars` block in `wrangler.jsonc`.** It drifts from the single source of truth; Yui keeps
-  configuration in `.env` locally and Worker secrets in production (ADR 0084 and the root
-  `CLAUDE.md` rule).
+  configuration in `.env` locally and Worker secrets in production (per the root `CLAUDE.md`
+  rule).
 
 ## Consequences
 
