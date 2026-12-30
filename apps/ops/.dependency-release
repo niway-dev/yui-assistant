@@ -2,3 +2,4 @@
 # release-please counts commits by directory, so a line here carries that change into the
 # next release. Safe to truncate to the last ~20 lines. See ADR 0078.
 4c9f2d2f 2026-12-30T23:02:26.379Z packages/domain root
+ae292c8e 2026-12-30T23:05:43.587Z packages/domain root
