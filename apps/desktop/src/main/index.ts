@@ -642,7 +642,7 @@ async function bootstrap(): Promise<void> {
     transport: {
       binding: () => account.syncBinding(),
       post: (path, body) => account.syncPost(path, body),
-      uploadBlob: (docId, bytes) => account.syncUploadBlob(docId, bytes),
+      uploadBlob: (docId, bytes, profileSlug) => account.syncUploadBlob(docId, bytes, profileSlug),
       downloadBlob: (storageId) => account.syncDownloadBlob(storageId),
     },
     scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),

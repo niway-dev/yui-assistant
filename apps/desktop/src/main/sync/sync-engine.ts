@@ -1354,7 +1354,7 @@ export class SyncEngine {
       } else if (current) {
         return false;
       }
-      await rm(sessionDir(this.options.sessionsRoot, sessionId), { recursive: true, force: true });
+      await this.removeSyncedSessionEntries(sessionId);
       return true;
     }
     if (action.kind === "profile" && action.deleteProfileSlug) {
