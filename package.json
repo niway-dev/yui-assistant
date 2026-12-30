@@ -50,6 +50,7 @@
     "verify:changed": "bun run verify:shared && turbo run build --filter='@invisible-assistant/*' && turbo run check-types test --filter='...[origin/main]'",
     "verify:web": "turbo run build --filter='web^...' && turbo run check-types test --filter='web...'",
     "verify:api": "turbo run build --filter='api^...' && turbo run check-types test --filter='api...'",
+    "verify:ops": "turbo run build --filter='ops^...' && turbo run check-types test --filter='ops...'",
     "verify:desktop": "turbo run build --filter='desktop^...' && turbo run check-types test --filter='desktop...'",
     "dev": "turbo run dev",
     "build": "turbo run build",
