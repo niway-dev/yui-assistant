@@ -4,7 +4,6 @@ import { AudioLines, Captions, Lock, X } from "lucide-react";
 import {
   callDurationMs,
   formatSpeakerTextLabel,
-  isVoiceId,
   resolveSessionSpeakers,
   voiceChannel,
   type CallAudioExportKind,
@@ -209,6 +208,23 @@ export function ReplayPage({
   const missingTracks = hasAudio
     ? (["me", "them"] as const).filter((track) => !capturedTracks.includes(track))
     : [];
+  const multiVoice =
+    resolvedSpeakers.voicesByChannel.me.length > 1 ||
+    resolvedSpeakers.voicesByChannel.them.length > 1;
+  const validFilters = useMemo(() => {
+    if (!multiVoice) return new Set<TranscriptFilter>(["all", "me", "them", "flagged"]);
+    const ids = new Set<TranscriptFilter>(["all", "flagged"]);
+    for (const track of ["me", "them"] as const) {
+      if (missingTracks.includes(track)) continue;
+      const voices = resolvedSpeakers.voicesByChannel[track];
+      if (voices.length > 0) {
+        for (const voiceId of voices) ids.add(voiceId);
+      } else if (segments.some((segment) => segment.track === track)) {
+        ids.add(track);
+      }
+    }
+    return ids;
+  }, [multiVoice, missingTracks, resolvedSpeakers, segments]);
 
   const [reviewOn, setReviewOn] = useState(false);
   const [filter, setFilter] = useState<TranscriptFilter>("all");
@@ -247,13 +263,11 @@ export function ReplayPage({
     else if (current === "failed") showToast(t("speakers.redetectFailed"));
   }, [speakers.refinement.status, showToast, t]);
 
-  // A merged-away voice disappears from the filter pills: show every speaker again.
+  // When the pill set changes (a voice merged away, or multi-voice mode flips),
+  // a filter that is no longer a pill returns to every speaker.
   useEffect(() => {
-    if (!isVoiceId(filter)) return;
-    if (!resolvedSpeakers.voicesByChannel[voiceChannel(filter)].includes(filter)) {
-      setFilter("all");
-    }
-  }, [filter, resolvedSpeakers]);
+    if (!validFilters.has(filter)) setFilter("all");
+  }, [filter, validFilters]);
 
   // ---------------------------------------------------------------- position, scrub, view
 
@@ -727,6 +741,7 @@ export function ReplayPage({
             highlightKey={highlight?.key ?? null}
             highlightNonce={highlight?.nonce ?? 0}
             resolved={resolvedSpeakers}
+            speakers={speakers}
             speakerSuggestions={speakerSuggestions}
             refining={speakers.refinement.status === "running"}
             onRenameSpeaker={renameSpeaker}

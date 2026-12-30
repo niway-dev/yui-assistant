@@ -4,10 +4,12 @@ import { useTranslations } from "@invisible-assistant/i18n";
 import {
   SPEAKER_NAME_MAX_LENGTH,
   formatSpeakerTextLabel,
+  isVoiceId,
   voiceChannel,
   voiceNumber,
   type CallAudioTrack,
   type ResolvedSessionSpeakers,
+  type SessionSpeakers,
   type SpeakerTextCopy,
   type VoiceId,
 } from "@shared/types";
@@ -15,6 +17,7 @@ import styles from "./speaker-popover.module.css";
 
 const PANEL_MARGIN = 8;
 const ESTIMATED_WIDTH = 248;
+const ESTIMATED_HEIGHT = 240;
 
 export interface RenameMergePopoverProps {
   kind: "rename";
@@ -36,6 +39,10 @@ export interface ReassignPopoverProps {
   track: CallAudioTrack;
   currentVoiceId: VoiceId | null;
   resolved: ResolvedSessionSpeakers;
+  /** The call's `speakers.json`, read for every voice number already taken on this channel. */
+  speakers: SessionSpeakers;
+  /** True when the channel has an implicit channel-default or unknown voice on the page. */
+  hasUnattributed: boolean;
   onReassign: (key: string, voiceId: VoiceId) => void;
   onClose: () => void;
 }
@@ -44,18 +51,56 @@ export type SpeakerPopoverProps = RenameMergePopoverProps | ReassignPopoverProps
 
 function clampPosition(anchor: DOMRect): { left: number; top: number } {
   const viewportWidth = typeof window === "undefined" ? 0 : window.innerWidth;
+  const viewportHeight = typeof window === "undefined" ? 0 : window.innerHeight;
   const rawLeft = Number.isFinite(anchor.left) ? anchor.left : 0;
   const rawTop = Number.isFinite(anchor.bottom) ? anchor.bottom : 0;
+  const rawAnchorTop = Number.isFinite(anchor.top) ? anchor.top : 0;
   const maxLeft = Math.max(PANEL_MARGIN, viewportWidth - ESTIMATED_WIDTH - PANEL_MARGIN);
+  let top = rawTop + 4;
+  if (viewportHeight > 0) {
+    const maxTop = viewportHeight - ESTIMATED_HEIGHT - PANEL_MARGIN;
+    if (top > maxTop) {
+      const above = rawAnchorTop - ESTIMATED_HEIGHT - 4;
+      top = above >= PANEL_MARGIN ? above : maxTop;
+    }
+  }
   return {
     left: Math.max(PANEL_MARGIN, Math.min(rawLeft, maxLeft)),
-    top: Math.max(PANEL_MARGIN, rawTop + 4),
+    top: Math.max(PANEL_MARGIN, top),
   };
 }
 
-function nextVoiceId(track: CallAudioTrack, voices: readonly VoiceId[]): VoiceId {
-  const highest = voices.reduce((max, id) => Math.max(max, voiceNumber(id)), 0);
-  return `${track}:${highest + 1}`;
+/** The highest voice number any source already claims on `track`, so a new voice never collides. */
+function highestVoiceNumber(
+  track: CallAudioTrack,
+  voices: readonly VoiceId[],
+  speakers: SessionSpeakers,
+): number {
+  const prefix = `${track}:`;
+  let highest = 0;
+  const consider = (value: unknown): void => {
+    if (typeof value !== "string" || !value.startsWith(prefix) || !isVoiceId(value)) return;
+    highest = Math.max(highest, voiceNumber(value));
+  };
+  for (const id of voices) consider(id);
+  for (const id of Object.keys(speakers.merges)) consider(id);
+  for (const id of Object.values(speakers.merges)) consider(id);
+  for (const id of Object.keys(speakers.labels)) consider(id);
+  for (const id of Object.values(speakers.overrides)) consider(id);
+  for (const id of Object.values(speakers.refined)) consider(id);
+  return highest;
+}
+
+/** Next unused voice on the channel; unattributed segments reserve `${track}:1`. */
+function nextVoiceId(
+  track: CallAudioTrack,
+  voices: readonly VoiceId[],
+  speakers: SessionSpeakers,
+  hasUnattributed: boolean,
+): VoiceId {
+  const highest = highestVoiceNumber(track, voices, speakers);
+  const minimum = hasUnattributed ? 2 : 1;
+  return `${track}:${Math.max(highest + 1, minimum)}`;
 }
 
 /**
@@ -244,16 +289,20 @@ function ReassignBody({
   track,
   currentVoiceId,
   resolved,
+  speakers,
+  hasUnattributed,
   onReassign,
   onClose,
   copy,
 }: ReassignPopoverProps & { copy: Partial<SpeakerTextCopy> }) {
   const t = useTranslations();
   const voices = resolved.voicesByChannel[track];
+  // Legacy one-voice calls discover no explicit voice: still offer the channel default.
+  const options: readonly VoiceId[] = voices.length === 0 ? [`${track}:1` as VoiceId] : voices;
 
   return (
     <div className={styles.options}>
-      {voices.map((id) => {
+      {options.map((id) => {
         const voice = resolved.resolveVoice(track, id);
         const label = formatSpeakerTextLabel(voice, copy);
         return (
@@ -280,7 +329,7 @@ function ReassignBody({
         type="button"
         className={styles.option}
         onClick={() => {
-          onReassign(segmentKey, nextVoiceId(track, voices));
+          onReassign(segmentKey, nextVoiceId(track, options, speakers, hasUnattributed));
           onClose();
         }}
       >

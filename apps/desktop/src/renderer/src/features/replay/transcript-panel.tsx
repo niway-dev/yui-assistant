@@ -25,6 +25,7 @@ import {
   formatSpeakerTextLabel,
   type CallAudioTrack,
   type ResolvedSessionSpeakers,
+  type SessionSpeakers,
   type SpeakerTextCopy,
   type VoiceId,
 } from "@shared/types";
@@ -88,6 +89,8 @@ export interface TranscriptPanelProps {
   highlightNonce?: number;
   /** Resolved voices for this call: labels, filter pills and popovers (ADR-0096). */
   resolved: ResolvedSessionSpeakers;
+  /** The call's `speakers.json`: taken voice numbers for `+ New speaker`. */
+  speakers: SessionSpeakers;
   /** Recent speaker names from the same Thread and Profile. */
   speakerSuggestions?: readonly string[];
   /** Stage B speaker refinement is running. */
@@ -211,8 +214,21 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
           { id: "all", label: t("speakers.filterAll"), count: counts.all },
           ...(["me", "them"] as const)
             .filter((track) => !(missingTracks as readonly string[]).includes(track))
-            .flatMap((track) =>
-              resolved.voicesByChannel[track].map((voiceId) => {
+            .flatMap((track) => {
+              const voiceIds = resolved.voicesByChannel[track];
+              if (voiceIds.length === 0) {
+                // Legacy or unattributed channel in a multi-voice call: keep a channel pill.
+                return counts[track] > 0
+                  ? [
+                      {
+                        id: track as TranscriptFilter,
+                        label: track === "me" ? t("replay.filterMe") : t("replay.filterThem"),
+                        count: counts[track],
+                      },
+                    ]
+                  : [];
+              }
+              return voiceIds.map((voiceId) => {
                 const voice = resolved.resolveVoice(track, voiceId);
                 return {
                   id: voiceId as TranscriptFilter,
@@ -220,8 +236,8 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
                   count: voiceCounts.get(voiceId) ?? 0,
                   colorIndex: voice.colorIndex % 6,
                 };
-              }),
-            ),
+              });
+            }),
           { id: "flagged", label: t("replay.filterFlagged"), count: counts.flagged },
         ]
       : [
@@ -482,6 +498,8 @@ function TranscriptList({
   );
 
   const onScroll = (): void => {
+    // A fixed popover would detach from its trigger as the list moves.
+    closePopover();
     const element = scrollerRef.current;
     if (element && virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
   };
@@ -562,7 +580,11 @@ function TranscriptList({
                   ref={measure(item.key)}
                   className={styles.turnHeader}
                   data-track={item.track}
-                  data-speaker-color={item.speakerColorIndex % 6}
+                  data-speaker-color={
+                    rowProps.resolved.voicesByChannel[item.track].length > 1
+                      ? item.speakerColorIndex % 6
+                      : undefined
+                  }
                 >
                   <button
                     type="button"
@@ -636,11 +658,30 @@ function TranscriptList({
           track={popover.segment.track}
           currentVoiceId={popover.segment.voiceId}
           resolved={rowProps.resolved}
+          speakers={rowProps.speakers}
+          hasUnattributed={hasUnattributedOn(
+            rowProps.resolved,
+            rowProps.segments,
+            popover.segment.track,
+          )}
           onReassign={rowProps.onReassignSpeaker}
           onClose={closePopover}
         />
       )}
     </div>
+  );
+}
+
+/** True when a channel has an implicit default or unknown voice on the page. */
+function hasUnattributedOn(
+  resolved: ResolvedSessionSpeakers,
+  segments: readonly ReplaySegment[],
+  track: CallAudioTrack,
+): boolean {
+  const known = resolved.voicesByChannel[track];
+  return segments.some(
+    (segment) =>
+      segment.track === track && (segment.voiceId === null || !known.includes(segment.voiceId)),
   );
 }
 

@@ -246,20 +246,26 @@ export function useReplaySpeakers(
 
   const redetect = useCallback(
     async (numSpeakersHint?: number | null) => {
+      // Mark running first: a fast terminal onChanged broadcast must win, never
+      // be overwritten back to running when the invoke resolves.
+      setSpeakers((current) => ({
+        ...current,
+        refinement: { ...current.refinement, status: "running" },
+      }));
       try {
         await window.api.diarization.redetect({
           sessionId,
           numSpeakersHint: numSpeakersHint ?? null,
         });
+        return true;
       } catch {
+        setSpeakers((current) =>
+          current.refinement.status === "running"
+            ? { ...current, refinement: { ...current.refinement, status: "failed" } }
+            : current,
+        );
         return false;
       }
-      // Show the running state until the sidecar broadcast brings the final status.
-      setSpeakers((current) => ({
-        ...current,
-        refinement: { ...current.refinement, status: "running" },
-      }));
-      return true;
     },
     [sessionId],
   );
