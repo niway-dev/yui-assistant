@@ -373,5 +373,47 @@ export type {
 } from "./transcription";
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
+export { SPEAKER_NAME_MAX_LENGTH, applySpeakerPatch } from "./speakers";
+export type {
+  DiarizationModelState,
+  DiarizationRedetectRequest,
+  SessionSpeakersPatch,
+  SessionSpeakersPatchBody,
+  SpeakerSuggestionsRequest,
+} from "./speakers";
+export {
+  canonicalVoiceId,
+  emptySessionSpeakers,
+  formatSpeakerPromptLabel,
+  formatSpeakerTextLabel,
+  resolveSegmentVoiceId,
+  resolveSessionSpeakers,
+  speechSpeakerKey,
+  voiceChannel,
+  voiceNumber,
+} from "@invisible-assistant/overlay-core/speakers";
+export type {
+  DiarizationStatus,
+  ResolveSegmentVoiceOptions,
+  ResolvedSessionSpeakers,
+  ResolvedVoice,
+  SessionSpeakers,
+  SpeakerLabelEntry,
+  SpeakerTextCopy,
+} from "@invisible-assistant/overlay-core/speakers";
+export { isVoiceId } from "@invisible-assistant/overlay-core/session-context";
+export type { Speaker, VoiceId } from "@invisible-assistant/overlay-core/session-context";
+export {
+  DIARIZATION_CATALOG,
+  DIARIZATION_FILE_ROLES,
+  assertDiarizationCatalog,
+  diarizationFileByRole,
+  diarizationTotalBytes,
+} from "../models/diarization-catalog";
+export type {
+  DiarizationCatalog,
+  DiarizationFile,
+  DiarizationFileRole,
+} from "../models/diarization-catalog";
 export * from "./main-window-mode";
 export * from "./answering";

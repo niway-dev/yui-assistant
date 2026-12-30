@@ -58,6 +58,7 @@ describe("SettingsStore", () => {
     microphoneDeviceId: null,
     saveCallAudio: false,
     liveCaptions: false,
+    speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: false,
@@ -447,6 +448,23 @@ describe("SettingsStore", () => {
 
       writeFileSync(filePath, JSON.stringify({ liveCaptions: "yes" }));
       expect(store().get().liveCaptions).toBe(false);
+    });
+  });
+
+  describe("speaker diarization", () => {
+    it("defaults to enabled, and only an explicit false turns it off", () => {
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
+
+      store().update({ speakerDiarizationEnabled: false });
+      expect(store().get().speakerDiarizationEnabled).toBe(false);
+
+      writeFileSync(filePath, JSON.stringify({ speakerDiarizationEnabled: "no" }));
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
+    });
+
+    it("reads a missing stored value as enabled", () => {
+      writeFileSync(filePath, JSON.stringify({ locale: "en" }));
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
     });
   });
 

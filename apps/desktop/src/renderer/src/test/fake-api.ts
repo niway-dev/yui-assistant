@@ -79,6 +79,13 @@ import {
   type SaveExportResult,
   type SessionReview,
   type SessionReviewPatch,
+  type DiarizationModelState,
+  type DiarizationRedetectRequest,
+  type SessionSpeakers,
+  type SessionSpeakersPatch,
+  type SpeakerSuggestionsRequest,
+  applySpeakerPatch,
+  emptySessionSpeakers,
   type CallRecapFile,
   type CallRecapFinishedPayload,
   type CallRecapState,
@@ -380,6 +387,10 @@ export function installFakeApi(
     saveExportResult?: SaveExportResult;
     /** Seeds `sessionReview.get(sessionId)` per session id. */
     sessionReviews?: Record<string, SessionReview>;
+    /** Overrides for the stateful `sessionSpeakers.*` stubs (seeded state lives on the returned `state.sessionSpeakers`). */
+    sessionSpeakers?: Partial<DesktopApi["sessionSpeakers"]>;
+    /** Overrides for the `diarization.*` stubs; mutable model state lives on the returned `state.diarizationModelState`. */
+    diarization?: Partial<DesktopApi["diarization"]>;
     /** Seeds `callRecap.get(sessionId)`'s state per session id. Left out, `not-started`. */
     callRecapStates?: Record<string, CallRecapState>;
     /** Seeds the recap versions on disk per session id. */
@@ -639,6 +650,23 @@ export function installFakeApi(
   sessionReviews: Record<string, SessionReview>;
   /** Every `sessionReview.patch()` input, in order. */
   sessionReviewPatches: SessionReviewPatch[];
+  /** Speaker sidecars by session id; `sessionSpeakers.patch` applies patches like main does. */
+  sessionSpeakers: Record<string, SessionSpeakers>;
+  /** Every `sessionSpeakers.patch()` input, in order. */
+  sessionSpeakerPatches: SessionSpeakersPatch[];
+  /** Every `sessionSpeakers.suggestions()` request, in order. */
+  sessionSpeakerSuggestionsCalls: SpeakerSuggestionsRequest[];
+  /** Publishes a `session:speakers-changed` event. */
+  emitSessionSpeakersChanged: (sessionId: string) => void;
+  /** The diarization model bundle's fake on-disk state. */
+  diarizationModelState: DiarizationModelState;
+  /** How many times `diarization.downloadModel()` / `cancelModelDownload()` were called. */
+  diarizationModelDownloadCalls: number;
+  diarizationModelCancelCalls: number;
+  /** Every `diarization.redetect()` request, in order. */
+  diarizationRedetects: DiarizationRedetectRequest[];
+  /** Publishes a `diarization:model-progress-changed` event and stores the progress. */
+  emitDiarizationModelProgress: (progress: DownloadProgress) => void;
   /** Recap states by session id; `regenerate` turns one `generating`. */
   callRecapStates: Record<string, CallRecapState>;
   /** Recap versions on disk by session id. */
@@ -661,6 +689,24 @@ export function installFakeApi(
     callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
     sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
     sessionReviewPatches: [] as SessionReviewPatch[],
+    sessionSpeakers: {} as Record<string, SessionSpeakers>,
+    sessionSpeakerPatches: [] as SessionSpeakersPatch[],
+    sessionSpeakerSuggestionsCalls: [] as SpeakerSuggestionsRequest[],
+    emitSessionSpeakersChanged: (sessionId: string): void => {
+      for (const listener of sessionSpeakersChangedListeners) listener(sessionId);
+    },
+    diarizationModelState: {
+      installed: false,
+      binaryReady: true,
+      progress: null,
+    } as DiarizationModelState,
+    diarizationModelDownloadCalls: 0,
+    diarizationModelCancelCalls: 0,
+    diarizationRedetects: [] as DiarizationRedetectRequest[],
+    emitDiarizationModelProgress: (progress: DownloadProgress): void => {
+      state.diarizationModelState = { ...state.diarizationModelState, progress };
+      for (const listener of diarizationModelProgressListeners) listener(progress);
+    },
     callRecapStates: { ...initial.callRecapStates } as Record<string, CallRecapState>,
     callRecapFiles: { ...initial.callRecapFiles } as Record<string, CallRecapFile[]>,
     callRecapGetCalls: [] as { sessionId: string; version?: number }[],
@@ -691,6 +737,7 @@ export function installFakeApi(
       microphoneDeviceId: null,
       saveCallAudio: false,
       liveCaptions: false,
+      speakerDiarizationEnabled: true,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: 30,
       // A settled person: the call-audio question was already put to them and the
@@ -995,6 +1042,8 @@ export function installFakeApi(
   const callAudioChangedListeners = new Set<(sessionId: string) => void>();
   const callRecapStartedListeners = new Set<(sessionId: string) => void>();
   const callRecapFinishedListeners = new Set<(payload: CallRecapFinishedPayload) => void>();
+  const sessionSpeakersChangedListeners = new Set<(sessionId: string) => void>();
+  const diarizationModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const meetingsChangedListeners = new Set<() => void>();
   const scriptsChangedListeners = new Set<() => void>();
   // A clock past every seeded script, so "used now" always sorts first.
@@ -2112,6 +2161,55 @@ export function installFakeApi(
         state.sessionReviews[input.sessionId] = next;
         return next;
       },
+    },
+    sessionSpeakers: {
+      get: async (sessionId: string) => state.sessionSpeakers[sessionId] ?? emptySessionSpeakers(),
+      patch: async (input: SessionSpeakersPatch) => {
+        state.sessionSpeakerPatches = [...state.sessionSpeakerPatches, input];
+        const current = state.sessionSpeakers[input.sessionId] ?? emptySessionSpeakers();
+        const next = applySpeakerPatch(current, input);
+        state.sessionSpeakers = { ...state.sessionSpeakers, [input.sessionId]: next };
+        for (const listener of sessionSpeakersChangedListeners) listener(input.sessionId);
+        return next;
+      },
+      suggestions: async (request: SpeakerSuggestionsRequest) => {
+        state.sessionSpeakerSuggestionsCalls = [...state.sessionSpeakerSuggestionsCalls, request];
+        return [];
+      },
+      onChanged: (listener: (sessionId: string) => void) => {
+        sessionSpeakersChangedListeners.add(listener);
+        return () => sessionSpeakersChangedListeners.delete(listener);
+      },
+      ...initial.sessionSpeakers,
+    },
+    diarization: {
+      modelStatus: async () => ({
+        ...state.diarizationModelState,
+        progress: state.diarizationModelState.progress
+          ? { ...state.diarizationModelState.progress }
+          : null,
+      }),
+      downloadModel: async (): Promise<DownloadOutcome> => {
+        state.diarizationModelDownloadCalls += 1;
+        state.diarizationModelState = {
+          ...state.diarizationModelState,
+          installed: true,
+          progress: null,
+        };
+        return { status: "done", path: "/fake/models/diarization/sherpa-diarization-v1" };
+      },
+      cancelModelDownload: async () => {
+        state.diarizationModelCancelCalls += 1;
+        state.diarizationModelState = { ...state.diarizationModelState, progress: null };
+      },
+      onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+        diarizationModelProgressListeners.add(listener);
+        return () => diarizationModelProgressListeners.delete(listener);
+      },
+      redetect: async (request: DiarizationRedetectRequest) => {
+        state.diarizationRedetects = [...state.diarizationRedetects, request];
+      },
+      ...initial.diarization,
     },
     callRecap: {
       get: async (sessionId: string, version?: number) => {

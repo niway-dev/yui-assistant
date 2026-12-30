@@ -1,4 +1,5 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import type { VoiceId } from "@invisible-assistant/overlay-core/session-context";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 import type { DiskSpaceCheck, DownloadProgress } from "./models";
 import type {
@@ -102,6 +103,8 @@ export interface LiveCaption {
   sequence: number;
   startedAt: number;
   text: string;
+  /** Background read-only speaker attribution (ADR-0095); absent until matched. */
+  voiceId?: VoiceId;
 }
 
 /** main → all windows: what a channel's provisional caption is now; `null` removes it. */

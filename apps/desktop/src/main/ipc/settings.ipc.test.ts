@@ -143,6 +143,7 @@ describe("settings IPC — settings:update", () => {
       microphoneDeviceId: "usb-mic-1",
       saveCallAudio: true,
       liveCaptions: true,
+      speakerDiarizationEnabled: false,
       callAudioConsentAcknowledged: true,
       callAudioRetentionDays: 90,
       callAudioPromptSeen: true,
