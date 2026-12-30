@@ -35,7 +35,8 @@ export const accountContract = {
    */
   claimTrial: oc
     .route({ method: "POST", path: "/account/trial/claims" })
-    .input(z.object({ claimId: z.uuid() }))
+    // Lower-cased so one id spelled two ways cannot take two sessions.
+    .input(z.object({ claimId: z.uuid().toLowerCase() }))
     .output(accountTrialSchema),
 };
 

@@ -56,8 +56,8 @@ see [Release and deploy](/features/release-and-deploy)).
    else 403. The API has no `workers.dev` URL; only the web Worker's binding reaches it.
 7. **Signing out** on the desktop clears the local session and asks the server, best effort, to end
    that session only. Being offline never signs anyone out; only a 401 does.
-8. **Free sessions** (ADR-0095). `POST /account/trial/claims` records a useful session by its random UUID and
-   always answers 200 with `AccountTrial` (`included`, `claimIds`, `enforcement`); a repeat or a sixth claim returns the current list. `GET /account` carries the same `trial`.
+8. **Free sessions** (ADR-0095). `POST /account/trial/claims` records a useful session by its random UUID; a valid,
+   signed-in claim answers 200 with `AccountTrial` (`included`, `claimIds`, `enforcement`); a repeat or a sixth claim returns the current list. `GET /account` carries the same `trial`.
 
 ## Why it is this way
 
@@ -88,12 +88,12 @@ see [Release and deploy](/features/release-and-deploy)).
   scheme, `yui://other` included. `desktop-auth.test.ts` pins this, and the hub playbook expects
   the opposite (#205).
 - **The `verification` table must stay in `authSchema`;** without it every auth request fails (#199).
-- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`, with the scheme,**
-  or OAuth redirects land on the API (#190).
+- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`** (scheme included), or OAuth redirects land on the API (#190).
 
 ## Not verified live
 
 - The packaged build's deep link (no signed build yet) and Resend delivery from a deployed host.
+- The trial claim and `trial` field on a deployed API.
 - The rate limits and the origin guard on a deployed Worker, and that `cf-connecting-ip` reaches the API through the service binding (ADR-0084).
 - Free sessions against a deployed API or a packaged build: the screens and the server are
   tested apart, never together.

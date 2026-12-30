@@ -165,6 +165,17 @@ describe("account trial claims (integration)", () => {
     expect(await trialSessions.listByUserId(userId)).toHaveLength(1);
   });
 
+  it("treats an upper-case spelling of a claim as the same claim", async () => {
+    const { cookie } = await signUpUser();
+    const claimId = randomUUID();
+
+    await claim(cookie, claimId);
+    const repeated = await claim(cookie, claimId.toUpperCase());
+
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toMatchObject({ claimIds: [claimId] });
+  });
+
   it("answers the same body for a repeated claim and stores one row", async () => {
     const { cookie, userId } = await signUpUser();
     const claimId = randomUUID();
