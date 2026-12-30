@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  APPS,
   affectedApps,
   buildPlan,
   type App,
@@ -15,6 +18,7 @@ import {
   plannedCommit,
   skipReason,
   turboVersion,
+  WORKSPACE_NAMES,
 } from "./dependency-release";
 
 const commit = (sha: string, subject: string, files: string[], body = ""): CommitInfo => ({
@@ -33,12 +37,26 @@ const closures: Record<App, string[]> = {
 };
 
 describe("dependency-release", () => {
+  test("WORKSPACE_NAMES matches each app's package.json name", () => {
+    for (const app of APPS) {
+      const path = join(import.meta.dir, "..", "apps", app, "package.json");
+      expect(WORKSPACE_NAMES[app]).toBe(JSON.parse(readFileSync(path, "utf8")).name);
+    }
+  });
+
   test("affectedApps keeps only the release apps, from packages and tasks", () => {
     const json = {
-      packages: ["//", "@invisible-assistant/infra-db", "api", "cloud", "documentation"],
+      packages: [
+        "//",
+        "@invisible-assistant/infra-db",
+        "api",
+        "@invisible-assistant/cloud",
+        "documentation",
+      ],
       tasks: [{ package: "documentation" }, { package: "web" }],
     };
     expect(affectedApps(json)).toEqual(["web", "cloud", "api"]);
+    expect(affectedApps({ packages: ["cloud"] })).toEqual([]);
     expect(affectedApps({})).toEqual([]);
   });
 

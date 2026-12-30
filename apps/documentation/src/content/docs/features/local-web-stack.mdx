@@ -1,33 +1,29 @@
 ---
 title: Local web stack
-description: Running askyui.app on a laptop (the web app, the API Worker and the database) so sign-in works end to end.
-lastVerified: 2026-10-19
-tags: [web, api, dev]
+description: Running askyui.app on a laptop (the web app and the Convex backend) so sign-in works end to end.
+lastVerified: 2026-12-30
+tags: [web, cloud, api, dev]
 ---
 
 ## What it does
 
-Two processes on one machine serve askyui.app locally:
-
-- **the web app** (`apps/web`) on `http://localhost:3001`;
-- **the API Worker** (`apps/api`) on `http://localhost:3000`.
-
-The database is a remote Neon database. The desktop app, run with `bun run dev:desktop`, signs in
-against `:3001` with no configuration. Setting up the desktop's local engines is a separate page:
+Two processes serve askyui.app locally: **the web app** (`apps/web`) on `http://localhost:3001`,
+and **the Convex backend** (`apps/cloud`) in the local deployment that `bun run dev:cloud` starts.
+Data lives in that local deployment. The legacy API Worker (`apps/api`) on `http://localhost:3000`
+and Neon remain only as the rollback stack. The desktop app, run with `bun run dev:desktop`, signs
+in against `:3001` with no configuration. Setting up its engines is a separate page:
 [Setting up a machine](/desktop/setting-up-a-machine).
 
 ## Where it lives
 
-| Part                                       | Path                                                        |
-| ------------------------------------------ | ----------------------------------------------------------- |
-| Generated env files (do not edit)          | `apps/api/.env`, `apps/web/.env`, `packages/infra-db/.env`  |
-| Which file gets which Infisical tag        | `env.config.json` (root), written by `scripts/env-pull.ts`  |
-| Names of every key, per app                | `apps/api/.env.example`, `apps/web/.env.example`            |
-| Desktop env (build time, no secrets)       | `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)           |
-| Web dev server, port and Cloudflare plugin | `apps/web/vite.config.ts`, `apps/web/package.json`          |
-| The proxy to the API                       | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts` |
-| Wrangler pin (root catalog)                | `package.json` (`catalog.wrangler`)                         |
-| Database scripts and dev seed              | root `package.json` (`db:*`), `apps/api/scripts/`           |
+| Part                                     | Path                                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Generated env files (do not edit)        | `apps/web/.env`, `apps/cloud/.env`, `apps/api/.env`, `packages/infra-db/.env`                                 |
+| Which file gets which Infisical tag      | `env.config.json` (root), written by `scripts/env-pull.ts`                                                    |
+| Names of every key, per app              | `apps/web/.env.example`, `apps/cloud/.env.example`, `apps/api/.env.example`                                   |
+| Web port, Cloudflare plugin, desktop env | `apps/web/vite.config.ts`, `apps/web/package.json`, `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)         |
+| The proxy to the backend                 | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts`, `packages/infra-cloudflare/src/proxy-handler.ts` |
+| Convex backend; legacy Neon rollback     | `apps/cloud/convex/`; root `package.json` (`db:*`), `apps/api/scripts/`                                       |
 
 ## Where the values come from
 
@@ -35,41 +31,42 @@ against `:3001` with no configuration. Setting up the desktop's local engines is
 the Infisical tag of the app that reads it; the file receives every secret with that tag, from
 every folder the config lists.
 
-| File                     | Tag          | Read by                                                       |
-| ------------------------ | ------------ | ------------------------------------------------------------- |
-| `apps/api/.env`          | `yui-api`    | The API Worker in `bun run dev:api`                           |
-| `apps/web/.env`          | `yui-web`    | The web app and its prerender                                 |
-| `packages/infra-db/.env` | `yui-api-db` | `db:push`, `db:studio`, `db:migrate`, `db:generate`, the seed |
+| File                     | Tag          | Read by                                              |
+| ------------------------ | ------------ | ---------------------------------------------------- |
+| `apps/web/.env`          | `yui-web`    | The web app and its prerender                        |
+| `apps/cloud/.env`        | `yui-cloud`  | The Convex deployment (`convex env set --from-file`) |
+| `apps/api/.env`          | `yui-api`    | The legacy API Worker in `bun run dev:api`           |
+| `packages/infra-db/.env` | `yui-api-db` | Legacy Neon `db:*` scripts and the seed              |
 
 Which folder and tags each variable has, and where its production value lives:
 [Environment variables](/environment-variables). Production still reads GitHub, not Infisical.
 
-**Verified 2026-10-20:** a real `env:pull` against Infisical `dev` wrote all three files (mode 600,
-nothing tracked by git). **Not verified live:** sign-in on `localhost:3001` with the pulled files.
+**Verified 2026-10-20:** `env:pull` against Infisical `dev` wrote the three files it had then
+(mode 600, nothing tracked by git). **Not verified live:** the `apps/cloud/.env` target added for
+the Convex cutover, and sign-in on `localhost:3001` with the pulled files.
 
 ## How it works
 
-1. **Install and pull the env files.**
-   - `bun install`, then `infisical login` once per machine.
-   - `bun run env:pull` writes the three files above from Infisical's `dev` environment.
-   - Never edit a generated file: change the value in Infisical and pull again. A file you wrote
-     by hand is kept once as `<file>.before-env-pull`.
+1. **Install and pull the env files.** Run `bun install`, `infisical login` once per machine, then
+   `bun run env:pull` (writes the four files above from Infisical's `dev` environment). Never edit
+   a generated file: change the value in Infisical and pull again. A file you wrote by hand is
+   kept once as `<file>.before-env-pull`.
 2. **The auth values point at the web origin.** `BETTER_AUTH_URL` and `CORS_ORIGIN` are
-   `http://localhost:3001`. `VITE_SERVER_URL` in the web app is `http://localhost:3000`.
-3. **Push the schema.** Run `bun run db:push` from the repository root, not from
-   `packages/infra-db`. It reads `packages/infra-db/.env`.
-4. **Start both.** Run `bun run dev:api` and `bun run dev:web`, then open
+   `http://localhost:3001`. `VITE_SERVER_URL` in the web app is the local Convex site URL printed
+   by `bun run dev:cloud`, and `PROXY_SECRET` matches the Convex deployment's (apply
+   `apps/cloud/.env` with `bunx convex env set --from-file .env --force` from `apps/cloud`).
+3. **Start both.** Run `bun run dev:cloud` and `bun run dev:web`, then open
    `http://localhost:3001/login`. (`bun run dev` starts every app, the desktop included.)
-5. **How a request reaches the API.**
-   - The web forwards `/api/auth/*` and `/api/v1/*` through the `API_SERVICE` binding when it
-     resolves.
-   - Otherwise it calls `VITE_SERVER_URL` with `fetch`.
-6. **Optional services.**
-   - **Without Resend credentials,** the emailed link prints to the API console.
-   - **Without Google or GitHub credentials,** that button says the provider is not set up.
-   - **Dev clients:** use separate development OAuth clients, registered for `localhost:3001`.
-7. **Test data.** `bun run seed:dev-account -- <email>`, run in `apps/api`, gives an
-   existing user a trial plan and two Macs for the dashboard.
+4. **How a request reaches the backend.** The web proxy forwards `/api/auth/*` and `/api/v1/*` to
+   `VITE_SERVER_URL` with `X-Yui-Proxy-Secret` and Cloudflare's `cf-connecting-ip` as
+   `X-Yui-Client-IP`. There is no Service Binding since the Convex cutover; `API_SERVICE` exists
+   only in the rollback steps. For the legacy Neon rollback, run `bun run db:push` from the root,
+   start `bun run dev:api`, and set `VITE_SERVER_URL=http://localhost:3000` in `apps/web/.env`.
+5. **Optional services.** Without Resend credentials the emailed link prints to the backend
+   console; without Google or GitHub credentials that button says the provider is not set up. Use
+   separate development OAuth clients, registered for `localhost:3001`.
+6. **Test data.** `bun run seed:dev-account -- <email>`, run in `apps/api`, seeds the legacy Neon
+   database only.
 
 ## Why it is this way
 
@@ -86,21 +83,17 @@ hub's [wrangler-env-config](https://github.com/csdev19/general-knowledge/blob/ma
 ## Gotchas
 
 - **`@cloudflare/vite-plugin` is pinned exactly to 1.44.0,** to match Wrangler 4.110.0. Another
-  version runs a different Miniflare, and every auth call fails with a 500 "Network connection
-  lost" (#190). Bump both together.
-- **A secret without its tag is silently absent.** `infisical export` filters by tag and returns
-  nothing for an untagged key, so `env:pull` only catches it when the key is in the target's
-  `required` list.
-- **A new Infisical folder must be added to `folders` in `env.config.json`.** `infisical export`
-  reads one folder per call, so a folder left out is missing from every file without an error.
+  version runs a different Miniflare and every auth call fails with a 500 (#190). Bump both together.
+- **A secret without its tag or folder is silently absent.** `infisical export` filters by tag and
+  reads one folder per call; check `env.config.json` targets and its `folders` list.
 - **A stale `.dev.vars` wins over `.env` in Wrangler.** `env:pull` warns when one sits next to a
   generated file; delete it.
-- **Every URL needs its scheme.** `localhost:3001` without `http://` breaks redirects and the proxy
-  (#190).
-- **`BETTER_AUTH_URL` is the web origin (`:3001`), not the API's (`:3000`).** With `:3000`, the
-  link and OAuth redirects send the browser to the API instead of the site (#190).
+- **`PROXY_SECRET` must match on both ends.** A mismatch between `apps/web/.env` and the Convex
+  deployment returns 403 on every `/api/auth/*` and `/api/v1/*` request.
+- **Every URL needs its scheme.** `localhost:3001` without `http://` breaks redirects and the proxy.
+- **`BETTER_AUTH_URL` is the web origin (`:3001`), not the Convex site or legacy API (`:3000`).**
+  With `:3000`, links and OAuth redirects send the browser to the backend instead of the site.
 - **Server integration tests need `EMAIL_PASSWORD_AUTH=enabled` in `.env.test`.** The server
   refuses that value on a non-local host (#194).
-- **Run `wrangler types` only after editing a `wrangler.jsonc`.** Run carelessly, it regenerates
-  `worker-configuration.d.ts` as a diff of thousands of lines. Revert it if nothing in the config
-  changed.
+- **Run `wrangler types` only after editing a `wrangler.jsonc`.** Otherwise it regenerates
+  `worker-configuration.d.ts` as thousands of lines; revert it if the config did not change.

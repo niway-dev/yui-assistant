@@ -22,18 +22,39 @@ function parseArgs(argv) {
   return { out, required: lists["--required"], optional: lists["--optional"] };
 }
 
+// dotenv's double-quoted value parser expands only \n and \r; it does not unescape
+// \" or \\. Format each value so dotenv reads back exactly the original bytes, and
+// refuse values that cannot round-trip instead of writing a silently corrupted secret.
+function formatValue(name, value) {
+  const hasNewline = value.includes("\n") || value.includes("\r");
+  if (hasNewline) {
+    if (value.includes("\\") || value.includes('"')) {
+      throw new Error(
+        `Cannot write ${name}: a value with line breaks cannot contain backslashes or double quotes and still round-trip through dotenv`,
+      );
+    }
+    const escaped = value.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+    return `"${escaped}"`;
+  }
+  if (!value.includes("'")) return `'${value}'`;
+  if (!value.includes('"') && !value.includes("\\")) return `"${value}"`;
+  throw new Error(
+    `Cannot write ${name}: a value with single quotes cannot also contain double quotes or backslashes and still round-trip through dotenv`,
+  );
+}
+
 const { out, required, optional } = parseArgs(process.argv.slice(2));
 const lines = [];
 const missing = [];
 for (const name of required) {
   const value = process.env[name];
-  if (value) lines.push(`${name}=${JSON.stringify(value)}`);
+  if (value) lines.push(`${name}=${formatValue(name, value)}`);
   else missing.push(name);
 }
 const skipped = [];
 for (const name of optional) {
   const value = process.env[name];
-  if (value) lines.push(`${name}=${JSON.stringify(value)}`);
+  if (value) lines.push(`${name}=${formatValue(name, value)}`);
   else skipped.push(name);
 }
 

@@ -11,15 +11,15 @@ name: Release cloud
 # deployment variables are set from it on every release, before the code is pushed:
 #
 #   Convex deployment
-#     secrets  CONVEX_DEPLOY_KEY, BETTER_AUTH_SECRET, PROXY_SECRET   required
-#              GOOGLE_CLIENT_SECRET, GH_OAUTH_CLIENT_SECRET,         optional (social sign-in),
-#              APPLE_CLIENT_SECRET, RESEND_API_KEY                   uploaded under their
-#                                                                    unprefixed names
-#     vars     BETTER_AUTH_URL                                       required, https://askyui.app
-#              CORS_ORIGIN, GOOGLE_CLIENT_ID, APPLE_CLIENT_ID,       optional
+#     secrets  BETTER_AUTH_SECRET, PROXY_SECRET                  required
+#              GOOGLE_CLIENT_SECRET, GH_OAUTH_CLIENT_ID,          optional (sign-in providers),
+#              GH_OAUTH_CLIENT_SECRET, APPLE_CLIENT_ID,           uploaded under their
+#              APPLE_CLIENT_SECRET, RESEND_API_KEY                unprefixed names
+#     vars     BETTER_AUTH_URL                                   required, https://askyui.app
+#              CORS_ORIGIN, GOOGLE_CLIENT_ID,                     optional
 #              APPLE_APP_BUNDLE_IDENTIFIER, AUTH_EMAIL_FROM
 #   Deploy credential
-#     secrets  CONVEX_DEPLOY_KEY                                    required
+#     secrets  CONVEX_DEPLOY_KEY                                 required, must start with `prod:`
 #
 # An optional value left empty is not set, so it never overwrites a value set by hand.
 # Required values fail the job before anything reaches the deployment.
@@ -109,7 +109,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
-          APPLE_CLIENT_ID: ${{ vars.APPLE_CLIENT_ID }}
+          APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
           APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
           APPLE_APP_BUNDLE_IDENTIFIER: ${{ vars.APPLE_APP_BUNDLE_IDENTIFIER }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -124,6 +124,17 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
+          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
+            echo "::error::CONVEX_DEPLOY_KEY is empty; set the production deploy key." >&2
+            exit 1
+          fi
+          case "$CONVEX_DEPLOY_KEY" in
+            prod:*) ;;
+            *)
+              echo "::error::CONVEX_DEPLOY_KEY must be a production deploy key starting with prod:." >&2
+              exit 1
+              ;;
+          esac
           bunx convex env set --from-file "$RUNNER_TEMP/convex.env" --force
           bunx convex deploy
 

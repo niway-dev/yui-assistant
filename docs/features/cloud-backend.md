@@ -71,6 +71,10 @@ paths:
 
 - **`PROXY_SECRET` must match on both ends:** the web Worker's secret and the Convex deployment
   variable. A mismatch makes every `/api/auth/*`, `/api/v1/health` and `/api/v1/*` call return 403.
+- **Rotating `PROXY_SECRET`:** update the secret in the GitHub `production` environment, run
+  `release-cloud.yml` to write it to Convex, then immediately run `deploy-web.yml` to rebuild and
+  update the web Worker. Between the two deploys the two sides disagree, so every proxied request
+  returns 403 for that brief window.
 - **The web build fails without `PROXY_SECRET` in `apps/web/.env`:** the prerender reads only that
   file (plus `VITE_SERVER_URL`); `deploy-web.yml` writes both from the `production` environment.
 - **Proxy headers are stripped from callers:** `createProxyHandler` deletes any incoming
