@@ -400,6 +400,15 @@ export interface SessionManagerDeps {
     /** Continuing a call stops its recap like its digest (ADR-0083); the next close re-marks it. */
     cancel?: (sessionId: string) => void;
   };
+  /**
+   * Stage B offline speaker refinement (ADR-0096): awaited after the digest
+   * and before the recap, so refined labels reach the recap. Absent: no
+   * refinement. Continuing a call cancels its in-flight or queued run.
+   */
+  diarizationRefinement?: {
+    refineBeforeRecap: (sessionId: string) => Promise<void>;
+    cancel?: (sessionId: string) => void;
+  };
 }
 
 /**
@@ -545,6 +554,7 @@ export class SessionManager {
       // stopped (its attempt is refunded) and the next close summarizes all.
       this.digestControllersBySession.get(sessionId)?.abort();
       this.deps.callRecap?.cancel?.(sessionId);
+      this.deps.diarizationRefinement?.cancel?.(sessionId);
       this.current = await continueSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now());
       return { ok: true, sessionId };
     } finally {
@@ -588,9 +598,13 @@ export class SessionManager {
         this.digestControllersBySession.delete(sessionId);
       }
     }
-    // The recap follows its digest on this runner (a sequential re-digest
-    // waits for it too). It only runs when its own mark says `pending`.
+    // Stage B refinement runs after the digest and before the recap, so the
+    // recap reads the refined labels. It never blocks the close (the digest
+    // is detached) and never throws at the caller.
     if (!this.quitting) {
+      await this.deps.diarizationRefinement?.refineBeforeRecap(sessionId).catch(() => {});
+      // The recap follows its digest on this runner (a sequential re-digest
+      // waits for it too). It only runs when its own mark says `pending`.
       await this.deps.callRecap?.runAfterDigest(sessionId);
       this.deps.onSessionFinalized?.(sessionId);
     }
