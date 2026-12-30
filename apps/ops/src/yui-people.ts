@@ -1,18 +1,50 @@
 import { KitError } from "niway-admin-kit";
 import type { IdentityUserRef } from "niway-admin-kit";
 import type { betterAuthHost } from "niway-admin-kit/adapters/better-auth";
-import { opsDirectoryUserSchema } from "@invisible-assistant/domain/schemas";
+import {
+  opsBlockResultSchema,
+  opsDeviceRevokeResultSchema,
+  opsDirectoryUserSchema,
+  opsPeopleListResponseSchema,
+  opsPersonDetailResponseSchema,
+  opsPlanResultSchema,
+  opsPlanSetInputSchema,
+} from "@invisible-assistant/domain/schemas";
+import type {
+  OpsBlockResult,
+  OpsDeviceRevokeResult,
+  OpsPeopleListResponse,
+  OpsPersonDetailResponse,
+  OpsPlanResult,
+  OpsPlanSetInput,
+} from "@invisible-assistant/domain/schemas";
 import { z } from "zod";
 import { isLoopbackHttpOrigin } from "./access";
 import { opsApiSecret } from "./ops-secret";
 
 export type YuiCloudEnv = { YUI_CLOUD_URL?: string; OPS_API_SECRET?: string };
 
-/** The Yui Cloud `/ops/v1/*` user lookup routes (Convex). */
+/** Audit fields forwarded on every ops write, so Yui Cloud can record the acting operator. */
+export type YuiActorInput = { actorEmail: string };
+
+export type YuiPeopleListArgs = { cursor?: string; query?: string };
+export type YuiBlockPersonInput = { id: string } & YuiActorInput;
+export type YuiPlanSetInput = OpsPlanSetInput & YuiActorInput;
+export type YuiClearPlanInput = { userId: string } & YuiActorInput;
+export type YuiRevokeDeviceInput = { userId: string; deviceId: string } & YuiActorInput;
+
+/** The Yui Cloud `/ops/v1/*` routes (Convex). */
 export type YuiUsers = {
   findByEmail(email: string): Promise<IdentityUserRef | null>;
   findByIds(ids: readonly string[]): Promise<IdentityUserRef[]>;
   search(query: string): Promise<IdentityUserRef[]>;
+  listPeople(args: YuiPeopleListArgs): Promise<OpsPeopleListResponse>;
+  getPerson(id: string): Promise<OpsPersonDetailResponse>;
+  blockPerson(input: YuiBlockPersonInput): Promise<OpsBlockResult>;
+  unblockPerson(input: YuiBlockPersonInput): Promise<OpsBlockResult>;
+  setPlan(input: YuiPlanSetInput): Promise<OpsPlanResult>;
+  clearPlan(input: YuiClearPlanInput): Promise<OpsPlanResult>;
+  revokeDevice(input: YuiRevokeDeviceInput): Promise<OpsDeviceRevokeResult>;
 };
 
 /** Route and status only: never a secret, an address or an upstream body. */
@@ -105,6 +137,30 @@ export function yuiUsersClient(env: YuiCloudEnv): YuiUsers | undefined {
     },
     search: (query) =>
       ask("users.search", { query }, (body) => usersEnvelopeSchema.parse(body).users),
+    listPeople: (args) => {
+      const payload: { cursor?: string; query?: string } = {};
+      if (args.cursor !== undefined) payload.cursor = args.cursor;
+      if (args.query !== undefined) payload.query = args.query;
+      return ask("people.list", payload, (body) => opsPeopleListResponseSchema.parse(body));
+    },
+    getPerson: (id) =>
+      ask("people.get", { id }, (body) => opsPersonDetailResponseSchema.parse(body)),
+    blockPerson: ({ id, actorEmail }) =>
+      ask("people.block", { id, actorEmail }, (body) => opsBlockResultSchema.parse(body)),
+    unblockPerson: ({ id, actorEmail }) =>
+      ask("people.unblock", { id, actorEmail }, (body) => opsBlockResultSchema.parse(body)),
+    setPlan: (input) => {
+      const declared = opsPlanSetInputSchema.parse(input);
+      return ask("plans.set", { ...declared, actorEmail: input.actorEmail }, (body) =>
+        opsPlanResultSchema.parse(body),
+      );
+    },
+    clearPlan: ({ userId, actorEmail }) =>
+      ask("plans.clear", { userId, actorEmail }, (body) => opsPlanResultSchema.parse(body)),
+    revokeDevice: ({ userId, deviceId, actorEmail }) =>
+      ask("devices.revoke", { userId, deviceId, actorEmail }, (body) =>
+        opsDeviceRevokeResultSchema.parse(body),
+      ),
   };
 }
 

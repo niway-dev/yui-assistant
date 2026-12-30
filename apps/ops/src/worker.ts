@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { isAccessConfigured, verifyAccessJwt } from "./access";
-import type { AccessClaims } from "./access";
 import { isAuthConfigured, makeAuth } from "./auth";
 import { answerFlagDecisions } from "./flag-decisions";
+import { registerOpsApi } from "./ops-api";
+import type { OpsAppEnv } from "./ops-api";
 import type { YuiCloudEnv } from "./yui-people";
 import { opsApiSecret } from "./ops-secret";
 
@@ -17,8 +18,6 @@ export type Env = YuiCloudEnv & {
   OPERATOR_EMAILS: string;
 };
 
-type AppEnv = { Bindings: Env; Variables: { access: AccessClaims } };
-
 const SECURITY_HEADERS = {
   "Content-Security-Policy": "frame-ancestors 'none'",
   "X-Frame-Options": "DENY",
@@ -26,7 +25,7 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
 } as const;
 
-const app = new Hono<AppEnv>();
+const app = new Hono<OpsAppEnv>();
 
 /** The one path Yui Cloud calls. */
 const FLAG_DECISIONS_PATH = "/internal/flag-decisions";
@@ -87,6 +86,8 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     return c.json({ error: "auth_unavailable", message: "The auth service is unavailable" }, 503);
   }
 });
+
+registerOpsApi(app);
 
 app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
