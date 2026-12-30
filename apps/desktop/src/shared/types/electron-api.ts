@@ -599,7 +599,7 @@ export interface DesktopApi {
     onFinished(listener: (payload: CallRecapFinishedPayload) => void): () => void;
   };
   /**
-   * Cloud Sync (ADR-0096): optional opt-in sync for profiles, notes,
+   * Cloud Sync (docs/features/cloud-sync.md): optional opt-in sync for profiles, notes,
    * checklists and scripts. Off by default; sessions, recaps, audio,
    * screenshots, history.md and API keys never sync. Traffic is HTTPS and
    * Convex stores documents encrypted at rest, but this is not end-to-end

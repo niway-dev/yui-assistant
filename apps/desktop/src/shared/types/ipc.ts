@@ -472,7 +472,7 @@ export const IPC_CHANNELS = {
   callRecapStarted: "call-recap:started",
   /** main -> all windows: a recap run ended, with its outcome. */
   callRecapFinished: "call-recap:finished",
-  /** Cloud Sync (ADR-0096): opt-in profiles, notes, checklists and scripts. */
+  /** Cloud Sync (docs/features/cloud-sync.md): opt-in profiles, notes, checklists and scripts. */
   syncGetStatus: "sync:get-status",
   /** Opt in or out of future sync. Turning off leaves local files and remote copies untouched. */
   syncSetEnabled: "sync:set-enabled",

@@ -79,7 +79,7 @@ async function post<T>(
   return { status: response.status, json: (await response.json()) as T };
 }
 
-describe("Cloud Sync API (ADR-0096)", () => {
+describe("Cloud Sync API (docs/features/cloud-sync.md)", () => {
   it("requires a session for every sync route", async () => {
     const t = deployment();
     const anon = browser(t);

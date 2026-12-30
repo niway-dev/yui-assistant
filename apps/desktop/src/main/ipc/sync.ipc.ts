@@ -17,7 +17,7 @@ export interface RegisterSyncIpcOptions {
 }
 
 /**
- * Cloud Sync IPC (ADR-0096). The renderer never sends a path or a document:
+ * Cloud Sync IPC (docs/features/cloud-sync.md). The renderer never sends a path or a document:
  * it reads status, flips the opt-in switch, asks for a pass, resolves a
  * conflict by id and choice, or separately deletes remote copies.
  */

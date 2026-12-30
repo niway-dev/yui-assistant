@@ -1,6 +1,6 @@
 /**
  * Cloud Sync status and conflict shapes crossing the preload bridge
- * (ADR-0096). Sync is opt-in and filesystem-first: the renderer only ever
+ * (docs/features/cloud-sync.md). Sync is opt-in and filesystem-first: the renderer only ever
  * receives status and conflict previews, never a filesystem path or content
  * outside a conflict preview.
  */

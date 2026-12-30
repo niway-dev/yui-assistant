@@ -619,7 +619,7 @@ async function bootstrap(): Promise<void> {
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
 
-  // Cloud Sync (ADR-0096): opt-in, filesystem-first profiles/scripts sync.
+  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first profiles/scripts sync.
   const syncEngine = new SyncEngine({
     profilesRoot,
     scriptsRoot,

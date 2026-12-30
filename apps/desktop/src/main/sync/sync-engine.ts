@@ -1,5 +1,5 @@
 /**
- * Cloud Sync engine for Slice 1 (ADR-0096): profiles (`profile.md`,
+ * Cloud Sync engine for Slice 1 (docs/features/cloud-sync.md): profiles (`profile.md`,
  * `checklist.md`, `context/*.md`) and app-wide scripts (`scripts/*.md`).
  *
  * The engine is filesystem-first: local files remain the source of truth and

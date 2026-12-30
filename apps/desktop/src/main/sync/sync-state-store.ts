@@ -1,5 +1,5 @@
 /**
- * Local Cloud Sync state (`<userData>/sync-state.json`, ADR-0096).
+ * Local Cloud Sync state (`<userData>/sync-state.json`, docs/features/cloud-sync.md).
  *
  * Bound to `(userId, deploymentOrigin)`: switching accounts or deployments
  * discards the tracked documents, cursor, conflicts and opt-in flag so User

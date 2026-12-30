@@ -1,4 +1,4 @@
-/** Cloud Sync endpoints (`/api/v1/sync/*`, ADR-0096). */
+/** Cloud Sync endpoints (`/api/v1/sync/*`, docs/features/cloud-sync.md). */
 import { oc } from "@orpc/contract";
 import { implement, ORPCError } from "@orpc/server";
 import { z } from "zod";

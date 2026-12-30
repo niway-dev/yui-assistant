@@ -52,7 +52,7 @@ export default defineSchema({
     .index("by_user_device", ["userId", "deviceId"]),
 
   /**
-   * Per-user monotonic sequence for Cloud Sync cursors (ADR-0096). Kept
+   * Per-user monotonic sequence for Cloud Sync cursors (docs/features/cloud-sync.md). Kept
    * separate from `syncDocuments` so a purge or delete-remote never rewinds
    * the cursor clients already hold.
    */

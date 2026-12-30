@@ -1,5 +1,5 @@
 /**
- * Pure Cloud Sync protocol (ADR-0096): fail-closed confidentiality, path
+ * Pure Cloud Sync protocol (docs/features/cloud-sync.md): fail-closed confidentiality, path
  * validation, untouched-seed detection, and the three-way diff/merge plan the
  * desktop sync engine executes.
  *

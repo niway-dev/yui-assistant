@@ -13,7 +13,7 @@ import {
 import styles from "./cloud-sync-settings.module.css";
 
 /**
- * Settings › Cloud Sync (ADR-0096). Off by default; an explicit opt-in for
+ * Settings › Cloud Sync (docs/features/cloud-sync.md). Off by default; an explicit opt-in for
  * profiles, checklists, notes and scripts. Never claims end-to-end
  * encryption: traffic is HTTPS and Convex stores copies encrypted at rest,
  * and confidential profiles and API keys stay on this Mac.
