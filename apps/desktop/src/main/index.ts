@@ -1,4 +1,5 @@
 import electronUpdater from "electron-updater";
+import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import { join } from "node:path";
 import {
@@ -336,7 +337,12 @@ async function bootstrap(): Promise<void> {
   // there is no reason for the window to appear before they exist.
   const profilesRoot = join(userData, "profiles");
   const scriptsRoot = join(userData, "scripts");
+  const meetingsRoot = join(userData, "meetings");
   const syncStateStore = new SyncStateStore(join(userData, "sync-state.json"));
+  // Stable per-Mac id, even while Cloud Sync is off: stamped on every session
+  // so another Mac never resumes its pending digest or recap.
+  const localDeviceId = syncStateStore.ensureDeviceId(() => randomUUID());
+  let syncEngine: SyncEngine | null = null;
   // Deleted default seeds stay deleted: sync tombstones recorded earlier are
   // passed to bootstrap so a removed `interview` or `meeting` never returns.
   await bootstrapDefaultProfiles(profilesRoot, {
@@ -514,6 +520,7 @@ async function bootstrap(): Promise<void> {
       resolveProviderWithAnswers,
     }),
     isDigestRunning: (sessionId) => sessionManager.isDigestInFlight(sessionId),
+    getLocalDeviceId: () => localDeviceId,
     onStarted: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.callRecapStarted, sessionId),
     onFinished: (sessionId, outcome) =>
       broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
@@ -528,6 +535,10 @@ async function bootstrap(): Promise<void> {
       cancel: (sessionId) => callRecapRunner.cancel(sessionId),
     },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
+    getOwnerDeviceId: () => localDeviceId,
+    onSessionFinalized: () => {
+      void syncEngine?.syncNow();
+    },
     getCallAudioMs: async (sessionId) =>
       callAudioMs(await callAudioStore.readManifest(sessionId).catch(() => null)),
     onDigestStarted: (sessionId) => {
@@ -619,26 +630,34 @@ async function bootstrap(): Promise<void> {
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
 
-  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first profiles/scripts sync.
-  const syncEngine = new SyncEngine({
+  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first sync for profiles,
+  // scripts, meetings and finalized sessions (Slice 2). Binary media stays local.
+  const engine = new SyncEngine({
     profilesRoot,
     scriptsRoot,
+    sessionsRoot,
+    meetingsRoot,
     conflictsRoot: join(userData, "sync-conflicts"),
     stateStore: syncStateStore,
     transport: {
       binding: () => account.syncBinding(),
       post: (path, body) => account.syncPost(path, body),
+      uploadBlob: (docId, bytes) => account.syncUploadBlob(docId, bytes),
+      downloadBlob: (storageId) => account.syncDownloadBlob(storageId),
     },
     scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
     getActiveProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? null,
     onScriptsChanged: () => broadcastToAllWindows(IPC_CHANNELS.scriptsChanged, undefined),
+    onSessionsChanged: () => broadcastToAllWindows(IPC_CHANNELS.sessionHistoryChanged, undefined),
+    onMeetingsChanged: () => broadcastToAllWindows(IPC_CHANNELS.meetingsChanged, undefined),
   });
+  syncEngine = engine;
   account.onChange(() => {
-    void syncEngine.handleAccountChange();
+    void engine.handleAccountChange();
   });
-  registerSyncIpc({ service: syncEngine, broadcast: broadcastToAllWindows });
+  registerSyncIpc({ service: engine, broadcast: broadcastToAllWindows });
   void account.refresh().finally(() => {
-    void syncEngine.handleAccountChange();
+    void engine.handleAccountChange();
   });
 
   // Auto-update (ADR-0061): inert unless packaged; never installs during a session.
@@ -657,7 +676,7 @@ async function bootstrap(): Promise<void> {
   // Threads (meetings) and the History actions on stored calls: assign to a
   // thread, delete. Lives under <userData>/meetings next to sessions/.
   registerMeetingsIpc({
-    meetingsRoot: join(userData, "meetings"),
+    meetingsRoot,
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
   });

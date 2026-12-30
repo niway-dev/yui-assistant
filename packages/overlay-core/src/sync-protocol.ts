@@ -15,10 +15,12 @@ import { computeRevision } from "./atomic-file";
 import { BASE_INSTRUCTIONS as PROFILE_SEED_INSTRUCTIONS } from "./base-instructions";
 import { DEFAULT_PROFILE_SEEDS } from "./bootstrap";
 import { parseFrontmatter } from "./frontmatter";
+import { isValidMeetingSlug } from "./meeting-slug";
 import { isValidNoteFilename, isValidProfileSlug } from "./profile";
+import { isValidSessionId } from "./session-store";
 
-export type SyncKind = "profile" | "checklist" | "note" | "script";
-export type SyncExclusionScope = "profile" | "script";
+export type SyncKind = "profile" | "checklist" | "note" | "script" | "meeting" | "session";
+export type SyncExclusionScope = "profile" | "script" | "meeting";
 
 export interface SyncDocumentState {
   docId: string;
@@ -31,6 +33,7 @@ export interface SyncDocumentState {
 export interface SyncRemoteDocument extends SyncDocumentState {
   serverSeq: number;
   deletedAt: number | null;
+  storageId?: string | null;
   updatedAt?: number;
   updatedByDeviceId?: string;
 }
@@ -58,6 +61,7 @@ export interface RemoteWriteAction {
   contentHash: string;
   serverSeq: number;
   previousPath: string | null;
+  storageId?: string | null;
 }
 
 export interface RemoteDeleteAction {
@@ -80,6 +84,7 @@ export interface PushSyncChange {
   contentHash: string;
   baseHash: string | null;
   deleted: boolean;
+  storageId?: string | null;
 }
 
 export interface SyncConflictDraft {
@@ -93,6 +98,7 @@ export interface SyncConflictDraft {
   remoteContent: string | null;
   remoteContentHash: string;
   remoteDeleted: boolean;
+  remoteStorageId?: string | null;
 }
 
 export interface SyncExcludeRequest {
@@ -217,6 +223,23 @@ export function isValidSyncPath(kind: SyncKind, path: unknown): path is string {
       segments.length === 2 && segments[0] === "scripts" && isValidScriptSyncFilename(segments[1]!)
     );
   }
+  if (kind === "meeting") {
+    return (
+      segments.length === 3 &&
+      segments[0] === "meetings" &&
+      isValidMeetingSlug(segments[1]) &&
+      segments[2] === "meeting.md"
+    );
+  }
+  if (kind === "session") {
+    return (
+      segments.length === 4 &&
+      segments[0] === "sessions" &&
+      isValidProfileSlug(segments[1]!) &&
+      isValidSessionId(segments[2]) &&
+      segments[3] === "session.json"
+    );
+  }
   if (segments.length < 3 || segments[0] !== "profiles") return false;
   if (!isValidProfileSlug(segments[1]!)) return false;
   if (kind === "profile") {
@@ -229,9 +252,11 @@ export function isValidSyncPath(kind: SyncKind, path: unknown): path is string {
 }
 
 export function profileSlugOfSyncPath(kind: SyncKind, path: string): string | null {
-  if (kind === "script") return null;
+  if (kind === "script" || kind === "meeting") return null;
   const segments = segmentsOf(path);
-  if (segments === null || segments[0] !== "profiles" || !isValidProfileSlug(segments[1]!)) {
+  if (segments === null) return null;
+  const root = kind === "session" ? "sessions" : "profiles";
+  if (segments[0] !== root || !isValidProfileSlug(segments[1]!)) {
     return null;
   }
   return segments[1]!;
@@ -245,6 +270,10 @@ export interface SyncScopeKey {
 /** Which exclusion marker governs a document: profile slug for profile/checklist/note, docId for a script. */
 export function syncScopeKey(doc: { docId: string; kind: SyncKind; path: string }): SyncScopeKey {
   if (doc.kind === "script") return { scope: "script", key: doc.docId };
+  if (doc.kind === "meeting") {
+    const slug = segmentsOf(doc.path)?.[1];
+    return { scope: "meeting", key: slug ?? doc.docId };
+  }
   const slug = profileSlugOfSyncPath(doc.kind, doc.path);
   return { scope: "profile", key: slug ?? doc.docId };
 }
@@ -439,6 +468,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
           contentHash: remoteLive.contentHash,
           serverSeq: remoteLive.serverSeq,
           previousPath,
+          storageId: remoteLive.storageId ?? null,
         });
         plan.baseUpdates.push({
           docId,
@@ -491,6 +521,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
           remoteContent: remoteLive.content,
           remoteContentHash: remoteLive.contentHash,
           remoteDeleted: false,
+          remoteStorageId: remoteLive.storageId ?? null,
         });
         continue;
       }
@@ -506,6 +537,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
           contentHash: remoteLive.contentHash,
           serverSeq: remoteLive.serverSeq,
           previousPath: local.path,
+          storageId: remoteLive.storageId ?? null,
         });
         plan.baseUpdates.push({
           docId,
@@ -527,6 +559,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
           contentHash: remoteLive.contentHash,
           serverSeq: remoteLive.serverSeq,
           previousPath: local.path,
+          storageId: remoteLive.storageId ?? null,
         });
         plan.baseUpdates.push({
           docId,
@@ -562,6 +595,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
         remoteContent: remoteLive.content,
         remoteContentHash: remoteLive.contentHash,
         remoteDeleted: false,
+        remoteStorageId: remoteLive.storageId ?? null,
       });
       continue;
     }
@@ -592,6 +626,7 @@ export function planSync(input: SyncPlanInput): SyncPlan {
         remoteContent: remoteLive.content,
         remoteContentHash: remoteLive.contentHash,
         remoteDeleted: false,
+        remoteStorageId: remoteLive.storageId ?? null,
       });
       continue;
     }

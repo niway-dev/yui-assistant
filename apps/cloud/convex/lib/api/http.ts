@@ -15,7 +15,7 @@ import { verifyProxySecret } from "../proxyAuth";
 import { accountContract, accountRouter } from "./account";
 import type { ApiContext } from "./context";
 import { devicesContract, devicesRouter } from "./devices";
-import { syncContract, syncRouter } from "./sync";
+import { handleSyncBlobRequest, syncContract, syncRouter } from "./sync";
 
 const contract = oc.router({
   account: accountContract,
@@ -70,6 +70,8 @@ async function answer(ctx: ActionCtx, request: Request): Promise<Response> {
     headers.delete("cookie");
   }
   const clean = headers === request.headers ? request : new Request(request, { headers });
+  const blobResponse = await handleSyncBlobRequest(ctx, clean, headers);
+  if (blobResponse) return blobResponse;
   const { matched, response } = await openApi.handle(clean, {
     prefix: "/api/v1",
     context: { ctx, env, headers },

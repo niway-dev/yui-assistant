@@ -10,7 +10,7 @@ export type SyncConflictChoice = "local" | "remote";
 export interface SyncConflictDto {
   id: string;
   docId: string;
-  kind: "profile" | "checklist" | "note" | "script";
+  kind: "profile" | "checklist" | "note" | "script" | "meeting" | "session";
   /** The affected document's sync path (e.g. `profiles/interview/profile.md`). */
   path: string;
   /** Name of the conflict copy under `<userData>/sync-conflicts/`, never inside `context/`. */

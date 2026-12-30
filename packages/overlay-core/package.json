@@ -56,7 +56,9 @@
     "./wer": "./src/wer.ts",
     "./package.json": "./package.json",
     "./transcription-health": "./src/transcription-health.ts",
-    "./free-sessions": "./src/free-sessions.ts"
+    "./free-sessions": "./src/free-sessions.ts",
+    "./history-rebuild": "./src/history-rebuild.ts",
+    "./session-sync": "./src/session-sync.ts"
   },
   "publishConfig": {
     "exports": {
@@ -104,7 +106,9 @@
       "./speech-from-transcription": "./dist/speech-from-transcription.mjs",
       "./wer": "./dist/wer.mjs",
       "./free-sessions": "./dist/free-sessions.mjs",
-      "./package.json": "./package.json"
+      "./package.json": "./package.json",
+      "./history-rebuild": "./dist/history-rebuild.mjs",
+      "./session-sync": "./dist/session-sync.mjs"
     }
   },
   "scripts": {

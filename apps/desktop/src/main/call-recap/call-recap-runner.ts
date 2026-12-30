@@ -35,6 +35,8 @@ export interface CallRecapRunnerDeps {
   runRecap?: RunRecapFn;
   /** Injectable for tests; defaults to reading `review.json`, `checklist.json` and the profile's notes. */
   loadInput?: RunCallRecapDeps["loadInput"];
+  /** This Mac's Cloud Sync device id; another Mac's session is never resumed here. */
+  getLocalDeviceId?: () => string | null;
 }
 
 /**
@@ -108,9 +110,14 @@ export class CallRecapRunner {
     if (this.quitting) return [];
     const wanted = sessionIds ? new Set(sessionIds.filter((id) => isValidSessionId(id))) : null;
     const sessions = await listSessions(this.deps.sessionsRoot);
+    const localDeviceId = this.deps.getLocalDeviceId?.() ?? null;
     const queued: string[] = [];
     for (const summary of sessions) {
       if (wanted && !wanted.has(summary.sessionId)) continue;
+      // A synced session owned by another Mac keeps its pending recap there.
+      if (localDeviceId && summary.ownerDeviceId && summary.ownerDeviceId !== localDeviceId) {
+        continue;
+      }
       if (summary.endedAt === null || this.scheduled.has(summary.sessionId)) continue;
       const state = callRecapStateOf(summary);
       if (state.status !== "pending" && state.status !== "generating") continue;

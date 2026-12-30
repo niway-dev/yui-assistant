@@ -106,6 +106,12 @@ export interface SessionMetadata {
    * recaps existed, which reads as `not-started`.
    */
   recap?: CallRecapState;
+  /**
+   * The Cloud Sync device that owns this session's digest/recap lifecycle.
+   * Stamped at close by that Mac; another Mac syncing this session must not
+   * resume its pending digest or recap (invariant: no duplicate model runs).
+   */
+  ownerDeviceId?: string;
 }
 
 export type SessionSummary = SessionMetadata;
@@ -166,6 +172,8 @@ export interface CreateSessionInput {
   settings?: Record<string, unknown>;
   /** Recorded as `true` only; see {@link SessionMetadata.confidential}. */
   confidential?: boolean;
+  /** The Mac that created this session; see {@link SessionMetadata.ownerDeviceId}. */
+  ownerDeviceId?: string;
 }
 
 export interface SessionHandle {
@@ -187,6 +195,7 @@ export async function createSession(
     endedAt: null,
     ...(input.settings ? { settings: input.settings } : {}),
     ...(input.confidential === true ? { confidential: true } : {}),
+    ...(input.ownerDeviceId ? { ownerDeviceId: input.ownerDeviceId } : {}),
     digest: initialDigestState(),
   };
 
@@ -316,6 +325,7 @@ export async function closeSession(
   sessionId: string,
   endedAt: number = Date.now(),
   endReason?: PartEndReason,
+  ownerDeviceId?: string,
 ): Promise<CloseSessionResult> {
   const metadata = await updateSessionMetadata(sessionsRoot, sessionId, (current) => {
     if (current.endedAt !== null) {
@@ -328,6 +338,7 @@ export async function closeSession(
     return {
       ...current,
       endedAt,
+      ...(ownerDeviceId ? { ownerDeviceId } : {}),
       ...(current.parts
         ? {
             parts: current.parts.map((part) =>
@@ -403,7 +414,7 @@ export async function listSessions(sessionsRoot: string): Promise<SessionSummary
 
   const summaries: SessionSummary[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || !isValidSessionId(entry.name)) continue;
     const metadata = await readSessionMetadata(sessionsRoot, entry.name);
     if (!metadata) continue;
     summaries.push(metadata);

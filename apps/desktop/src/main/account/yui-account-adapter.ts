@@ -403,6 +403,71 @@ export class YuiAccountAdapter implements AccountService {
     return this.request("POST", path, this.token, JSON.stringify(body));
   }
 
+  /** Uploads a raw session-events blob; returns the server storage id. */
+  async syncUploadBlob(
+    docId: string,
+    bytes: Uint8Array,
+  ): Promise<{ kind: "ok"; storageId: string } | { kind: "rejected" } | { kind: "unavailable" }> {
+    if (this.token === null) return { kind: "rejected" };
+    if (this.options.webOrigin === null) return { kind: "unavailable" };
+    try {
+      const response = await this.fetchFn(
+        `${this.options.webOrigin}/api/v1/sync/blob/upload?docId=${encodeURIComponent(docId)}`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${this.token}`,
+            accept: "application/json",
+            "content-type": "application/octet-stream",
+            origin: "yui:/",
+          },
+          body: bytes.slice().buffer as ArrayBuffer,
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
+      );
+      if (response.status === 401) return { kind: "rejected" };
+      if (!response.ok) return { kind: "unavailable" };
+      const json = (await response.json()) as { storageId?: unknown };
+      if (typeof json.storageId !== "string") return { kind: "unavailable" };
+      return { kind: "ok", storageId: json.storageId };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  }
+
+  /** Downloads a raw session-events blob by its server storage id. */
+  async syncDownloadBlob(
+    storageId: string,
+  ): Promise<
+    | { kind: "ok"; bytes: Uint8Array }
+    | { kind: "missing" }
+    | { kind: "rejected" }
+    | { kind: "unavailable" }
+  > {
+    if (this.token === null) return { kind: "rejected" };
+    if (this.options.webOrigin === null) return { kind: "unavailable" };
+    try {
+      const response = await this.fetchFn(
+        `${this.options.webOrigin}/api/v1/sync/blob/download?storageId=${encodeURIComponent(storageId)}`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${this.token}`,
+            accept: "application/octet-stream",
+            origin: "yui:/",
+          },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
+      );
+      if (response.status === 401) return { kind: "rejected" };
+      if (response.status === 404) return { kind: "missing" };
+      if (!response.ok) return { kind: "unavailable" };
+      return { kind: "ok", bytes: new Uint8Array(await response.arrayBuffer()) };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  }
+
   private async request(
     method: "GET" | "POST",
     path: string,

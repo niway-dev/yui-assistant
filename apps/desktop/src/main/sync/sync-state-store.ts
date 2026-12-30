@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type SyncDocKind = "profile" | "checklist" | "note" | "script";
+export type SyncDocKind = "profile" | "checklist" | "note" | "script" | "meeting" | "session";
 
 export interface TrackedDocument {
   docId: string;
@@ -35,6 +35,8 @@ export interface StoredSyncConflict {
   remoteDeleted: boolean;
   localPreview: string | null;
   remotePreview: string | null;
+  /** Device-owned blob holding a session's events.jsonl, when the remote side carried one. */
+  remoteStorageId?: string | null;
 }
 
 export interface SyncState {
@@ -53,7 +55,14 @@ export interface SyncState {
   conflicts: StoredSyncConflict[];
 }
 
-const KINDS = new Set<SyncDocKind>(["profile", "checklist", "note", "script"]);
+const KINDS = new Set<SyncDocKind>([
+  "profile",
+  "checklist",
+  "note",
+  "script",
+  "meeting",
+  "session",
+]);
 
 export function emptySyncState(): SyncState {
   return {
@@ -154,6 +163,9 @@ function parseState(value: unknown): SyncState {
         remoteDeleted: conflict.remoteDeleted === true,
         localPreview: typeof conflict.localPreview === "string" ? conflict.localPreview : null,
         remotePreview: typeof conflict.remotePreview === "string" ? conflict.remotePreview : null,
+        ...(typeof conflict.remoteStorageId === "string"
+          ? { remoteStorageId: conflict.remoteStorageId }
+          : {}),
       });
     }
   }
@@ -210,6 +222,9 @@ export class SyncStateStore {
       next.userId = userId;
       next.deploymentOrigin = deploymentOrigin;
       next.deletedSeedSlugs = [...current.deletedSeedSlugs];
+      // The device id identifies this Mac, not the account, so a session's
+      // ownerDeviceId stays comparable across account switches.
+      next.deviceId = current.deviceId;
       this.write(next);
       return { changed: true, state: clone(next) };
     }
