@@ -112,7 +112,8 @@ spawns its own (`engine-record.ts`; ADR-0036).
   scored closer to it. `tools/stt-bench/gate-report.ts` exists to measure it, and
   the transcription-reliability spec (D11) forbids moving it until it is
   measured on Spanish.
-- **What live captions cost a final is not measured in the app.** Previews
+- **What live captions cost a final is not measured in the app.** On the
+  engine alone it was small on an M5; slower Macs are not measured. Previews
   (off by default) decode on this same process, beside the finals
   ([the pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment)).
 

@@ -4,7 +4,8 @@
   `feat/live-captions-ui`, off by default. On 2026-12-30 the built app ran on a Mac mini with
   replayed synthetic speech: the line appeared, grew and was replaced by the turn, and with the
   setting off none showed. Not verified in a real call, with a real microphone or in a screen share.
-  What previews add to a final's wait is **not recorded yet**.
+  On the engine alone (M5, synthetic speech) previews added nothing measurable to a final's wait
+  at p95; it was not measured in the app.
 - **Date:** 2026-12-30
 - **Relates to:** [ADR 0025](0025-one-transcription-engine.md) (one engine, Parakeet through
   sherpa-onnx); [ADR 0036](0036-supervised-engine-inside-a-session-run.md) (the run and its engine
@@ -38,10 +39,11 @@ owner's recording, the probe alone and not the app):
   provisional text differed from the final by 14.2%.
 - Cutting segments sooner instead: word error rate 12.72% at 560 ms of silence, 16.25% at 400 ms.
 
-**Not recorded:** how much longer a final waits when previews run beside it in the app. sherpa-onnx
-1.13.8 decodes two connections in parallel, on one shared ONNX Runtime thread pool, so a preview in
-progress can still slow a final. The rule for that measurement: at most 250 ms added at p95 keeps
-these values; more means 1000 ms between previews and a rest of 4 × D, measured again.
+**Contention, engine alone** ([the bench](https://github.com/csdev19/invisible-assistant/pull/358), M5, synthetic Spanish and English speech,
+2026-12-30): with both channels talking over each other, previews on minus off added **−13 ms** to a
+final's wait at p95, under the 250 ms limit set for keeping these values. A negative number is not
+"free": a final that did collide with a preview lost 25–55 ms at p95 against one that did not.
+The probe models the scheduling; the app, real microphones and slower Macs were not measured.
 
 ## Alternatives rejected
 
@@ -50,9 +52,9 @@ these values; more means 1000 ms between previews and a rest of 4 × D, measured
 2. **A streaming-native engine.** Rejected: a second model with its own accuracy, download and
    supervision, for text that the final replaces anyway.
 3. **A second engine process for previews.** Rejected: a second copy of the model in memory and a
-   second child to supervise, to avoid a contention not yet measured.
+   second child to supervise, to avoid a contention that measured small.
 
 ## Reopen when
 
-- The recorded added wait for a final stays above 250 ms at p95 with 1000 ms and 4 × D.
+- The added wait for a final, measured in the app or on a slower Mac, goes above 250 ms at p95.
 - People find the revised words more distracting than the empty wait was.
