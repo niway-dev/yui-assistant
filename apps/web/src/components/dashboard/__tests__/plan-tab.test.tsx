@@ -26,7 +26,7 @@ describe("Plan tab (early access)", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
     expect(container).not.toHaveTextContent(/\$\d/);
-    expect(container).not.toHaveTextContent(/switch|cancel|pick a plan|choose/i);
+    expect(container).not.toHaveTextContent(/trial|switch|cancel|pick a plan|choose/i);
   });
 
   it("shows no count and does not break when the server sends no trial field", () => {
