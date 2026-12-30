@@ -1,10 +1,11 @@
 # ADR 0095 — Free sessions before a license
 
-- **Status:** accepted by the owner (2026-12-30). **Desktop main wired; screens and server not:**
-  the policy, ledger and desktop main checks (Ask, Explain, live Recap and manual History actions)
-  exist, with queued claims sent on account refresh; no screen shows counts, a gate or the notice
-  yet (step 04), and the server's `trial` field and claim endpoint are not built or deployed
-  (step 02). Over 8 the enforcement is `soft`.
+- **Status:** accepted by the owner (2026-12-30). **Desktop wired; server not:** the policy,
+  ledger, desktop main checks (Ask, Explain, live Recap and manual History actions) and the screens
+  (Home line and card, gate, refused rows, History refusals, soft notice, Settings counts) exist,
+  with queued claims sent on account refresh. The server's `trial` field and claim endpoint are not
+  built or deployed (step 02). Over 8 the enforcement is `soft`; `hard` is built and tested and
+  stays off.
 - **Date:** 2026-12-30
 - **Supersedes in part:** [ADR-0093](0093-the-account-is-optional.md), its decision 3 ("Nothing is
   counted or limited without an account. There is no local allowance.") and its rejection of a
@@ -94,7 +95,14 @@ main, sends this account's unsent claims before reading `/api/v1/account`, and m
 on a 200. `free-sessions:get` and `free-sessions:changed` expose counts and `next` without claim
 ids, account ids or tokens.
 
-Not built yet: no screen shows counts, a gate or the notice (step 04), and the server claim
-endpoint is not built (step 02), so signed-in claims queue locally and an account whose trial was
-never read is allowed with a claim queued. Tests fake the endpoint; nothing here was verified
-against a deployed API or a packaged run.
+Desktop screens are wired (step 04): Home's quiet count and one-time sign-in card after the third
+local session (nothing without a web origin), the gate over the window whose Ask, recap, explanation
+or History summary was refused with `sign-in-required` (reusing `SignInPanel` and closing on
+sign-in without resending), the same refusal on refused rows and recaps chosen by `code`, the
+closable soft-exhaustion notice once per launch and never during a call, the hard refusal with the
+plans link, and local/account counts with what counts in Settings › Account.
+
+Not built yet: the server claim endpoint is not built (step 02), so signed-in claims queue locally
+and an account whose trial was never read is allowed with a claim queued. Tests fake the endpoint
+and the screens were checked in the renderer tests and a seeded built app; nothing here was verified
+against a deployed API, a real sign-in or a packaged run.

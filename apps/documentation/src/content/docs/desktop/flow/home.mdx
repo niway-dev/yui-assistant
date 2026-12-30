@@ -140,6 +140,24 @@ is open ⌘⏎ does not start a call. Afterwards the Audio tile reads "… · sa
   used."). It is open by default only while there is no profile. It does not
   mention threads: they are not built (ADR-0048).
 
+### Free sessions
+
+`features/free-sessions/home-free-sessions.tsx`, `HomeFreeSessions`, under the header; nothing is
+drawn for a build with no web origin (`canSignIn: false`), which is never gated.
+
+- **Quiet line:** signed out, or signed in before the local pool is spent, "\{left\} of 3 free
+  sessions left"; once the 3 local sessions are spent and the account is signed in, "\{left\} of 5
+  free sessions left on your account". It follows `free-sessions:changed`.
+- **Card:** after the third local session, signed out, a card titled "You've used your 3 free
+  sessions" with the gate body "Sign in to get 5 more. Your calls stay on this Mac, and you can
+  still open and export them.", the reused `SignInPanel` ("Sign in and get 5 more") and "Close". It
+  shows once per launch: closing it (or signing in) hides it until the app restarts.
+- **Soft-exhaustion notice:** `features/free-sessions/free-sessions-notice.tsx` is mounted by
+  `BaseApp`: after the 8 free sessions with enforcement `soft`, a closable dialog reads "You've used
+  your 8 free sessions. Yui stays free until licenses open, and we'll tell you before that changes."
+  It shows once per launch and never while a call is live; it waits for the call to end. A hard
+  refusal never shows it; the refused action carries the plans link instead.
+
 ### The profile picker
 
 `features/home/profile-picker.tsx`, `ProfilePicker`. Profiles are ordered most
@@ -337,6 +355,9 @@ own profile, settings and `startedAt`, plus `partIndex` and `partStartedAt`.
 | Profiles loading                          | Picker hidden; Start disabled                                                                    |
 | No profiles                               | First-call copy, the how-it-fits strip open, quick call preselected, "Create your first profile" |
 | Updated, call-audio question unanswered   | The one-time "New: save call audio" sheet over Home                                              |
+| Free sessions left                        | Quiet line under the header; hidden when the build has no web origin                             |
+| Third local session spent, signed out     | One-time card with "Sign in and get 5 more" and "Close"                                          |
+| Eight sessions spent (`soft`)             | Closable notice once per launch, never during a call                                             |
 | Readiness unknown                         | "Checking your setup…" under a disabled Start                                                    |
 | Permission or model missing               | The specific reason and "Fix in setup"                                                           |
 | Answers on this Mac                       | The slower-and-warmer note under the defaults line                                               |

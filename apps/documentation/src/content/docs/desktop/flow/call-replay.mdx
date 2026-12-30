@@ -235,7 +235,10 @@ app yet.
   ("v2 ▾", an in-DOM list, never native, ADR-0073) lists "Version \{n\} · latest"
   and older versions. **"Regenerate"** asks main for a new version with the
   current effective engine; while one runs it reads **"Generating…"** and is
-  disabled. A finished run shows the new version.
+  disabled. A finished run shows the new version. A free-sessions refusal of
+  the manual run shows the same localized refusal as the panel, chosen by
+  `code`: sign-in opens the gate, `trial-exhausted` shows "See plans on
+  askyui.app". The Summary card's manual Generate summary does the same.
 - **Body:** the summary paragraph, then the sections that have content —
   **Decisions**; **Open items** and **Action items** with an owner chip
   (**Me** lavender, **Them** cyan) and, for an action, "Due \{when\}";
@@ -250,14 +253,15 @@ app yet.
   second part. A question's chip seeks to when it was asked. A citation that
   resolves to nothing shows no chip.
 
-| State        | What the card shows                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Generating   | "Yui is writing the recap of this call." (or, over an existing version, "Generating a new version…").                                       |
-| Pending      | "Recap waits for the model" and "It runs as soon as the answer engine is available."; with a recorded error, "Last error: …" and **Retry**. |
-| Failed       | "Recap failed", "Last error: …" and **Retry** (a fresh cycle of attempts).                                                                  |
-| Refused      | "Confidential profile: needs a local model" and how to get one.                                                                             |
-| Unstructured | "The model did not return a structured recap. This is its text." and the text as it came.                                                   |
-| Not started  | "No recap for this call yet." and **Generate recap** (a call from before recaps, or with no speech).                                        |
+| State                 | What the card shows                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generating            | "Yui is writing the recap of this call." (or, over an existing version, "Generating a new version…").                                       |
+| Pending               | "Recap waits for the model" and "It runs as soon as the answer engine is available."; with a recorded error, "Last error: …" and **Retry**. |
+| Failed                | "Recap failed", "Last error: …" and **Retry** (a fresh cycle of attempts).                                                                  |
+| Refused               | "Confidential profile: needs a local model" and how to get one.                                                                             |
+| Free sessions refused | The localized refusal and its action (gate on sign-in, plans link on `trial-exhausted`) — see [Free sessions](/features/free-sessions/).    |
+| Unstructured          | "The model did not return a structured recap. This is its text." and the text as it came.                                                   |
+| Not started           | "No recap for this call yet." and **Generate recap** (a call from before recaps, or with no speech).                                        |
 
 The page lends the card its controls through `ReplayPageContext`
 (`features/replay/replay-page-context.ts`): `hasAudio`, `startedAt`,

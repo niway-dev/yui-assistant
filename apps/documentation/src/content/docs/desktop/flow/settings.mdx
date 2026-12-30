@@ -103,6 +103,11 @@ works without an account.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
+- **Free sessions** (`features/free-sessions/free-sessions-settings.tsx`, hidden when the build has no
+  web origin): a card "Free sessions" with "This Mac: \{used\} of 3 free sessions used", the account
+  line "\{Account\}: \{used\} of 5 free sessions used" once signed in and its trial is read, and "A
+  session counts when Yui gives you its first answer. Transcription never counts." The counts follow
+  `free-sessions:changed`. See [Free sessions](/features/free-sessions/).
 
 The session token is kept in `userData/account-<host>.enc`, one file per web origin, encrypted with
 `safeStorage` (the macOS Keychain),
