@@ -2,7 +2,7 @@ import { relations } from "drizzle-orm";
 import { text, timestamp, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createTable } from "../utils/table-creator";
 import { todoTable } from "./todo";
-import { accountPlanTable, deviceTable } from "./account";
+import { accountPlanTable, deviceTable, trialSessionTable } from "./account";
 
 export const userTable = createTable("user", {
   id: text("id").primaryKey(),
@@ -87,6 +87,7 @@ export const userRelations = relations(userTable, ({ one, many }) => ({
   todos: many(todoTable),
   plan: one(accountPlanTable),
   devices: many(deviceTable),
+  trialSessions: many(trialSessionTable),
 }));
 
 export const sessionRelations = relations(sessionTable, ({ one }) => ({

@@ -1,8 +1,9 @@
-import type { AccountPlan, Device } from "@invisible-assistant/domain/schemas";
-import type { accountPlanTable, deviceTable } from "../schema/account";
+import type { AccountPlan, Device, TrialSession } from "@invisible-assistant/domain/schemas";
+import type { accountPlanTable, deviceTable, trialSessionTable } from "../schema/account";
 
 type AccountPlanRow = typeof accountPlanTable.$inferSelect;
 type DeviceRow = typeof deviceTable.$inferSelect;
+type TrialSessionRow = typeof trialSessionTable.$inferSelect;
 
 export function mapAccountPlanToDomain(row: AccountPlanRow): AccountPlan {
   return {
@@ -25,6 +26,16 @@ export function mapDeviceToDomain(row: DeviceRow): Device {
     appVersion: row.appVersion,
     lastCheckAt: row.lastCheckAt,
     revokedAt: row.revokedAt ?? null,
+    createdAt: row.createdAt,
+  };
+}
+
+export function mapTrialSessionToDomain(row: TrialSessionRow): TrialSession {
+  return {
+    id: row.id,
+    userId: row.userId,
+    claimId: row.claimId,
+    slot: row.slot,
     createdAt: row.createdAt,
   };
 }
