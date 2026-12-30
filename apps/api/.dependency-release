@@ -6,3 +6,4 @@ e11c9097 2026-10-24T22:39:54.169Z packages/domain
 d5ef347e 2026-12-30T21:37:18.802Z root
 25a16676 2026-12-30T21:39:00.992Z packages/domain root
 4c9f2d2f 2026-12-30T23:02:26.379Z packages/application packages/domain packages/infra-db root
+ae292c8e 2026-12-30T23:05:43.587Z packages/application packages/config packages/domain packages/infra-auth packages/infra-db packages/infra-email packages/infra-env root
