@@ -32,7 +32,8 @@ export function HomeFreeSessions() {
   const signedIn = account?.state.status === "signed-in";
   // Signed in but the account's count is not read yet: asking still works, so
   // "0 of 3 left" would be wrong. Say nothing until the count arrives.
-  if (localSpent && signedIn && view.account === null) return null;
+  // Until the account is read it may be signed in, so wait for that too.
+  if (localSpent && view.account === null && (account === null || signedIn)) return null;
   const left = onAccount
     ? Math.max(0, view.account!.included - view.account!.used)
     : Math.max(0, view.local.included - view.local.used);

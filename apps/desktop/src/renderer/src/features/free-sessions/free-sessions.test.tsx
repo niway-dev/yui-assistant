@@ -163,9 +163,19 @@ describe("Home free sessions", () => {
       account: SIGNED_IN,
       freeSessions: view({ local: { used: 3, included: 3 } }),
     });
+    const freeSessionsRead = vi.spyOn(window.api.freeSessions, "get");
+    const accountRead = vi.spyOn(window.api.account, "get");
     renderIn("en", <HomePage {...homeProps()} />);
 
-    await waitFor(() => expect(screen.queryByTestId("home-free-sessions")).not.toBeInTheDocument());
+    // Both reads have to land first, or "no line" is only the initial render.
+    await waitFor(() => expect(accountRead).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.all(
+        [...freeSessionsRead.mock.results, ...accountRead.mock.results].map((r) => r.value),
+      );
+    });
+
+    expect(screen.queryByTestId("home-free-sessions")).not.toBeInTheDocument();
     expect(screen.queryByTestId("free-sessions-card")).not.toBeInTheDocument();
   });
 
