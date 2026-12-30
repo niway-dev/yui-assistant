@@ -15,4 +15,28 @@ export default defineSchema({
   })
     .index("by_key", ["key"])
     .index("by_expires", ["expiresAt"]),
+
+  /** One plan per user; uniqueness is enforced in `accountPlans.create` via `by_user`. */
+  accountPlans: defineTable({
+    userId: v.string(),
+    kind: v.union(v.literal("license"), v.literal("cloud")),
+    status: v.union(v.literal("trial"), v.literal("active"), v.literal("canceled")),
+    trialEndsAt: v.union(v.number(), v.null()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /** Macs signed in to an account. A revoked Mac stays for history but frees its seat. */
+  devices: defineTable({
+    deviceId: v.string(),
+    userId: v.string(),
+    name: v.string(),
+    osVersion: v.string(),
+    appVersion: v.string(),
+    lastCheckAt: v.number(),
+    revokedAt: v.union(v.number(), v.null()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_device", ["userId", "deviceId"]),
 });
