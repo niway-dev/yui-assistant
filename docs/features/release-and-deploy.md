@@ -64,11 +64,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   temporary JSON with `write-secrets-file.mjs` and run `wrangler deploy --secrets-file`.
   `wrangler.jsonc` has no `vars`, `[env.*]` or `.dev.vars`.
 - **Advisory PR review.** `.github/workflows/wachiman-review.yml` calls
-  `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v1` once when a PR opens ready or leaves draft,
+  `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.6` once when a PR opens ready or leaves draft,
   and on `/wachiman review` comments. It only posts comments — never a required check, approval or
   change request. Its focus file is `.github/agent-review.md`; per-push review is omitted for cost.
   It is paid from the owner's Claude subscription (repository secret `CLAUDE_CODE_OAUTH_TOKEN`)
-  and reports each run's cost and tokens to the spend ledger shown in app.wachiman.dev.
+  and reports each run's cost, tokens and finding counts to the spend ledger shown in app.wachiman.dev.
 
 ## Decisions
 
@@ -121,8 +121,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - Artifact stems are pinned (`desktop-<version>-arm64-mac.zip`, DMG `desktop-…-arm64.dmg`) because
   the bundle display name has spaces; changing `productName` or artifact names without updating the
   R2 feed breaks updates.
-- `wachiman-review.yml` follows floating `@v1`: a new 1.x release runs with repository credentials
-  before review. Pin an exact tag/SHA if that trade-off changes.
+- `wachiman-review.yml` pins an exact v2 beta tag, so newer releases need that line edited. Move to
+  `@v2` once 2.0.0 is stable.
 - With `ledger_url` set, a repository not linked in the spend ledger stops the review before any
   model call (`not_linked`, exit 3, red check); `ledger_unavailable: run` does not cover it.
 - `env:pull` writes only ignored `dev` `.env` files; never commit them or copy values into docs.
