@@ -17,7 +17,8 @@ paths:
 ## What it does
 
 `apps/cloud` is Yui's Convex backend: Better Auth (Google, GitHub, Apple, magic link, desktop
-`@better-auth/electron` and signed bearer tokens) plus the `/api/v1/*` account and devices API.
+`@better-auth/electron` and signed bearer tokens) plus the `/api/v1/*` account and devices API,
+including free-session claims (`POST /api/v1/account/trial/claims`, stored in `trialSessions`).
 `apps/web` stays on Cloudflare Workers at `askyui.app` (ADR-0055) and proxies `/api/auth/*` and
 `/api/v1/*` to the Convex HTTP site. The legacy `apps/api` Worker, `packages/infra-db` and
 `packages/infra-auth` remain only as the rollback target until the post-cutover soak completes.
