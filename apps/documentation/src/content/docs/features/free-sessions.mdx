@@ -38,8 +38,8 @@ plans link when `hard` is set. A build with no web origin is never gated and sho
 | Copy                                  | `packages/i18n/messages/{en,es}.json` (`freeSessions`)                                             |
 
 The desktop queues this account's unsent claim ids in the same ledger and sends them on account
-refresh; the server's `trial` field and `POST /api/v1/account/trial/claims` endpoint are not in this
-branch yet, so signed-in claims stay queued locally here.
+refresh to `POST /api/v1/account/trial/claims`; `GET /account` carries the server's `trial`. A claim
+the server cannot take yet stays queued.
 
 ## How to test it
 
@@ -54,6 +54,6 @@ branch yet, so signed-in claims stay queued locally here.
 
 ## Not verified live
 
-- A real sign-in against askyui.app, and any run against a deployed API: the claim endpoint is not
-  built in this branch and the screens were verified with the renderer tests and a seeded built app.
+- A real sign-in against askyui.app, and any run against a deployed API: the screens
+  were verified with the renderer tests and a seeded built app, never against the server.
 - A packaged build, and `hard` turned on by a real server response.
