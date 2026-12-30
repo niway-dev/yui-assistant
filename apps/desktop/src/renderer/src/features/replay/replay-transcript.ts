@@ -6,10 +6,15 @@
  */
 import { REVIEW_CONFIDENCE_THRESHOLD } from "@shared/types/call-audio";
 import {
+  formatSpeakerTextLabel,
+  resolveSessionSpeakers,
   speechSegmentKey,
   type CallAudioTrack,
   type SessionEvent,
   type SessionReview,
+  type SessionSpeakers,
+  type SpeakerTextCopy,
+  type VoiceId,
 } from "@shared/types";
 
 /** A speech event without `durationMs` (written before the field existed) is assumed this long. */
@@ -38,6 +43,14 @@ export interface ReplaySegment {
   confidence?: number;
   /** The engine's words on the `sessionMs` timeline, when the event stored them. */
   words?: ReplayWord[];
+  /** Resolved canonical voice for this segment; `null` = unattributed on a multi-voice channel (ADR-0096). */
+  voiceId: VoiceId | null;
+  /** Display label resolved through `speakers.json`: a name, `Speaker N`, or plain `Me`/`Them`. */
+  speakerLabel: string;
+  /** Palette slot from the resolved voice (`0..`, 6 colors in CSS), for the speaker dot. */
+  speakerColorIndex: number;
+  /** The person reassigned this segment by hand (`speakers.json` overrides). */
+  isSpeakerOverridden: boolean;
 }
 
 /** One word of a segment, `[startMs, endMs)` in `sessionMs`. */
@@ -54,9 +67,13 @@ export interface ReplayWord {
  */
 export type SuspectReason = "low-confidence" | "garbled" | "echo";
 
-/** A turn: consecutive segments of one speaker, shown under one header. */
+/** A turn: consecutive segments of one voice on one channel, shown under one header. */
 export interface ReplayTurn {
   track: CallAudioTrack;
+  /** Canonical voice of the turn, or `null` for unattributed segments on a multi-voice channel. */
+  voiceId: VoiceId | null;
+  speakerLabel: string;
+  speakerColorIndex: number;
   segments: ReplaySegment[];
 }
 
@@ -152,13 +169,20 @@ function storedWords(value: unknown, startMs: number): ReplayWord[] | undefined 
   return words;
 }
 
-/** Every speech event as a segment, sorted by start. Events before `startedAt` clamp to 0. */
+/**
+ * Every speech event as a segment, sorted by start. Events before `startedAt`
+ * clamp to 0. Speaker labels resolve through `speakers` (`speakers.json`,
+ * ADR-0096); `copy` localizes the channel and numbered labels.
+ */
 export function segmentsFromEvents(
   events: readonly SessionEvent[],
   startedAt: number,
   review: SessionReview,
+  speakers?: SessionSpeakers | null,
+  copy?: Partial<SpeakerTextCopy>,
 ): ReplaySegment[] {
   const segments: ReplaySegment[] = [];
+  const resolved = resolveSessionSpeakers(events, speakers);
   for (const event of events) {
     if (event.kind !== "speech") continue;
     const speech = event as SpeechLike;
@@ -170,6 +194,10 @@ export function segmentsFromEvents(
       typeof speech.durationMs === "number" && speech.durationMs > 0
         ? speech.durationMs
         : DEFAULT_SEGMENT_MS;
+    const voice = resolved.voiceOf(speech);
+    const isSpeakerOverridden =
+      speakers?.overrides !== undefined &&
+      Object.prototype.hasOwnProperty.call(speakers.overrides, key);
     const base = {
       key,
       track: speech.speaker,
@@ -177,6 +205,10 @@ export function segmentsFromEvents(
       endMs: startMs + duration,
       text: speech.text,
       echo: speech.echo === true,
+      voiceId: voice.voiceId,
+      speakerLabel: formatSpeakerTextLabel(voice, copy),
+      speakerColorIndex: voice.colorIndex,
+      isSpeakerOverridden,
     };
     const confidence = storedConfidence(speech.confidence);
     const words = storedWords(speech.words, wordsOrigin);
@@ -195,13 +227,22 @@ export function segmentsFromEvents(
   return segments.sort((a, b) => a.startMs - b.startMs || a.track.localeCompare(b.track));
 }
 
-/** Consecutive same-speaker runs, in order. */
+/** Consecutive runs of one voice on one channel, in order. */
 export function turnsOf(segments: readonly ReplaySegment[]): ReplayTurn[] {
   const turns: ReplayTurn[] = [];
   for (const segment of segments) {
     const last = turns[turns.length - 1];
-    if (last && last.track === segment.track) last.segments.push(segment);
-    else turns.push({ track: segment.track, segments: [segment] });
+    if (last && last.track === segment.track && last.voiceId === segment.voiceId) {
+      last.segments.push(segment);
+    } else {
+      turns.push({
+        track: segment.track,
+        voiceId: segment.voiceId,
+        speakerLabel: segment.speakerLabel,
+        speakerColorIndex: segment.speakerColorIndex,
+        segments: [segment],
+      });
+    }
   }
   return turns;
 }
@@ -365,34 +406,39 @@ function cueTime(ms: number, separator: "," | "."): string {
 
 export type SpeakerLabels = Record<CallAudioTrack, string>;
 
+/** The label an export prints for a segment: its resolved speaker name. */
+function exportLabel(segment: ReplaySegment, labels?: SpeakerLabels): string {
+  return segment.speakerLabel || labels?.[segment.track] || segment.track;
+}
+
 /** One line per segment: `[m:ss] Me: text`. */
-export function toTxt(segments: readonly ReplaySegment[], labels: SpeakerLabels): string {
+export function toTxt(segments: readonly ReplaySegment[], labels?: SpeakerLabels): string {
   return segments
     .map(
       (segment) =>
-        `[${formatClock(segment.startMs)}] ${labels[segment.track]}: ${oneLine(displayText(segment))}`,
+        `[${formatClock(segment.startMs)}] ${exportLabel(segment, labels)}: ${oneLine(displayText(segment))}`,
     )
     .join("\n")
     .concat(segments.length > 0 ? "\n" : "");
 }
 
 /** SubRip: numbered cues, `HH:MM:SS,mmm --> HH:MM:SS,mmm`, the speaker as a prefix. */
-export function toSrt(segments: readonly ReplaySegment[], labels: SpeakerLabels): string {
+export function toSrt(segments: readonly ReplaySegment[], labels?: SpeakerLabels): string {
   return segments
     .map(
       (segment, index) =>
         `${index + 1}\n${cueTime(segment.startMs, ",")} --> ${cueTime(segment.endMs, ",")}\n` +
-        `${labels[segment.track]}: ${oneLine(displayText(segment))}\n`,
+        `${exportLabel(segment, labels)}: ${oneLine(displayText(segment))}\n`,
     )
     .join("\n");
 }
 
 /** WebVTT: the speaker as a voice span (`<v Me>`), so players can style or show it. */
-export function toVtt(segments: readonly ReplaySegment[], labels: SpeakerLabels): string {
+export function toVtt(segments: readonly ReplaySegment[], labels?: SpeakerLabels): string {
   const cues = segments.map(
     (segment) =>
       `${cueTime(segment.startMs, ".")} --> ${cueTime(segment.endMs, ".")}\n` +
-      `<v ${labels[segment.track]}>${escapeVtt(oneLine(displayText(segment)))}\n`,
+      `<v ${exportLabel(segment, labels)}>${escapeVtt(oneLine(displayText(segment)))}\n`,
   );
   return ["WEBVTT\n", ...cues].join("\n");
 }

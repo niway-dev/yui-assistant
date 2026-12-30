@@ -244,7 +244,9 @@ function RecapBodyView({ recap, startedAt }: { recap: CallRecapFile; startedAt: 
         <RecapSection title={t("recap.openItems")}>
           {body.open_items.map((point, index) => (
             <li key={index} className={styles.point}>
-              {point.owner && <OwnerChip owner={point.owner} />}
+              {(point.owner || point.ownerLabel) && (
+                <OwnerChip owner={point.owner} label={point.ownerLabel} />
+              )}
               <span className={styles.pointText}>{point.text}</span>
               {evidence(point.evidence)}
             </li>
@@ -256,7 +258,9 @@ function RecapBodyView({ recap, startedAt }: { recap: CallRecapFile; startedAt: 
         <RecapSection title={t("recap.actionItems")}>
           {body.action_items.map((point, index) => (
             <li key={index} className={styles.point}>
-              {point.owner && <OwnerChip owner={point.owner} />}
+              {(point.owner || point.ownerLabel) && (
+                <OwnerChip owner={point.owner} label={point.ownerLabel} />
+              )}
               <span className={styles.pointText}>{point.text}</span>
               {point.due && (
                 <span className={styles.pill}>{t("recap.due", { due: point.due })}</span>
@@ -316,11 +320,12 @@ function RecapSection({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-function OwnerChip({ owner }: { owner: RecapOwner }) {
+function OwnerChip({ owner, label }: { owner?: RecapOwner; label?: string }) {
   const t = useTranslations();
+  const fallback = owner === "me" ? t("recap.ownerMe") : t("recap.ownerThem");
   return (
     <span className={styles.owner} data-owner={owner}>
-      {owner === "me" ? t("recap.ownerMe") : t("recap.ownerThem")}
+      {label ?? fallback}
     </span>
   );
 }

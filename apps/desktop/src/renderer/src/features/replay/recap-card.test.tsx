@@ -176,6 +176,18 @@ describe("RecapCard: the structured recap", () => {
     expect(within(card).getByText("Skipped")).toBeInTheDocument();
   });
 
+  it("shows a named owner label in place of the channel default", async () => {
+    const file = recapFile(1);
+    const body = file.body as Extract<CallRecapFile["body"], { open_items: unknown }>;
+    body.open_items = [{ text: "SLA wording", owner: "them", ownerLabel: "Ana", evidence: [2] }];
+    body.action_items = [{ text: "Send the contract", ownerLabel: "Bob", evidence: [2] }];
+    renderCard({ state: complete(1), files: [file] });
+    const card = await screen.findByTestId("recap-card");
+    expect(within(card).getByText("Ana")).toHaveAttribute("data-owner", "them");
+    expect(within(card).getByText("Bob")).toBeInTheDocument();
+    expect(within(card).queryByText("Them")).not.toBeInTheDocument();
+  });
+
   it("an evidence chip seeks the replay to the segment and points at it in the transcript", async () => {
     const user = userEvent.setup();
     const { page } = renderCard({ state: complete(1), files: [recapFile(1)] });

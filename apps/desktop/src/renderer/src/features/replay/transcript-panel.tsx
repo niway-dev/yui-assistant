@@ -7,11 +7,27 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { ArrowDown, CircleAlert, Flag, Pencil, Repeat, SpellCheck } from "lucide-react";
-import type { CallAudioTrack } from "@shared/types";
+import {
+  ArrowDown,
+  ChevronDown,
+  CircleAlert,
+  Flag,
+  Pencil,
+  Repeat,
+  SpellCheck,
+  Users,
+} from "lucide-react";
+import {
+  formatSpeakerTextLabel,
+  type CallAudioTrack,
+  type ResolvedSessionSpeakers,
+  type SpeakerTextCopy,
+  type VoiceId,
+} from "@shared/types";
 import {
   displayText,
   formatClock,
@@ -21,8 +37,9 @@ import {
   type SuspectReason,
 } from "./replay-transcript";
 import styles from "./replay.module.css";
+import { SpeakerPopover } from "./speaker-popover";
 
-export type TranscriptFilter = "all" | "me" | "them" | "flagged";
+export type TranscriptFilter = "all" | "me" | "them" | "flagged" | VoiceId;
 
 /** Above this many rows the list renders only what is on screen. */
 export const VIRTUALIZE_ABOVE_ROWS = 300;
@@ -33,7 +50,14 @@ const OVERSCAN_PX = 600;
 const FALLBACK_VIEWPORT_PX = 600;
 
 type ListItem =
-  | { kind: "header"; key: string; track: CallAudioTrack }
+  | {
+      kind: "header";
+      key: string;
+      track: CallAudioTrack;
+      voiceId: VoiceId | null;
+      speakerLabel: string;
+      speakerColorIndex: number;
+    }
   | { kind: "row"; key: string; segment: ReplaySegment }
   | { kind: "part"; key: string; label: string };
 
@@ -62,6 +86,17 @@ export interface TranscriptPanelProps {
   /** A segment to point at (a recap evidence chip): marked, and scrolled to each time `highlightNonce` changes. */
   highlightKey?: string | null;
   highlightNonce?: number;
+  /** Resolved voices for this call: labels, filter pills and popovers (ADR-0096). */
+  resolved: ResolvedSessionSpeakers;
+  /** Recent speaker names from the same Thread and Profile. */
+  speakerSuggestions?: readonly string[];
+  /** Stage B speaker refinement is running. */
+  refining?: boolean;
+  onRenameSpeaker: (voiceId: VoiceId, name: string | null) => void;
+  onMergeSpeaker: (from: VoiceId, into: VoiceId) => void;
+  onReassignSpeaker: (key: string, voiceId: VoiceId) => void;
+  /** Asks main for Stage B re-detection; `null` = automatic Speaker count. */
+  onRedetect?: (numSpeakersHint: number | null) => void;
 }
 
 function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
@@ -70,8 +105,11 @@ function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
       return true;
     case "flagged":
       return needsReview(segment);
-    default:
+    case "me":
+    case "them":
       return segment.track === filter;
+    default:
+      return segment.voiceId === filter;
   }
 }
 
@@ -80,7 +118,7 @@ function itemsOf(
   separators: readonly { atMs: number; label: string }[] = [],
 ): ListItem[] {
   const items: ListItem[] = [];
-  let lastTrack: CallAudioTrack | null = null;
+  let lastTurn: string | null = null;
   let nextSeparator = 0;
   for (const segment of segments) {
     while (
@@ -89,12 +127,20 @@ function itemsOf(
     ) {
       const separator = separators[nextSeparator]!;
       items.push({ kind: "part", key: `part-${separator.atMs}`, label: separator.label });
-      lastTrack = null;
+      lastTurn = null;
       nextSeparator += 1;
     }
-    if (segment.track !== lastTrack) {
-      items.push({ kind: "header", key: `turn-${segment.key}`, track: segment.track });
-      lastTrack = segment.track;
+    const turn = `${segment.track}:${segment.voiceId ?? "unknown"}`;
+    if (turn !== lastTurn) {
+      items.push({
+        kind: "header",
+        key: `turn-${segment.key}`,
+        track: segment.track,
+        voiceId: segment.voiceId,
+        speakerLabel: segment.speakerLabel,
+        speakerColorIndex: segment.speakerColorIndex,
+      });
+      lastTurn = turn;
     }
     items.push({ kind: "row", key: segment.key, segment });
   }
@@ -118,8 +164,23 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
     onReviewChange,
     filter,
     onFilterChange,
+    resolved,
+    refining = false,
+    canPlay,
+    onRedetect,
   } = props;
   const t = useTranslations();
+
+  const copy = useMemo<Partial<SpeakerTextCopy>>(
+    () => ({
+      me: t("replay.speakerMe"),
+      them: t("replay.speakerThem"),
+      numbered: (number: number) => t("speakers.numbered", { number }),
+    }),
+    [t],
+  );
+  const multiVoice =
+    resolved.voicesByChannel.me.length > 1 || resolved.voicesByChannel.them.length > 1;
 
   const counts = useMemo(
     () => ({
@@ -130,18 +191,45 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
     }),
     [segments],
   );
+  const voiceCounts = useMemo(() => {
+    const result = new Map<VoiceId, number>();
+    for (const segment of segments) {
+      if (segment.voiceId === null) continue;
+      result.set(segment.voiceId, (result.get(segment.voiceId) ?? 0) + 1);
+    }
+    return result;
+  }, [segments]);
   const shown = useMemo(
     () => segments.filter((segment) => matches(segment, filter)),
     [segments, filter],
   );
   const items = useMemo(() => itemsOf(shown, props.separators), [shown, props.separators]);
 
-  const filters: { id: TranscriptFilter; label: string }[] = [
-    { id: "all", label: t("replay.filterAll") },
-    { id: "me", label: t("replay.filterMe") },
-    { id: "them", label: t("replay.filterThem") },
-    { id: "flagged", label: t("replay.filterFlagged") },
-  ];
+  const filters: { id: TranscriptFilter; label: string; count: number; colorIndex?: number }[] =
+    multiVoice
+      ? [
+          { id: "all", label: t("speakers.filterAll"), count: counts.all },
+          ...(["me", "them"] as const)
+            .filter((track) => !(missingTracks as readonly string[]).includes(track))
+            .flatMap((track) =>
+              resolved.voicesByChannel[track].map((voiceId) => {
+                const voice = resolved.resolveVoice(track, voiceId);
+                return {
+                  id: voiceId as TranscriptFilter,
+                  label: formatSpeakerTextLabel(voice, copy),
+                  count: voiceCounts.get(voiceId) ?? 0,
+                  colorIndex: voice.colorIndex % 6,
+                };
+              }),
+            ),
+          { id: "flagged", label: t("replay.filterFlagged"), count: counts.flagged },
+        ]
+      : [
+          { id: "all", label: t("replay.filterAll"), count: counts.all },
+          { id: "me", label: t("replay.filterMe"), count: counts.me },
+          { id: "them", label: t("replay.filterThem"), count: counts.them },
+          { id: "flagged", label: t("replay.filterFlagged"), count: counts.flagged },
+        ];
 
   return (
     <aside className={styles.panel} aria-label={t("replay.transcriptLabel")}>
@@ -161,9 +249,15 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
             {t("replay.review")}
           </button>
         </div>
-        <div className={styles.segmented} role="group" aria-label={t("replay.filters")}>
+        <div
+          className={multiVoice ? `${styles.segmented} ${styles.speakerFilters}` : styles.segmented}
+          role="group"
+          aria-label={t("replay.filters")}
+        >
           {filters
-            .filter((chip) => !(missingTracks as readonly string[]).includes(chip.id))
+            .filter((chip) =>
+              multiVoice ? true : !(missingTracks as readonly string[]).includes(chip.id),
+            )
             .map((chip) => (
               <button
                 key={chip.id}
@@ -172,13 +266,24 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
                 aria-pressed={filter === chip.id}
                 onClick={() => onFilterChange(chip.id)}
               >
-                {chip.label}
-                {counts[chip.id] > 0 && (
-                  <span className={styles.segmentCount}>{counts[chip.id]}</span>
+                {chip.colorIndex !== undefined && (
+                  <span
+                    className={styles.filterDot}
+                    data-speaker-color={chip.colorIndex}
+                    aria-hidden="true"
+                  />
                 )}
+                {chip.label}
+                {chip.count > 0 && <span className={styles.segmentCount}>{chip.count}</span>}
               </button>
             ))}
         </div>
+        {(refining || (canPlay && onRedetect)) && (
+          <div className={styles.panelTools}>
+            {refining && <span className={styles.refining}>{t("speakers.refining")}</span>}
+            {canPlay && onRedetect && <RedetectMenu onRedetect={onRedetect} disabled={refining} />}
+          </div>
+        )}
       </div>
 
       <TranscriptList
@@ -206,6 +311,79 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
   );
 }
 
+/** "Re-detect speakers…": in-DOM menu (ADR-0073) with Auto and 2..8 speakers (ADR-0096). */
+function RedetectMenu({
+  onRedetect,
+  disabled,
+}: {
+  onRedetect: (numSpeakersHint: number | null) => void;
+  disabled: boolean;
+}) {
+  const t = useTranslations();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const choose = (hint: number | null): void => {
+    setOpen(false);
+    onRedetect(hint);
+  };
+
+  return (
+    <div className={styles.redetectRoot} ref={rootRef}>
+      <button
+        type="button"
+        className={styles.redetectButton}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {t("speakers.redetectAction")}
+        <ChevronDown size={11} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className={styles.redetectMenu} role="menu" aria-label={t("speakers.redetectAction")}>
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.redetectItem}
+            onClick={() => choose(null)}
+          >
+            {t("speakers.redetectAuto")}
+          </button>
+          {[2, 3, 4, 5, 6, 7, 8].map((count) => (
+            <button
+              key={count}
+              type="button"
+              role="menuitem"
+              className={styles.redetectItem}
+              onClick={() => choose(count)}
+            >
+              {t("speakers.redetectCount", { count })}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TranscriptList({
   items,
   rowCount,
@@ -220,6 +398,45 @@ function TranscriptList({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
   const [editing, setEditing] = useState<string | null>(null);
+  const [popover, setPopover] = useState<
+    | {
+        kind: "rename";
+        triggerKey: string;
+        anchor: DOMRect;
+        voiceId: VoiceId;
+        currentName: string | null;
+      }
+    | { kind: "reassign"; triggerKey: string; anchor: DOMRect; segment: ReplaySegment }
+    | null
+  >(null);
+  const closePopover = useCallback(() => setPopover(null), []);
+
+  const openRename = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    item: Extract<ListItem, { kind: "header" }>,
+  ): void => {
+    if (item.voiceId === null) return;
+    const voice = rowProps.resolved.resolveVoice(item.track, item.voiceId);
+    setPopover({
+      kind: "rename",
+      triggerKey: item.key,
+      anchor: event.currentTarget.getBoundingClientRect(),
+      voiceId: item.voiceId,
+      currentName: voice.customName,
+    });
+  };
+  const openReassign = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    segment: ReplaySegment,
+    triggerKey: string,
+  ): void => {
+    setPopover({
+      kind: "reassign",
+      triggerKey,
+      anchor: event.currentTarget.getBoundingClientRect(),
+      segment,
+    });
+  };
 
   const virtual = rowCount > VIRTUALIZE_ABOVE_ROWS;
   const heights = useRef(new Map<string, number>());
@@ -345,9 +562,20 @@ function TranscriptList({
                   ref={measure(item.key)}
                   className={styles.turnHeader}
                   data-track={item.track}
+                  data-speaker-color={item.speakerColorIndex % 6}
                 >
-                  <span className={styles.turnDot} aria-hidden="true" />
-                  {item.track === "me" ? t("replay.speakerMe") : t("replay.speakerThem")}
+                  <button
+                    type="button"
+                    className={styles.turnButton}
+                    aria-label={`${t("speakers.renameTitle")}: ${item.speakerLabel}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={popover?.kind === "rename" && popover.triggerKey === item.key}
+                    disabled={item.voiceId === null}
+                    onClick={(event) => openRename(event, item)}
+                  >
+                    <span className={styles.turnDot} aria-hidden="true" />
+                    <span className={styles.turnLabel}>{item.speakerLabel}</span>
+                  </button>
                 </li>
               ) : (
                 <TranscriptRow
@@ -357,7 +585,9 @@ function TranscriptList({
                   active={item.key === activeKey}
                   highlighted={item.key === highlightKey}
                   editing={editing === item.key}
+                  reassignOpen={popover?.kind === "reassign" && popover.triggerKey === item.key}
                   onEdit={(on) => setEditing(on ? item.key : null)}
+                  onReassign={(event) => openReassign(event, item.segment, item.key)}
                   {...rowProps}
                   onPlayFrom={(segment) => {
                     setFollow(true);
@@ -385,6 +615,31 @@ function TranscriptList({
           {t("replay.jumpToNow")}
         </button>
       )}
+      {popover?.kind === "rename" && (
+        <SpeakerPopover
+          kind="rename"
+          anchor={popover.anchor}
+          voiceId={popover.voiceId}
+          currentName={popover.currentName}
+          resolved={rowProps.resolved}
+          suggestions={rowProps.speakerSuggestions ?? []}
+          onRename={rowProps.onRenameSpeaker}
+          onMerge={rowProps.onMergeSpeaker}
+          onClose={closePopover}
+        />
+      )}
+      {popover?.kind === "reassign" && (
+        <SpeakerPopover
+          kind="reassign"
+          anchor={popover.anchor}
+          segmentKey={popover.segment.key}
+          track={popover.segment.track}
+          currentVoiceId={popover.segment.voiceId}
+          resolved={rowProps.resolved}
+          onReassign={rowProps.onReassignSpeaker}
+          onClose={closePopover}
+        />
+      )}
     </div>
   );
 }
@@ -395,7 +650,9 @@ function TranscriptRow({
   active,
   highlighted = false,
   editing,
+  reassignOpen,
   onEdit,
+  onReassign,
   positionMs,
   canPlay,
   review,
@@ -412,7 +669,9 @@ function TranscriptRow({
   active: boolean;
   highlighted?: boolean;
   editing: boolean;
+  reassignOpen: boolean;
   onEdit: (on: boolean) => void;
+  onReassign: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   const t = useTranslations();
   const text = displayText(segment);
@@ -449,6 +708,7 @@ function TranscriptRow({
       className={styles.row}
       data-key={segment.key}
       data-track={segment.track}
+      data-speaker-overridden={segment.isSpeakerOverridden || undefined}
       data-active={active || undefined}
       data-highlighted={highlighted || undefined}
       aria-current={active ? "true" : undefined}
@@ -498,6 +758,16 @@ function TranscriptRow({
       ) : (
         // Always in the DOM; CSS reveals them on hover or keyboard focus.
         <div className={styles.rowActions}>
+          <button
+            type="button"
+            className={styles.rowAction}
+            aria-haspopup="dialog"
+            aria-expanded={reassignOpen}
+            onClick={onReassign}
+          >
+            <Users size={11} aria-hidden="true" />
+            {t("speakers.reassignAction")}
+          </button>
           {canPlay && (
             <button type="button" className={styles.rowAction} onClick={() => onLoop(segment)}>
               <Repeat size={11} aria-hidden="true" />
