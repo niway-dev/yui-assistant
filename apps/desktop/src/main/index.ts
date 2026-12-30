@@ -631,6 +631,7 @@ async function bootstrap(): Promise<void> {
     },
     scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
     getActiveProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? null,
+    onScriptsChanged: () => broadcastToAllWindows(IPC_CHANNELS.scriptsChanged, undefined),
   });
   account.onChange(() => {
     void syncEngine.handleAccountChange();

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe("SyncStateStore", () => {
-  it("is off by default and survives a missing or corrupt file", async () => {
+  it("is off by default when missing, and fails closed on a corrupt file", async () => {
     expect(store.read()).toMatchObject({
       enabled: false,
       userId: null,
@@ -28,7 +28,13 @@ describe("SyncStateStore", () => {
       conflicts: [],
     });
     await writeFile(path, "{not json", "utf8");
-    expect(store.read().enabled).toBe(false);
+    expect(() => store.read()).toThrow();
+    expect(() =>
+      store.update((state) => {
+        state.enabled = true;
+      }),
+    ).toThrow();
+    expect(await readFile(path, "utf8")).toBe("{not json");
   });
 
   it("isolates account A's state from account B on the same Mac", () => {

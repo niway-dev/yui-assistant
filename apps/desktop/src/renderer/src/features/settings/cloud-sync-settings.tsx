@@ -142,12 +142,7 @@ export function CloudSyncSettings() {
                   <div className={styles.previews}>
                     <div className={styles.preview}>
                       <div className={styles.previewLabel}>{t("cloudSync.conflictLocalLabel")}</div>
-                      <pre>
-                        {conflict.localPreview ??
-                          (conflict.remoteDeleted
-                            ? t("cloudSync.conflictLocalMissing")
-                            : t("cloudSync.conflictLocalMissing"))}
-                      </pre>
+                      <pre>{conflict.localPreview ?? t("cloudSync.conflictLocalMissing")}</pre>
                     </div>
                     <div className={styles.preview}>
                       <div className={styles.previewLabel}>

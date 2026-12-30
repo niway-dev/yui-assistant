@@ -10,7 +10,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, rmdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   readRevisioned,
@@ -69,9 +69,13 @@ export interface SyncEngineOptions {
   transport: SyncTransport;
   scriptsAdapter: ScriptsSyncAdapter;
   getActiveProfileSlug?: () => string | null;
+  onScriptsChanged?: () => void;
   now?: () => number;
   newId?: () => string;
 }
+
+/** UTF-8 bytes, comfortably under Convex's 1 MiB document limit. */
+export const MAX_DOC_CONTENT_BYTES = 512 * 1024;
 
 interface PulledState {
   documents: SyncRemoteDocument[];
@@ -169,6 +173,29 @@ function cloneState(state: SyncState): SyncState {
   return JSON.parse(JSON.stringify(state)) as SyncState;
 }
 
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+async function removeDirIfEmpty(dir: string): Promise<void> {
+  try {
+    await rmdir(dir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+  }
+}
+
 export class SyncEngine {
   private readonly store: SyncStateStore;
   private readonly transport: SyncTransport;
@@ -176,9 +203,11 @@ export class SyncEngine {
   private readonly now: () => number;
   private readonly newId: () => string;
   private readonly getActiveProfileSlug: () => string | null;
+  private readonly onScriptsChanged: () => void;
   private readonly listeners = new Set<(status: SyncStatusDto) => void>();
   private inFlight: Promise<SyncStatusDto> | null = null;
   private syncing = false;
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: SyncEngineOptions) {
     this.store = options.stateStore;
@@ -192,6 +221,21 @@ export class SyncEngine {
           ? crypto.randomUUID()
           : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
     this.getActiveProfileSlug = options.getActiveProfileSlug ?? (() => null);
+    this.onScriptsChanged = options.onScriptsChanged ?? (() => undefined);
+  }
+
+  /** Serializes every state-mutating operation so two passes never clobber each other. */
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation, operation);
+    this.queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private notifyScriptsChanged(): void {
+    this.onScriptsChanged();
   }
 
   onChange(listener: (status: SyncStatusDto) => void): () => void {
@@ -206,8 +250,23 @@ export class SyncEngine {
   }
 
   private status(): SyncStatusDto {
-    const state = this.store.read();
     const binding = this.transport.binding();
+    let state: SyncState;
+    try {
+      state = this.store.read();
+    } catch {
+      return {
+        available: binding !== null,
+        enabled: false,
+        bound: false,
+        syncing: this.syncing,
+        lastSyncedAt: null,
+        lastError: "Could not read sync state.",
+        cursor: 0,
+        conflicts: [],
+        excludedProfiles: [],
+      };
+    }
     const bound =
       binding !== null &&
       state.userId === binding.userId &&
@@ -241,64 +300,80 @@ export class SyncEngine {
   }
 
   async handleAccountChange(): Promise<SyncStatusDto> {
-    const { binding, state } = this.bindIfPossible();
-    if (binding && state.enabled) return this.sync();
-    this.emit();
-    return this.status();
+    return this.enqueue(async () => {
+      const { binding, state } = this.bindIfPossible();
+      if (binding && state.enabled) return this.runSyncInQueue();
+      this.emit();
+      return this.status();
+    });
   }
 
   async setEnabled(enabled: boolean): Promise<SyncStatusDto> {
-    if (!enabled) {
-      this.store.setEnabled(false);
+    return this.enqueue(async () => {
+      if (!enabled) {
+        this.store.setEnabled(false);
+        this.emit();
+        return this.status();
+      }
+      const { binding } = this.bindIfPossible();
+      if (!binding) return this.status();
+      this.store.ensureDeviceId(() => this.newId());
+      this.store.setEnabled(true);
       this.emit();
-      return this.status();
-    }
-    const { binding } = this.bindIfPossible();
-    if (!binding) return this.status();
-    this.store.ensureDeviceId(() => this.newId());
-    this.store.setEnabled(true);
-    this.emit();
-    return this.sync();
+      return this.runSyncInQueue();
+    });
   }
 
   async syncNow(): Promise<SyncStatusDto> {
-    const { state } = this.bindIfPossible();
-    if (!state.enabled) {
-      this.emit();
-      return this.status();
-    }
-    return this.sync();
+    if (this.inFlight) return this.inFlight;
+    const flight = this.enqueue(async () => {
+      try {
+        const { state } = this.bindIfPossible();
+        if (!state.enabled) {
+          this.emit();
+          return this.status();
+        }
+        return await this.runSyncInQueue();
+      } finally {
+        this.inFlight = null;
+      }
+    });
+    this.inFlight = flight;
+    return flight;
   }
 
-  /** Internal pass; single-flight so two triggers never interleave pushes. */
-  private sync(): Promise<SyncStatusDto> {
-    if (this.inFlight) return this.inFlight;
-    this.inFlight = this.runSync()
-      .catch((error: unknown) => {
-        this.recordError(error instanceof Error ? error.message : String(error));
-        return this.status();
-      })
-      .finally(() => {
-        this.syncing = false;
-        this.inFlight = null;
-        this.emit();
-      });
-    return this.inFlight;
+  /** Runs one sync pass while the caller holds the queue. */
+  private async runSyncInQueue(): Promise<SyncStatusDto> {
+    this.syncing = true;
+    this.emit();
+    try {
+      return await this.runSync();
+    } catch (error: unknown) {
+      this.recordError(error instanceof Error ? error.message : String(error));
+      return this.status();
+    } finally {
+      this.syncing = false;
+      this.emit();
+    }
   }
 
   private recordError(message: string): void {
-    const binding = this.transport.binding();
-    const latest = this.store.read();
-    if (
-      !binding ||
-      latest.userId !== binding.userId ||
-      latest.deploymentOrigin !== binding.deploymentOrigin
-    ) {
-      return;
+    try {
+      const binding = this.transport.binding();
+      const latest = this.store.read();
+      if (
+        !binding ||
+        latest.userId !== binding.userId ||
+        latest.deploymentOrigin !== binding.deploymentOrigin
+      ) {
+        return;
+      }
+      this.store.update((state) => {
+        state.lastError = message;
+      });
+    } catch {
+      // Never overwrite state that could not be read.
     }
-    this.store.update((state) => {
-      state.lastError = message;
-    });
   }
 
   private async post(path: string, body: unknown): Promise<SyncTransportReply> {
@@ -312,9 +387,6 @@ export class SyncEngine {
   private async runSync(): Promise<SyncStatusDto> {
     const { binding, state } = this.bindIfPossible();
     if (!binding || !state.enabled) return this.status();
-
-    this.syncing = true;
-    this.emit();
 
     const pullReply = await this.post("/api/v1/sync/pull", { sinceSeq: state.cursor });
     if (pullReply.kind === "rejected") {
@@ -419,11 +491,15 @@ export class SyncEngine {
     // 4. Push local changes. Optimistic concurrency rejects stale baseHash.
     const deviceId = working.deviceId ?? this.store.ensureDeviceId(() => this.newId());
     working.deviceId = deviceId;
-    const pushChanges = plan.pushChanges.filter(
+    const plannedPushChanges = plan.pushChanges.filter(
       (change) => !deferredDocIds.has(change.docId) && !unappliedDocIds.has(change.docId),
     );
+    const oversizedChanges = plannedPushChanges.filter(
+      (change) => !change.deleted && utf8ByteLength(change.content) > MAX_DOC_CONTENT_BYTES,
+    );
+    const oversizedDocIds = new Set(oversizedChanges.map((change) => change.docId));
+    const pushChanges = plannedPushChanges.filter((change) => !oversizedDocIds.has(change.docId));
     let pushFailed = false;
-    let pushedCursor = 0;
     if (pushChanges.length > 0) {
       const reply = await this.post("/api/v1/sync/push", { deviceId, changes: pushChanges });
       if (reply.kind !== "ok") {
@@ -486,7 +562,6 @@ export class SyncEngine {
               pushFailed = true;
             }
           }
-          pushedCursor = parsed.cursor;
         }
       }
     }
@@ -494,7 +569,10 @@ export class SyncEngine {
     // 5. Commit base updates/removals for actions that actually landed.
     for (const update of plan.baseUpdates) {
       if (deferredDocIds.has(update.docId) || unappliedDocIds.has(update.docId)) continue;
-      if (working.tracked[update.docId]?.contentHash === update.contentHash) continue;
+      const tracked = working.tracked[update.docId];
+      if (tracked && tracked.contentHash === update.contentHash && tracked.path === update.path) {
+        continue;
+      }
       if (isExcludedScope(working, update.kind, update.path)) continue;
       working.tracked[update.docId] = {
         docId: update.docId,
@@ -514,9 +592,11 @@ export class SyncEngine {
       }
     }
     // A deferred or skipped document must be seen again on the next pass, so
-    // the cursor only advances once every pulled document was handled.
+    // the cursor only advances once every pulled document was handled. Never
+    // advance to the push response cursor: another Mac may have written
+    // between our pull and our push, and that change would be skipped forever.
     if (deferredDocIds.size === 0 && unappliedDocIds.size === 0) {
-      working.cursor = Math.max(working.cursor, pulled.cursor, pushedCursor);
+      working.cursor = Math.max(working.cursor, pulled.cursor);
     }
 
     // Never commit A's sync state into B's account if the account switched mid-pass.
@@ -533,11 +613,40 @@ export class SyncEngine {
     }
 
     const now = this.now();
-    working.lastSyncedAt = pushFailed ? working.lastSyncedAt : now;
-    working.lastError = pushFailed
-      ? "Some changes could not be sent. They will retry on the next sync."
-      : null;
-    this.store.write(working);
+    const warnings: string[] = [];
+    if (failedExclusions.size > 0) {
+      warnings.push(
+        "Some confidential items could not be excluded on the sync service. They will retry on the next sync.",
+      );
+    }
+    if (oversizedChanges.length > 0) {
+      const paths = oversizedChanges.map((change) => change.path).join(", ");
+      warnings.push(
+        `Skipped files larger than ${MAX_DOC_CONTENT_BYTES / 1024} KiB: ${paths}. They stay on this Mac.`,
+      );
+    }
+    if (pushFailed) {
+      warnings.push("Some changes could not be sent. They will retry on the next sync.");
+    }
+    working.lastSyncedAt = warnings.length > 0 ? working.lastSyncedAt : now;
+    working.lastError = warnings.length > 0 ? warnings.join(" ") : null;
+    // Atomic merge: preserve concurrent enabled/conflicts/deletedSeedSlugs edits
+    // recorded while the network pass was in flight.
+    this.store.update((current) => {
+      current.tracked = working.tracked;
+      current.cursor = Math.max(current.cursor, working.cursor);
+      current.excludedProfiles = working.excludedProfiles;
+      current.excludedScripts = working.excludedScripts;
+      current.conflicts = mergeNewConflicts(current.conflicts, state.conflicts, working.conflicts);
+      current.deletedSeedSlugs = mergeNewSeedSlugs(
+        current.deletedSeedSlugs,
+        state.deletedSeedSlugs,
+        working.deletedSeedSlugs,
+      );
+      current.deviceId = working.deviceId ?? current.deviceId;
+      current.lastSyncedAt = working.lastSyncedAt;
+      current.lastError = working.lastError;
+    });
     return this.status();
   }
 
@@ -620,7 +729,11 @@ export class SyncEngine {
     working: SyncState,
   ): Promise<boolean> {
     if (action.type === "delete") {
-      return this.applyRemoteDelete(action, working);
+      return this.applyRemoteDelete(
+        action,
+        working,
+        localById.get(action.docId)?.contentHash ?? null,
+      );
     }
     return this.applyRemoteWrite(action, localById.get(action.docId));
   }
@@ -634,12 +747,19 @@ export class SyncEngine {
       const nextFilename = basename(action.path);
       if (!isValidScriptSyncFilename(nextFilename)) return false;
       const previousFilename = action.previousPath ? basename(action.previousPath) : null;
+      const expectedLocalHash = expectedLocal?.contentHash ?? null;
       try {
         if (previousFilename && previousFilename !== nextFilename) {
-          await this.scriptsAdapter.rename(previousFilename, nextFilename, action.content);
+          await this.scriptsAdapter.rename(
+            previousFilename,
+            nextFilename,
+            action.content,
+            expectedLocalHash,
+          );
         } else {
-          await this.scriptsAdapter.write(nextFilename, action.content);
+          await this.scriptsAdapter.write(nextFilename, action.content, expectedLocalHash);
         }
+        this.notifyScriptsChanged();
         return true;
       } catch {
         return false;
@@ -664,13 +784,15 @@ export class SyncEngine {
   private async applyRemoteDelete(
     action: RemoteDeleteAction,
     working: SyncState,
+    expectedLocalHash: string | null,
   ): Promise<boolean> {
     if (!isValidSyncPath(action.kind, action.path)) return false;
     if (action.kind === "script") {
       const filename = basename(action.path);
       if (!isValidScriptSyncFilename(filename)) return false;
       try {
-        await this.scriptsAdapter.remove(filename);
+        await this.scriptsAdapter.remove(filename, expectedLocalHash);
+        this.notifyScriptsChanged();
         return true;
       } catch {
         return false;
@@ -679,7 +801,7 @@ export class SyncEngine {
     if (action.kind === "profile" && action.deleteProfileSlug) {
       const slug = action.deleteProfileSlug;
       await withProfileLock(this.options.profilesRoot, async () => {
-        await rm(join(this.options.profilesRoot, slug), { recursive: true, force: true });
+        await this.removeSyncedProfileFiles(slug, working);
       });
       if (SEED_SLUGS.has(slug) && !working.deletedSeedSlugs.includes(slug)) {
         working.deletedSeedSlugs.push(slug);
@@ -688,9 +810,40 @@ export class SyncEngine {
     }
     return withProfileLock(this.options.profilesRoot, async () => {
       const absolute = profileFilePath(this.options.profilesRoot, action.path);
+      const current = await readRevisioned(absolute);
+      if (!matchesExpectedLocalHash(current, expectedLocalHash)) return false;
       await rm(absolute, { force: true });
       return true;
     });
+  }
+
+  /**
+   * Removes only unchanged, non-conflicted synced files of a profile whose
+   * remote copy was deleted. Local edits, unsynced notes and conflict copies
+   * stay on disk, and the folder is removed only when empty.
+   */
+  private async removeSyncedProfileFiles(slug: string, working: SyncState): Promise<void> {
+    const conflicted = new Set<string>();
+    for (const conflict of working.conflicts) {
+      const localSlug = profileSlugOfSyncPath(conflict.kind, conflict.path);
+      const remoteSlug =
+        conflict.remotePath && conflict.remoteKind
+          ? profileSlugOfSyncPath(conflict.remoteKind, conflict.remotePath)
+          : null;
+      if (localSlug === slug || remoteSlug === slug) conflicted.add(conflict.docId);
+    }
+    for (const entry of Object.values(working.tracked)) {
+      if (entry.kind === "script") continue;
+      if (profileSlugOfSyncPath(entry.kind, entry.path) !== slug) continue;
+      if (conflicted.has(entry.docId)) continue;
+      const absolute = profileFilePath(this.options.profilesRoot, entry.path);
+      const current = await readRevisioned(absolute);
+      if (!current) continue;
+      if (hashSyncContent(current.content) !== entry.contentHash) continue;
+      await rm(absolute, { force: true });
+    }
+    await removeDirIfEmpty(join(this.options.profilesRoot, slug, "context"));
+    await removeDirIfEmpty(join(this.options.profilesRoot, slug));
   }
 
   private async writeConflict(draft: SyncConflictDraft): Promise<StoredSyncConflict> {
@@ -718,74 +871,146 @@ export class SyncEngine {
   }
 
   async resolveConflict(conflictId: string, choice: SyncConflictChoice): Promise<SyncStatusDto> {
-    const state = this.store.read();
-    const conflict = state.conflicts.find((entry) => entry.id === conflictId);
-    if (!conflict) throw new Error("That sync conflict no longer exists.");
-    if (choice !== "local" && choice !== "remote") {
-      throw new Error("Unknown conflict choice.");
-    }
-    const working = cloneState(state);
-    working.conflicts = working.conflicts.filter((entry) => entry.id !== conflictId);
-
-    if (choice === "remote") {
-      const remotePath = conflict.remotePath ?? conflict.path;
-      const remoteKind = conflict.remoteKind ?? conflict.kind;
-      if (conflict.remoteDeleted) {
-        await this.deleteLocalConflictDoc(conflict.kind, conflict.path, working);
-        delete working.tracked[conflict.docId];
-      } else {
-        const content = await readFileOrNull(
-          join(this.options.conflictsRoot, conflict.conflictFile),
-        );
-        if (content === null) throw new Error("The conflict copy is missing.");
-        await this.writeLocalConflictDoc(remoteKind, remotePath, content);
-        working.tracked[conflict.docId] = {
-          docId: conflict.docId,
-          kind: remoteKind,
-          path: remotePath,
-          contentHash: conflict.remoteContentHash,
-          serverSeq: 0,
-        };
+    return this.enqueue(async () => {
+      const state = this.store.read();
+      const conflict = state.conflicts.find((entry) => entry.id === conflictId);
+      if (!conflict) throw new Error("That sync conflict no longer exists.");
+      if (choice !== "local" && choice !== "remote") {
+        throw new Error("Unknown conflict choice.");
       }
+      const working = cloneState(state);
+      working.conflicts = working.conflicts.filter((entry) => entry.id !== conflictId);
+      const conflictFilePath = join(this.options.conflictsRoot, conflict.conflictFile);
+
+      if (choice === "remote") {
+        const remotePath = conflict.remotePath ?? conflict.path;
+        const remoteKind = conflict.remoteKind ?? conflict.kind;
+        const conflictCopy = conflict.remoteDeleted ? null : await readRevisioned(conflictFilePath);
+        if (!conflict.remoteDeleted && conflictCopy === null) {
+          throw new Error("The conflict copy is missing.");
+        }
+        const localContent = await this.readLocalDocContent(conflict.kind, conflict.path);
+        const localHash = localContent === null ? null : hashSyncContent(localContent);
+        let savedLocalPath: string | null = null;
+        if (localContent !== null) {
+          savedLocalPath = await this.writeConflictCopy(conflict, localContent);
+        }
+        try {
+          if (conflict.remoteDeleted) {
+            await this.deleteLocalConflictDoc(conflict.kind, conflict.path, working, localHash);
+            delete working.tracked[conflict.docId];
+          } else {
+            const content = conflictCopy!.content;
+            if (remoteKind === "script") {
+              await this.writeRemoteConflictScript(conflict, remotePath, content, localHash);
+            } else {
+              await this.writeLocalConflictDoc(remoteKind, remotePath, content, localHash);
+            }
+            working.tracked[conflict.docId] = {
+              docId: conflict.docId,
+              kind: remoteKind,
+              path: remotePath,
+              contentHash: conflict.remoteContentHash,
+              serverSeq: 0,
+            };
+          }
+        } catch (error) {
+          if (savedLocalPath !== null) await rm(savedLocalPath, { force: true });
+          throw error;
+        }
+        // The remote copy is now live locally; the discarded local bytes stay in sync-conflicts/.
+        await rm(conflictFilePath, { force: true });
+      } else {
+        if (conflict.remoteDeleted) {
+          // Recreate on the server on the next pass.
+          delete working.tracked[conflict.docId];
+        } else {
+          // Make the next plan see "local changed, remote unchanged" so our version pushes
+          // with the remote hash it was concurrent with.
+          working.tracked[conflict.docId] = {
+            docId: conflict.docId,
+            kind: conflict.remoteKind ?? conflict.kind,
+            path: conflict.remotePath ?? conflict.path,
+            contentHash: conflict.remoteContentHash,
+            serverSeq: 0,
+          };
+        }
+        // Keep conflict.conflictFile: the discarded remote copy stays in sync-conflicts/.
+      }
+
+      this.store.write(working);
+      this.emit();
+      if (working.enabled && this.transport.binding()) return this.runSyncInQueue();
+      return this.status();
+    });
+  }
+
+  private async readLocalDocContent(kind: SyncKind, path: string): Promise<string | null> {
+    if (kind === "script") {
+      const filename = basename(path);
+      if (!isValidScriptSyncFilename(filename)) return null;
+      const files = await this.scriptsAdapter.list();
+      return files.find((file) => file.filename === filename)?.content ?? null;
+    }
+    return readFileOrNull(profileFilePath(this.options.profilesRoot, path));
+  }
+
+  private async writeConflictCopy(conflict: StoredSyncConflict, content: string): Promise<string> {
+    const now = this.now();
+    const baseName = safeSegment(basename(conflict.path));
+    const safeDoc = safeSegment(conflict.docId);
+    const conflictFile = `conflict-${now}-${safeDoc}-${randomBytes(3).toString("hex")}-${baseName}`;
+    await mkdir(this.options.conflictsRoot, { recursive: true });
+    const target = join(this.options.conflictsRoot, conflictFile);
+    await writeAtomicRevisioned(target, content, null);
+    return target;
+  }
+
+  private async writeRemoteConflictScript(
+    conflict: StoredSyncConflict,
+    remotePath: string,
+    content: string,
+    expectedLocalHash: string | null,
+  ): Promise<void> {
+    const targetFilename = basename(remotePath);
+    if (!isValidScriptSyncFilename(targetFilename)) {
+      throw new Error("The remote conflict path is not a valid script filename.");
+    }
+    const localFilename = basename(conflict.path);
+    if (conflict.path !== remotePath && isValidScriptSyncFilename(localFilename)) {
+      await this.scriptsAdapter.rename(localFilename, targetFilename, content, expectedLocalHash);
     } else {
-      if (conflict.remoteDeleted) {
-        // Recreate on the server on the next pass.
-        delete working.tracked[conflict.docId];
-      } else {
-        // Make the next plan see "local changed, remote unchanged" so our version pushes
-        // with the remote hash it was concurrent with.
-        working.tracked[conflict.docId] = {
-          docId: conflict.docId,
-          kind: conflict.remoteKind ?? conflict.kind,
-          path: conflict.remotePath ?? conflict.path,
-          contentHash: conflict.remoteContentHash,
-          serverSeq: 0,
-        };
-      }
+      await this.scriptsAdapter.write(targetFilename, content, expectedLocalHash);
     }
-
-    this.store.write(working);
-    await rm(join(this.options.conflictsRoot, conflict.conflictFile), { force: true });
-    this.emit();
-    if (working.enabled && this.transport.binding()) return this.sync();
-    return this.status();
+    this.notifyScriptsChanged();
   }
 
   private async deleteLocalConflictDoc(
     kind: SyncKind,
     path: string,
     working: SyncState,
+    expectedLocalHash: string | null,
   ): Promise<void> {
     if (kind === "script") {
       const filename = basename(path);
-      if (isValidScriptSyncFilename(filename)) await this.scriptsAdapter.remove(filename);
+      if (isValidScriptSyncFilename(filename)) {
+        await this.scriptsAdapter.remove(filename, expectedLocalHash);
+        this.notifyScriptsChanged();
+      }
       return;
     }
     if (kind === "profile") {
       const slug = profileSlugOfSyncPath(kind, path);
       if (!slug) return;
       await withProfileLock(this.options.profilesRoot, async () => {
-        await rm(join(this.options.profilesRoot, slug), { recursive: true, force: true });
+        const absolute = profileFilePath(this.options.profilesRoot, path);
+        const current = await readRevisioned(absolute);
+        if (!matchesExpectedLocalHash(current, expectedLocalHash)) {
+          throw new Error("The local file changed since the conflict was recorded.");
+        }
+        await rm(absolute, { force: true });
+        await removeDirIfEmpty(join(this.options.profilesRoot, slug, "context"));
+        await removeDirIfEmpty(join(this.options.profilesRoot, slug));
       });
       if (SEED_SLUGS.has(slug) && !working.deletedSeedSlugs.includes(slug)) {
         working.deletedSeedSlugs.push(slug);
@@ -793,7 +1018,12 @@ export class SyncEngine {
       return;
     }
     await withProfileLock(this.options.profilesRoot, async () => {
-      await rm(profileFilePath(this.options.profilesRoot, path), { force: true });
+      const absolute = profileFilePath(this.options.profilesRoot, path);
+      const current = await readRevisioned(absolute);
+      if (!matchesExpectedLocalHash(current, expectedLocalHash)) {
+        throw new Error("The local file changed since the conflict was recorded.");
+      }
+      await rm(absolute, { force: true });
     });
   }
 
@@ -801,52 +1031,61 @@ export class SyncEngine {
     kind: SyncKind,
     path: string,
     content: string,
+    expectedLocalHash: string | null,
   ): Promise<void> {
     if (kind === "script") {
       const filename = basename(path);
-      if (isValidScriptSyncFilename(filename)) await this.scriptsAdapter.write(filename, content);
+      if (isValidScriptSyncFilename(filename)) {
+        await this.scriptsAdapter.write(filename, content, expectedLocalHash);
+        this.notifyScriptsChanged();
+      }
       return;
     }
     await withProfileLock(this.options.profilesRoot, async () => {
       const absolute = profileFilePath(this.options.profilesRoot, path);
       const current = await readRevisioned(absolute);
+      if (!matchesExpectedLocalHash(current, expectedLocalHash)) {
+        throw new Error("The local file changed since the conflict was recorded.");
+      }
       await writeAtomicRevisioned(absolute, content, current?.revision ?? null);
     });
   }
 
   async deleteRemote(): Promise<SyncStatusDto> {
-    const { binding } = this.bindIfPossible();
-    if (!binding) return this.status();
-    const reply = await this.post("/api/v1/sync/delete-remote", {});
-    if (reply.kind !== "ok") {
-      this.recordError(
-        reply.kind === "rejected"
-          ? "Sign in again to delete synced data."
-          : "Could not reach the sync service.",
-      );
+    return this.enqueue(async () => {
+      const { binding } = this.bindIfPossible();
+      if (!binding) return this.status();
+      const reply = await this.post("/api/v1/sync/delete-remote", {});
+      if (reply.kind !== "ok") {
+        this.recordError(
+          reply.kind === "rejected"
+            ? "Sign in again to delete synced data."
+            : "Could not reach the sync service.",
+        );
+        this.emit();
+        return this.status();
+      }
+      const latest = this.transport.binding();
+      if (
+        !latest ||
+        latest.userId !== binding.userId ||
+        latest.deploymentOrigin !== binding.deploymentOrigin
+      ) {
+        return this.status();
+      }
+      this.store.update((state) => {
+        state.enabled = false;
+        state.cursor = 0;
+        state.tracked = {};
+        state.conflicts = [];
+        state.excludedProfiles = [];
+        state.excludedScripts = [];
+        state.lastSyncedAt = this.now();
+        state.lastError = null;
+      });
       this.emit();
       return this.status();
-    }
-    const latest = this.transport.binding();
-    if (
-      !latest ||
-      latest.userId !== binding.userId ||
-      latest.deploymentOrigin !== binding.deploymentOrigin
-    ) {
-      return this.status();
-    }
-    this.store.update((state) => {
-      state.enabled = false;
-      state.cursor = 0;
-      state.tracked = {};
-      state.conflicts = [];
-      state.excludedProfiles = [];
-      state.excludedScripts = [];
-      state.lastSyncedAt = this.now();
-      state.lastError = null;
     });
-    this.emit();
-    return this.status();
   }
 }
 
@@ -885,6 +1124,37 @@ function isExcludedScope(state: SyncState, kind: SyncKind, path: string): boolea
   if (kind === "script") return false;
   const slug = profileSlugOfSyncPath(kind, path);
   return slug !== null && state.excludedProfiles.includes(slug);
+}
+
+function matchesExpectedLocalHash(
+  current: { content: string } | null,
+  expectedLocalHash: string | null,
+): boolean {
+  if (expectedLocalHash === null) return current === null;
+  return current !== null && hashSyncContent(current.content) === expectedLocalHash;
+}
+
+function mergeNewConflicts(
+  current: StoredSyncConflict[],
+  initial: StoredSyncConflict[],
+  working: StoredSyncConflict[],
+): StoredSyncConflict[] {
+  const initialIds = new Set(initial.map((conflict) => conflict.id));
+  const result = [...current];
+  for (const conflict of working) {
+    if (initialIds.has(conflict.id)) continue;
+    if (!result.some((existing) => existing.id === conflict.id)) result.push(conflict);
+  }
+  return result;
+}
+
+function mergeNewSeedSlugs(current: string[], initial: string[], working: string[]): string[] {
+  const result = [...current];
+  for (const slug of working) {
+    if (initial.includes(slug) || result.includes(slug)) continue;
+    result.push(slug);
+  }
+  return result;
 }
 
 async function readFileOrNull(path: string): Promise<string | null> {

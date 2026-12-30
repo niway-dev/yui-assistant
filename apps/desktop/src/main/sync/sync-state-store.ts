@@ -168,11 +168,14 @@ export class SyncStateStore {
   constructor(private readonly filePath: string) {}
 
   read(): SyncState {
+    let raw: string;
     try {
-      return parseState(JSON.parse(readFileSync(this.filePath, "utf8")));
-    } catch {
-      return emptySyncState();
+      raw = readFileSync(this.filePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptySyncState();
+      throw error;
     }
+    return parseState(JSON.parse(raw));
   }
 
   write(state: SyncState): void {

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bootstrapDefaultProfiles,
   DEFAULT_PROFILE_SEEDS,
@@ -23,7 +23,12 @@ import {
   type SyncRemoteDocument,
 } from "@invisible-assistant/overlay-core/sync-protocol";
 import { createScriptsSyncAdapter } from "./scripts-sync-adapter";
-import { SyncEngine, type SyncTransport, type SyncTransportReply } from "./sync-engine";
+import {
+  MAX_DOC_CONTENT_BYTES,
+  SyncEngine,
+  type SyncTransport,
+  type SyncTransportReply,
+} from "./sync-engine";
 import { SyncStateStore } from "./sync-state-store";
 
 const ORIGIN = "https://askyui.test";
@@ -235,13 +240,14 @@ interface Machine {
   stateStore: SyncStateStore;
   engine: SyncEngine;
   setActiveProfile: (slug: string | null) => void;
+  setNow: (ms: number) => void;
 }
 
 let roots: string[] = [];
 
 async function machine(
   server: FakeSyncServer,
-  options: { userId?: string } = {},
+  options: { userId?: string; onScriptsChanged?: () => void } = {},
 ): Promise<Machine> {
   const root = await mkdtemp(join(tmpdir(), "yui-sync-engine-"));
   roots.push(root);
@@ -250,6 +256,7 @@ async function machine(
   const conflictsRoot = join(root, "sync-conflicts");
   const stateStore = new SyncStateStore(join(root, "sync-state.json"));
   let activeProfile: string | null = null;
+  let nowValue = 1_700_000_100_000;
   let id = 0;
   const engine = new SyncEngine({
     profilesRoot,
@@ -259,7 +266,8 @@ async function machine(
     transport: server,
     scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
     getActiveProfileSlug: () => activeProfile,
-    now: () => 1_700_000_100_000,
+    onScriptsChanged: options.onScriptsChanged,
+    now: () => nowValue,
     newId: () => `id-${++id}`,
   });
   if (options.userId) {
@@ -276,6 +284,9 @@ async function machine(
     engine,
     setActiveProfile: (slug) => {
       activeProfile = slug;
+    },
+    setNow: (ms) => {
+      nowValue = ms;
     },
   };
 }
@@ -364,6 +375,7 @@ describe("SyncEngine (Slice 1)", () => {
     const resolved = await mac.engine.resolveConflict(conflict.id, "local");
     expect(resolved.conflicts).toEqual([]);
     expect(server.docs.get(localDocId)?.content).toContain("my local edit");
+    expect(existsSync(join(mac.conflictsRoot, conflict.conflictFile))).toBe(true);
 
     // Create another conflict and resolve to remote.
     const currentBase = server.docs.get(localDocId)!;
@@ -376,6 +388,12 @@ describe("SyncEngine (Slice 1)", () => {
     expect((await readProfileDocument(mac.profilesRoot, "interview"))!.instructions).toContain(
       "remote again",
     );
+    const conflictCopies = await Promise.all(
+      (await readdir(mac.conflictsRoot)).map((name) =>
+        readFile(join(mac.conflictsRoot, name), "utf8"),
+      ),
+    );
+    expect(conflictCopies.some((text) => text.includes("local again"))).toBe(true);
   });
 
   it("purges a profile when it becomes confidential and preserves the second Mac's local copy", async () => {
@@ -452,7 +470,8 @@ describe("SyncEngine (Slice 1)", () => {
     expect(meetingDoc).toBeDefined();
     server.remoteDelete("profile:meeting");
     await other.engine.syncNow();
-    expect(existsSync(join(other.profilesRoot, "meeting"))).toBe(false);
+    expect(existsSync(join(other.profilesRoot, "meeting", "profile.md"))).toBe(false);
+    expect(existsSync(join(other.profilesRoot, "meeting", "checklist.md"))).toBe(false);
     expect(other.stateStore.read().deletedSeedSlugs).toContain("meeting");
     const seeded = await bootstrapDefaultProfiles(other.profilesRoot, {
       excludedSlugs: other.stateStore.read().deletedSeedSlugs,
@@ -486,13 +505,14 @@ describe("SyncEngine (Slice 1)", () => {
     expect(scriptDocs[0]!.path).toBe("scripts/intro.md");
     expect(mac.stateStore.read().tracked[trackedScript.docId]?.path).toBe("scripts/intro.md");
 
-    // A remote case-only rename applies in place too.
+    // A remote case-only rename applies in place too and updates the tracked path.
     server.remoteWrite(trackedScript.docId, "# Hi", "scripts/INTRO.md");
     await mac.engine.syncNow();
     const files = await readdir(mac.scriptsRoot);
     expect(files).toContain("INTRO.md");
     expect(files).not.toContain("intro.md");
     expect(files).not.toContain("Intro.md");
+    expect(mac.stateStore.read().tracked[trackedScript.docId]?.path).toBe("scripts/INTRO.md");
   });
 
   it("defers applying remote profile edits while that profile is active in a session", async () => {
@@ -582,5 +602,186 @@ describe("SyncEngine (Slice 1)", () => {
     server.post = online;
     await mac.engine.syncNow();
     expect(server.docs.get("profile:interview")?.content).toContain("offline edit");
+  });
+
+  it("never advances the cursor past changes another Mac pushed before ours", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    await mac.engine.setEnabled(true);
+    await mac.engine.syncNow();
+    await editProfile(mac.profilesRoot, "interview", "local edit");
+
+    let injected = false;
+    const originalPost = server.post.bind(server);
+    server.post = async (path, body) => {
+      if (path === "/api/v1/sync/push" && !injected) {
+        injected = true;
+        const content = "---\nname: Meeting\nconfidential: false\n---\n\nfrom another Mac";
+        server.seed({
+          docId: "profile:meeting",
+          kind: "profile",
+          path: "profiles/meeting/profile.md",
+          content,
+          contentHash: hashSyncContent(content),
+        });
+      }
+      return originalPost(path, body);
+    };
+
+    await mac.engine.syncNow();
+    expect(injected).toBe(true);
+    await mac.engine.syncNow();
+    expect(await readFile(join(mac.profilesRoot, "meeting", "profile.md"), "utf8")).toContain(
+      "from another Mac",
+    );
+  });
+
+  it("preserves unsynced local files when a profile is deleted remotely", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    await mac.engine.setEnabled(true);
+    await writeNote(mac.profilesRoot, "interview", "draft.md", "local draft", null);
+    server.remoteDelete("profile:interview");
+
+    await mac.engine.syncNow();
+    expect(existsSync(join(mac.profilesRoot, "interview", "profile.md"))).toBe(false);
+    expect(existsSync(join(mac.profilesRoot, "interview", "checklist.md"))).toBe(false);
+    expect(
+      await readFile(join(mac.profilesRoot, "interview", "context", "draft.md"), "utf8"),
+    ).toContain("local draft");
+  });
+
+  it("reports a failed exclusion without advancing lastSyncedAt", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    const first = await mac.engine.setEnabled(true);
+    expect(first.lastSyncedAt).not.toBeNull();
+
+    mac.setNow(1_700_000_200_000);
+    await editProfile(mac.profilesRoot, "interview", "now confidential", true);
+    const online = server.post.bind(server);
+    server.post = async (path, body) =>
+      path === "/api/v1/sync/exclude" ? { kind: "unavailable" } : online(path, body);
+
+    const status = await mac.engine.syncNow();
+    expect(status.lastError).toMatch(/confidential|exclude/i);
+    expect(status.lastSyncedAt).toBe(first.lastSyncedAt);
+  });
+
+  it("skips oversized local documents and still pushes the rest", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Big" });
+    const huge = "x".repeat(MAX_DOC_CONTENT_BYTES + 1);
+    await writeNote(mac.profilesRoot, "big", "huge.md", huge, null);
+    await createScript(mac.scriptsRoot, { title: "Small", content: "# small", now: 1 });
+
+    const status = await mac.engine.setEnabled(true);
+    expect(status.lastError).toMatch(/larger than 512 KiB/);
+    expect(status.lastSyncedAt).toBeNull();
+    const paths = [...server.docs.values()].map((doc) => doc.path);
+    expect(paths).toContain("scripts/Small.md");
+    expect(paths).toContain("profiles/big/profile.md");
+    expect(paths.some((path) => path.endsWith("huge.md"))).toBe(false);
+    expect(await readFile(join(mac.profilesRoot, "big", "context", "huge.md"), "utf8")).toBe(huge);
+  });
+
+  it("does not let an in-flight sync clobber concurrent opt-out or seed tombstones", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    await mac.engine.setEnabled(true);
+    await mac.engine.syncNow();
+    await editProfile(mac.profilesRoot, "interview", "concurrent edit");
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const online = server.post.bind(server);
+    let paused = false;
+    server.post = async (path, body) => {
+      if (path === "/api/v1/sync/pull" && !paused) {
+        paused = true;
+        await gate;
+      }
+      return online(path, body);
+    };
+
+    const syncing = mac.engine.syncNow();
+    await vi.waitFor(() => expect(paused).toBe(true));
+    mac.stateStore.recordDeletedSeedSlug("meeting");
+    const disabling = mac.engine.setEnabled(false);
+    release();
+    await Promise.all([syncing, disabling]);
+
+    const state = mac.stateStore.read();
+    expect(state.enabled).toBe(false);
+    expect(state.deletedSeedSlugs).toContain("meeting");
+    expect(server.docs.get("profile:interview")?.content).toContain("concurrent edit");
+  });
+
+  it("resolves a renamed script conflict to remote without leaving the old file", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createScript(mac.scriptsRoot, { title: "Intro", content: "# base", now: 1 });
+    await mac.engine.setEnabled(true);
+    const tracked = Object.values(mac.stateStore.read().tracked).find(
+      (entry) => entry.kind === "script",
+    )!;
+    const [script] = await listScripts(mac.scriptsRoot);
+    await updateScript(mac.scriptsRoot, {
+      filename: script!.filename,
+      title: "Intro",
+      content: "# local",
+      expectedRevision: script!.revision,
+      now: 2,
+    });
+    server.remoteWrite(tracked.docId, "# remote", "scripts/Opening.md");
+
+    const conflicted = await mac.engine.syncNow();
+    expect(conflicted.conflicts).toHaveLength(1);
+    const conflict = conflicted.conflicts[0]!;
+    expect(conflict.path).toBe("scripts/Intro.md");
+
+    const resolved = await mac.engine.resolveConflict(conflict.id, "remote");
+    expect(resolved.conflicts).toEqual([]);
+    const files = await readdir(mac.scriptsRoot);
+    expect(files).toContain("Opening.md");
+    expect(files).not.toContain("Intro.md");
+    expect(await readFile(join(mac.scriptsRoot, "Opening.md"), "utf8")).toBe("# remote");
+    expect(mac.stateStore.read().tracked[tracked.docId]?.path).toBe("scripts/Opening.md");
+    const copies = await Promise.all(
+      (await readdir(mac.conflictsRoot)).map((name) =>
+        readFile(join(mac.conflictsRoot, name), "utf8"),
+      ),
+    );
+    expect(copies.some((text) => text.includes("# local"))).toBe(true);
+  });
+
+  it("notifies script changes when remote script writes and deletes apply", async () => {
+    let changes = 0;
+    const server = new FakeSyncServer();
+    const mac = await machine(server, {
+      onScriptsChanged: () => {
+        changes += 1;
+      },
+    });
+    await createScript(mac.scriptsRoot, { title: "Intro", content: "# Hi", now: 1 });
+    await mac.engine.setEnabled(true);
+    const tracked = Object.values(mac.stateStore.read().tracked).find(
+      (entry) => entry.kind === "script",
+    )!;
+    changes = 0;
+    server.remoteWrite(tracked.docId, "# Remote", "scripts/Remote.md");
+    await mac.engine.syncNow();
+    expect(changes).toBeGreaterThan(0);
+    const beforeDelete = changes;
+    server.remoteDelete(tracked.docId);
+    await mac.engine.syncNow();
+    expect(changes).toBeGreaterThan(beforeDelete);
   });
 });

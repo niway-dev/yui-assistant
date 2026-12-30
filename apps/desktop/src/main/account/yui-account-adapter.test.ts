@@ -285,6 +285,31 @@ describe("signing in with the deep link", () => {
     });
   });
 
+  it("clears the previous account id before publishing the new signed-in session", async () => {
+    const signIn = fakeSignIn({ exchange: vi.fn(async () => exchangeOk("tok_user_b")) });
+    const routes: Record<string, Route> = { ...ONLINE };
+    const { adapter } = build({ saved: SAVED, signIn, routes });
+    await adapter.refresh();
+    expect(adapter.syncBinding()?.userId).toBe("u1");
+    routes["GET /api/auth/get-session"] = json({
+      session: { token: "tok_user_b" },
+      user: { email: "ben@example.com", name: "Ben" },
+    });
+    routes["GET /api/v1/account"] = json({
+      user: { id: "u2", email: "ben@example.com", name: "Ben" },
+      plan: PLAN,
+      seats: { used: 1, included: 2 },
+    });
+    const bindingsOnNotify: Array<{ userId: string } | null> = [];
+    adapter.onChange(() => bindingsOnNotify.push(adapter.syncBinding()));
+    const snapshot = await adapter.useCode(CODE);
+    expect(snapshot.state.status).toBe("signed-in");
+    expect(bindingsOnNotify.every((binding) => binding === null || binding.userId === "u2")).toBe(
+      true,
+    );
+    expect(adapter.syncBinding()?.userId).toBe("u2");
+  });
+
   it("signing in over an existing session signs the old one out on the server", async () => {
     const NEW_TOKEN = "tok_NEW_session_value";
     const signIn = fakeSignIn({ exchange: vi.fn(async () => exchangeOk(NEW_TOKEN)) });
@@ -659,6 +684,15 @@ describe("refreshing", () => {
     await adapter.refresh();
     expect(snapshots).toEqual([]);
     expect(sessions.saves).toEqual([]);
+  });
+
+  it("notifies listeners when only the resolved user id changes", async () => {
+    const { userId: _unknown, ...savedWithoutId } = SAVED;
+    const { adapter, snapshots } = build({ saved: savedWithoutId });
+    expect(adapter.syncBinding()).toBeNull();
+    await adapter.refresh();
+    expect(snapshots).toHaveLength(1);
+    expect(adapter.syncBinding()).toMatchObject({ userId: "u1" });
   });
 
   it("is a no-op when signed out", async () => {

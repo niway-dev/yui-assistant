@@ -4,7 +4,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { internal } from "../../_generated/api";
-import { MAX_PUSH_CHANGES } from "../../sync";
+import { MAX_DOC_CONTENT_BYTES, MAX_PUSH_CHANGES } from "../../sync";
 import {
   isSyncKind,
   isValidExclusionKey,
@@ -38,7 +38,7 @@ const pushChangeSchema = z.object({
   docId: z.string(),
   kind: syncKindSchema,
   path: z.string(),
-  content: z.string().max(2 * 1024 * 1024),
+  content: z.string().max(MAX_DOC_CONTENT_BYTES),
   contentHash: z.string(),
   baseHash: z.string().nullable(),
   deleted: z.boolean(),

@@ -292,6 +292,20 @@ describe("Cloud Sync API (ADR-0096)", () => {
     }
   });
 
+  it("rejects a document over the 512 KiB content cap", async () => {
+    const t = deployment();
+    const ada = await signedIn(t, "ada@example.com");
+    const response = await browser(t).request("/api/v1/sync/push", {
+      method: "POST",
+      headers: { authorization: ada.authorization },
+      body: {
+        deviceId: "mac-1",
+        changes: [change({ content: "x".repeat(512 * 1024 + 1) })],
+      },
+    });
+    expect(response.status).toBe(400);
+  });
+
   it("deletes remote data separately and cascades sync tables on user deletion", async () => {
     const t = deployment();
     const ada = await signedIn(t, "ada@example.com");
