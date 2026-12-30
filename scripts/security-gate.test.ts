@@ -187,6 +187,41 @@ describe("letters that can pass for ASCII", () => {
     ).toEqual([]);
   });
 
+  test("syntax lookalikes are rejected in code files, while allowed typography stays intact", () => {
+    const syntaxLookalikes = [
+      "\u2044", // fraction slash
+      "\u2215", // division slash
+      "\u2216", // set minus
+      "\u2024", // one dot leader
+      "\u2025", // two dot leader
+      "\uff0e", // fullwidth full stop
+      "\uff0f", // fullwidth solidus
+      "\uff1a", // fullwidth colon
+      "\uff1b", // fullwidth semicolon
+      "\u037e", // Greek question mark
+      "\u2010", // hyphen
+      "\u2011", // non-breaking hyphen
+      "\u2012", // figure dash
+      "\u2212", // minus sign
+      "\uff0d", // fullwidth hyphen-minus
+      "\uff02", // fullwidth quotation mark
+      "\uff07", // fullwidth apostrophe
+    ];
+    for (const path of [
+      "src/a.ts",
+      "scripts/a.test.ts",
+      "package.json",
+      ".github/workflows/a.yml",
+    ]) {
+      for (const char of syntaxLookalikes) {
+        expect(messages(path, `a${char}b`)).toHaveLength(1);
+      }
+    }
+    expect(messages("src/a.ts", "a \u2014 b \u2192 c \u2026 \u2018d\u2019 \u201ce\u201d")).toEqual(
+      [],
+    );
+  });
+
   test("extensionless shebang scripts are checked as code", () => {
     for (const char of lookalikes) {
       expect(messages("tools/run", `#!/usr/bin/env bash\necho p${char}y\n`)).toHaveLength(1);
@@ -198,7 +233,7 @@ describe("letters that can pass for ASCII", () => {
     for (const path of [
       "src/a.ts",
       "packages/i18n/messages/es.json",
-      "apps/desktop/src/main/ai/answer-messages.ts",
+      "packages/web-ui/src/lib/normalize-markdown.ts",
     ]) {
       expect(messages(path, text)).toEqual([]);
     }
@@ -210,8 +245,8 @@ describe("letters that can pass for ASCII", () => {
     ).toEqual([]);
     expect(
       scanFile(
-        "apps/desktop/src/main/ai/answer-messages.ts",
-        readFileSync(join(root, "apps/desktop/src/main/ai/answer-messages.ts")),
+        "packages/web-ui/src/lib/normalize-markdown.ts",
+        readFileSync(join(root, "packages/web-ui/src/lib/normalize-markdown.ts")),
       ),
     ).toEqual([]);
   });
@@ -237,21 +272,20 @@ describe("files", () => {
       "docs/a.icns",
       "docs/a.mp4",
       "docs/a.webm",
+      "docs/a.wav",
+      "docs/a.mp3",
+      "docs/a.ogg",
+      "docs/a.flac",
+      "docs/a.pdf",
+      "docs/a.wasm",
+      "docs/a.onnx",
       "docs/a.icc",
       "docs/a.woff2",
       "docs/a.ttf",
     ]) {
       expect(scanFile(path, binary)).toEqual([]);
     }
-    for (const path of [
-      "docs/a.pdf",
-      "docs/a.zip",
-      "docs/a.wasm",
-      "docs/a.node",
-      "docs/a.exe",
-      "src/a.ts",
-      "src/a.txt",
-    ]) {
+    for (const path of ["docs/a.zip", "docs/a.node", "docs/a.exe", "src/a.ts", "src/a.txt"]) {
       expect(scanFile(path, binary)).toMatchObject([
         { message: expect.stringContaining("not valid UTF-8") },
       ]);
@@ -259,6 +293,13 @@ describe("files", () => {
     expect(scanFile("src/a.ts", bytes("a\0\u202e"))).toHaveLength(2);
     expect(scanFile("src/a.txt", bytes("a\0\u202e"))).toHaveLength(2);
     expect(scanFile("docs/a.png", bytes("\u202e"))).toHaveLength(1);
+  });
+
+  test("the tracked WAV fixture is skipped as binary instead of failing UTF-8", () => {
+    const path = "apps/desktop/e2e/fixtures/replay-them.wav";
+    const fixture = readFileSync(join(root, path));
+    expect(fixture.includes(0)).toBe(true);
+    expect(scanFile(path, fixture)).toEqual([]);
   });
 
   test("a report is printable ASCII, whatever the file is called", () => {
@@ -711,7 +752,11 @@ describe("the gate on a repository", () => {
     git(dir, "commit", "-qm", "pr");
     const pr = join(workspace, "pr");
     const baseDir = join(workspace, "base");
-    spawnSync("git", ["clone", "-q", dir, pr], { encoding: "utf8", env: cleanGitEnv() });
+    const clone = spawnSync("git", ["clone", "-q", dir, pr], {
+      encoding: "utf8",
+      env: cleanGitEnv(),
+    });
+    if (clone.status !== 0) throw new Error(clone.stderr);
     mkdirSync(join(baseDir, "scripts"), { recursive: true });
     copyFileSync(join(dir, "scripts/security-gate.ts"), join(baseDir, "scripts/security-gate.ts"));
     const env = cleanGitEnv({
@@ -759,7 +804,8 @@ describe("CI wiring", () => {
     expect(workflow).toMatch(/^permissions:\n {2}contents: read$/m);
     expect(workflow).not.toMatch(/^\s*environment:/m);
     expect(workflow).not.toMatch(/\$\{\{ secrets\./);
-    expect(workflow).not.toContain("!cancelled()");
+    expect(workflow).not.toContain("always()");
+    expect(workflow).toContain("if: ${{ !cancelled() }}");
   });
 
   test("security-gate checks out the PR tree and base separately, only on fork pull requests", () => {
@@ -785,7 +831,7 @@ describe("CI wiring", () => {
   test("validate waits for security-gate and fails closed on fork pull requests", () => {
     const validate = jobBlock("validate");
     expect(validate).toContain("needs: security-gate");
-    expect(validate).toContain("if: ${{ always() }}");
+    expect(validate).toContain("if: ${{ !cancelled() }}");
     expect(validate).toContain("GATE: ${{ needs['security-gate'].result }}");
     expect(validate).toContain('if [ "$IS_FORK" = "true" ] && [ "$GATE" != "success" ]');
     const requireAt = validate.indexOf(

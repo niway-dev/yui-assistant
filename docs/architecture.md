@@ -47,14 +47,15 @@ unsuitable for the distributed app, or commercial licensing demand changes the i
 
 Iteration is verified locally: lefthook pre-push runs `bun run verify:changed`, and `bun run verify`
 is the single definition of "verified" (lint, format check, scripts tests, generated-doc checks,
-package builds, type checks, tests). Cloud verification runs at the release boundary, never per
-push: each release workflow runs `verify:shared && verify:<unit>` on the exact SHA it ships, and a
-red gate stops signing/deploying. One `verify` script per scope exists; shared-package changes are
-tested by every app that depends on them. _Why:_ Actions minutes are reserved for signing, R2 and
-deploys, while the shipped SHA still has an independent gate. _Rejected:_ per-PR full CI, a required
-skippable check, or trusting a bypassable local hook alone. _Reopen when:_ a second person merges,
-reverts caused by missed CI exceed about two a month, or `verify` grows slow enough that agents
-bypass it.
+package builds, type checks, tests). Cloud verification runs on pull requests
+(`pr-validation.yml`) and at the release boundary: each release workflow runs
+`verify:shared && verify:<unit>` on the exact SHA it ships, and a red gate stops signing/deploying.
+A pull request from a fork passes the security gate (`scripts/security-gate.ts`, the base commit's
+copy) before anything is installed or run. One `verify` script per scope exists; shared-package
+changes are tested by every app that depends on them. _Why:_ the shipped SHA has an independent
+gate, and fork contributors run no local hooks. _Rejected:_ trusting a bypassable local hook alone,
+or running pull request code before the fork gate. _Reopen when:_ outside pull requests stop being
+accepted, or `verify` grows slow enough that agents bypass it.
 
 ### Apps named by role, Workers named `yui-*`
 

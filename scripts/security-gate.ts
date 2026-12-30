@@ -69,6 +69,13 @@ const BINARY_EXTENSIONS = new Set([
   ".icc",
   ".mp4",
   ".webm",
+  ".wav",
+  ".mp3",
+  ".ogg",
+  ".flac",
+  ".pdf",
+  ".wasm",
+  ".onnx",
   ".woff",
   ".woff2",
   ".ttf",
@@ -98,6 +105,9 @@ const STYLED_LETTER = /[\u{1d400}-\u{1d7ff}]/u;
 /** Greek letters whose glyph is a Latin letter (or close enough to fool a reader). */
 const GREEK_LOOKALIKE =
   /[\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7]/u;
+/** Non-letter glyphs that can pass for ASCII syntax in code. */
+const SYNTAX_LOOKALIKE =
+  /[\u2044\u2215\u2216\u2024\u2025\uff0e\uff0f\uff1a\uff1b\u037e\u2010-\u2012\u2212\uff0d\uff02\uff07]/u;
 
 const CI_DECIDING_PATHS = [
   /^\.github\//,
@@ -182,8 +192,11 @@ function characterProblem(
     return !emoji ? "variation selector that does not follow an emoji" : undefined;
   }
   if (HIDDEN.test(char)) return "invisible or text-direction character";
+  if (!code) return undefined;
   // U+2139 (the "information" emoji) is a letter to Unicode.
-  if (!code || !LETTER_OR_MARK.test(char) || EMOJI_BASE.test(char)) return undefined;
+  if (EMOJI_BASE.test(char)) return undefined;
+  if (SYNTAX_LOOKALIKE.test(char)) return "lookalike for ASCII syntax in code";
+  if (!LETTER_OR_MARK.test(char)) return undefined;
   return lookalikeProblem(char);
 }
 

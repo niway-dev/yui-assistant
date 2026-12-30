@@ -32,10 +32,13 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   `verify:web`, `verify:api` and `verify:desktop` build that app's workspace dependencies then
   type-check/test it and them. `verify` runs everything including tests; pre-push runs
   `verify:changed` (`verify:shared`, package builds, then type-check/test for changed workspaces
-  and dependents). `pr-validation.yml` (full `verify`) and `ci-desktop.yml` (desktop tests + E2E
-  smoke) are `workflow_dispatch` only; the opt-in `pr-integration.yml` keeps the only PR trigger.
+  and dependents). `pr-validation.yml` (full `verify`) runs on every `pull_request` and on
+  `workflow_dispatch`; `ci-desktop.yml` (desktop tests + E2E smoke) is `workflow_dispatch` only.
   Hardware E2E specs are manual; release workflows always run a Linux `verify` job on the shipped
   SHA.
+- **Fork security gate.** For a fork pull request, the base commit's `scripts/security-gate.ts`
+  checks the tree before anything is installed (hidden or lookalike characters, symlinks,
+  submodules, privileged triggers); those runs use no secrets and save no caches.
 - **Three release units.** `release-please-config.json` gives `apps/desktop`, `apps/web` and
   `apps/api` separate components, release PRs, versions and tags (`desktop-v*`, `web-v*`, `api-v*`),
   no `linked-versions`. `release-please.yml` calls `release-desktop.yml`, `deploy-api.yml` or
@@ -64,7 +67,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   temporary JSON with `write-secrets-file.mjs` and run `wrangler deploy --secrets-file`.
   `wrangler.jsonc` has no `vars`, `[env.*]` or `.dev.vars`.
 - **Advisory PR review.** `.github/workflows/wachiman-review.yml` calls
-  `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.6` once when a PR opens ready or leaves draft,
+  `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.6` (pinned to that tag's
+  commit SHA) once when a PR opens ready or leaves draft,
   and on `/wachiman review` comments. It only posts comments — never a required check, approval or
   change request. Its focus file is `.github/wachiman.md`; per-push review is omitted for cost.
   It is paid from the owner's Claude subscription (repository secret `CLAUDE_CODE_OAUTH_TOKEN`)
@@ -81,10 +85,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   package-only changes otherwise miss app releases. _Rejected:_ push-tag triggers, hand-kept
   package-to-app maps, per-package releases. _Reopen when:_ release-please natively attributes
   dependency changes or bot commits on `main` are rejected.
-- **Local-first verification with cloud gates at the release boundary.** _Why:_ local hooks are
-  free/fast, each shipped SHA gets a clean-environment gate, and Actions minutes stay reserved for
-  signing/R2/deploys. _Rejected:_ per-PR full CI or trusting bypassable hooks alone. _Reopen when:_
-  a second person merges, missed-CI reverts exceed about two a month, or `verify` becomes too slow.
+- **Local-first verification with cloud gates on pull requests and at the release boundary.**
+  _Why:_ local hooks are free/fast and each shipped SHA gets a clean-environment gate; fork pull
+  requests run no local hooks, so they get the gate and `verify` in CI. _Rejected:_ trusting
+  bypassable hooks alone, or running pull request code before the fork gate passes. _Reopen when:_
+  outside pull requests stop being accepted, or `verify` becomes too slow.
 - **Desktop ships arm64 only, engines inside the signed app, core E2E before signing.** _Why:_
   bundled arm64 engines cannot be downloaded, and a red E2E must fail before signing. _Rejected:_
   x64 DMG, R2 engine downloads, or a skip-E2E escape hatch. _Reopen when:_ Windows/Linux or x64 is
@@ -121,8 +126,9 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - Artifact stems are pinned (`desktop-<version>-arm64-mac.zip`, DMG `desktop-…-arm64.dmg`) because
   the bundle display name has spaces; changing `productName` or artifact names without updating the
   R2 feed breaks updates.
-- `wachiman-review.yml` pins an exact v2 beta tag, so newer releases need that line edited. Move to
-  `@v2` once 2.0.0 is stable.
+- `wachiman-review.yml` pins Wachiman v2.0.0-beta.6 to a full commit SHA: a newer release, security
+  fixes included, runs only after the SHA and its version comment are edited together. The floating
+  `@v2` tag does not exist until 2.0.0 is stable.
 - With `ledger_url` set, a repository not linked in the spend ledger stops the review before any
   model call (`not_linked`, exit 3, red check); `ledger_unavailable: run` does not cover it.
 - `env:pull` writes only ignored `dev` `.env` files; never commit them or copy values into docs.
