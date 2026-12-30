@@ -506,7 +506,14 @@ export class TranscriptionService {
       consecutiveTimeouts: 0,
     };
     this.run = run;
-    this.deps.liveDiarizer?.onSessionStarted(sessionId, this.deps.existingVoiceIndex?.(sessionId));
+    const liveDiarizer = this.deps.liveDiarizer;
+    if (liveDiarizer) {
+      const switchingSession = liveDiarizer.currentSessionId() !== sessionId;
+      liveDiarizer.onSessionStarted(
+        sessionId,
+        switchingSession ? this.deps.existingVoiceIndex?.(sessionId) : undefined,
+      );
+    }
     this.droppedCount = 0;
     this.detail = null;
     this.speakingChannels = [];

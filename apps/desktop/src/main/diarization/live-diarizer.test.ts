@@ -75,6 +75,25 @@ describe("LiveDiarizer audio cropping", () => {
     expect(received[0]!.buffer).not.toBe(oneSecond.buffer);
     expect(oneSecond.byteLength).toBe(32_000);
   });
+
+  it("drops a trailing odd byte so 16-bit PCM stays aligned", async () => {
+    const received: Int16Array[] = [];
+    const createPort = (): SpeakerEmbeddingPort => ({
+      extract: async (pcm16) => {
+        received.push(pcm16);
+        return new Float32Array([1, 0, 0, 0]);
+      },
+    });
+    const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    const odd = new Uint8Array(32_001);
+    odd.fill(0x44, 0, 32_000);
+    odd[32_000] = 0xff;
+    await diarizer.extractForFinal(odd, 16_000, 1_000);
+    expect(received[0]).toHaveLength(16_000);
+    expect(received[0]![0]).toBe(0x4444);
+    expect(received[0]![15_999]).toBe(0x4444);
+    expect(odd.byteLength).toBe(32_001);
+  });
 });
 
 describe("LiveDiarizer final priority", () => {

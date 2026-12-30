@@ -230,11 +230,13 @@ belongs to that channel.
   fresh copy; the segment's original buffer is never detached while Parakeet
   still encodes it.
 - **Bounded wait after Parakeet.** Embedding extraction starts beside the
-  Parakeet decode. For a kept, non-echo event the service waits at most
-  **150 ms** after Parakeet returns; when that misses, the event is appended
-  without a `voiceId`. The embedding is only passed to the in-memory
-  `OnlineSpeakerClusterer` and appended after re-checking run, generation and
-  session currency. Echo-flagged mic turns never get a voice or create one.
+  Parakeet decode. For a kept, non-echo event the service waits the smaller of
+  **150 ms** after Parakeet returns and the **250 ms total soft cap** from
+  decode start — `min(150 ms, max(0, 250 ms - elapsedMs))`. When that misses,
+  the event is appended without a `voiceId`. The embedding is only passed to
+  the in-memory `OnlineSpeakerClusterer` and appended after re-checking run,
+  generation and session currency. Echo-flagged mic turns never get a voice or
+  create one.
 - **Memory only.** Centroids and embeddings live for one session in the main
   process and are never written to disk or matched across calls.
 - **Continued calls keep numbering.** A new part scans `events.jsonl` and

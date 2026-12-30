@@ -17,6 +17,7 @@ import { OnlineSpeakerClusterer } from "@invisible-assistant/overlay-core/speake
 import type { SpeakerEmbeddingPort } from "@invisible-assistant/overlay-core/speaker-embedding-port";
 import { voiceChannel, voiceNumber } from "@invisible-assistant/overlay-core/speakers";
 import { isVoiceId } from "@invisible-assistant/overlay-core/session-context";
+import { log } from "../observability/log";
 import type {
   EmbeddingWorkerData,
   EmbeddingWorkerRequest,
@@ -31,6 +32,8 @@ export interface VoiceNextIndex {
 
 /** The narrow surface `TranscriptionService` needs from live clustering. */
 export interface LiveDiarizerPort {
+  /** The session whose clusterers are live, or `null` before the first start. */
+  currentSessionId(): string | null;
   onSessionStarted(sessionId: string, existingNextIndex?: VoiceNextIndex): void;
   extractForFinal(
     pcm16: Uint8Array,
@@ -61,6 +64,7 @@ export interface ManagedEmbeddingPort extends SpeakerEmbeddingPort {
 
 const DEFAULT_MAX_FINAL_AUDIO_BYTES = 128_000;
 const DEFAULT_FINAL_WAIT_BUDGET_MS = 250;
+const DEFAULT_WORKER_REQUEST_TIMEOUT_MS = 5_000;
 const SAMPLE_RATE = 16_000;
 const SPEAKERS_FILENAME = "speakers.json";
 const EVENTS_FILENAME = "events.jsonl";
@@ -94,6 +98,7 @@ export class WorkerEmbeddingPort implements ManagedEmbeddingPort {
   };
   private nextId = 0;
   private disposed = false;
+  private dead = false;
 
   constructor(workerPath: string, modelPath: string) {
     this.worker = new Worker(workerPath, {
@@ -111,8 +116,12 @@ export class WorkerEmbeddingPort implements ManagedEmbeddingPort {
     // A startup failure with no extraction yet must not become an unhandled rejection.
     void this.ready.catch(() => {});
     this.worker.on("message", (message: EmbeddingWorkerResponse) => this.onMessage(message));
-    this.worker.on("error", (error) => this.failAll(error));
+    this.worker.on("error", (error) => {
+      this.dead = true;
+      this.failAll(error);
+    });
     this.worker.on("exit", (code) => {
+      this.dead = true;
       if (!this.disposed) this.failAll(new Error(`embedding worker exited with code ${code}`));
     });
   }
@@ -123,6 +132,7 @@ export class WorkerEmbeddingPort implements ManagedEmbeddingPort {
     signal?: AbortSignal,
   ): Promise<Float32Array | null> {
     if (this.disposed) return Promise.reject(new Error("embedding worker disposed"));
+    if (this.dead) return Promise.reject(new Error("embedding worker is dead"));
     if (signal?.aborted) return Promise.reject(abortError());
     return this.ready.then(
       () =>
@@ -131,24 +141,38 @@ export class WorkerEmbeddingPort implements ManagedEmbeddingPort {
             reject(new Error("embedding worker disposed"));
             return;
           }
+          if (this.dead) {
+            reject(new Error("embedding worker is dead"));
+            return;
+          }
           if (signal?.aborted) {
             reject(abortError());
             return;
           }
           const id = this.nextId;
           this.nextId += 1;
+          let timeout: ReturnType<typeof setTimeout> | undefined;
           const onAbort = (): void => {
             const entry = this.pending.get(id);
             if (!entry) return;
             this.pending.delete(id);
+            if (timeout !== undefined) clearTimeout(timeout);
+            entry.cleanup();
             entry.reject(abortError());
           };
+          const cleanup = (): void => {
+            if (timeout !== undefined) clearTimeout(timeout);
+            signal?.removeEventListener("abort", onAbort);
+          };
           signal?.addEventListener("abort", onAbort, { once: true });
-          this.pending.set(id, {
-            resolve,
-            reject,
-            cleanup: () => signal?.removeEventListener("abort", onAbort),
-          });
+          timeout = setTimeout(() => {
+            const entry = this.pending.get(id);
+            if (!entry) return;
+            this.pending.delete(id);
+            entry.cleanup();
+            entry.reject(new Error("embedding worker request timed out"));
+          }, DEFAULT_WORKER_REQUEST_TIMEOUT_MS);
+          this.pending.set(id, { resolve, reject, cleanup });
           // The caller handed us an exclusive cropped copy, so transferring its
           // buffer is safe and avoids copying the PCM across threads.
           this.worker.postMessage({ id, pcm16, sampleRate } satisfies EmbeddingWorkerRequest, [
@@ -240,6 +264,10 @@ export class LiveDiarizer implements LiveDiarizerPort {
       options.createPort ??
       ((modelPath) => new WorkerEmbeddingPort(join(__dirname, "embedding-worker.js"), modelPath));
     this.clusterers = this.freshClusterers();
+  }
+
+  currentSessionId(): string | null {
+    return this.sessionId;
   }
 
   /**
@@ -441,11 +469,12 @@ export class LiveDiarizer implements LiveDiarizerPort {
    * read the original segment while the worker holds the crop.
    */
   private cropAudio(pcm16: Uint8Array): Uint8Array {
-    const start =
-      pcm16.byteLength > this.maxFinalAudioBytes ? pcm16.byteLength - this.maxFinalAudioBytes : 0;
-    const evenLength = (pcm16.byteLength - start) & ~1;
-    const copy = new Uint8Array(evenLength);
-    copy.set(pcm16.subarray(start, start + evenLength));
+    // Drop a trailing odd byte first so every slice boundary stays 16-bit aligned.
+    const evenLength = pcm16.byteLength & ~1;
+    const maxBytes = this.maxFinalAudioBytes & ~1;
+    const start = Math.max(0, evenLength - maxBytes);
+    const copy = new Uint8Array(evenLength - start);
+    copy.set(pcm16.subarray(start, evenLength));
     return copy;
   }
 
@@ -462,15 +491,18 @@ export class LiveDiarizer implements LiveDiarizerPort {
     }
   }
 
-  private handlePortFailure(_error: unknown): void {
+  private handlePortFailure(error: unknown): void {
     this.disposePort();
+    const message = error instanceof Error ? error.message : String(error);
     if (this.crashRestarts < 1) {
       this.crashRestarts += 1;
+      log("warn", "diarization.workerRestarting", { error: message });
       return;
     }
     // One restart per session: a second failure leaves Stage A off until the
     // next session starts rather than spawning a crash loop.
     this.disabledForSession = true;
+    log("warn", "diarization.workerDisabled", { error: message });
   }
 
   private disposePort(): void {

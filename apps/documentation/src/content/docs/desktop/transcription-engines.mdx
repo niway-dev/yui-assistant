@@ -113,10 +113,12 @@ Kaldi Fbank matrix. Embeddings feed the in-memory online clusterer behind
 `SpeakerEmbeddingPort` (ADR-0096); centroids are never persisted.
 
 The transcription engine keeps its own process and is never blocked by it:
-embedding extraction starts beside Parakeet and a final waits at most 150 ms
-after Parakeet returns before appending without a `voiceId`. Long segments are
-cropped to their last four seconds before Fbank. Worker failures restart at
-most once per session, then Stage A stays out of the way. See
+embedding extraction starts beside Parakeet and a final waits the smaller of
+150 ms after Parakeet returns and a 250 ms total soft cap measured from decode
+start — `min(150 ms, max(0, 250 ms - elapsedMs))` — before appending without a
+`voiceId`. Long segments are cropped to their last four seconds before Fbank.
+Worker failures restart at most once per session, then Stage A stays out of the
+way. See
 [the pipeline](/desktop/transcription-pipeline/#stage-a-live-speaker-separation-adr-0096).
 
 **Not measured live.** No real call has validated the CAM++ thresholds on
