@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-10-29
+lastVerified: 2026-12-30
 tags: [ci, desktop, web, api]
 ---
 
@@ -53,6 +53,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
 5. **The schema is not migrated by the deploy.** Before a release that changes it, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
+   The free-sessions claims table (`yui_trial_session`) must exist before the API release, or `GET /account` fails.
 
 ## Why it is this way
 
@@ -71,13 +72,11 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 - **release-please needs the repository setting "Allow GitHub Actions to create and approve pull
   requests".** Without it the run pushes the branch, then is refused at `POST /pulls`.
-- **A tag pushed by `GITHUB_TOKEN` starts no other workflow.** That is why shipping is a
-  `workflow_call` from the same run, never a `push: tags` trigger (#192).
+- **A tag pushed by `GITHUB_TOKEN` starts no other workflow.** That is why shipping is a `workflow_call` from the same run, never a `push: tags` trigger (#192).
 - **Actions refuses secret names that start with `GITHUB_`.** The GitHub sign-in client is stored
   as `GH_OAUTH_CLIENT_ID` and `GH_OAUTH_CLIENT_SECRET`, and uploaded to the Worker as
   `GITHUB_CLIENT_*` (#192).
-- **A packaged desktop build needs the Actions variable `MAIN_VITE_WEB_URL`.** Without it the app
-  cannot sign in, so the workflow refuses to build (#204).
+- **A packaged desktop build needs the Actions variable `MAIN_VITE_WEB_URL`.** Without it the app cannot sign in, so the workflow refuses to build (#204).
 - **The web build's prerender does not see the job's environment.** Its local Worker reads only
   `apps/web/.env`, so the deploy writes `VITE_SERVER_URL` there first; without it the build fails
   with a `ZodError`. `CLOUDFLARE_INCLUDE_PROCESS_ENV=true` would leak the whole job environment,
@@ -94,7 +93,6 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## Not verified live
 
-- Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0
-  updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
+- Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
 - Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
