@@ -1409,7 +1409,8 @@
     },
     "pricing": {
       "headline": "Precios simples.",
-      "body": "Gratis durante el acceso anticipado. Planeamos una licencia de pago de Yui para Local y Trae tu propia IA. Te explicaremos cualquier cambio en tu acceso gratuito antes de que entre en vigor.",
+      "body": "Prueba Yui en 3 sesiones sin cuenta. Inicia sesión para conseguir 5 más. Después, Yui sigue siendo gratis hasta que se abran las licencias, y te avisaremos antes de que eso cambie.",
+      "counts": "Una sesión cuenta cuando Yui te da su primera respuesta.",
       "free": "Gratis",
       "earlyAccess": "Acceso anticipado",
       "local": {

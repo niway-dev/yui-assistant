@@ -1,4 +1,5 @@
 import { AudioLines, MessagesSquare, Scan, Sparkles, type LucideIcon } from "lucide-react";
+import type { AccountTrial } from "@/lib/account";
 import { runsFor } from "./copy";
 import { PageHeading } from "./page-heading";
 
@@ -13,8 +14,12 @@ const RUN_ICON: Record<string, LucideIcon> = {
  * Plan selection is closed while billing is not live (ADR-0075 decision 8), so this tab
  * shows one early-access state whatever the account's plan row says. Early access is
  * Local models or the user's own keys, which is what `runsFor("license")` describes.
+ * The server's `trial` shows the account's spent free sessions (ADR-0095); an older or
+ * partial server response without it simply hides the count.
  */
-export function PlanTab() {
+export function PlanTab({ trial }: { trial?: AccountTrial | null }) {
+  const used = trial && Array.isArray(trial.claimIds) ? trial.claimIds.length : undefined;
+
   return (
     <>
       <PageHeading id="plan-heading" title="Your plan">
@@ -49,6 +54,19 @@ export function PlanTab() {
           </ul>
         </div>
       </div>
+
+      {trial && used !== undefined ? (
+        <div className="yd-card">
+          <h2 className="yd-label">FREE SESSIONS</h2>
+          <p className="yd-body yd-top">
+            {used} of {trial.included} free sessions used on this account.
+          </p>
+          <p className="yd-small yd-faint yd-top">
+            A session counts when Yui gives you its first answer. The first 3 sessions on each Mac
+            are counted on that Mac only.
+          </p>
+        </div>
+      ) : null}
 
       <div className="yd-card">
         <h2 className="yd-card-title">Models and keys</h2>
