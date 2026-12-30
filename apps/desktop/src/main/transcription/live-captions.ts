@@ -12,6 +12,7 @@ import {
   type CaptureChannel,
   type LiveCaption,
   type LiveCaptionUpdate,
+  type VoiceId,
 } from "@shared/types";
 import { log } from "../observability/log";
 
@@ -29,6 +30,8 @@ const REST_PER_DECODE_MS = 2;
 const CAPTION_TTL_MS = 3_000;
 /** How often an expired caption still owed a final is looked at again. */
 const CAPTION_RECHECK_MS = 500;
+/** Shortest caption that may ask for a background read-only speaker match (ADR-0096). */
+const PREVIEW_VOICE_MIN_MS = 1_200;
 
 /** The engine a preview may decode on, and what its result is judged against. */
 export interface PreviewEngine {
@@ -50,6 +53,16 @@ export interface LiveCaptionsHost {
   isAwaitingFinal: (channel: CaptureChannel) => boolean;
   broadcast: (update: LiveCaptionUpdate) => void;
   now: () => number;
+  /**
+   * Background, read-only speaker attribution for a shown caption (ADR-0096).
+   * Never delays text, decoding or finals; absent means no attribution.
+   */
+  previewVoice?: (
+    channel: CaptureChannel,
+    pcm16: Uint8Array,
+    durationMs: number,
+    signal: AbortSignal,
+  ) => Promise<VoiceId | null>;
 }
 
 /** Numbers only, for the next final's latency record. Never text. */
@@ -62,6 +75,10 @@ interface Shown {
   sessionId: string;
   caption: LiveCaption;
   expiry: ReturnType<typeof setTimeout>;
+  /** In-flight background speaker lookup for this caption, if any. */
+  preview?: AbortController;
+  /** One `previewVoice` attempt per `(channel, sequence)`. */
+  voiceRequested: boolean;
 }
 
 function emptyStats(): Record<CaptureChannel, PreviewStats> {
@@ -230,11 +247,82 @@ export class LiveCaptions {
     );
     if (event === null || event.echo === true) return;
 
-    const caption: LiveCaption = { sequence, startedAt, text: event.text };
     const previous = this.shown[channel];
-    if (previous) clearTimeout(previous.expiry);
-    this.shown[channel] = { sessionId, caption, expiry: this.expireAfter(channel, CAPTION_TTL_MS) };
+    const sameSequence =
+      previous !== null &&
+      previous.sessionId === sessionId &&
+      previous.caption.sequence === sequence;
+    const inheritedVoiceId = sameSequence ? previous.caption.voiceId : undefined;
+    const inheritedPreview = sameSequence ? previous.preview : undefined;
+    const inheritedRequested = sameSequence ? previous.voiceRequested : false;
+    if (previous) {
+      clearTimeout(previous.expiry);
+      if (!sameSequence) previous.preview?.abort();
+    }
+    const caption: LiveCaption = {
+      sequence,
+      startedAt,
+      text: event.text,
+      ...(inheritedVoiceId ? { voiceId: inheritedVoiceId } : {}),
+    };
+    const shown: Shown = {
+      sessionId,
+      caption,
+      expiry: this.expireAfter(channel, CAPTION_TTL_MS),
+      preview: inheritedPreview,
+      voiceRequested: inheritedRequested,
+    };
+    this.shown[channel] = shown;
     this.host.broadcast({ sessionId, channel, caption });
+    const previewVoice = this.host.previewVoice;
+    if (
+      previewVoice &&
+      !shown.caption.voiceId &&
+      !shown.voiceRequested &&
+      preview.endedAt - preview.startedAt >= PREVIEW_VOICE_MIN_MS
+    ) {
+      const abort = new AbortController();
+      shown.preview = abort;
+      shown.voiceRequested = true;
+      void this.attributeVoice(channel, preview, engine, abort, previewVoice);
+    }
+  }
+
+  /**
+   * Runs one read-only voice match beside the text lane. Its result only
+   * rebroadcasts the current caption with `voiceId`; it never touches expiry,
+   * `decodeMs`, the rest timer or the clusterer.
+   */
+  private async attributeVoice(
+    channel: CaptureChannel,
+    preview: CaptionPreview,
+    engine: PreviewEngine,
+    abort: AbortController,
+    previewVoice: NonNullable<LiveCaptionsHost["previewVoice"]>,
+  ): Promise<void> {
+    let voiceId: VoiceId | null = null;
+    try {
+      voiceId = await previewVoice(
+        channel,
+        preview.pcm16,
+        preview.endedAt - preview.startedAt,
+        abort.signal,
+      );
+    } catch {
+      // Attribution is invisible best-effort: a failure leaves the caption as text.
+      return;
+    }
+    if (!voiceId || abort.signal.aborted) return;
+    if (!this.host.enabled() || !engine.isCurrent()) return;
+    const current = this.shown[channel];
+    if (!current || current.preview !== abort) return;
+    if (current.sessionId !== preview.sessionId || current.caption.sequence !== preview.sequence)
+      return;
+    if (current.caption.voiceId) return;
+    const caption: LiveCaption = { ...current.caption, voiceId };
+    current.caption = caption;
+    current.preview = undefined;
+    this.host.broadcast({ sessionId: current.sessionId, channel, caption });
   }
 
   private expireAfter(channel: CaptureChannel, ms: number): ReturnType<typeof setTimeout> {
@@ -254,6 +342,7 @@ export class LiveCaptions {
   private remove(channel: CaptureChannel): void {
     const shown = this.shown[channel];
     if (!shown) return;
+    shown.preview?.abort();
     clearTimeout(shown.expiry);
     this.shown[channel] = null;
     this.host.broadcast({ sessionId: shown.sessionId, channel, caption: null });

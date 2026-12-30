@@ -181,6 +181,119 @@ describe("LiveDiarizer final priority", () => {
   });
 });
 
+describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
+  const embeddingA = new Float32Array([1, 0, 0, 0]);
+
+  it("crops a preview to the last 3 s and attributes read-only without mutating clusters", async () => {
+    const received: Int16Array[] = [];
+    const createPort = vi.fn(
+      (_modelPath: string): SpeakerEmbeddingPort => ({
+        extract: async (pcm16) => {
+          received.push(pcm16);
+          return embeddingA;
+        },
+      }),
+    );
+    const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    diarizer.onSessionStarted("s1");
+    expect(diarizer.assign("them", embeddingA, 2_000)).toBe("them:1");
+
+    const twelveSeconds = pcm(12 * 16_000, 0x11);
+    twelveSeconds.fill(0x22, 9 * 16_000 * 2);
+    const originalBuffer = twelveSeconds.buffer;
+    const voiceId = await diarizer.previewVoiceId("system", twelveSeconds, 16_000, 1_400);
+
+    expect(voiceId).toBe("them:1");
+    expect(received).toHaveLength(1);
+    expect(received[0]).toHaveLength(48_000); // last 3 s at 16 kHz
+    expect(received[0]![0]).toBe(0x2222);
+    expect(received[0]![47_999]).toBe(0x2222);
+    expect(received[0]!.buffer).not.toBe(originalBuffer);
+    expect(twelveSeconds.byteLength).toBe(384_000);
+    expect(new Uint16Array(twelveSeconds.buffer)[0]).toBe(0x1111);
+
+    // An unrelated preview embedding matches nothing and never spawns a cluster:
+    // the next real assignment still gets the next number.
+    const unrelatedPort = vi.fn(
+      (): SpeakerEmbeddingPort => ({
+        extract: async () => new Float32Array([0, 1, 0, 0]),
+      }),
+    );
+    const readOnly = new LiveDiarizer({ modelPath: modelPath(), createPort: unrelatedPort });
+    readOnly.onSessionStarted("s1");
+    expect(readOnly.assign("them", embeddingA, 2_000)).toBe("them:1");
+    await expect(
+      readOnly.previewVoiceId("system", pcm(16_000, 0x01), 16_000, 2_000),
+    ).resolves.toBeNull();
+    expect(readOnly.assign("them", new Float32Array([0, 1, 0, 0]), 2_000)).toBe("them:2");
+  });
+
+  it("returns null immediately when disabled, model-less, short, cluster-less, aborted or busy", async () => {
+    const createPort = vi.fn(
+      (): SpeakerEmbeddingPort => ({
+        extract: async () => embeddingA,
+      }),
+    );
+    const audio = pcm(16_000, 0x01);
+
+    const disabled = new LiveDiarizer({
+      modelPath: modelPath(),
+      createPort,
+      enabled: () => false,
+    });
+    disabled.onSessionStarted("s1");
+    expect(disabled.assign("them", embeddingA, 2_000)).toBe("them:1");
+    await expect(disabled.previewVoiceId("system", audio, 16_000, 2_000)).resolves.toBeNull();
+
+    const noModel = new LiveDiarizer({ modelPath: () => null, createPort });
+    noModel.onSessionStarted("s1");
+    expect(noModel.assign("them", embeddingA, 2_000)).toBe("them:1");
+    await expect(noModel.previewVoiceId("system", audio, 16_000, 2_000)).resolves.toBeNull();
+
+    const tooShort = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    tooShort.onSessionStarted("s1");
+    expect(tooShort.assign("them", embeddingA, 2_000)).toBe("them:1");
+    await expect(tooShort.previewVoiceId("system", audio, 16_000, 1_199)).resolves.toBeNull();
+
+    const noCluster = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    noCluster.onSessionStarted("s1");
+    await expect(noCluster.previewVoiceId("system", audio, 16_000, 2_000)).resolves.toBeNull();
+
+    const aborted = new LiveDiarizer({ modelPath: modelPath(), createPort });
+    aborted.onSessionStarted("s1");
+    expect(aborted.assign("them", embeddingA, 2_000)).toBe("them:1");
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      aborted.previewVoiceId("system", audio, 16_000, 2_000, controller.signal),
+    ).resolves.toBeNull();
+    expect(createPort).not.toHaveBeenCalled();
+
+    let releasePreview!: (value: Float32Array | null) => void;
+    const busyPort = vi.fn(
+      (): SpeakerEmbeddingPort => ({
+        extract: async () =>
+          new Promise((resolve) => {
+            releasePreview = resolve;
+          }),
+      }),
+    );
+    const busy = new LiveDiarizer({ modelPath: modelPath(), createPort: busyPort });
+    busy.onSessionStarted("s1");
+    expect(busy.assign("them", embeddingA, 2_000)).toBe("them:1");
+    const running = busy.extractForPreview(audio, 16_000, 2_000);
+    await expect(busy.previewVoiceId("system", audio, 16_000, 2_000)).resolves.toBeNull();
+    const finalPromise = busy.extractForFinal(audio, 16_000, 2_000);
+    expect(busy.hasWaitingFinal()).toBe(true);
+    await expect(busy.previewVoiceId("system", audio, 16_000, 2_000)).resolves.toBeNull();
+    releasePreview(embeddingA);
+    await expect(running).resolves.toEqual(embeddingA);
+    releasePreview(embeddingA);
+    await expect(finalPromise).resolves.toEqual(embeddingA);
+    expect(busyPort).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("LiveDiarizer session and cluster lifecycle", () => {
   it("preserves clusterers for the same session and starts new ones at initialNextIndex", () => {
     const createPort = (): SpeakerEmbeddingPort => ({

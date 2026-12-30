@@ -12,6 +12,7 @@ import type {
   LiveCaptionUpdate,
   SubmittedSegment,
   TranscriptionEngineState,
+  VoiceId,
 } from "@shared/types";
 import {
   decodeDeadlineMs,
@@ -1585,6 +1586,219 @@ describe("TranscriptionService live captions", () => {
 
   const removals = () => updates.filter((u) => u.caption === null);
 
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function previewDiarizer(previewVoiceId: LiveDiarizerPort["previewVoiceId"]) {
+    const calls: Array<{
+      channel: "mic" | "system";
+      pcm16: Uint8Array;
+      sampleRate: number;
+      durationMs: number;
+      signal: AbortSignal | undefined;
+    }> = [];
+    let currentSession: string | null = null;
+    const diarizer: LiveDiarizerPort = {
+      currentSessionId: () => currentSession,
+      onSessionStarted: (sessionId) => {
+        currentSession = sessionId;
+      },
+      extractForFinal: async () => new Float32Array([1, 0, 0, 0]),
+      assign: (channel) => (channel === "me" ? "me:1" : "them:1"),
+      hasWaitingFinal: () => false,
+      previewVoiceId: (channel, pcm16, sampleRate, durationMs, signal) => {
+        calls.push({ channel, pcm16, sampleRate, durationMs, signal });
+        return previewVoiceId(channel, pcm16, sampleRate, durationMs, signal);
+      },
+    };
+    return { diarizer, calls };
+  }
+
+  it("broadcasts caption text immediately without waiting for previewVoice", async () => {
+    const voice = deferred<VoiceId | null>();
+    const { diarizer, calls } = previewDiarizer(() => voice.promise);
+    const h = await ready({ liveDiarizer: diarizer });
+
+    h.s.submitPreview(preview(h.run, { endedAt: 11_400 }));
+    h.c.resolveNext("so far");
+    await settle();
+
+    expect(updates.at(-1)?.caption).toMatchObject({ text: "so far" });
+    expect(updates.at(-1)?.caption?.voiceId).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ channel: "mic", sampleRate: 16_000, durationMs: 1_400 });
+    expect(calls[0]!.pcm16.byteLength).toBe(25_600);
+    expect(calls[0]!.signal?.aborted).toBe(false);
+
+    voice.resolve(null);
+    await settle();
+    expect(updates.at(-1)?.caption?.voiceId).toBeUndefined();
+  });
+
+  it("rebroadcasts a late previewVoice with the newest caption text and keeps the 3 s expiry intact", async () => {
+    const voice = deferred<VoiceId | null>();
+    const { diarizer, calls } = previewDiarizer(() => voice.promise);
+    const h = await ready({ liveDiarizer: diarizer });
+
+    await shown(h, "older words", { endedAt: 11_400 });
+    await vi.advanceTimersByTimeAsync(100);
+    await shown(h, "newest words", { endedAt: 11_400 });
+    expect(calls).toHaveLength(1); // still the one lookup for this sequence
+
+    await vi.advanceTimersByTimeAsync(400);
+    voice.resolve("me:1");
+    await settle();
+
+    expect(updates.at(-1)?.caption).toEqual({
+      sequence: 0,
+      startedAt: 10_000,
+      text: "newest words",
+      voiceId: "me:1",
+    });
+
+    await vi.advanceTimersByTimeAsync(2_599);
+    expect(removals()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(removals()).toHaveLength(1);
+  });
+
+  it("keeps a sequence's voiceId across later text updates without rerunning previewVoice", async () => {
+    const { diarizer, calls } = previewDiarizer(async () => "me:1");
+    const h = await ready({ liveDiarizer: diarizer });
+
+    await shown(h, "first words", { endedAt: 11_400 });
+    expect(updates.at(-1)?.caption?.voiceId).toBe("me:1");
+    expect(calls).toHaveLength(1);
+
+    await shown(h, "first words more", { endedAt: 11_400 });
+    expect(calls).toHaveLength(1);
+    expect(updates.filter((u) => u.caption !== null).map((u) => u.caption)).toEqual([
+      { sequence: 0, startedAt: 10_000, text: "first words" },
+      { sequence: 0, startedAt: 10_000, text: "first words", voiceId: "me:1" },
+      { sequence: 0, startedAt: 10_000, text: "first words more", voiceId: "me:1" },
+    ]);
+  });
+
+  it("never calls previewVoice for an echo-flagged preview", async () => {
+    const sentence = "we should ship the report before friday";
+    const { diarizer, calls } = previewDiarizer(async () => "me:1");
+    const h = await ready({ liveDiarizer: diarizer });
+
+    h.s.submit(final(h.run, "system", 0));
+    h.c.resolveNext(sentence);
+    await settle();
+    await settle();
+
+    h.s.submitPreview(preview(h.run, { startedAt: 10_000, endedAt: 11_400 }));
+    h.c.resolveNext(sentence);
+    await settle();
+
+    expect(updates).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("drops a stale previewVoice silently after clear, finalSettled, session change, or a newer sequence", async () => {
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before clear", { endedAt: 11_400 });
+      captionsOn = false;
+      h.s.applyLiveCaptionsSetting();
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      captionsOn = true;
+      await h.s.stop();
+    }
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before final", { endedAt: 11_400 });
+      h.s.submit(final(h.run, "mic", 0));
+      h.c.resolveNext("before final done");
+      await settle();
+      await settle();
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      await h.s.stop();
+    }
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before session change", { endedAt: 11_400 });
+      currentSession = "s2";
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      currentSession = "s1";
+      await h.s.stop();
+    }
+    {
+      const voices = [deferred<VoiceId | null>(), deferred<VoiceId | null>()];
+      let index = 0;
+      const { diarizer, calls } = previewDiarizer(() => voices[index++]!.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "sequence zero", { endedAt: 11_400 });
+      await shown(h, "sequence one", { sequence: 1, endedAt: 11_400 });
+      expect(calls).toHaveLength(2);
+      expect(calls[0]!.signal?.aborted).toBe(true);
+      const before = updates.length;
+      voices[0]!.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      voices[1]!.resolve(null);
+      await settle();
+      await h.s.stop();
+    }
+  });
+
+  it("gives a final its speaker while a preview embedding runs and stalls new previews", async () => {
+    const previewVoice = deferred<VoiceId | null>();
+    const finalEmbedding = deferred<Float32Array | null>();
+    let extractionStarted = false;
+    const { diarizer, calls: voiceCalls } = previewDiarizer(() => previewVoice.promise);
+    diarizer.extractForFinal = () => {
+      extractionStarted = true;
+      return finalEmbedding.promise;
+    };
+    const h = await ready({ liveDiarizer: diarizer });
+
+    await shown(h, "live words", { endedAt: 11_400 });
+    expect(voiceCalls).toHaveLength(1);
+
+    h.s.submit(final(h.run, "mic", 0));
+    expect(extractionStarted).toBe(true);
+    expect(h.s.submitPreview(preview(h.run, { sequence: 1, endedAt: 11_400 })).accepted).toBe(true);
+    expect(h.calls).toEqual([TAG.mic, TAG.final]);
+    expect(voiceCalls).toHaveLength(1);
+
+    finalEmbedding.resolve(new Float32Array([1, 0, 0, 0]));
+    h.c.resolveNext("final words");
+    await settle();
+    await settle();
+
+    expect(appended.find((event) => event.kind === "speech")).toMatchObject({
+      text: "final words",
+      voiceId: "me:1",
+    });
+    expect(voiceCalls).toHaveLength(1);
+    await h.s.stop();
+  });
+
   it("decodes the open segment and broadcasts it, without appending anything", async () => {
     const h = await ready();
 
@@ -1991,6 +2205,7 @@ describe("TranscriptionService Stage A live diarization (ADR-0096)", () => {
         return channel === "me" ? "me:1" : "them:1";
       },
       hasWaitingFinal: () => false,
+      previewVoiceId: async () => null,
       ...over,
     };
     return { diarizer, starts, assigned };
