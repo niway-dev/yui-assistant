@@ -1,7 +1,7 @@
 name: release-please
 
-# Three release units (ADR 0057, split by ADR 0077), each with its own release PR,
-# version and tag:
+# Four release units (ADR 0057 and ADR 0077; ops is documented in docs/features/ops-panel.md),
+# each with its own release PR, version and tag:
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,
 #   notarises and uploads to R2.
@@ -9,6 +9,9 @@ name: release-please
 # - `web` (apps/web): tag `web-v<version>`; deploy-web.yml deploys the web Worker on
 #   askyui.app. The web Worker binds to `yui-api`, so a web release that needs a new
 #   API endpoint is merged after the api release that adds it has deployed.
+# - `ops` (apps/ops): tag `ops-v<version>`; deploy-ops.yml deploys the operator Worker
+#   `yui-ops` on ops.askyui.app. When `deploy-cloud` exists (Step 04), `deploy-ops`
+#   must wait on it like `deploy-web` waits on `deploy-api`.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
 # workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
@@ -55,6 +58,7 @@ on:
       - "apps/desktop/**"
       - "apps/web/**"
       - "apps/api/**"
+      - "apps/ops/**"
       - "packages/**"
       - "bun.lock"
       - "release-please-config.json"
@@ -89,6 +93,8 @@ jobs:
       api_tag: ${{ steps.release.outputs['apps/api--tag_name'] }}
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
       web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
+      ops_created: ${{ steps.release.outputs['apps/ops--release_created'] }}
+      ops_tag: ${{ steps.release.outputs['apps/ops--tag_name'] }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -180,6 +186,19 @@ jobs:
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+
+  # Hook point for Step 04: when `deploy-cloud` is added, change this to
+  # `needs: [release-please, deploy-cloud]` with the same `always() && ... != 'failure' &&
+  # ... != 'cancelled'` condition `deploy-web` uses.
+  deploy-ops:
+    needs: [release-please]
+    if: ${{ needs.release-please.outputs.ops_created == 'true' }}
+    uses: ./.github/workflows/deploy-ops.yml
+    with:
+      tag: ${{ needs.release-please.outputs.ops_tag }}
     secrets: inherit
     permissions:
       contents: read

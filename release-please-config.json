@@ -19,6 +19,12 @@
       "component": "api",
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
+    },
+    "apps/ops": {
+      "component": "ops",
+      "tag-separator": "-",
+      "changelog-path": "CHANGELOG.md",
+      "initial-version": "0.1.0"
     }
   }
 }

@@ -1,15 +1,15 @@
 ---
 title: Ops panel
-description: The operator-only Yui Ops Worker, its D1 state, Access-guarded admin panel, people management and HTTPS link to Yui Cloud.
+description: The operator-only Yui Ops Worker, its D1 state, Access-guarded admin panel, people management, HTTPS link to Yui Cloud and deploy pipeline.
 lastVerified: 2026-12-30
 paths:
-  - apps/ops/src
+  - apps/ops
   - apps/ops/src/ops-api.ts
-  - apps/ops/web
   - apps/ops/web/people-section.tsx
   - apps/ops/web/person-drawer.tsx
-  - apps/ops/migrations
-  - apps/ops/wrangler.jsonc
+  - apps/ops/README.md
+  - .github/workflows/deploy-ops.yml
+  - .github/scripts/check-ops-deploy-config.mjs
   - packages/domain/src/schemas/ops.ts
   - docs/provenance-ledger.md
 ---
@@ -18,103 +18,102 @@ paths:
 
 Yui Ops is the operator-only panel at `https://ops.askyui.app` for feature flags, plans, devices
 and blocked Yui Cloud accounts. Operators enter through Cloudflare Access, hold a Better Auth
-session in ops' own D1 database, and use the `niway-admin-kit` `AdminPanel` with its `features`
-add-on and host-rendered People section; Yui Cloud records live in Convex, never in ops D1.
+session in ops' own D1, and use the `niway-admin-kit` `AdminPanel` with its `features` add-on and
+host-rendered People section; Yui Cloud records live in Convex, never in ops D1.
 
 ## How it works
 
-1. Every request, including static assets, passes the Cloudflare Access JWT guard. Only
-   `GET /healthz` and the exact `GET /internal/flag-decisions` path with a valid bearer secret skip
-   it.
-2. On load the SPA calls `POST /api/auth/cf-access/session`. The plugin verifies the Access JWT,
-   requires the email in `OPERATOR_EMAILS`, and creates or reuses the operator plus an 8-hour
-   session cookie through race-safe `findOrCreateUser`; password, social, anonymous and sign-up
-   routes are disabled.
-3. `/api/auth/features/*` and `/api/ops/*` require a Better Auth operator session whose email is in
-   `OPERATOR_EMAILS` and equals the verified Access JWT email (`mode: "all"`); `/api/ops/*` writes
-   also require an `Origin` matching the request origin or `BETTER_AUTH_URL`.
-4. The only kit add-on is `features` with one registry key, `cloud-sync` (default `false`). Grants
-   target Yui Cloud account ids looked up over the HTTPS link.
+1. Every request, including static assets, passes the Cloudflare Access JWT guard; only
+   `GET /healthz` and exact `GET /internal/flag-decisions` with a valid bearer secret skip it.
+2. On load the SPA calls `POST /api/auth/cf-access/session`: verify Access JWT, require an
+   `OPERATOR_EMAILS` email, create or reuse the operator plus an 8-hour cookie (`findOrCreateUser`);
+   other auth routes are disabled.
+3. `/api/auth/features/*` and `/api/ops/*` require an operator session whose email is in
+   `OPERATOR_EMAILS` and matches the Access JWT email (`mode: "all"`); `/api/ops/*` writes also
+   need an `Origin` matching the request origin or `BETTER_AUTH_URL`.
+4. The only kit add-on is `features` with one registry key, `cloud-sync` (default `false`).
 5. Convex calls `GET /internal/flag-decisions?userId=…` with `OPS_API_SECRET`; ops answers
-   `on`/`off` per registry key. A global `on`/`off` wins over a targeted `granted` row; undecided or
-   unregistered keys are omitted, and `userId` may be absent for a signed-out caller.
-6. Ops calls Convex `/ops/v1/*` with the same secret: user lookups (`users.findByEmail`,
-   `users.findByIds`, `users.search`) and people actions (`people.list`, `people.get`,
-   `people.block`, `people.unblock`, `plans.set`, `plans.clear`, `devices.revoke`), forwarding the
-   normalized `actorEmail` on every write. When either side lacks a 32+ character secret the link
-   is unconfigured: search is hidden, lookups return nothing, `/api/ops/*` answers `503`
-   `api_not_linked`, and the internal route falls through to the Access guard.
+   `on`/`off` per registry key, a global `on`/`off` beats a targeted `granted` row, and undecided
+   or unregistered keys are omitted; `userId` may be absent for signed-out callers.
+6. Ops calls Convex `/ops/v1/*` with the same secret: lookups (`users.findByEmail`, `findByIds`,
+   `search`) and actions (`people.list/get/block/unblock`, `plans.set/clear`, `devices.revoke`),
+   forwarding normalized `actorEmail` on writes. Without a 32+ character secret the link is off:
+   `/api/ops/*` answers `503 api_not_linked`, search is hidden, and the internal route falls through
+   to Access.
 7. The People section at `/people` lists and searches accounts, opens a drawer for plan, block and
    device actions, and confirms destructive actions in a `ConfirmDialog`.
+8. Merging an `ops` release PR or dispatching `deploy-ops.yml` runs `verify:shared` and `verify:ops`,
+   runs the config guard, applies `migrations/` to remote D1, and deploys `yui-ops`.
 
 ## Contracts
 
-- Shared shapes live in `@invisible-assistant/domain/schemas` (`packages/domain/src/schemas/ops.ts`);
-  ops and Yui Cloud validate against them. A plan is `{ kind, status, trialEndsAt, updatedAt }`
-  with `kind` `license` or `cloud` and `status` `trial`, `active` or `canceled`.
-- `GET /internal/flag-decisions` skips Access only for the raw `GET` method and exact pathname; any
-  other method or path (including `HEAD`, trailing slash, encoded path or different case) falls
-  through to Access. Missing or wrong bearer secret is `401` (`WWW-Authenticate: Bearer`); D1
-  failure is `503`; every answer sets `Cache-Control: no-store`; `userId` is never logged.
+- Shared shapes live in `packages/domain/src/schemas/ops.ts`; a plan is
+  `{ kind, status, trialEndsAt, updatedAt }` (`kind` `license`/`cloud`, `status` `trial`/`active`/`canceled`).
+- `GET /internal/flag-decisions` skips Access only for raw `GET` on the exact pathname; a wrong
+  secret is `401` (`WWW-Authenticate: Bearer`), D1 failure `503`, all `Cache-Control: no-store`.
 - Panel routes: `GET /api/ops/people?query&cursor`, `GET /api/ops/people/:id`,
-  `POST /api/ops/people/{block,unblock,plan,plan/clear,devices/revoke}`. Validation failures are
-  `400 invalid_request`, missing people `404 not_found`, Yui Cloud failures `502 api_failed` with
-  route and status only, and an unconfigured link `503 api_not_linked`.
-- Yui Cloud `/ops/v1/*` routes are `POST` JSON, require the bearer secret, and are reached at the
-  bare `https` origin in `YUI_CLOUD_URL` (loopback `http` allowed locally) with a 5-second timeout
-  and `redirect: "manual"`. `users.findByIds` is batched at 100; `users.search` needs 2+ characters,
-  returns at most 10 matches and has a 3.5 s deadline.
+  `POST /api/ops/people/{block,unblock,plan,plan/clear,devices/revoke}`. Errors are
+  `400 invalid_request`, `404 not_found`, `502 api_failed` (route/status only), `503 api_not_linked`.
+- Yui Cloud `/ops/v1/*` routes are `POST` JSON with the bearer secret at the bare `https` origin
+  `YUI_CLOUD_URL` (loopback `http` locally), 5 s timeout, `redirect: "manual"`; `findByIds` batches
+  at 100; `search` needs 2+ characters, at most 10 matches, 3.5 s deadline.
+- Deploy inputs: GitHub `production` secrets `OPS_BETTER_AUTH_SECRET`, `OPS_ACCESS_AUD`, `OPS_OPERATOR_EMAILS`, `CLOUD_OPS_API_SECRET`; vars `OPS_BETTER_AUTH_URL`, `OPS_ACCESS_TEAM_DOMAIN`, `YUI_CLOUD_URL`.
 
 ## Decisions
 
-- **Own Worker `yui-ops`, custom domain `ops.askyui.app`, and own D1 `yui-ops`.** D1 stores only
-  Better Auth operator records and `niway-admin-kit` `features` state and grants; `workers_dev` and
-  `preview_urls` are off, and static assets are served only after the guard. Why: ops state stays
-  separate from product data and a panel outage is not a product outage. _Rejected:_ putting ops
-  state in the main API or Convex. _Reopen when:_ the panel moves off Cloudflare Workers or its
-  state must share transactions with Convex.
-- **Double guard: Access on every request, then an operator session with the same email.** Why: a
-  valid Access JWT only proves identity to the Access application; the session binds it to an
-  operator and the same email. Sessions are created only by `POST /api/auth/cf-access/session`.
-  _Rejected:_ trusting the Access JWT alone or trusting the session email without re-checking the
-  JWT. _Reopen when:_ another identity provider replaces Cloudflare Access or operator roles move
-  into the kit.
-- **Product records and their mutations stay in Yui Cloud; ops is a guarded proxy with an audit
-  actor.** Why: Convex owns accounts, plans and devices; ops only authenticates the operator and
-  forwards the normalized `actorEmail` with shared-schema-validated bodies. _Rejected:_ storing or
-  mutating Yui Cloud accounts, plans and devices in ops D1. _Reopen when:_ ops needs transactions
-  spanning product records and ops state.
+- **Own Worker `yui-ops`, domain `ops.askyui.app`, and D1 `yui-ops`.** D1 stores only Better Auth
+  operator records and kit `features` state and grants. _Rejected:_ putting ops state in the main
+  API or Convex. _Reopen when:_ the panel moves off Workers or its state must share transactions
+  with Convex.
+- **Double guard: Access on every request, then an operator session with the same email.** Sessions
+  come only from `POST /api/auth/cf-access/session`. _Rejected:_ trusting the Access JWT alone or
+  the session email without re-checking the JWT. _Reopen when:_ another identity provider replaces
+  Access.
+- **Product records stay in Yui Cloud; ops is a guarded proxy with an audit actor.** Ops forwards
+  normalized `actorEmail` with shared-schema bodies. _Rejected:_ storing or mutating Yui Cloud
+  accounts, plans and devices in ops D1. _Reopen when:_ ops needs transactions across both sides.
 - **One flag registry, no waitlist or early access.** The `features` add-on has only `cloud-sync`
-  (`default: false`); there is no waitlist, early-access or invitation route or table because Yui's
-  sign-up is open. _Rejected:_ copying Kaipu's invitations, waitlist and early-access add-ons.
-  _Reopen when:_ sign-up closes or an operator needs a waitlist or early-access flow.
+  (`default: false`); no waitlist, early-access or invitation route or table exists because sign-up
+  is open. _Rejected:_ copying Kaipu's invitation, waitlist and early-access add-ons. _Reopen
+  when:_ sign-up closes.
 - **Kaipu `apps/ops` pattern adapted under explicit per-package approval.** ADR 0002 rule 5 and
   ADR 0005 approve adapting the owner's own `niway-dev/kaipu-record` `apps/ops` pattern (Access
-  verification, `cf-access` session plugin, `features` wiring, D1 migrations, flag-decisions
-  endpoint, user-directory client, Worker layout); the provenance ledger records it and no
-  third-party notice applies (ADR 0086). Invitations, waitlist, early access and Kaipu naming are
-  excluded. _Rejected:_ clean-room reimplementation or copying those excluded pieces. _Reopen
-  when:_ another Kaipu subsystem is reused (new approval) or the source stops being the owner's.
+  guard, `cf-access` plugin, `features`, D1 migrations, flag endpoint, directory client, Worker
+  layout); the provenance ledger records it and no third-party notice applies (ADR 0086), with
+  invitations, waitlist, early access and Kaipu naming excluded. _Rejected:_ clean-room
+  reimplementation or copying excluded pieces. _Reopen when:_ another Kaipu subsystem is reused or
+  the source stops being the owner's.
 - **Ops-to-Convex link is HTTPS with one shared `OPS_API_SECRET`.** The 32+ character secret is
-  compared in constant time (both sides SHA-256 hashed); responses are validated with Zod and no
-  secret or PII reaches logs. _Rejected:_ a service binding or an Access service token. _Reopen
-  when:_ a second operator surface needs the same proofs or the link no longer fits one shared
-  secret (for example scoped service credentials or mTLS).
-- **Configuration comes from `.env` locally and Worker secrets in production; no `vars` block in
-  `wrangler.jsonc`.** Why: a `vars` block drifts from the single source of truth. _Rejected:_ a
-  `vars` block. _Reopen when:_ wrangler configuration stops auto-loading `.env`.
+  compared in constant time (SHA-256 both sides), responses are validated with Zod, and no secret
+  or PII reaches logs. _Rejected:_ a service binding or an Access service token. _Reopen when:_ a
+  second surface needs the same proofs or the link no longer fits one secret.
+- **No `vars` block in `wrangler.jsonc`.** Config is `.env` locally and Worker secrets in
+  production; a `vars` block drifts. _Rejected:_ a `vars` block. _Reopen when:_ wrangler stops
+  loading `.env`.
+- **`ops` is a fourth release unit with its own release PR, `ops-v*` tag and `deploy-ops.yml`.**
+  `release-please.yml` watches `apps/ops/**` and calls the deploy workflow gated by `verify:shared`
+  and `verify:ops` on the released SHA; a manual dispatch can redeploy a tag. _Rejected:_ folding
+  ops into `api`/`web` releases or deploying from `main` without a unit gate. _Reopen when:_
+  `deploy-cloud` lands or units split.
+- **Pre-deploy guard refuses unsafe config and secrets.** `check-ops-deploy-config.mjs` rejects a
+  placeholder D1 id, `REPLACE_ME`, a `vars` block, `ACCESS_JWKS_JSON`, `workers_dev`/`preview_urls`
+  on, `run_worker_first` off, a wrong route, a non-exact `OPS_BETTER_AUTH_URL`, a non-bare team
+  domain, missing operators, a one-sided cloud link, or a secret under 32 characters or equal to
+  `OPS_BETTER_AUTH_SECRET`. _Rejected:_ trusting CI variables and `wrangler.jsonc` without a guard.
+  _Reopen when:_ Cloudflare config or env names change.
 
 ## Gotchas
 
 - `featureGrant.userId` has no foreign key to ops' `user` table because it holds Yui Cloud account
   ids; migration `0002_features.sql` omits it and a test guards the schema.
-- `ACCESS_JWKS_JSON` is honoured only when `BETTER_AUTH_URL` is a loopback `http` origin.
-- A valid Access JWT for an email outside `OPERATOR_EMAILS` gets `403` from the panel and creates no
-  session; a session whose email no longer matches the JWT or operator list is refused.
-- `apps/ops/web/main.tsx` runs without React StrictMode so its effect does not open two sessions on
-  load; `/people` and `/` are the only panel paths.
-- Sign-out ends the Better Auth session first, then leaves Access; `OPS_API_SECRET` shorter than
-  32 characters counts as unset (with a one-time warning), unlinking the People section and
-  falling through to Access on `/internal/flag-decisions`.
+- `ACCESS_JWKS_JSON` is honoured only when `BETTER_AUTH_URL` is loopback `http`; production forbids
+  it and the guard refuses it in `wrangler.jsonc`.
+- A valid Access JWT for an email outside `OPERATOR_EMAILS` gets `403` and creates no session; a
+  session whose email no longer matches the JWT or operator list is refused.
+- `apps/ops/web/main.tsx` runs without React StrictMode so its effect does not open two sessions;
+  `/people` and `/` are the only panel paths.
+- Sign-out ends the Better Auth session first, then leaves Access; `OPS_API_SECRET` under 32
+  characters counts as unset (one-time warning), unlinking People and falling through to Access.
 - Trial dates validate real calendar dates from 1970 on; "add days" extends from a future date or
-  today, never a past expiry. The `database_id` in `wrangler.jsonc` is a placeholder until set.
+  today, never a past expiry. The `database_id` placeholder blocks deploy and `deploy-ops.yml` has
+  not run live yet; its `deploy-ops` job has a hook to add `deploy-cloud` to `needs` once it exists.

@@ -1,8 +1,8 @@
 ---
 title: Release and deploy
-description: How the desktop app and askyui.app are versioned and shipped from release-please, and what Actions minutes are spent on.
+description: How the desktop app, askyui.app and the ops panel are versioned and shipped from release-please, and what Actions minutes are spent on.
 lastVerified: 2026-12-30
-tags: [ci, desktop, web, api]
+tags: [ci, desktop, web, api, ops]
 ---
 
 ## What it does
@@ -20,24 +20,26 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
   - **Updating:** installed apps read `https://updates.askyui.app/updates/` (`publish.url`)
     through `electron-updater` (`src/main/updater/auto-updater.ts`): download in the background,
     install on quit, never during a session.
-- **`api`** (`apps/api`, tag `api-v*`) deploys the API Worker `yui-api`; **`web`** (`apps/web`, tag
-  `web-v*`) deploys the web Worker `yui-web` on `askyui.app`. Separate since ADR-0077; the last
-  linked release was `web-api-v0.4.0`. If both release together, web waits for the API deploy.
+- **`api`** (`apps/api`, tag `api-v*`) deploys `yui-api`; **`web`** (`apps/web`, tag `web-v*`) deploys
+  `yui-web` on `askyui.app`; **`ops`** (`apps/ops`, tag `ops-v*`) deploys `yui-ops` on
+  `ops.askyui.app` via `deploy-ops.yml`. Web, API and desktop are separate since ADR-0077; ops is
+  a fourth unit (see the [ops panel feature doc](https://github.com/csdev19/invisible-assistant/blob/main/docs/features/ops-panel.md));
+  the last linked release was `web-api-v0.4.0`; web waits for api.
 
 **Status:** `desktop-v0.3.1` is the first public installer; the Download buttons point at its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
 
 ## Where it lives
 
-| Part                                      | Path                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`      |
-| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                          |
-| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                               |
-| Web and API deploys                       | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `.github/scripts/write-secrets-file.mjs`             |
-| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                       |
-| Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                         |
-| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/agent-review.md`; every action is pinned to a commit SHA |
-| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                          |
+| Part                                      | Path                                                                                                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`                                           |
+| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                                                               |
+| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                                                                    |
+| Web, API and ops deploys                  | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `deploy-ops.yml`; `.github/scripts/write-secrets-file.mjs`, `check-ops-deploy-config.mjs` |
+| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                                                            |
+| Manual-only workflows                     | `ci-desktop.yml`, `pr-validation.yml`; `pr-integration.yml` is gated by a variable                                                              |
+| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/agent-review.md`; every action is pinned to a commit SHA                                      |
+| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                                                               |
 
 ## How it works
 
@@ -47,11 +49,11 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    commit for each app with no releasable commit of its own (ADR-0078). Then a step commits
    `bun install --lockfile-only` to each PR, because release-please bumps `package.json` but not `bun.lock`.
 3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
-   `release-desktop.yml`, `deploy-api.yml` or `deploy-web.yml` with it through `workflow_call`.
+   `release-desktop.yml`, `deploy-api.yml`, `deploy-web.yml` or `deploy-ops.yml` with it through `workflow_call`.
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
-   `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required
-   value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
-5. **The schema is not migrated by the deploy.** Before a release that changes it, run
+   `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
+5. **API Postgres schema is not migrated by the deploy** (unlike `ops`, whose `deploy-ops.yml`
+   applies D1 migrations automatically). Before an API release that changes Postgres, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
    The free-sessions claims table (`yui_trial_session`) must exist before the API release, or `GET /account` fails.
 
@@ -61,7 +63,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Two release units, shipped from release-please    | [ADR-0057](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0057-release-units-desktop-and-web-api.md)                        |
 | Local-first verification, a gate at release       | [ADR-0021](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0021-local-first-verification-with-cloud-release-gates.md)        |
-| Three units, each verified only for itself        | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)             |
+| Per-unit gates for desktop, web and api           | [ADR-0077](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)             |
+| Ops is a fourth release unit                      | [ops panel feature doc](https://github.com/csdev19/invisible-assistant/blob/main/docs/features/ops-panel.md)                                   |
 | Shared packages release the apps that bundle them | [ADR-0078](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0078-shared-package-changes-release-the-apps-that-bundle-them.md) |
 | CI tiers (Desktop CI is now manual)               | [ADR-0020](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0020-ci-tiers-verify-on-pr-desktop-suite-on-main.md)              |
 | Engines ship inside the signed app; arm64 only    | [ADR-0024](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0024-engines-ship-inside-the-app.md)                              |
@@ -96,3 +99,4 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
 - Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
+- Ops: `deploy-ops.yml` has not run against Cloudflare yet (blocked by the placeholder D1 id until owner setup).
