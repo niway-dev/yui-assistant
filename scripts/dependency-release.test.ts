@@ -28,6 +28,7 @@ const closures: Record<App, string[]> = {
   api: ["packages/infra-db", "packages/domain"],
   web: ["packages/web-ui", "packages/domain"],
   desktop: ["packages/overlay-core"],
+  ops: ["packages/domain"],
 };
 
 describe("dependency-release", () => {
@@ -177,6 +178,19 @@ describe("dependency-release", () => {
     expect(plan.indirect).toHaveLength(1);
     expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
       "feat(api): new column (packages/infra-db, 10000000)",
+    ]);
+  });
+
+  test("ops gets a domain-schema change and nothing from unrelated packages", () => {
+    const commits = [
+      commit("1", "feat(domain): ops flag schema", ["packages/domain/src/schemas/ops.ts"]),
+      commit("2", "fix(i18n): wording", ["packages/i18n/a.ts"]),
+    ];
+    const plan = buildPlan(["ops"], commits, closures);
+    expect(plan.direct).toEqual([]);
+    expect(plan.indirect).toHaveLength(1);
+    expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
+      "feat(ops): ops flag schema (packages/domain, 10000000)",
     ]);
   });
 

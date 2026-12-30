@@ -1,0 +1,83 @@
+---
+title: Ops panel
+description: The operator panel on ops.askyui.app for feature flags, plans, devices and blocked accounts, behind Cloudflare Access.
+lastVerified: 2026-12-30
+tags: [ops, cloud, ci]
+---
+
+## What it does
+
+The operator panel runs on its own Worker `yui-ops` at `https://ops.askyui.app`, with its own D1
+database `yui-ops`. It is `niway-admin-kit` 1.2.0's `AdminPanel` with only the `features` add-on
+(`cloud-sync`, default off) and a host `People` section. Sign-up stays open: there is no waitlist,
+early-access or invitation surface. Every request except `GET /healthz` needs a Cloudflare Access
+JWT, and operator actions need a Better Auth session whose email is in `OPERATOR_EMAILS` and equals
+the JWT's email. People controls (plans, devices, block/unblock) act on Yui Cloud accounts over
+`/ops/v1/*`; ops D1 stores only operator auth and flag state.
+
+**Status:** code is on the `chore/ops-panel-ci-docs` branch, not deployed live. The first `ops-v*`
+release is blocked by the deploy guard until the owner creates the D1 database and replaces its
+placeholder id.
+
+## Where it lives
+
+| Part                        | Path                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worker, panel and routes    | `apps/ops/src/`, `apps/ops/web/`                                                                                                                     |
+| D1 migrations               | `apps/ops/migrations/`                                                                                                                               |
+| Local config and env names  | `apps/ops/.env.example`, `env.config.json` (tag `yui-ops`)                                                                                           |
+| Shared ops contracts        | `packages/domain/src/schemas/ops.ts`                                                                                                                 |
+| Deploy, guard and secrets   | `.github/workflows/deploy-ops.yml`, `.github/scripts/check-ops-deploy-config.mjs`, `write-secrets-file.mjs`                                          |
+| Release unit and dependency | `release-please-config.json`, `.release-please-manifest.json`, `release-please.yml`, `scripts/dependency-release.ts`, `apps/ops/.dependency-release` |
+| Local guide and runbook     | `apps/ops/README.md`                                                                                                                                 |
+
+## How it works
+
+1. **Double guard.** Every request, static assets included, passes `verifyAccessJwt` (RS256,
+   issuer, audience, required `exp`, email). `POST /api/auth/cf-access/session` creates the Better
+   Auth session; password, social, anonymous and sign-up routes are disabled. `/api/auth/features/*`
+   requires the kit's `all` policy (operator session email matching the Access JWT).
+2. **People section.** `/api/ops/*` lists, searches, blocks/unblocks, edits plans and revokes
+   devices through Yui Cloud's `/ops/v1/*` routes, forwarding the verified `actorEmail`; writes
+   also require an Origin we serve. Requests time out at 5 seconds.
+3. **Flag decisions.** `GET /internal/flag-decisions?userId=…` skips Access only for the exact
+   raw `GET` path and a constant-time `Authorization: Bearer <OPS_API_SECRET>` check (32+
+   characters); a wrong or missing secret is 401. `ACCESS_JWKS_JSON` is honoured only when
+   `BETTER_AUTH_URL` is a loopback `http` origin.
+4. **Unlinked mode.** Without both `YUI_CLOUD_URL` and `OPS_API_SECRET` (or with a short secret),
+   People hides user search and says the API is not linked; flags still work.
+5. **Shipping.** Release-please unit `ops` (`apps/ops`, tag `ops-v*`) releases through
+   `release-please.yml`; `deploy-ops.yml` runs `verify:shared` and `verify:ops`, then the config
+   and secrets guard, builds, writes the Worker secrets file, applies remote D1 migrations and
+   deploys `yui-ops`. A `packages/domain` change reaches ops through `scripts/dependency-release.ts`.
+
+## Why it is this way
+
+| Decision                                            | ADR                                                                                                                                            |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own Worker, D1, admin kit and HTTPS link to Cloud   | [ADR 0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-ops-panel-on-worker-d1-and-admin-kit.md)                     |
+| `ops` is a fourth release unit with its own gate    | [ADR 0077 amendment](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0077-three-release-units-each-verified-for-itself.md)   |
+| Apps named by role, Workers named `yui-*`           | [ADR 0063](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0063-apps-named-by-role-workers-named-yui.md)                     |
+| Shared packages release every app that bundles them | [ADR 0078](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0078-shared-package-changes-release-the-apps-that-bundle-them.md) |
+
+## Gotchas
+
+- **No `vars` block in `apps/ops/wrangler.jsonc`, and never `ACCESS_JWKS_JSON` in production.**
+  The deploy guard refuses both, along with a placeholder D1 id, `REPLACE_ME`, `workers_dev` or
+  `preview_urls` enabled, `run_worker_first` off or a missing `ops.askyui.app` custom-domain route.
+- **`OPS_BETTER_AUTH_URL` must be exactly `https://ops.askyui.app`.** Any loopback URL would make
+  the Worker accept `ACCESS_JWKS_JSON` instead of Access's real keys.
+- **Secrets are distinct and paired.** `OPS_BETTER_AUTH_SECRET` is 32+ characters and different
+  from the API's secret. `YUI_CLOUD_URL` and `CLOUD_OPS_API_SECRET` must be both set or both empty;
+  when set, the cloud secret is 32+ characters and distinct from `OPS_BETTER_AUTH_SECRET`.
+- **Cloudflare Access Bypass is one path only:** `ops.askyui.app/internal/flag-decisions`, never
+  `/internal/*`. The Worker still checks the bearer secret.
+- **The deploy applies migrations before deploying** and reads GitHub `production`, never
+  `.env`. Owner setup lives in `apps/ops/README.md`.
+
+## Not verified live
+
+- No `ops-v*` release, `deploy-ops.yml` run or Cloudflare deploy has happened; the D1 id in
+  `wrangler.jsonc` is still the placeholder.
+- Cloudflare Access, its Bypass policy, the GitHub `production` values and the Convex link
+  (`apps/cloud`, `/ops/v1/*`, `/api/v1/flags`) are not set up or verified live.
