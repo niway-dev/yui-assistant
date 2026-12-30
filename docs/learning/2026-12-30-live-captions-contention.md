@@ -22,8 +22,9 @@ A negative difference does not mean previews are free. With previews on, even
 finals that never met a preview were about 20 ms faster, so a busier engine
 appears to decode sooner than an idle one (a hypothesis; not tested). That
 shift can hide part of the cost. Comparing finals that did collide with finals
-that did not puts the cost of a collision at a few milliseconds at most at the median and
-25–55 ms at p95. The worst collided final was 119 ms slower than the same final
+did not puts the cost of a collision at a few milliseconds at most at the median and,
+at p95, about 25 ms with the default threads and 55 ms with four. The worst
+collided final was 119 ms slower than the same final
 with previews off.
 
 ## Setup

@@ -251,9 +251,11 @@ bun -e '
   const sets = { es: read("es"), en: read("en") };
   const out = [];
   fs.mkdirSync(".stt-bench/pool", { recursive: true });
-  for (let k = 0; k < Math.max(sets.es.length, sets.en.length); k++)
+  // Pairs only, so a channel never gets the other language; one spare `es` clip still fits.
+  const pairs = Math.min(sets.es.length, sets.en.length);
+  for (let k = 0; k <= pairs; k++)
     for (const [l, s] of Object.entries(sets)) {
-      if (!s[k]) continue;
+      if (!s[k] || (k === pairs && l !== "es")) continue;
       const file = `${String(out.length).padStart(3, "0")}.wav`;
       fs.copyFileSync(`.stt-bench/seg-${l}/${s[k].file}`, `.stt-bench/pool/${file}`);
       out.push({ ...s[k], file });

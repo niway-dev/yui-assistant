@@ -76,8 +76,12 @@ const invalid = [
   ["--previews", ["both", "off", "on"].includes(previewsFlag)],
   ["--runs", Number.isInteger(runs) && runs > 0],
   [
-    "a numeric flag",
-    [intervalMs, restMultiplier, minOpenMs, timeoutMs, gapMs, offsetMs].every(Number.isFinite),
+    "a time (a number, 0 or more)",
+    [restMultiplier, minOpenMs, gapMs, offsetMs].every((n) => Number.isFinite(n) && n >= 0),
+  ],
+  [
+    "--interval-ms or --timeout-ms (above 0)",
+    [intervalMs, timeoutMs].every((n) => Number.isFinite(n) && n > 0),
   ],
 ].filter(([, ok]) => !ok);
 if (invalid.length > 0) {
@@ -297,7 +301,11 @@ async function play(timeline: TimelineEvent[], schedule: Schedule, mode: Mode, r
     finalInFlight = true;
     const duringPreview = previewInFlight;
     const startedAt = performance.now();
-    const result = await transcribeSamples(job.samples, sampleRate, { url });
+    const result = await transcribeSamples(job.samples, sampleRate, { url }).catch((error) => {
+      // A run with a missing final has nothing to compare: stop, keeping the `.partial` file.
+      console.error(`final ${job.channel}:${job.sequence} failed: ${error}`);
+      process.exit(1);
+    });
     const doneAt = performance.now();
     record.finals.push({
       key: `${job.channel}:${job.sequence}`,
