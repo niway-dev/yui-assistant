@@ -1,7 +1,7 @@
 # Post-release ticket: provisional live captions with stable transcript commits
 
 > **Status (2026-12-30): partly built, superseded in design by
-> [ADR-0093](../adr/0093-live-captions-re-decode-the-open-segment.md).** Provisional captions exist
+> [ADR-0094](../adr/0094-live-captions-re-decode-the-open-segment.md).** Provisional captions exist
 > behind a setting that is off by default: the open segment is decoded again and replaced by the
 > final. The stable-commit rule below was not built. Current behaviour:
 > `apps/documentation/src/content/docs/features/live-captions.mdx`. Not verified live.

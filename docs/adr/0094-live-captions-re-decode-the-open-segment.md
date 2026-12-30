@@ -1,4 +1,4 @@
-# ADR 0093 — Live captions re-decode the open segment
+# ADR 0094 — Live captions re-decode the open segment
 
 - **Status:** accepted (2026-12-30). Implemented on `feat/live-captions-core` and
   `feat/live-captions-ui`, off by default. On 2026-12-30 the built app ran on a Mac mini with
