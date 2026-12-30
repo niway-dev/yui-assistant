@@ -116,7 +116,7 @@ export interface AppSettings {
   liveCaptions: boolean;
   /**
    * Separate voices inside each capture channel and show speaker labels
-   * (ADR-0095). Defaults to `true`; missing or corrupt stored values keep the
+   * (ADR-0096). Defaults to `true`; missing or corrupt stored values keep the
    * default, and only an explicit `false` turns it off.
    */
   speakerDiarizationEnabled: boolean;
