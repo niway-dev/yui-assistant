@@ -42,6 +42,8 @@ function makeService(overrides: Partial<AccountService> = {}): AccountService {
       changeListener = listener;
       return () => {};
     },
+    trialAccount: vi.fn(() => null),
+    onTrialChange: vi.fn(() => () => {}),
     ...overrides,
   };
 }

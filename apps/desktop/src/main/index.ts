@@ -54,10 +54,13 @@ import {
 import { resolveWebOrigin } from "./account/web-origin";
 import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
+import { registerFreeSessionsIpc } from "./ipc/free-sessions.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerNoticesIpc } from "./ipc/notices.ipc";
 import { registerUpdatesIpc } from "./ipc/updates.ipc";
 import { createAutoUpdater } from "./updater/auto-updater";
+import { FreeSessionsService } from "./free-sessions/free-sessions-service";
+import { FreeSessionsLedgerStore } from "./free-sessions/ledger-store";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
@@ -544,7 +547,6 @@ async function bootstrap(): Promise<void> {
         message: error instanceof Error ? error.message : String(error),
       }),
     );
-  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner });
 
   // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
   // a session is running — now backed by the real SessionManager instead of
@@ -565,6 +567,8 @@ async function bootstrap(): Promise<void> {
     configured: import.meta.env.MAIN_VITE_WEB_URL,
     isPackaged: app.isPackaged,
   });
+  const ledgerStore = new FreeSessionsLedgerStore(userData);
+  let freeSessionsBacking: FreeSessionsService | undefined;
   const account = new YuiAccountAdapter({
     webOrigin,
     signIn: webOrigin === null ? null : createElectronBrowserSignIn(webOrigin),
@@ -577,9 +581,23 @@ async function bootstrap(): Promise<void> {
             webOrigin,
           ),
     openExternal: (url) => shell.openExternal(url),
+    trialClaims: {
+      unsentClaims: (origin, accountId) =>
+        freeSessionsBacking?.unsentClaims(origin, accountId) ?? [],
+      markClaimsSent: (origin, accountId, claimIds) =>
+        freeSessionsBacking?.markClaimsSent(origin, accountId, claimIds),
+    },
   });
+  const freeSessions = new FreeSessionsService({
+    ledger: ledgerStore,
+    account,
+    canSignIn: webOrigin !== null,
+  });
+  freeSessionsBacking = freeSessions;
   accountService = account;
   registerAccountIpc({ service: account });
+  registerFreeSessionsIpc({ service: freeSessions });
+  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner, freeSessions });
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
   void account.refresh();
@@ -737,6 +755,7 @@ async function bootstrap(): Promise<void> {
       getLocale: () => settings.get().locale,
       getSessionDir: () => sessionManager.getSessionDir(),
       getSessionKind: () => sessionKindOf(sessionManager.getCurrentSession()?.settings),
+      freeSessions,
     },
     transcription: {
       ipc: transcriptionIpc,
@@ -770,8 +789,10 @@ async function bootstrap(): Promise<void> {
       profilesRoot,
       eventLog: sessionManager.eventLog,
       resolveProvider: resolveProviderForRecap,
+      freeSessions,
     },
     getCurrentSession: () => sessionManager.getCurrentSession(),
+    bindSessionLog: () => sessionManager.bindCurrentSession(),
     transcription: {
       ipc: transcriptionIpc,
       service: transcriptionService,
@@ -1117,6 +1138,7 @@ async function bootstrap(): Promise<void> {
   const sessionIpc = registerSessionIpc({
     sessionsRoot,
     sessionManager,
+    freeSessions,
     onChanged: () => autoClose.sync(),
     onStarted: (sessionId) => {
       // Seat the rail and dock the panel before either is shown, so neither

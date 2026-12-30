@@ -1,5 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import {
+  parseAccountTrial,
+  type AccountTrial,
+} from "@invisible-assistant/overlay-core/free-sessions";
 import type { AccountPlan, AccountUser } from "@shared/types";
 import type { SafeStorageLike } from "../ai/credentials-store";
 
@@ -7,11 +11,17 @@ import type { SafeStorageLike } from "../ai/credentials-store";
  * What is kept between launches: the session token and the last good
  * user and plan, so an offline launch can still show who is signed in
  * (ADR-0054 leaves the offline policy open; this keeps the last snapshot).
+ * `userId` and `trial` are main-process only (ADR-0095); both are optional so
+ * a session stored before free sessions stay signed in with them unread.
  */
 export interface StoredSession {
   token: string;
   user: AccountUser;
   plan: AccountPlan | null;
+  /** Better Auth's `user.id`, never on `AccountUser`. */
+  userId?: string;
+  /** Last trial snapshot from `GET /api/v1/account`. */
+  trial?: AccountTrial | null;
 }
 
 export interface SessionStore {
@@ -86,17 +96,27 @@ export class KeychainSessionStore implements SessionStore {
 
 function parseStored(value: unknown, origin: string): StoredSession | null {
   if (typeof value !== "object" || value === null) return null;
-  const { origin: storedOrigin, token, user, plan } = value as Record<string, unknown>;
+  const {
+    origin: storedOrigin,
+    token,
+    user,
+    plan,
+    userId,
+    trial,
+  } = value as Record<string, unknown>;
   if (storedOrigin !== origin) return null;
   if (typeof token !== "string" || token.length === 0) return null;
   if (typeof user !== "object" || user === null) return null;
   const u = user as Record<string, unknown>;
   if (typeof u.email !== "string") return null;
   if (u.name !== null && typeof u.name !== "string") return null;
+  const parsedTrial = parseAccountTrial(trial);
   return {
     token,
     user: { email: u.email, name: u.name as string | null },
     plan: parsePlan(plan),
+    ...(typeof userId === "string" && userId.length > 0 ? { userId } : {}),
+    ...(parsedTrial !== null ? { trial: parsedTrial } : {}),
   };
 }
 

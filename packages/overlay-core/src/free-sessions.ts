@@ -17,6 +17,30 @@ export interface AccountTrial {
   enforcement: TrialEnforcement;
 }
 
+/**
+ * Reads the `trial` field of `GET /api/v1/account` and the body of
+ * `POST /api/v1/account/trial/claims`. An unrecognized shape is `null`, never
+ * a half-parsed trial: the policy then treats the trial as unread rather than
+ * inventing a count or an enforcement.
+ */
+export function parseAccountTrial(value: unknown): AccountTrial | null {
+  if (typeof value !== "object" || value === null) return null;
+  const trial = value as Record<string, unknown>;
+  if (trial.included !== ACCOUNT_FREE_SESSIONS) return null;
+  if (!Array.isArray(trial.claimIds)) return null;
+  const claimIds: string[] = [];
+  const seen = new Set<string>();
+  for (const claimId of trial.claimIds) {
+    if (typeof claimId !== "string" || claimId.length === 0) return null;
+    if (!seen.has(claimId)) {
+      seen.add(claimId);
+      claimIds.push(claimId);
+    }
+  }
+  if (trial.enforcement !== "soft" && trial.enforcement !== "hard") return null;
+  return { included: ACCOUNT_FREE_SESSIONS, claimIds, enforcement: trial.enforcement };
+}
+
 export type LedgerEntry =
   | { sessionId: string; to: "local" }
   | {

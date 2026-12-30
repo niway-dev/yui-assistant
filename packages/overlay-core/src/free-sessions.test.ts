@@ -4,6 +4,7 @@ import {
   LOCAL_FREE_SESSIONS,
   charge,
   decideAccess,
+  parseAccountTrial,
   type AccessDecision,
   type AccessInput,
   type FreeSessionsAccount,
@@ -421,5 +422,33 @@ describe("charge", () => {
 
     expect(twice.entries).toEqual([{ sessionId: "session-1", to: "local" }]);
     expect(twice).toBe(once);
+  });
+});
+
+describe("parseAccountTrial", () => {
+  it("keeps a valid trial, dropping duplicate claim ids", () => {
+    expect(
+      parseAccountTrial({
+        included: 5,
+        claimIds: ["claim-1", "claim-1", "claim-2"],
+        enforcement: "soft",
+      }),
+    ).toEqual({ included: 5, claimIds: ["claim-1", "claim-2"], enforcement: "soft" });
+    expect(parseAccountTrial({ included: 5, claimIds: [], enforcement: "hard" })).toEqual({
+      included: 5,
+      claimIds: [],
+      enforcement: "hard",
+    });
+  });
+
+  it.each([
+    ["not an object", null],
+    ["the wrong included count", { included: 3, claimIds: [], enforcement: "soft" }],
+    ["claim ids not an array", { included: 5, claimIds: "x", enforcement: "soft" }],
+    ["an empty claim id", { included: 5, claimIds: [""], enforcement: "soft" }],
+    ["a non-string claim id", { included: 5, claimIds: [7], enforcement: "soft" }],
+    ["an unknown enforcement", { included: 5, claimIds: [], enforcement: "block" }],
+  ])("returns null for %s", (_label, value) => {
+    expect(parseAccountTrial(value)).toBeNull();
   });
 });

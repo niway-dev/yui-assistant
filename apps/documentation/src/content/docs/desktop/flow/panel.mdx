@@ -296,6 +296,20 @@ engine is `settings.answers.recap` when set, else the answers selection
 (`recapAnswers` in `main/session/session-manager.ts`), never a live session's
 Ask choice; a confidential profile forces local. Effort `medium` (from the registry, ADR-0071; a local model sends none).
 
+### Free sessions
+
+`runAsk` (every action, Explain included, before the pending-speech wait) and
+`runRecap` check the free-sessions policy first (ADR-0095). A refused Ask or
+Explain never reaches a provider: the person sees the existing refused outcome
+row (`Not sent: …`) or explanation failure, and main records the refused row
+with its `code` (`sign-in-required` or `trial-exhausted`). A refused Recap
+yields `{ type: "refused", code }`, appends nothing and the Recap button stops
+running (no dedicated notice yet). Only a delivered result counts: a saved
+answer, an Explain `done` with text, or a saved `recap` event charges the
+session; error, timeout, empty, cancelled and interrupted attempts charge
+nothing. Counts, the sign-in gate and the notice are not built yet; History's
+refusal results are not shown in the UI yet either.
+
 ## Ask Yui tab
 
 `features/panel/answers-tab.tsx`. A flat chronological list of every completed

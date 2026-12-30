@@ -138,6 +138,12 @@ writes to the profile.
 - **Guarantees:** never two concurrent attempts for one session within a run;
   a `complete` or `refused` session is never re-submitted (no double charge);
   a digest is only ever attempted because its `session.json` says so.
+- **Free sessions (ADR-0095, main only):** the digest fired on close or resume,
+  and the recap armed after it or on History opening, are automatic and never
+  checked. The manual History actions — Generate summary, Retry all, Summarize
+  again, and Regenerate on a call recap — check the target call and never
+  charge; a refused call is skipped and returned in the result's `refused`
+  field. No screen shows that refusal, counts or a gate yet.
 
 Live feedback: `session:digest-started` and `session:digest-finished` are
 broadcast to every window with the outcome (`complete`, `refused`, `error`,

@@ -43,7 +43,12 @@ function isPreProviderAskErrorMessage(message: string): boolean {
 function outcomeFor(event: AskStreamEvent): AskOutcome | null {
   switch (event.type) {
     case "refused":
-      return { kind: "refused", phase: "request", message: event.reason };
+      return {
+        kind: "refused",
+        phase: "request",
+        message: event.reason,
+        ...(event.code ? { code: event.code } : {}),
+      };
     case "cancelled":
       // Every cancel — whether it happened during the pre-provider cutoff
       // wait or mid-stream — is phase `answer` per the plan; only the three
@@ -137,7 +142,9 @@ export interface RegisterAskIpcOptions {
    * fails — never in whichever session is current by then (ADR-0033 D5).
    * Absent in tests: `askSessionDeps`' own log and folder are used.
    */
-  bindSessionLog?: () => Pick<AskSessionDeps, "eventLog" | "getSessionDir">;
+  bindSessionLog?: () => Pick<AskSessionDeps, "eventLog" | "getSessionDir"> & {
+    session?: AskSessionDeps["session"];
+  };
   /**
    * The rail's Ask button asking to run the `askAboutTheCall` flow
    * (`ask:run-about-the-call`). The composer lives in the panel window and
@@ -343,6 +350,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
     const bound = options.bindSessionLog?.() ?? {
       eventLog: options.askSessionDeps.eventLog,
       getSessionDir: options.askSessionDeps.getSessionDir,
+      session: options.askSessionDeps.session ?? null,
     };
     const eventLog = broadcastingLog(
       bound.eventLog,
@@ -357,6 +365,7 @@ export function registerAskIpc(options: RegisterAskIpcOptions): AskIpc {
         ...options.askSessionDeps,
         eventLog,
         getSessionDir: bound.getSessionDir,
+        session: bound.session ?? null,
         prepareContext,
       };
       for await (const event of runAsk(request, deps, askId, controller.signal)) {

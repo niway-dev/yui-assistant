@@ -14,6 +14,8 @@
  * ```
  */
 
+import type { FreeSessionsRefusal } from "./free-sessions";
+
 /** Channel labelling, not diarisation (N5 / D6): the source stream decides the label. */
 export type Speaker = "them" | "me";
 
@@ -158,6 +160,8 @@ export interface AskOutcome {
   phase: AskOutcomePhase;
   /** Kept only for `refused` — the reason is what the person needs. Dropped for `error`: the provider's text goes to the JSONL observability log only, under the same `askId`. Never set for `cancelled`. */
   message?: string;
+  /** Set only for `refused` by the free-sessions policy; old saved rows have none. */
+  code?: FreeSessionsRefusal;
   /** Set only for `interrupted`: why the answer stopped short. */
   cause?: AskInterruptionCause;
 }

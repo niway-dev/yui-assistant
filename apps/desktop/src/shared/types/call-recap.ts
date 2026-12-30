@@ -33,6 +33,7 @@ import type {
   UnstructuredRecapBody,
 } from "@invisible-assistant/overlay-core/call-recap";
 import type { CallRecapRunOutcome } from "@invisible-assistant/overlay-core/call-recap-run";
+import type { FreeSessionsRefusal } from "./free-sessions";
 
 export type {
   CallRecapEngine,
@@ -65,8 +66,10 @@ export interface CallRecapView {
 }
 
 export interface CallRecapRegenerateResult {
-  /** `false` when a recap for this call is already queued or running (single flight). */
+  /** `false` when a recap for this call is already queued or running (single flight), or refused. */
   started: boolean;
+  /** Set when the free-sessions policy refused the manual run. */
+  refused?: FreeSessionsRefusal;
 }
 
 export interface CallRecapEnsureResult {

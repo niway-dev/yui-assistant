@@ -69,6 +69,24 @@ describe("useAsk", () => {
     expect(result.current.state.message).toContain("confidential");
   });
 
+  it("keeps the free-sessions refusal code alongside the reason", async () => {
+    installFakeApi({
+      askEvents: [
+        {
+          type: "refused",
+          reason: "Sign in to get 5 more free sessions.",
+          code: "sign-in-required",
+        },
+      ],
+    });
+    const { result } = renderHook(() => useAsk(), { wrapper });
+
+    act(() => result.current.ask({ profileSlug: "interview", question: "?" }));
+
+    await waitFor(() => expect(result.current.state.status).toBe("refused"));
+    expect(result.current.state.code).toBe("sign-in-required");
+  });
+
   it("surfaces an error event with its message", async () => {
     installFakeApi({ askEvents: [{ type: "error", message: "provider unavailable" }] });
     const { result } = renderHook(() => useAsk(), { wrapper });

@@ -57,6 +57,7 @@ import type { MainWindowMode } from "./main-window-mode";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
+  DigestActionRefusal,
   RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionSettings,
@@ -70,6 +71,7 @@ import type {
   ScriptOperationResult,
 } from "./scripts";
 import type { AccountSnapshot, AccountWebTarget } from "./account";
+import type { FreeSessionsView } from "./free-sessions";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -386,8 +388,8 @@ export interface DesktopApi {
     getEvents(sessionId: string): Promise<SessionEvent[]>;
     /** One stored call's own summary text, or `null` when it has none (not summarized yet, failed, refused, or summarized before per-call summaries were kept). */
     getDigest(sessionId: string): Promise<string | null>;
-    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. */
-    generateDigest(sessionId: string): Promise<void>;
+    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. `refused` when free sessions refuse the manual run. */
+    generateDigest(sessionId: string): Promise<DigestActionRefusal>;
     /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
     redigestFailed(): Promise<RedigestFailedResult>;
     /** "Summarize again" / "Summarize missing": re-summarizes the named calls that need it (awaiting retry, or complete with no summary file), one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
@@ -436,6 +438,15 @@ export interface DesktopApi {
     signOut(): Promise<AccountSnapshot>;
     openWeb(target: AccountWebTarget): Promise<void>;
     onChanged(listener: (snapshot: AccountSnapshot) => void): () => void;
+  };
+  /**
+   * Free sessions before a license (ADR-0095). Main owns the ledger and the
+   * account trial; the renderer reads counts and the state the next action
+   * would meet, and follows changes. No claim id, account id or token crosses.
+   */
+  freeSessions: {
+    get(): Promise<FreeSessionsView>;
+    onChanged(listener: (view: FreeSessionsView) => void): () => void;
   };
   /**
    * The widget window's own layout state (spec "Position, size and

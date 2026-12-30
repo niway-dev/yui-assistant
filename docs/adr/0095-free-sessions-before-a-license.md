@@ -1,9 +1,10 @@
 # ADR 0095 — Free sessions before a license
 
-- **Status:** accepted by the owner (2026-12-30). **Policy only, not wired:** the pure policy and
-  ledger store exist (`packages/overlay-core/src/free-sessions.ts`,
-  `apps/desktop/src/main/free-sessions/ledger-store.ts`), but no IPC, screen, API endpoint or answer
-  path calls them yet. Steps 03 and 04 wire the desktop; the server claim endpoint is not built.
+- **Status:** accepted by the owner (2026-12-30). **Desktop main wired; screens and server not:**
+  the policy, ledger and desktop main checks (Ask, Explain, live Recap and manual History actions)
+  exist, with queued claims sent on account refresh; no screen shows counts, a gate or the notice
+  yet (step 04), and the server's `trial` field and claim endpoint are not built or deployed
+  (step 02). Over 8 the enforcement is `soft`.
 - **Date:** 2026-12-30
 - **Supersedes in part:** [ADR-0093](0093-the-account-is-optional.md), its decision 3 ("Nothing is
   counted or limited without an account. There is no local allowance.") and its rejection of a
@@ -81,3 +82,19 @@ file starts empty at now and is written back; a failed write keeps the value in 
 
 - Licenses go on sale.
 - People reset the local file often enough to matter.
+
+## Amendment (2026-12-30)
+
+Desktop main is wired (step 03). `FreeSessionsService` checks at the top of `runAsk` (Ask, Assist
+me, Analyze screen, Explain), `runRecap`, and the manual History actions (generate, retry all,
+summarize again, regenerate a call recap); it charges after a saved answer, an Explain `done`
+with text, or a saved `recap` event, and never on failed, cancelled, empty or interrupted
+attempts or on automatic digests and recaps. The account adapter keeps `user.id` and `trial` in
+main, sends this account's unsent claims before reading `/api/v1/account`, and marks a claim sent
+on a 200. `free-sessions:get` and `free-sessions:changed` expose counts and `next` without claim
+ids, account ids or tokens.
+
+Not built yet: no screen shows counts, a gate or the notice (step 04), and the server claim
+endpoint is not built (step 02), so signed-in claims queue locally and an account whose trial was
+never read is allowed with a claim queued. Tests fake the endpoint; nothing here was verified
+against a deployed API or a packaged run.

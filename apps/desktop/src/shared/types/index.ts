@@ -178,6 +178,15 @@ export type {
   AccountWebTarget,
   CloudEntitlement,
 } from "./account";
+export { FREE_SESSIONS_REFUSAL_MESSAGES } from "./free-sessions";
+export type {
+  AccountTrial,
+  FreeSessionsCount,
+  FreeSessionsNext,
+  FreeSessionsRefusal,
+  FreeSessionsView,
+  TrialEnforcement,
+} from "./free-sessions";
 export type { MeetingDto } from "./meetings";
 export type {
   DeleteScriptInput,
@@ -283,9 +292,11 @@ export {
 } from "./session";
 export type {
   CurrentSession,
+  DigestActionRefusal,
   DigestRunOutcome,
   DigestStatus,
   RedigestFailedResult,
+  RefusedSession,
   SessionDigestFinishedPayload,
   SessionDigestState,
   SessionSettings,

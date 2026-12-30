@@ -15,6 +15,7 @@
  * deadline instead of hanging with earlier chunks' work already spent.
  */
 
+import { afterStartReply } from "./after-start-reply";
 import { formatClock, mergeTurns } from "@invisible-assistant/overlay-core/bounded-transcript";
 import {
   RECAP_CHUNK_MAX_CHARS,
@@ -30,6 +31,7 @@ import type { SessionEvent } from "@invisible-assistant/overlay-core/session-con
 import type { AskStreamEvent } from "@shared/types/ask";
 import type { RecapStreamEvent } from "@shared/types/recap";
 import type { CaptureCutoff } from "@shared/types/transcription";
+import type { FreeSessionsGate, FreeSessionsSession } from "../free-sessions/free-sessions-service";
 import { log, logError, startTimer } from "../observability/log";
 import type { RecapProviderResolver } from "../session/session-manager";
 import type { AskContextPreparation, AskSessionEventLog } from "./ask-session";
@@ -44,6 +46,10 @@ export interface RecapSessionDeps {
   /** Overrides the two `withDeadlines` timeouts per chunk call; defaults to the exported `ASK_*` constants (`provider-stream.ts`). */
   deadlines?: { firstChunkMs: number; overallMs: number };
   now?: () => number;
+  /** The session this recap belongs to, bound when it starts; absent in tests not about sessions. */
+  session?: FreeSessionsSession | null;
+  /** Free-sessions policy and ledger (ADR-0095); absent in tests that do not exercise it. */
+  freeSessions?: Pick<FreeSessionsGate, "check">;
 }
 
 /**
@@ -59,6 +65,14 @@ export async function* runRecap(
   recapId: string,
   signal: AbortSignal,
 ): AsyncGenerator<RecapStreamEvent, void, unknown> {
+  // Top of every recap, before the barrier: a refused recap starts nothing and charges nothing.
+  const access = deps.freeSessions && deps.session ? deps.freeSessions.check(deps.session) : null;
+  if (access && !access.ok) {
+    await afterStartReply();
+    yield { type: "refused", code: access.code };
+    return;
+  }
+
   // One timer for the whole run, including the barrier wait: every `ms` this
   // function logs shares the same origin, matching `ask-session.ts`'s own
   // convention.
@@ -251,6 +265,14 @@ export async function* runRecap(
     modelId: answeredBy ?? result.modelId,
     chunks: chunks.length,
   });
+  // After the `recap` event is saved: only a delivered recap counts.
+  if (access?.ok) {
+    try {
+      access.charge();
+    } catch (error) {
+      logError("recap-session:free_sessions_charge", error, { recapId });
+    }
+  }
   log("info", "recap.finished", {
     recapId,
     chunks: chunks.length,

@@ -96,6 +96,20 @@ describe("useRecap", () => {
     expect(state.recapCalls).toHaveLength(1);
   });
 
+  it("moves to refused with its code on a refused event, never staying on running", async () => {
+    installFakeApi({
+      currentSession: { sessionId: "s1", profileSlug: "interview" },
+      recapEvents: [{ type: "refused", code: "sign-in-required" }],
+    });
+    const { result } = renderHook(() => useRecap(), { wrapper });
+
+    act(() => result.current.generate());
+
+    await waitFor(() => expect(result.current.state.status).toBe("refused"));
+    expect(result.current.state.code).toBe("sign-in-required");
+    expect(result.current.state.status).not.toBe("running");
+  });
+
   it("moves to done on a done event", async () => {
     installFakeApi({
       currentSession: { sessionId: "s1", profileSlug: "interview" },

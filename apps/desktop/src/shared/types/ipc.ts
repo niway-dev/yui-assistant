@@ -252,6 +252,10 @@ export const IPC_CHANNELS = {
   accountOpenWeb: "account:open-web",
   /** main -> all windows, broadcast on every account snapshot change. */
   accountChanged: "account:changed",
+  /** Free sessions before a license (ADR-0095): counts and next state, never a claim or account id. */
+  freeSessionsGet: "free-sessions:get",
+  /** main -> all windows, broadcast whenever the free-sessions view changes. */
+  freeSessionsChanged: "free-sessions:changed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
   transcriptionSubmitSegment: "transcription:submit-segment",
   transcriptionGetState: "transcription:get-state",
