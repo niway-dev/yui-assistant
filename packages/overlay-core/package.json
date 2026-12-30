@@ -59,7 +59,11 @@
     "./free-sessions": "./src/free-sessions.ts",
     "./history-rebuild": "./src/history-rebuild.ts",
     "./session-sync": "./src/session-sync.ts",
-    "./speakers": "./src/speakers.ts"
+    "./speakers": "./src/speakers.ts",
+    "./speaker-embedding-port": "./src/speaker-embedding-port.ts",
+    "./kaldi-fbank": "./src/kaldi-fbank.ts",
+    "./speaker-clusterer": "./src/speaker-clusterer.ts",
+    "./diarization-align": "./src/diarization-align.ts"
   },
   "scripts": {
     "build": "bun build --library --outdir dist",
