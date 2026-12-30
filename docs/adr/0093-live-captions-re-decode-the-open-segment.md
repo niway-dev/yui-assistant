@@ -1,8 +1,10 @@
 # ADR 0093 — Live captions re-decode the open segment
 
 - **Status:** accepted (2026-12-30). Implemented on `feat/live-captions-core` and
-  `feat/live-captions-ui`, off by default; not verified live. What previews add to a final's wait is
-  **not recorded yet**.
+  `feat/live-captions-ui`, off by default. On 2026-12-30 the built app ran on a Mac mini with
+  replayed synthetic speech: the line appeared, grew and was replaced by the turn, and with the
+  setting off none showed. Not verified in a real call, with a real microphone or in a screen share.
+  What previews add to a final's wait is **not recorded yet**.
 - **Date:** 2026-12-30
 - **Relates to:** [ADR 0025](0025-one-transcription-engine.md) (one engine, Parakeet through
   sherpa-onnx); [ADR 0036](0036-supervised-engine-inside-a-session-run.md) (the run and its engine
