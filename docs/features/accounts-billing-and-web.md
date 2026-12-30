@@ -30,9 +30,9 @@ paths:
 ## What it does
 
 One web app at `askyui.app` serves Yui's public landing and signed-in account dashboard; a separate
-API Worker provides accounts behind that origin. The desktop account is optional: signing in in the
-browser unlocks account/plan views and 5 more useful sessions after the 3 local ones; every screen
-and mode works without one. Billing, checkout, credits and the server trial endpoint are not built.
+API Worker provides accounts behind that origin. The desktop account is optional: signing in unlocks
+account/plan views and 5 more useful sessions after the 3 local ones; every screen works without
+one. Billing and credits are not built; the server trial/claim endpoint is in code (not deployed).
 
 ## How it works
 
@@ -60,8 +60,8 @@ and mode works without one. Billing, checkout, credits and the server trial endp
   never spend, and automatic digests/recaps never check or charge. `FreeSessionsService` in
   desktop main gates Ask, Explain, live Recap and manual History actions with a content-free
   ledger at `<userData>/free-sessions.json`. Screens show Settings counts, a Home line and sign-in
-  card, the `sign-in-required` gate, refused rows and a soft-exhaustion notice. Claims queue
-  locally (server `trial`/claim endpoint not built); past 8 is `soft`, `hard` is off.
+  card, the `sign-in-required` gate, refused rows and a soft-exhaustion notice. Claims sync to the
+  server `trial`/claim endpoint (in code, not yet deployed); past 8 is `soft`, `hard` is off.
 - **API hardening.** Workers Rate Limiting guards auth email paths (5/60 s per IP, 1/60 s per
   target). `/api/v1/*` writes need a bearer header or trusted `Origin` (`CORS_ORIGIN` plus `yui:/`);
   cross-site `Sec-Fetch-Site` without `Origin` is 403, cookies use `SameSite=None`, and `yui-api`
@@ -95,7 +95,7 @@ and mode works without one. Billing, checkout, credits and the server trial endp
 - **Plan selection is closed; billing and credits are not built and soft enforcement stays on.**
   _Why:_ without a checkout, blocking after 8 leaves no exit, so answers continue with a notice.
   _Rejected:_ plans without payment, legacy constants as prices or early `hard`. _Reopen when:_
-  billing and the server claim endpoint ship with notice and `PLAN_SELECTION_OPEN` flips.
+  billing ships with notice and `PLAN_SELECTION_OPEN` flips.
 - **Operational access records are separate from optional product analytics.** _Why:_ auth/grant/
   consumption records are necessary service data; analytics needs consent, retention and a
   pseudonymous identity, with desktop diagnostics off. _Rejected:_ analytics as the authoritative
