@@ -1,4 +1,12 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import {
@@ -69,6 +77,13 @@ export interface ThreadViewProps {
     /** A settled answer whose durable row could not be written. */
     unsaved?: boolean;
   } | null;
+  /**
+   * What follows the last row without being one: the live thread's
+   * provisional captions. Never an event, so History passes none.
+   */
+  tail?: ReactNode;
+  /** Changes whenever `tail` does, so a growing tail stays in view like a new row. */
+  tailKey?: string;
 }
 
 type AskRow = Extract<ThreadRow, { kind: "ask" }>;
@@ -106,6 +121,8 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     failedExplainParentAskId,
     failedExplainMessage,
     pendingRowControls,
+    tail,
+    tailKey,
   },
   ref,
 ) {
@@ -152,7 +169,7 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
     const container = containerRef.current;
     if (!container || !stickToBottom.current) return;
     container.scrollTop = container.scrollHeight;
-  }, [rows]);
+  }, [rows, tailKey]);
 
   const focusAsk = (key: string): void => {
     setFocusedAskKey(key);
@@ -198,41 +215,40 @@ export const ThreadView = forwardRef<ThreadViewHandle, ThreadViewProps>(function
       data-testid="thread-view"
       onScroll={rememberScrollIntent}
     >
-      {rows.length === 0 ? (
-        <p className={styles.empty}>{t("thread.empty")}</p>
-      ) : (
-        rows.map((row) => (
-          <ThreadRowView
-            key={rowKey(row)}
-            row={row}
-            locale={locale}
-            focused={row.kind === "ask" && rowKey(row) === focusedAskKey}
-            onExplain={onExplain}
-            pendingExplanation={
-              row.kind === "ask" &&
-              pendingExplanation &&
-              pendingExplanation.parentAskId === row.askId
-                ? pendingExplanation.text
-                : undefined
-            }
-            explanationFailed={
-              row.kind === "ask" &&
-              failedExplainParentAskId != null &&
-              failedExplainParentAskId === row.askId
-            }
-            explanationFailedMessage={
-              row.kind === "ask" && failedExplainParentAskId === row.askId
-                ? failedExplainMessage
-                : undefined
-            }
-            pendingRowControls={
-              row.kind === "ask" && pendingRowControls && pendingRowControls.t === row.t
-                ? pendingRowControls
-                : undefined
-            }
-          />
-        ))
-      )}
+      {rows.length === 0
+        ? !tail && <p className={styles.empty}>{t("thread.empty")}</p>
+        : rows.map((row) => (
+            <ThreadRowView
+              key={rowKey(row)}
+              row={row}
+              locale={locale}
+              focused={row.kind === "ask" && rowKey(row) === focusedAskKey}
+              onExplain={onExplain}
+              pendingExplanation={
+                row.kind === "ask" &&
+                pendingExplanation &&
+                pendingExplanation.parentAskId === row.askId
+                  ? pendingExplanation.text
+                  : undefined
+              }
+              explanationFailed={
+                row.kind === "ask" &&
+                failedExplainParentAskId != null &&
+                failedExplainParentAskId === row.askId
+              }
+              explanationFailedMessage={
+                row.kind === "ask" && failedExplainParentAskId === row.askId
+                  ? failedExplainMessage
+                  : undefined
+              }
+              pendingRowControls={
+                row.kind === "ask" && pendingRowControls && pendingRowControls.t === row.t
+                  ? pendingRowControls
+                  : undefined
+              }
+            />
+          ))}
+      {tail}
     </div>
   );
 });

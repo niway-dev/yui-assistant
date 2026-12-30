@@ -320,6 +320,7 @@ export function Panel(props: PanelProps) {
         {props.tab === "thread" ? (
           <ThreadTab
             events={props.events}
+            sessionId={props.sessionId}
             sessionStartedAt={props.sessionStartedAt}
             pendingAsk={pendingAsk}
             onExplain={(id) => explainRequestRef.current?.(id)}

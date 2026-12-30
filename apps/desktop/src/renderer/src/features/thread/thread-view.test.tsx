@@ -1,6 +1,6 @@
 import { act, createRef } from "react";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { ThreadTestProviders } from "./test-thread-render";
@@ -157,5 +157,41 @@ describe("ThreadView", () => {
 
       await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
     });
+  });
+});
+
+describe("ThreadView — tail", () => {
+  /** jsdom lays nothing out: give the container a height to scroll within. */
+  function sized(thread: HTMLElement): { grow: (height: number) => void } {
+    let scrollHeight = 500;
+    Object.defineProperty(thread, "clientHeight", { value: 200, configurable: true });
+    Object.defineProperty(thread, "scrollHeight", {
+      get: () => scrollHeight,
+      configurable: true,
+    });
+    return { grow: (height) => (scrollHeight = height) };
+  }
+
+  const view = (tail: string) => (
+    <ThreadTestProviders>
+      <ThreadView events={[]} tail={<p>{tail}</p>} tailKey={tail} />
+    </ThreadTestProviders>
+  );
+
+  it("follows a growing tail while the person is at the bottom, and not once they scroll up", () => {
+    installFakeApi();
+    const { getByTestId, rerender } = render(view("one"));
+    const thread = getByTestId("thread-view");
+    const layout = sized(thread);
+
+    layout.grow(600);
+    rerender(view("one two"));
+    expect(thread.scrollTop).toBe(600);
+
+    thread.scrollTop = 100;
+    fireEvent.scroll(thread);
+    layout.grow(700);
+    rerender(view("one two three"));
+    expect(thread.scrollTop).toBe(100);
   });
 });

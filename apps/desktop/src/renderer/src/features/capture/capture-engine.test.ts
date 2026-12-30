@@ -1631,3 +1631,178 @@ describe("captureEngine.onFrame", () => {
     expect(teed).toHaveLength(1);
   });
 });
+
+describe("captureEngine — live caption previews", () => {
+  let engine: CaptureEngine;
+  afterEach(() => engine?.stop());
+
+  const PCM_FRAME_BYTES = 640;
+  /** Frames a preview interval, and the minimum open audio, span: 600 ms each. */
+  const INTERVAL_FRAMES = 30;
+  const SILENCE_FRAMES = DEFAULT_VAD_CONFIG.silenceFramesToEndSegment + 1;
+
+  async function capturing(on = true) {
+    const h = harness();
+    engine = h.engine;
+    engine.setLiveCaptions(on);
+    await engine.start(RUN);
+    const say = (channel: "mic" | "system", frames: number, frame = loud): void => {
+      for (let i = 0; i < frames; i += 1) h.taps[channel]!(frame);
+    };
+    return { ...h, say };
+  }
+
+  it("sends nothing before 600 ms of open audio, then at most one preview per 600 ms", async () => {
+    const h = await capturing();
+
+    h.say("system", INTERVAL_FRAMES - 1);
+    expect(h.state.captionPreviews).toHaveLength(0);
+
+    h.say("system", INTERVAL_FRAMES * 2 + 1);
+    await flushMicrotasks();
+
+    expect(
+      h.state.captionPreviews.map((preview) => preview.pcm16.byteLength / PCM_FRAME_BYTES),
+    ).toEqual([30, 60, 90]);
+    for (const preview of h.state.captionPreviews) {
+      expect(preview).toMatchObject({
+        sessionId: "s1",
+        engineRunId: "run",
+        channel: "system",
+        sequence: 0,
+      });
+      expect(preview.endedAt - preview.startedAt).toBe(
+        (preview.pcm16.byteLength / PCM_FRAME_BYTES) * DEFAULT_VAD_CONFIG.frameDurationMs,
+      );
+    }
+  });
+
+  it("sends nothing again while the open segment has no new audio", async () => {
+    let clock = 100_000;
+    const h = harness({ now: () => clock });
+    engine = h.engine;
+    engine.setLiveCaptions(true);
+    await engine.start(RUN);
+
+    for (let i = 0; i < INTERVAL_FRAMES; i += 1) h.taps["mic"]!(loud);
+    expect(h.state.captionPreviews).toHaveLength(1);
+    // Trailing silence is trimmed from a snapshot: intervals pass, the audio does not grow.
+    for (let i = 0; i < 10; i += 1) {
+      clock += 700;
+      h.taps["mic"]!(quiet);
+    }
+
+    expect(h.state.captionPreviews).toHaveLength(1);
+  });
+
+  it("carries the sequence, onset and samples of the final that closes the same segment", async () => {
+    const h = await capturing();
+
+    for (let turn = 0; turn < 2; turn += 1) {
+      h.say("system", 40);
+      h.say("system", SILENCE_FRAMES, quiet);
+    }
+    await flushMicrotasks();
+
+    const finals = h.state.submittedSegments;
+    const previews = h.state.captionPreviews;
+    expect(finals.map((segment) => segment.sequence)).toEqual([0, 1]);
+    // Two per turn: at 600 ms, and once more with the rest of the words during the closing silence.
+    expect(previews.map((preview) => preview.sequence)).toEqual([0, 0, 1, 1]);
+    for (const preview of previews) {
+      const final = finals[preview.sequence]!;
+      expect(preview.startedAt).toBe(final.startedAt);
+      expect(final.pcm16.subarray(0, preview.pcm16.byteLength)).toEqual(preview.pcm16);
+    }
+  });
+
+  it("is off until turned on, and follows the toggle in the middle of a call", async () => {
+    const h = await capturing(false);
+
+    h.say("system", 90);
+    expect(h.state.captionPreviews).toHaveLength(0);
+
+    engine.setLiveCaptions(true);
+    h.say("system", 1);
+    expect(h.state.captionPreviews).toHaveLength(1);
+
+    engine.setLiveCaptions(false);
+    h.say("system", 90);
+    expect(h.state.captionPreviews).toHaveLength(1);
+  });
+
+  it("submits the same segments with previews on and off", async () => {
+    const submitted = async (on: boolean) => {
+      const h = await capturing(on);
+      h.say("system", 100);
+      h.say("system", SILENCE_FRAMES, quiet);
+      await flushMicrotasks();
+      await engine.stop();
+      return h.state.submittedSegments;
+    };
+
+    expect(await submitted(true)).toEqual(await submitted(false));
+  });
+
+  it("sends none for a muted microphone, and still sends the call audio's", async () => {
+    const h = await capturing();
+    engine.setMicMuted(true);
+
+    for (let i = 0; i < 40; i += 1) h.tick(loud, loud);
+
+    expect(h.state.captionPreviews.map((preview) => preview.channel)).toEqual(["system"]);
+  });
+
+  it("changes nothing when main refuses a preview or the call fails", async () => {
+    for (const failure of [
+      () => Promise.resolve({ accepted: false, reason: "live captions are off" }),
+      () => Promise.reject(new Error("no handler")),
+    ]) {
+      const h = await capturing();
+      const submitPreview = vi.fn(failure);
+      window.api.transcription.submitPreview = submitPreview;
+
+      h.say("system", 100);
+      h.say("system", SILENCE_FRAMES, quiet);
+      await flushMicrotasks();
+
+      expect(submitPreview).toHaveBeenCalled();
+      expect(h.state.submittedSegments).toHaveLength(1);
+      expect(h.state.submittedSegments[0]).toMatchObject({ sequence: 0 });
+      expect(h.state.captureStateReports.flatMap((report) => report.gaps ?? [])).toEqual([]);
+      expect(engine.getSnapshot()).toMatchObject({
+        isRunning: true,
+        errors: { mic: null, system: null },
+      });
+      await engine.stop();
+    }
+  });
+
+  it("previews replayed audio through the same path as a live channel", async () => {
+    vi.useFakeTimers();
+    try {
+      const samples = new Float32Array(SEGMENT_SAMPLE_RATE * 3);
+      // Two seconds of voice, then silence long enough to close the segment.
+      samples.fill(DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2, 0, SEGMENT_SAMPLE_RATE * 2);
+      const h = harness({ now: () => Date.now() }, [
+        { channel: "system", sampleRate: SEGMENT_SAMPLE_RATE, pcm16: floatTo16BitPcm(samples) },
+      ]);
+      engine = h.engine;
+      engine.setLiveCaptions(true);
+
+      await engine.start(RUN);
+      await vi.advanceTimersByTimeAsync(3_100);
+
+      const previews = h.state.captionPreviews;
+      // The fourth carries the last 200 ms of voice, sent while the silence runs.
+      expect(previews.map((preview) => preview.pcm16.byteLength / PCM_FRAME_BYTES)).toEqual([
+        30, 60, 90, 100,
+      ]);
+      expect(previews.every((preview) => preview.sequence === 0)).toBe(true);
+      expect(h.state.submittedSegments).toHaveLength(1);
+      expect(h.state.submittedSegments[0]).toMatchObject({ sequence: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

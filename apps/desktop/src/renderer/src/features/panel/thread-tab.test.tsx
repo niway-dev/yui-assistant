@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import type { SessionEvent } from "@shared/types";
-import { ThreadTestProviders } from "@renderer/features/thread/test-thread-render";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CaptureChannel, SessionEvent } from "@shared/types";
+import { hydrateSettings } from "@renderer/app/settings-store";
+import { TEST_SETTINGS, ThreadTestProviders } from "@renderer/features/thread/test-thread-render";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { ThreadTab } from "./thread-tab";
 
@@ -36,7 +37,7 @@ const EVENTS: SessionEvent[] = [
 function renderThreadTab(events: readonly SessionEvent[], startedAt: number | null): void {
   render(
     <ThreadTestProviders>
-      <ThreadTab events={events} sessionStartedAt={startedAt} />
+      <ThreadTab events={events} sessionId="s1" sessionStartedAt={startedAt} />
     </ThreadTestProviders>,
   );
 }
@@ -92,5 +93,105 @@ describe("ThreadTab", () => {
       expect(screen.getByTestId("engine-status")).toHaveTextContent("2 segments processing"),
     );
     expect(screen.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  });
+});
+
+describe("ThreadTab — live captions", () => {
+  beforeEach(() => act(() => hydrateSettings({ ...TEST_SETTINGS, liveCaptions: true })));
+  afterEach(() => act(() => hydrateSettings(TEST_SETTINGS)));
+
+  function tab(events: readonly SessionEvent[]) {
+    return (
+      <ThreadTestProviders>
+        <ThreadTab events={events} sessionId="s1" sessionStartedAt={STARTED_AT} />
+      </ThreadTestProviders>
+    );
+  }
+
+  function say(
+    state: ReturnType<typeof installFakeApi>,
+    channel: CaptureChannel,
+    text: string | null,
+    { sessionId = "s1", startedAt = 5_000 } = {},
+  ): void {
+    act(() =>
+      state.emitLiveCaption({
+        sessionId,
+        channel,
+        caption: text === null ? null : { sequence: 0, startedAt, text },
+      }),
+    );
+  }
+
+  const captions = () => screen.queryAllByTestId("live-caption");
+
+  it("shows nothing while the setting is off", () => {
+    act(() => hydrateSettings(TEST_SETTINGS));
+    const state = installFakeApi();
+    render(tab([]));
+
+    say(state, "system", "so the plan is");
+
+    expect(captions()).toHaveLength(0);
+    expect(screen.getByTestId("thread-view")).toHaveTextContent("Nothing yet");
+  });
+
+  it("shows one provisional line per speaking channel, oldest first, instead of the empty text", () => {
+    const state = installFakeApi();
+    render(tab([]));
+
+    say(state, "system", "so the plan is");
+
+    expect(captions()).toHaveLength(1);
+    expect(captions()[0]).toHaveAttribute("data-speaker", "them");
+    expect(captions()[0]).toHaveTextContent("Them · Live · may change");
+    expect(captions()[0]).toHaveTextContent("so the plan is");
+    expect(screen.getByTestId("thread-view")).not.toHaveTextContent("Nothing yet");
+
+    say(state, "mic", "right", { startedAt: 6_000 });
+    say(state, "system", "so the plan is to ship");
+
+    expect(captions().map((line) => line.getAttribute("data-speaker"))).toEqual(["them", "me"]);
+    expect(captions()[0]).toHaveTextContent("so the plan is to ship");
+  });
+
+  it("is replaced by the committed bubble without ever showing the sentence twice", () => {
+    const state = installFakeApi();
+    const view = render(tab([]));
+    say(state, "system", "so the plan is to ship");
+
+    // Main appends the event first and removes the caption in a second message.
+    view.rerender(
+      tab([{ t: 5_000, kind: "speech", speaker: "them", text: "So the plan is to ship." }]),
+    );
+
+    expect(captions()).toHaveLength(0);
+    expect(screen.getByTestId("thread-view")).toHaveTextContent("So the plan is to ship.");
+
+    say(state, "system", null);
+    expect(captions()).toHaveLength(0);
+
+    say(state, "system", "next", { startedAt: 9_000 });
+    expect(captions()).toHaveLength(1);
+  });
+
+  it("keeps the other speaker's line when one turn is committed", () => {
+    const state = installFakeApi();
+    const view = render(tab([]));
+    say(state, "system", "so the plan is");
+    say(state, "mic", "wait", { startedAt: 4_000 });
+
+    view.rerender(tab([{ t: 5_000, kind: "speech", speaker: "them", text: "So the plan is." }]));
+
+    expect(captions().map((line) => line.getAttribute("data-speaker"))).toEqual(["me"]);
+  });
+
+  it("ignores a caption of another session", () => {
+    const state = installFakeApi();
+    render(tab([]));
+
+    say(state, "system", "from somewhere else", { sessionId: "other" });
+
+    expect(captions()).toHaveLength(0);
   });
 });

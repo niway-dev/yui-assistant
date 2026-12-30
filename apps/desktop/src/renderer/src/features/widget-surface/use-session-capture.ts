@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSettingsStore } from "@renderer/app/settings-store";
 import { captureEngine } from "@renderer/features/capture/capture-engine";
 import { sessionRecorder } from "@renderer/features/recording/session-recorder";
 import { useSession } from "@renderer/features/session/session-context";
@@ -49,6 +50,11 @@ export function useSessionCapture(): SessionCapture {
     () => captureEngine.getSnapshot().micMuted,
     () => captureEngine.getSnapshot().micMuted,
   );
+
+  // The global setting, followed live: Settings is another window, and main's
+  // broadcast reaches this one's store in the middle of a call.
+  const liveCaptions = useSettingsStore((state) => state.settings?.liveCaptions ?? false);
+  useEffect(() => captureEngine.setLiveCaptions(liveCaptions), [liveCaptions]);
 
   // Read, never depended on. `pause`/`resume`/`stop` drive the engine
   // themselves, so making `paused` an effect dependency would start a second
