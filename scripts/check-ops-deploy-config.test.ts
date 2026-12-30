@@ -224,6 +224,10 @@ describe("check-ops-deploy-config", () => {
     expect(check({ env: { CLOUD_OPS_API_SECRET: secret } })).toEqual([
       expect.stringContaining("set together"),
     ]);
+    expect(check({ env: { YUI_CLOUD_URL: "   ", CLOUD_OPS_API_SECRET: "   " } })).toEqual([
+      expect.stringContaining("YUI_CLOUD_URL"),
+      expect.stringContaining("CLOUD_OPS_API_SECRET"),
+    ]);
   });
 
   test("validates the paired cloud link values", () => {

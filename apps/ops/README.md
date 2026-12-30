@@ -93,8 +93,8 @@ Run from `apps/ops`, logged in to the Cloudflare account that owns `askyui.app`.
 2. **D1:** run `bunx wrangler d1 create yui-ops` and replace the placeholder `database_id` in
    `apps/ops/wrangler.jsonc`. The deploy guard refuses the placeholder UUID until this is done.
    To move to another account later, create again and replace the id.
-3. **GitHub `production` environment:** restrict it with deployment protection (allow the
-   `ops-v*` tag or the release flow). `CLOUDFLARE_API_TOKEN` needs Workers Scripts Edit and D1 Edit
+3. **GitHub `production` environment:** restrict it with deployment protection (allow `main` for
+   automated `release-please.yml` `workflow_call` deploys, plus `ops-v*` tags for manual dispatches). `CLOUDFLARE_API_TOKEN` needs Workers Scripts Edit and D1 Edit
    permissions, and `CLOUDFLARE_ACCOUNT_ID` is required too. Add:
    - secrets: `OPS_BETTER_AUTH_SECRET` (a random 32+ character string; never the API's
      `BETTER_AUTH_SECRET`), `OPS_ACCESS_AUD`, `OPS_OPERATOR_EMAILS` (comma-separated operator

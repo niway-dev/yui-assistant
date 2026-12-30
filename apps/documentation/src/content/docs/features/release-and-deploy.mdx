@@ -50,7 +50,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    `release-desktop.yml`, `deploy-api.yml`, `deploy-web.yml` or `deploy-ops.yml` with it through `workflow_call`.
 4. **Secrets per Worker.** `write-secrets-file.mjs` builds one secrets file per Worker from the
    `production` Environment and `wrangler deploy --secrets-file` uploads it. A missing required value stops the deploy; an empty optional one is skipped, so it never erases a value on the Worker.
-5. **The schema is not migrated by the deploy.** Before a release that changes it, run
+5. **API Postgres schema is not migrated by the deploy** (unlike `ops`, whose `deploy-ops.yml`
+   applies D1 migrations automatically). Before an API release that changes Postgres, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
    The free-sessions claims table (`yui_trial_session`) must exist before the API release, or `GET /account` fails.
 
@@ -95,3 +96,4 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
 - Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
+- Ops: `deploy-ops.yml` has not run against Cloudflare yet (blocked by the placeholder D1 id until owner setup).

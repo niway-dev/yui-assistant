@@ -214,10 +214,11 @@ export function validateDeployEnv(env = {}) {
   }
 
   const cloudUrlRaw = read("YUI_CLOUD_URL");
+  const cloudSecretRaw = read("CLOUD_OPS_API_SECRET");
   const cloudUrl = cloudUrlRaw.trim();
-  const cloudSecret = read("CLOUD_OPS_API_SECRET").trim();
-  const urlSet = cloudUrl !== "";
-  const secretSet = cloudSecret !== "";
+  const cloudSecret = cloudSecretRaw.trim();
+  const urlSet = cloudUrlRaw !== "";
+  const secretSet = cloudSecretRaw !== "";
   if (urlSet !== secretSet) {
     errors.push(
       "YUI_CLOUD_URL and CLOUD_OPS_API_SECRET must be set together (both set or both empty)",
