@@ -67,6 +67,7 @@ function settingsWith(patch: Partial<AppSettings>): AppSettings {
     microphoneDeviceId: null,
     saveCallAudio: false,
     liveCaptions: false,
+    speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: true,

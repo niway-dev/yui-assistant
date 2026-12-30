@@ -155,6 +155,23 @@ describe("validateSettingsPatch — microphoneDeviceId", () => {
   });
 });
 
+describe("validateSettingsPatch — speakerDiarizationEnabled", () => {
+  it("accepts a boolean toggle", () => {
+    expect(validateSettingsPatch({ speakerDiarizationEnabled: false })).toEqual({
+      speakerDiarizationEnabled: false,
+    });
+    expect(validateSettingsPatch({ speakerDiarizationEnabled: true })).toEqual({
+      speakerDiarizationEnabled: true,
+    });
+  });
+
+  it.each(["yes", 1, null])("throws for %j", (value) => {
+    expect(() => validateSettingsPatch({ speakerDiarizationEnabled: value })).toThrow(
+      /Invalid value for settings field "speakerDiarizationEnabled"/,
+    );
+  });
+});
+
 describe("validateSettingsPatch — the one-time call-audio prompts", () => {
   it("lets the renderer record that the prompt and the rail note were answered", () => {
     expect(

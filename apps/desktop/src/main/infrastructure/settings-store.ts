@@ -56,6 +56,7 @@ export class SettingsStore {
       microphoneDeviceId: null,
       saveCallAudio: false,
       liveCaptions: false,
+      speakerDiarizationEnabled: true,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: DEFAULT_CALL_AUDIO_RETENTION_DAYS,
       callAudioPromptSeen: false,
@@ -137,6 +138,7 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
     // Recording is opt-in (spec D4): anything but an explicit `true` reads as off.
     saveCallAudio: value.saveCallAudio === true,
     liveCaptions: value.liveCaptions === true,
+    speakerDiarizationEnabled: value.speakerDiarizationEnabled !== false,
     callAudioConsentAcknowledged: value.callAudioConsentAcknowledged === true,
     callAudioRetentionDays: isCallAudioRetentionDays(value.callAudioRetentionDays)
       ? value.callAudioRetentionDays
