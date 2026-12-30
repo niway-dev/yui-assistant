@@ -8,7 +8,12 @@ export type SignInFailureKind =
   | "unknown";
 
 export type ExchangeResult =
-  | { ok: true; token: string; user: { email: string; name: string | null } }
+  | {
+      ok: true;
+      token: string;
+      /** `id` is Better Auth's `user.id` when the plugin returned it; main keeps it out of `AccountUser`. */
+      user: { email: string; name: string | null; id?: string };
+    }
   | { ok: false; kind: SignInFailureKind };
 
 /** The two steps of the browser sign-in. The account adapter depends on this, never on the plugin. */
@@ -30,7 +35,7 @@ export interface PluginClient {
     token: string;
     fetchOptions?: { onSuccess?: (context: { response: Response }) => unknown };
   }): Promise<{
-    data: { token?: string; user?: { email?: string; name?: string | null } } | null;
+    data: { token?: string; user?: { id?: string; email?: string; name?: string | null } } | null;
     error: { status?: number } | null;
   }>;
 }
@@ -64,10 +69,15 @@ export function createBrowserSignIn(client: PluginClient, jar: { clear(): void }
         if (typeof email !== "string" || captured.token === null)
           return { ok: false, kind: "unknown" };
         const name = result.data?.user?.name;
+        const id = result.data?.user?.id;
         return {
           ok: true,
           token: captured.token,
-          user: { email, name: typeof name === "string" && name.length > 0 ? name : null },
+          user: {
+            email,
+            name: typeof name === "string" && name.length > 0 ? name : null,
+            ...(typeof id === "string" && id.length > 0 ? { id } : {}),
+          },
         };
       } catch (error) {
         return { ok: false, kind: kindForThrown(error) };

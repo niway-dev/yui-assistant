@@ -1,3 +1,7 @@
+import {
+  parseAccountTrial,
+  type AccountTrial,
+} from "@invisible-assistant/overlay-core/free-sessions";
 import type {
   AccountEntitlements,
   AccountPlan,
@@ -8,9 +12,14 @@ import type {
   AccountWebTarget,
 } from "@shared/types";
 import { log } from "../observability/log";
-import { WEB_TARGET_PATHS, type AccountService } from "./account-service";
+import {
+  WEB_TARGET_PATHS,
+  type AccountService,
+  type AccountTrialIdentity,
+  type TrialClaimPort,
+} from "./account-service";
 import type { BrowserSignIn } from "./browser-sign-in";
-import type { SessionStore } from "./session-store";
+import type { SessionStore, StoredSession } from "./session-store";
 
 /** How long the browser has to come back before the wait gives up. */
 export const WAIT_BROWSER_MS = 3 * 60 * 1000;
@@ -46,6 +55,8 @@ export interface YuiAccountOptions {
   /** Opens a URL in the default browser. */
   openExternal: (url: string) => Promise<void>;
   clock?: AccountClock;
+  /** The free-sessions ledger's claim queue (ADR-0095). Absent in tests that do not exercise claims. */
+  trialClaims?: TrialClaimPort;
 }
 
 /** The three ways a call to askyui.app can end, besides success. */
@@ -67,17 +78,24 @@ type Reply =
  * a code is accepted whenever it arrives, not only while the wait is showing.
  *
  * The token is private to this class and to the `SessionStore` (Keychain via
- * `safeStorage`); snapshots never contain it. Being offline never signs anyone
+ * `safeStorage`); snapshots never contain it. The server's `user.id` and
+ * `trial` are also main-process only (ADR-0095), kept for the free-sessions
+ * policy and never added to `AccountUser`. Being offline never signs anyone
  * out: only a 401 or an empty session from the server does.
  */
 export class YuiAccountAdapter implements AccountService {
   private state: AccountState;
   private token: string | null;
+  /** Main-process only; `null` until the server read it. */
+  private accountId: string | null;
+  /** Main-process only; `null` until `GET /api/v1/account` returned it. */
+  private trial: AccountTrial | null;
   private timer: unknown = null;
   private exchanging = false;
   private refreshing: Promise<void> | null = null;
   private lastRefreshAt = Number.NEGATIVE_INFINITY;
   private readonly listeners = new Set<(snapshot: AccountSnapshot) => void>();
+  private readonly trialListeners = new Set<() => void>();
   private readonly clock: AccountClock;
   private readonly fetchFn: typeof fetch;
 
@@ -86,6 +104,8 @@ export class YuiAccountAdapter implements AccountService {
     this.fetchFn = options.fetch ?? fetch;
     const saved = options.sessions.load();
     this.token = saved?.token ?? null;
+    this.accountId = saved?.userId ?? null;
+    this.trial = saved?.trial ?? null;
     this.state = saved
       ? { status: "signed-in", user: saved.user, entitlements: entitlementsOf(saved.plan) }
       : { status: "signed-out", lastFailure: null };
@@ -93,6 +113,24 @@ export class YuiAccountAdapter implements AccountService {
 
   get(): AccountSnapshot {
     return { state: this.state, canKeepSignIn: this.options.sessions.persistent };
+  }
+
+  trialAccount(): AccountTrialIdentity | null {
+    if (
+      this.token === null ||
+      this.state.status !== "signed-in" ||
+      this.options.webOrigin === null
+    ) {
+      return null;
+    }
+    return { origin: this.options.webOrigin, accountId: this.accountId, trial: this.trial };
+  }
+
+  onTrialChange(listener: () => void): () => void {
+    this.trialListeners.add(listener);
+    return () => {
+      this.trialListeners.delete(listener);
+    };
   }
 
   async startSignIn(): Promise<AccountSnapshot> {
@@ -190,11 +228,16 @@ export class YuiAccountAdapter implements AccountService {
     try {
       const result = await signIn.exchange(value);
       if (!result.ok) return reject(result.kind);
+      const user: AccountUser = { email: result.user.email, name: result.user.name };
       this.token = result.token;
-      this.options.sessions.save({ token: result.token, user: result.user, plan: null });
+      // A new sign-in starts with a new identity: the old account's id and trial must not carry over.
+      this.accountId = result.user.id ?? null;
+      this.trial = null;
+      this.options.sessions.save(this.storedSession(result.token, user, null));
       this.lastRefreshAt = Number.NEGATIVE_INFINITY;
       log("info", "account.sign-in.done", { source });
-      this.set({ status: "signed-in", user: result.user, entitlements: entitlementsOf(null) });
+      this.set({ status: "signed-in", user, entitlements: entitlementsOf(null) });
+      this.notifyTrialChange();
     } finally {
       this.exchanging = false;
     }
@@ -223,10 +266,18 @@ export class YuiAccountAdapter implements AccountService {
       this.endRejectedSession(token);
       return;
     }
-    const user = session.kind === "ok" ? userOf(session.json) : null;
-    if (user === null) {
+    const sessionUser = session.kind === "ok" ? userOf(session.json) : null;
+    if (sessionUser === null) {
       log("warn", "account.refresh.unexpected-session-shape");
       return;
+    }
+
+    // Send this account's queued claims before reading the account, so the
+    // trial we read below already includes them (ADR-0095).
+    const claimAccountId = sessionUser.id ?? this.accountId;
+    if (claimAccountId !== null) {
+      await this.sendClaims(token, claimAccountId);
+      if (this.token !== token || this.state.status !== "signed-in") return;
     }
 
     const account = await this.request("GET", "/api/v1/account", token);
@@ -235,13 +286,81 @@ export class YuiAccountAdapter implements AccountService {
       return;
     }
     if (this.token !== token || this.state.status !== "signed-in") return;
+    const accountOk = account.kind === "ok";
     const previousPlan = this.state.entitlements.plan;
-    const plan = account.kind === "ok" ? planOf(account.json) : previousPlan;
+    const plan = accountOk ? planOf(account.json) : previousPlan;
+    const accountId =
+      (accountOk ? userIdOf(account.json) : null) ?? sessionUser.id ?? this.accountId;
+    const trial = accountOk ? (trialOf(account.json) ?? this.trial) : this.trial;
 
-    const next: AccountState = { status: "signed-in", user, entitlements: entitlementsOf(plan) };
-    if (JSON.stringify(next) === JSON.stringify(this.state)) return;
-    this.options.sessions.save({ token, user, plan });
-    this.set(next);
+    const identityChanged =
+      accountId !== this.accountId || JSON.stringify(trial) !== JSON.stringify(this.trial);
+    this.accountId = accountId;
+    this.trial = trial;
+
+    const next: AccountState = {
+      status: "signed-in",
+      user: sessionUser.user,
+      entitlements: entitlementsOf(plan),
+    };
+    const snapshotChanged = JSON.stringify(next) !== JSON.stringify(this.state);
+    if (snapshotChanged) {
+      this.set(next);
+    }
+    if (identityChanged) this.notifyTrialChange();
+    if (snapshotChanged || identityChanged) {
+      this.options.sessions.save(this.storedSession(token, sessionUser.user, plan));
+    }
+  }
+
+  /**
+   * Sends each unsent claim once. A 200 marks that claim sent (and its body
+   * is an `AccountTrial`, applied right away so a later failed account read
+   * cannot undercount it); any other answer leaves it queued for the next
+   * refresh. Only claims of this origin and this signed-in account are sent.
+   */
+  private async sendClaims(token: string, accountId: string): Promise<void> {
+    const port = this.options.trialClaims;
+    const origin = this.options.webOrigin;
+    if (!port || origin === null) return;
+    const pending = port.unsentClaims(origin, accountId);
+    for (const claimId of pending) {
+      if (this.token !== token || this.state.status !== "signed-in") return;
+      const reply = await this.request(
+        "POST",
+        "/api/v1/account/trial/claims",
+        token,
+        JSON.stringify({ claimId }),
+      );
+      if (this.token !== token || this.state.status !== "signed-in") return;
+      if (reply.kind !== "ok") continue;
+      const parsedTrial = parseAccountTrial(reply.json);
+      if (parsedTrial !== null) {
+        const trialChanged = JSON.stringify(parsedTrial) !== JSON.stringify(this.trial);
+        this.trial = parsedTrial;
+        if (trialChanged && this.state.status === "signed-in") {
+          this.options.sessions.save(
+            this.storedSession(token, this.state.user, this.state.entitlements.plan),
+          );
+        }
+      }
+      port.markClaimsSent(origin, accountId, [claimId]);
+      this.notifyTrialChange();
+    }
+  }
+
+  private storedSession(token: string, user: AccountUser, plan: AccountPlan | null): StoredSession {
+    return {
+      token,
+      user,
+      plan,
+      ...(this.accountId !== null ? { userId: this.accountId } : {}),
+      ...(this.trial !== null ? { trial: this.trial } : {}),
+    };
+  }
+
+  private notifyTrialChange(): void {
+    for (const listener of this.trialListeners) listener();
   }
 
   private endRejectedSession(token: string): void {
@@ -253,7 +372,10 @@ export class YuiAccountAdapter implements AccountService {
 
   private forgetSession(): void {
     this.token = null;
+    this.accountId = null;
+    this.trial = null;
     this.options.sessions.save(null);
+    this.notifyTrialChange();
   }
 
   private async request(
@@ -319,13 +441,30 @@ function normalizePasted(raw: string): string {
   return marker === -1 ? text : text.slice(marker + "#token=".length).trim();
 }
 
-function userOf(json: unknown): AccountUser | null {
+function userOf(json: unknown): { user: AccountUser; id: string | null } | null {
   if (typeof json !== "object" || json === null) return null;
   const user = (json as { user?: unknown }).user;
   if (typeof user !== "object" || user === null) return null;
-  const { email, name } = user as { email?: unknown; name?: unknown };
+  const { id, email, name } = user as { id?: unknown; email?: unknown; name?: unknown };
   if (typeof email !== "string") return null;
-  return { email, name: typeof name === "string" && name.length > 0 ? name : null };
+  return {
+    user: { email, name: typeof name === "string" && name.length > 0 ? name : null },
+    id: typeof id === "string" && id.length > 0 ? id : null,
+  };
+}
+
+function userIdOf(json: unknown): string | null {
+  if (typeof json !== "object" || json === null) return null;
+  const user = (json as { user?: unknown }).user;
+  if (typeof user !== "object" || user === null) return null;
+  const { id } = user as { id?: unknown };
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/** `trial` of `GET /api/v1/account`, or `null` when absent or unrecognized. */
+function trialOf(json: unknown): AccountTrial | null {
+  if (typeof json !== "object" || json === null) return null;
+  return parseAccountTrial((json as { trial?: unknown }).trial);
 }
 
 /** `plan` of `GET /api/v1/account` (`accountViewSchema`), or `null` when absent or unrecognized. */

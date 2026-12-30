@@ -1,4 +1,29 @@
+import type { AccountTrial } from "@invisible-assistant/overlay-core/free-sessions";
 import type { AccountSnapshot, AccountWebTarget } from "@shared/types";
+
+/**
+ * Main-process only: the signed-in account as the free-sessions policy needs
+ * it. The origin and the server's user id never cross to the renderer; the
+ * snapshot carries only `AccountUser` and entitlements.
+ */
+export interface AccountTrialIdentity {
+  origin: string;
+  /** `null` until `GET /api/auth/get-session` or `GET /api/v1/account` was read for this sign-in. */
+  accountId: string | null;
+  /** `null` until `GET /api/v1/account` returned a recognizable trial. */
+  trial: AccountTrial | null;
+}
+
+/**
+ * Where the account adapter reads and records the trial claims the desktop
+ * ledger holds (ADR-0095). Implemented by `FreeSessionsService`.
+ */
+export interface TrialClaimPort {
+  /** Unsent claim ids that belong to this origin and account, oldest first. */
+  unsentClaims(origin: string, accountId: string): string[];
+  /** Marks the claim ids the server accepted (a 200 response). */
+  markClaimsSent(origin: string, accountId: string, claimIds: readonly string[]): void;
+}
 
 /**
  * The port the rest of main talks to for the Yui account
@@ -33,6 +58,13 @@ export interface AccountService {
   openWeb(target: AccountWebTarget): void;
   /** Calls `listener` on every snapshot change. Returns the unsubscribe function. */
   onChange(listener: (snapshot: AccountSnapshot) => void): () => void;
+  /** Main-process only: the signed-in account's origin, user id and trial. `null` when signed out. */
+  trialAccount(): AccountTrialIdentity | null;
+  /**
+   * Main-process only: fires when the signed-in account id or trial changes,
+   * even when the visible snapshot does not (e.g. a claim was accepted).
+   */
+  onTrialChange(listener: () => void): () => void;
 }
 
 /** Every web target, as a `Record` so a new target fails to compile until listed here. */
