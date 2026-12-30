@@ -60,8 +60,7 @@ explains.
 
    To work on the desktop app you need macOS on Apple Silicon, Homebrew and the local engines;
    the full steps are in [`apps/desktop/README.md`](apps/desktop/README.md). The development
-   app reads its optional build-time settings from a copy of its example file (its analytics
-   keys are empty, which turns analytics off):
+   app reads its optional build-time settings from a copy of its example file:
 
    ```sh
    cp apps/desktop/.env.example apps/desktop/.env
@@ -121,7 +120,7 @@ explains.
 
    Workflow runs from a fork, including the first, wait for the maintainer's approval
    (**Approve and run**) before they start. Once approved, GitHub Actions runs the security
-   gate on the changed files, the PR validation checks (lint, format, script tests, builds,
+   gate on the changed files and the PR validation checks (lint, format, script tests, builds,
    type checks and tests). Fork runs get no secrets, no write token and no deployment
    environment. The maintainer reviews fork pull requests. The security gate scans the changed
    files, but a fork pull request can edit the workflow that judges it, so the maintainer reads
