@@ -472,6 +472,18 @@ export const IPC_CHANNELS = {
   callRecapStarted: "call-recap:started",
   /** main -> all windows: a recap run ended, with its outcome. */
   callRecapFinished: "call-recap:finished",
+  /** Cloud Sync (ADR-0096): opt-in profiles, notes, checklists and scripts. */
+  syncGetStatus: "sync:get-status",
+  /** Opt in or out of future sync. Turning off leaves local files and remote copies untouched. */
+  syncSetEnabled: "sync:set-enabled",
+  /** Runs one pull/merge/push pass now. */
+  syncNow: "sync:now",
+  /** Resolves one conflict by keeping this Mac's version or the remote one. */
+  syncResolveConflict: "sync:resolve-conflict",
+  /** Deletes this account's synced copies on the server; separate from turning sync off. */
+  syncDeleteRemote: "sync:delete-remote",
+  /** main -> all windows, broadcast whenever sync status or conflicts change. */
+  syncChanged: "sync:changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

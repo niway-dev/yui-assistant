@@ -55,6 +55,8 @@ import {
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
+  type SyncConflictChoice,
+  type SyncStatusDto,
   type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
@@ -522,6 +524,19 @@ const api: DesktopApi = {
         listener(payload);
       ipcRenderer.on(IPC_CHANNELS.callRecapFinished, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.callRecapFinished, handler);
+    },
+  },
+  sync: {
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.syncGetStatus),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.syncSetEnabled, enabled),
+    syncNow: () => ipcRenderer.invoke(IPC_CHANNELS.syncNow),
+    resolveConflict: (conflictId: string, choice: SyncConflictChoice) =>
+      ipcRenderer.invoke(IPC_CHANNELS.syncResolveConflict, conflictId, choice),
+    deleteRemote: () => ipcRenderer.invoke(IPC_CHANNELS.syncDeleteRemote),
+    onChanged: (listener: (status: SyncStatusDto) => void) => {
+      const handler = (_event: unknown, status: SyncStatusDto): void => listener(status);
+      ipcRenderer.on(IPC_CHANNELS.syncChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.syncChanged, handler);
     },
   },
 };

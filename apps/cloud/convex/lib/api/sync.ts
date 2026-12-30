@@ -1,0 +1,146 @@
+/** Cloud Sync endpoints (`/api/v1/sync/*`, ADR-0096). */
+import { oc } from "@orpc/contract";
+import { implement, ORPCError } from "@orpc/server";
+import { z } from "zod";
+
+import { internal } from "../../_generated/api";
+import { MAX_PUSH_CHANGES } from "../../sync";
+import {
+  isSyncKind,
+  isValidExclusionKey,
+  isValidSyncDocId,
+  isValidSyncPath,
+} from "../syncValidation";
+import { authMiddleware, type ApiContext } from "./context";
+
+const syncKindSchema = z.enum(["profile", "checklist", "note", "script"]);
+const syncScopeSchema = z.enum(["profile", "script"]);
+
+const syncDocumentSchema = z.object({
+  docId: z.string(),
+  kind: syncKindSchema,
+  path: z.string(),
+  content: z.string(),
+  contentHash: z.string(),
+  serverSeq: z.number(),
+  deletedAt: z.number().nullable(),
+  updatedAt: z.number(),
+  updatedByDeviceId: z.string(),
+});
+
+const syncExclusionSchema = z.object({
+  scope: syncScopeSchema,
+  key: z.string(),
+  excludedAt: z.number(),
+});
+
+const pushChangeSchema = z.object({
+  docId: z.string(),
+  kind: syncKindSchema,
+  path: z.string(),
+  content: z.string().max(2 * 1024 * 1024),
+  contentHash: z.string(),
+  baseHash: z.string().nullable(),
+  deleted: z.boolean(),
+});
+
+const pushResultSchema = z.object({
+  docId: z.string(),
+  status: z.enum(["ok", "conflict", "excluded", "invalid"]),
+  document: syncDocumentSchema.nullable(),
+});
+
+type SyncDocumentDto = z.infer<typeof syncDocumentSchema>;
+type SyncExclusionDto = z.infer<typeof syncExclusionSchema>;
+type SyncPushResultDto = z.infer<typeof pushResultSchema>;
+
+export const syncContract = {
+  pull: oc
+    .route({ method: "POST", path: "/sync/pull" })
+    .input(z.object({ sinceSeq: z.number().int().min(0).optional() }))
+    .output(
+      z.object({
+        documents: z.array(syncDocumentSchema),
+        exclusions: z.array(syncExclusionSchema),
+        cursor: z.number(),
+      }),
+    ),
+
+  push: oc
+    .route({ method: "POST", path: "/sync/push" })
+    .input(
+      z.object({
+        deviceId: z.string().min(1).max(128),
+        changes: z.array(pushChangeSchema).max(MAX_PUSH_CHANGES),
+      }),
+    )
+    .output(z.object({ results: z.array(pushResultSchema), cursor: z.number() })),
+
+  exclude: oc
+    .route({ method: "POST", path: "/sync/exclude" })
+    .input(z.object({ scope: syncScopeSchema, key: z.string().min(1).max(512) }))
+    .output(z.object({ purged: z.number() })),
+
+  deleteRemote: oc
+    .route({ method: "POST", path: "/sync/delete-remote" })
+    .input(z.object({}).optional())
+    .output(z.object({ purged: z.number() })),
+};
+
+const impl = implement(syncContract).$context<ApiContext>();
+
+export const syncRouter = impl.router({
+  pull: impl.pull.use(authMiddleware).handler(
+    async ({
+      input,
+      context,
+    }): Promise<{ documents: SyncDocumentDto[]; exclusions: SyncExclusionDto[]; cursor: number }> =>
+      context.ctx.runQuery(internal.sync.pull, {
+        userId: context.userId,
+        sinceSeq: input?.sinceSeq ?? 0,
+      }),
+  ),
+
+  push: impl.push
+    .use(authMiddleware)
+    .handler(
+      async ({ input, context }): Promise<{ results: SyncPushResultDto[]; cursor: number }> => {
+        for (const change of input.changes) {
+          if (
+            !isSyncKind(change.kind) ||
+            !isValidSyncDocId(change.docId) ||
+            !isValidSyncPath(change.kind, change.path)
+          ) {
+            throw new ORPCError("BAD_REQUEST", { message: "Invalid sync document path or id." });
+          }
+        }
+        return context.ctx.runMutation(internal.sync.push, {
+          userId: context.userId,
+          deviceId: input.deviceId,
+          changes: input.changes,
+          now: Date.now(),
+        });
+      },
+    ),
+
+  exclude: impl.exclude
+    .use(authMiddleware)
+    .handler(async ({ input, context }): Promise<{ purged: number }> => {
+      if (!isValidExclusionKey(input.scope, input.key)) {
+        throw new ORPCError("BAD_REQUEST", { message: "Invalid exclusion key." });
+      }
+      return context.ctx.runMutation(internal.sync.exclude, {
+        userId: context.userId,
+        scope: input.scope,
+        key: input.key,
+        now: Date.now(),
+      });
+    }),
+
+  deleteRemote: impl.deleteRemote
+    .use(authMiddleware)
+    .handler(
+      async ({ context }): Promise<{ purged: number }> =>
+        context.ctx.runMutation(internal.sync.deleteRemote, { userId: context.userId }),
+    ),
+});

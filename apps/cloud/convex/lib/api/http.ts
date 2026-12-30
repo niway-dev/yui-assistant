@@ -15,13 +15,19 @@ import { verifyProxySecret } from "../proxyAuth";
 import { accountContract, accountRouter } from "./account";
 import type { ApiContext } from "./context";
 import { devicesContract, devicesRouter } from "./devices";
+import { syncContract, syncRouter } from "./sync";
 
-const contract = oc.router({ account: accountContract, devices: devicesContract });
+const contract = oc.router({
+  account: accountContract,
+  devices: devicesContract,
+  sync: syncContract,
+});
 const impl = implement(contract).$context<ApiContext>();
 
 const router = impl.router({
   account: accountRouter,
   devices: devicesRouter,
+  sync: syncRouter,
 });
 
 const openApi = new OpenAPIHandler(router, {

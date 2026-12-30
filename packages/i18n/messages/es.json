@@ -182,7 +182,9 @@
     "confidentialProfileNoteOne": "{name} está marcado como confidencial, así que sus respuestas siempre corren en esta Mac, sin importar lo que elijas aquí.",
     "confidentialProfileNoteMany": "{names} están marcados como confidenciales, así que sus respuestas siempre corren en esta Mac, sin importar lo que elijas aquí.",
     "sectionLicenses": "Licencias",
-    "sectionLicensesSubtitle": "El software y los modelos de terceros que Yui incluye."
+    "sectionLicensesSubtitle": "El software y los modelos de terceros que Yui incluye.",
+    "sectionCloudSync": "Sincronización en la nube",
+    "sectionCloudSyncSubtitle": "Sincronización opcional de perfiles, notas y guiones entre tus Macs."
   },
   "account": {
     "planTrial": "Prueba de Cloud",
@@ -1781,5 +1783,33 @@
     "hint": "Yui incluye software de código abierto y descarga modelos bajo las licencias de abajo. Este es el texto que viaja con la app.",
     "missing": "No se encontró el archivo de avisos en esta compilación.",
     "viewerLabel": "Texto de los avisos de terceros"
+  },
+  "cloudSync": {
+    "title": "Sincronización en la nube",
+    "description": "Sincroniza perfiles, listas, notas y guiones con tus otras Macs conectadas a la misma cuenta de Yui.",
+    "toggleLabel": "Sincronización en la nube",
+    "notice": "Solo se sincronizan perfiles, listas, notas y guiones. Los perfiles confidenciales y las claves API nunca salen de esta Mac. Los datos se cifran en tránsito (HTTPS) y en reposo en Convex, pero la sincronización en la nube no es cifrado de extremo a extremo.",
+    "noticeFootnote": "Desactivar la sincronización mantiene tus archivos locales y deja las copias remotas existentes. Borrar los datos remotos es un control aparte.",
+    "offStatus": "Desactivada. Tus archivos se quedan en esta Mac.",
+    "unavailableStatus": "Inicia sesión para usar la sincronización en la nube.",
+    "idleStatus": "Activada. Aún no se ha sincronizado nada.",
+    "syncingStatus": "Sincronizando…",
+    "syncedStatus": "Última sincronización {time}",
+    "statusOn": "Activada",
+    "statusOff": "Desactivada",
+    "syncNow": "Sincronizar ahora",
+    "deleteRemote": "Borrar datos sincronizados en el servidor",
+    "deleteRemoteTitle": "¿Borrar los datos sincronizados del servidor?",
+    "deleteRemoteBody": "Esto borra las copias sincronizadas de tus perfiles, notas y guiones en el servidor y desactiva la sincronización en esta Mac. Tus archivos locales no se tocan.",
+    "deleteRemoteConfirm": "Borrar datos remotos",
+    "conflictsTitle": "Conflictos",
+    "conflictsHint": "Un archivo cambió en dos Macs. Elige la copia que quieres conservar; la otra se queda en la carpeta sync-conflicts de esta Mac.",
+    "keepLocal": "Conservar esta Mac",
+    "useRemote": "Usar la remota",
+    "conflictLocalLabel": "Esta Mac",
+    "conflictRemoteLabel": "Remota",
+    "conflictLocalMissing": "Borrado en esta Mac",
+    "conflictRemoteMissing": "Sin copia remota",
+    "conflictRemoteDeleted": "Borrado en otra Mac"
   }
 }

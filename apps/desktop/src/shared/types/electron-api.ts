@@ -72,6 +72,7 @@ import type {
 } from "./scripts";
 import type { AccountSnapshot, AccountWebTarget } from "./account";
 import type { FreeSessionsView } from "./free-sessions";
+import type { SyncConflictChoice, SyncStatusDto } from "./sync";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -596,5 +597,21 @@ export interface DesktopApi {
     ensure(sessionIds?: string[]): Promise<CallRecapEnsureResult>;
     onStarted(listener: (sessionId: string) => void): () => void;
     onFinished(listener: (payload: CallRecapFinishedPayload) => void): () => void;
+  };
+  /**
+   * Cloud Sync (ADR-0096): optional opt-in sync for profiles, notes,
+   * checklists and scripts. Off by default; sessions, recaps, audio,
+   * screenshots, history.md and API keys never sync. Traffic is HTTPS and
+   * Convex stores documents encrypted at rest, but this is not end-to-end
+   * encryption.
+   */
+  sync: {
+    getStatus(): Promise<SyncStatusDto>;
+    setEnabled(enabled: boolean): Promise<SyncStatusDto>;
+    syncNow(): Promise<SyncStatusDto>;
+    resolveConflict(conflictId: string, choice: SyncConflictChoice): Promise<SyncStatusDto>;
+    deleteRemote(): Promise<SyncStatusDto>;
+    /** main -> all windows whenever status or conflicts change. */
+    onChanged(listener: (status: SyncStatusDto) => void): () => void;
   };
 }
