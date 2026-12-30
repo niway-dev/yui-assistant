@@ -64,9 +64,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   temporary JSON with `write-secrets-file.mjs` and run `wrangler deploy --secrets-file`.
   `wrangler.jsonc` has no `vars`, `[env.*]` or `.dev.vars`.
 - **Advisory PR review.** `.github/workflows/wachiman-review.yml` calls
-  `niway-dev/wachiman/.github/workflows/review.yml@v1` once when a PR opens ready or leaves draft,
+  `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v1` once when a PR opens ready or leaves draft,
   and on `/wachiman review` comments. It only posts comments — never a required check, approval or
   change request. Its focus file is `.github/agent-review.md`; per-push review is omitted for cost.
+  It is paid from the owner's Claude subscription (repository secret `CLAUDE_CODE_OAUTH_TOKEN`)
+  and reports each run's cost and tokens to the spend ledger shown in app.wachiman.dev.
 
 ## Decisions
 
@@ -100,6 +102,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   owner-only merging needs no blocking check, once per PR bounds cost, and a focus file keeps the
   reusable workflow generic. _Rejected:_ a required review, inline `claude -p` scripts, or
   per-push review. _Reopen when:_ per-push review is wanted/budgeted or another engine is adopted.
+- **The review runs on the owner's subscription token and records to the hosted spend ledger.**
+  _Why:_ the API key stopped working unnoticed behind a green check, and the ledger shows cost and
+  tokens per run without receiving code, findings or credentials. _Rejected:_ a new Console API key
+  billed per token, or `review.yml`, which cannot get the OIDC token the ledger needs. _Reopen
+  when:_ reviews exhaust the plan's limits for interactive work.
 
 ## Gotchas
 
