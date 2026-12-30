@@ -1653,10 +1653,11 @@ describe("TranscriptionService live captions", () => {
     h.s.submit(final(h.run, "mic", 0));
     h.c.resolveNext("done");
     await settle();
-    await shown(h, "next one", { sequence: 1 });
+    await shown(h, "next one", { sequence: 2 });
 
-    h.s.submit(final(h.run, "system", 0));
-    h.c.resolveNext("them");
+    // Same channel, an earlier segment than the one on screen.
+    h.s.submit(final(h.run, "mic", 1));
+    h.c.resolveNext("older");
     await settle();
 
     expect(removals()).toEqual([]);

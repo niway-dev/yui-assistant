@@ -1477,6 +1477,10 @@ export function installFakeApi(
         return () => powerEventListeners.delete(listener);
       },
       submitPreview: async (preview) => {
+        // Main refuses previews with the setting off.
+        if (!state.settings.liveCaptions) {
+          return { accepted: false, reason: "live captions are off" };
+        }
         state.captionPreviews = [...state.captionPreviews, preview];
         return { accepted: true };
       },
