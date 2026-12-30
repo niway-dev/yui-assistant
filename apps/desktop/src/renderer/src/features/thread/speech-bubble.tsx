@@ -58,7 +58,9 @@ function SpeechBubbleImpl({ row, locale, onRenameSpeaker, speakerSuggestions }: 
   const distinctVoice =
     voice !== undefined &&
     voice.voiceId !== null &&
-    (voice.customName !== null || voice.speakerNumber !== null);
+    (voice.customName !== null || voice.speakerNumber !== null)
+      ? voice
+      : null;
   const voiceId = typeof row.voiceId === "string" ? row.voiceId : null;
 
   return (
@@ -73,14 +75,10 @@ function SpeechBubbleImpl({ row, locale, onRenameSpeaker, speakerSuggestions }: 
         author={row.speaker}
         at={row.startedAt}
         locale={locale}
-        colorIndex={
-          voice !== undefined &&
-          voice.voiceId !== null &&
-          (voice.customName !== null || voice.speakerNumber !== null)
-            ? voice.colorIndex
-            : undefined
+        colorIndex={distinctVoice ? distinctVoice.colorIndex : undefined}
+        channelPrefix={
+          distinctVoice && distinctVoice.speakerNumber !== null ? channelLabel : undefined
         }
-        channelPrefix={distinctVoice && voice.speakerNumber !== null ? channelLabel : undefined}
         onLabelClick={
           voiceId !== null && onRenameSpeaker !== undefined
             ? () => setRenameOpen((open) => !open)

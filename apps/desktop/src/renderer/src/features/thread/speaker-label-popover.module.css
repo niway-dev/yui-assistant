@@ -91,3 +91,9 @@
 .reset {
   margin-right: auto;
 }
+
+.error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--destructive);
+}
