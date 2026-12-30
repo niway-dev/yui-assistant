@@ -1,7 +1,6 @@
 # Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
 # release-please counts commits by directory, so a line here carries that change into the
 # next release. Safe to truncate to the last ~20 lines. See ADR 0078.
-4cc84e1b 2026-10-24T23:52:08.157Z packages/i18n
 45b0b879 2026-10-24T23:52:08.157Z root
 f22397af 2026-10-24T23:52:08.157Z packages/i18n
 9a552f50 2026-10-24T23:52:08.157Z packages/i18n
@@ -21,3 +20,4 @@ d9b87cf8 2026-10-30T00:16:17.255Z packages/i18n
 7ab0621f 2026-10-30T00:17:25.059Z packages/i18n
 ab96d32f 2026-11-05T17:14:52.742Z packages/i18n
 240dfd86 2026-11-05T22:41:52.149Z packages/i18n
+047644b2 2026-12-30T18:37:50.526Z packages/i18n
