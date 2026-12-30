@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   microphoneDeviceId: null,
   saveCallAudio: false,
+  liveCaptions: false,
   callAudioConsentAcknowledged: false,
   callAudioRetentionDays: 30,
   // A settled person: the call-audio question was already put to them and the

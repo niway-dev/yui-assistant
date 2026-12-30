@@ -50,6 +50,7 @@ export const TEST_SETTINGS: AppSettings = {
   },
   microphoneDeviceId: null,
   saveCallAudio: false,
+  liveCaptions: false,
   callAudioConsentAcknowledged: false,
   callAudioRetentionDays: 30,
   callAudioPromptSeen: true,

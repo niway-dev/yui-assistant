@@ -34,6 +34,7 @@ export const SETTINGS_PATCH_FIELDS = [
   "answers",
   "microphoneDeviceId",
   "saveCallAudio",
+  "liveCaptions",
   "callAudioConsentAcknowledged",
   "callAudioRetentionDays",
   "callAudioPromptSeen",
@@ -80,6 +81,7 @@ const FIELD_VALIDATORS: { [K in SettingsPatchField]: (value: unknown) => value i
     microphoneDeviceId: (value): value is AppSettings["microphoneDeviceId"] =>
       value === null || (typeof value === "string" && !isAliasDeviceId(value)),
     saveCallAudio: (value): value is AppSettings["saveCallAudio"] => typeof value === "boolean",
+    liveCaptions: (value): value is AppSettings["liveCaptions"] => typeof value === "boolean",
     callAudioConsentAcknowledged: (value): value is AppSettings["callAudioConsentAcknowledged"] =>
       typeof value === "boolean",
     callAudioRetentionDays: (value): value is AppSettings["callAudioRetentionDays"] =>

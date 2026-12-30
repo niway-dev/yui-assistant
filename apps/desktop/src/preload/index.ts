@@ -28,6 +28,8 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type CaptionPreview,
+  type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
   type LogFields,
@@ -245,6 +247,13 @@ const api: DesktopApi = {
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
     retry: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionRetry),
+    submitPreview: (preview: CaptionPreview) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionSubmitPreview, preview),
+    onLiveCaption: (listener: (update: LiveCaptionUpdate) => void) => {
+      const handler = (_event: unknown, update: LiveCaptionUpdate): void => listener(update);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionLiveCaption, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionLiveCaption, handler);
+    },
     onPowerEvent: (listener: (event: PowerEvent) => void) => {
       const handler = (_event: unknown, power: PowerEvent): void => listener(power);
       ipcRenderer.on(IPC_CHANNELS.transcriptionPowerEvent, handler);

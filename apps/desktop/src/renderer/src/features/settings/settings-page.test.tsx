@@ -68,6 +68,7 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     answers: answersFor("gemini"),
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: false,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: true,

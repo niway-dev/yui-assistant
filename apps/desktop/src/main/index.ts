@@ -302,7 +302,11 @@ async function bootstrap(): Promise<void> {
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, {
-    onChanged: () => tray?.refresh(),
+    onChanged: () => {
+      tray?.refresh();
+      // Declared further down, like `router`: only runs after a change.
+      transcriptionService.applyLiveCaptionsSetting();
+    },
   });
 
   // docs/execution-plan.md Phase 4: permissions and capture. Neither needs a
@@ -692,6 +696,8 @@ async function bootstrap(): Promise<void> {
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
+    getLiveCaptions: () => settings.get().liveCaptions,
+    onCaption: (update) => transcriptionIpc.broadcastCaption(update),
   });
   // Sleep and wake reach the capture owner, which closes open audio before
   // the lid shuts and rebuilds its inputs after (spec 2026-10-13 §4.3).
