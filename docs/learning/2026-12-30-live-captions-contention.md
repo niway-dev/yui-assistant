@@ -59,7 +59,7 @@ Building `.stt-bench/pool` is in `tools/stt-bench/README.md`.
 ## Results
 
 Times in milliseconds, three runs pooled. **Wait** is from segment close to
-text. No final ever queued behind another (longest queue wait under 1 ms), so
+text. No final ever queued behind another (longest queue wait under 1 ms, `waitMs - decodeMs` in the `--out` file), so
 final decode time equals the wait.
 
 | Schedule | `--num-threads` | Previews | Finals | Wait p50 | Wait p95 | Wait max | p95 per run     |

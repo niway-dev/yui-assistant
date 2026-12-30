@@ -70,6 +70,21 @@ const gapMs = Number(flag("--gap-ms", "900"));
 const offsetMs = Number(flag("--offset-ms", "1700"));
 const outPath = flag("--out", "");
 
+// A typo must not run one thing and report it under another name.
+const invalid = [
+  ["--schedule", ["both", "overlap", "turns"].includes(scheduleFlag)],
+  ["--previews", ["both", "off", "on"].includes(previewsFlag)],
+  ["--runs", Number.isInteger(runs) && runs > 0],
+  [
+    "a numeric flag",
+    [intervalMs, restMultiplier, minOpenMs, timeoutMs, gapMs, offsetMs].every(Number.isFinite),
+  ],
+].filter(([, ok]) => !ok);
+if (invalid.length > 0) {
+  console.error(`invalid ${invalid.map(([name]) => name).join(", ")}`);
+  process.exit(2);
+}
+
 const frameMs = DEFAULT_VAD_CONFIG.frameDurationMs;
 
 interface Job {
@@ -329,7 +344,10 @@ async function play(timeline: TimelineEvent[], schedule: Schedule, mode: Mode, r
         record.previews.timedOut += 1;
       } else record.previews.failed += 1;
       consecutiveFailures += 1;
-      if (consecutiveFailures >= 2) record.previews.disabled = true;
+      if (consecutiveFailures >= 2) {
+        record.previews.disabled = true;
+        for (const channel of CHANNELS) delete slots[channel];
+      }
     }
     const decodeMs = performance.now() - startedAt;
     record.previews.decodeMs.push(decodeMs);
@@ -352,7 +370,7 @@ async function play(timeline: TimelineEvent[], schedule: Schedule, mode: Mode, r
       }
       queue.push({ ...job, submittedAt: performance.now() });
       void pumpFinals();
-    } else {
+    } else if (!record.previews.disabled) {
       record.previews.sent += 1;
       if (slots[job.channel]) record.previews.replaced += 1;
       slots[job.channel] = job;
@@ -441,6 +459,10 @@ for (let i = 0; i + 1 < warmup.length; i += 2) {
   );
 }
 
+/** Per-final timings without the text: numbers are all a later reading needs. */
+const withoutText = (all: RunRecord[]) =>
+  all.map((r) => ({ ...r, finals: r.finals.map(({ text: _text, ...numbers }) => numbers) }));
+
 const records: RunRecord[] = [];
 for (let run = 1; run <= runs; run += 1) {
   for (const schedule of schedules) {
@@ -448,6 +470,8 @@ for (let run = 1; run <= runs; run += 1) {
     for (const mode of run % 2 === 1 ? modes : [...modes].reverse()) {
       const record = await play(timelines.get(schedule)!, schedule, mode, run);
       records.push(record);
+      // A final that fails ends the process: keep what the earlier runs measured.
+      if (outPath) writeFileSync(`${outPath}.partial`, `${JSON.stringify(withoutText(records))}\n`);
       console.error(
         `run ${run} ${schedule} previews=${mode}: ${record.finals.length} finals, ` +
           `wait p95 ${ms(
@@ -544,9 +568,5 @@ const report = {
 console.log(JSON.stringify(report, null, 2));
 if (outPath) {
   // Per-final timings without the text: numbers are all a later reading needs.
-  const stripped = records.map((r) => ({
-    ...r,
-    finals: r.finals.map(({ text: _text, ...numbers }) => numbers),
-  }));
-  writeFileSync(outPath, `${JSON.stringify({ ...report, records: stripped })}\n`);
+  writeFileSync(outPath, `${JSON.stringify({ ...report, records: withoutText(records) })}\n`);
 }
