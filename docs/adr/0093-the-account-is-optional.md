@@ -56,3 +56,9 @@ first. At this point it is **policy only, not wired**: the pure policy and ledge
 no screen, IPC, API or answer path calls them, so the app still counts and limits nothing. The
 optional sign-in in Settings › Account (2) stands. The no-gate decision (1) stands for launching and
 screens; once the desktop is wired, asking Yui after the 3 local sessions will need an account.
+
+Later on 2026-12-30, step 03 wired the desktop main process: after the 3 local sessions, asking
+Yui while signed out is refused with `sign-in-required` (Ask/Explain, live Recap and manual
+History actions), while automatic digests and recaps are never checked and launching, Settings,
+History, export and continuing a call stay reachable. Still absent: any screen showing counts,
+the gate or the notice (step 04), and the server claim endpoint (step 02).
