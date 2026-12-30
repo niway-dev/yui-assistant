@@ -381,6 +381,112 @@ describe("Call replay speaker labels and controls", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Could not re-detect speakers");
   });
 
+  it("offers + New speaker on a legacy call as channel:2 and still lists the channel default", async () => {
+    const user = userEvent.setup();
+    const state = install({ manifest: null });
+    renderPage();
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+    const row = within(panel).getByText("Shall we pick up the renewal").closest("li")!;
+
+    await user.click(within(row).getByRole("button", { name: "Change speaker" }));
+    const dialog = screen.getByRole("dialog", { name: "Change speaker" });
+    expect(within(dialog).getByRole("button", { name: "Them" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "+ New speaker" }));
+
+    await waitFor(() =>
+      expect(state.sessionSpeakerPatches.at(-1)).toEqual({
+        sessionId: "s1",
+        op: "override",
+        key: `${T0 + 1_000}:them`,
+        voiceId: "them:2",
+      }),
+    );
+  });
+
+  it("picks the next voice above every source, including a merged-away voice", async () => {
+    const user = userEvent.setup();
+    const state = install({
+      manifest: null,
+      speakers: {
+        s1: speakers({
+          labels: { "them:1": { name: "Ana" } },
+          merges: { "them:2": "them:1" },
+        }),
+      },
+    });
+    renderPage(MULTI_EVENTS);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+    const row = within(panel).getByText("Shall we pick up the renewal").closest("li")!;
+
+    await user.click(within(row).getByRole("button", { name: "Change speaker" }));
+    const dialog = screen.getByRole("dialog", { name: "Change speaker" });
+    await user.click(within(dialog).getByRole("button", { name: "+ New speaker" }));
+
+    await waitFor(() =>
+      expect(state.sessionSpeakerPatches.at(-1)).toEqual({
+        sessionId: "s1",
+        op: "override",
+        key: `${T0 + 1_000}:them`,
+        voiceId: "them:3",
+      }),
+    );
+  });
+
+  it("keeps a channel pill for an unattributed channel in multi-voice mode", async () => {
+    const user = userEvent.setup();
+    install({ manifest: null, speakers: { s1: ANA_SPEAKERS } });
+    renderPage([
+      voiced(1_000, "them", "Shall we pick up the renewal", "them:1"),
+      voiced(5_000, "them", "I can share the seat count", "them:2"),
+      speech(10_000, "me", "Yes I pulled the pricing sheet"),
+      voiced(15_000, "them", "What happens at sixty seats", "them:1"),
+    ]);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+
+    expect(within(panel).getByRole("button", { name: /^All speakers/ })).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /^Me/ }));
+    expect(within(panel).getByText("Yes I pulled the pricing sheet")).toBeInTheDocument();
+    expect(within(panel).queryByText("Shall we pick up the renewal")).not.toBeInTheDocument();
+  });
+
+  it("resets a Me/Them filter to All speakers when multi-voice mode turns on", async () => {
+    const user = userEvent.setup();
+    const merged = speakers({
+      labels: { "them:1": { name: "Ana" } },
+      merges: { "them:2": "them:1" },
+    });
+    const state = install({ manifest: null, speakers: { s1: merged } });
+    renderPage(MULTI_EVENTS);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+
+    await user.click(within(panel).getByRole("button", { name: /^Them/ }));
+    expect(within(panel).queryByText("Yes I pulled the pricing sheet")).not.toBeInTheDocument();
+
+    act(() => {
+      state.sessionSpeakers.s1 = ANA_SPEAKERS;
+      state.emitSessionSpeakersChanged("s1");
+    });
+    await waitFor(() =>
+      expect(within(panel).getByRole("button", { name: /^All speakers/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    expect(within(panel).getByText("Yes I pulled the pricing sheet")).toBeInTheDocument();
+  });
+
+  it("closes an open speaker popover when the transcript list scrolls", async () => {
+    const user = userEvent.setup();
+    install({ manifest: null, speakers: { s1: ANA_SPEAKERS } });
+    renderPage(MULTI_EVENTS);
+    const panel = await screen.findByRole("complementary", { name: "Call transcript" });
+    await user.click(within(panel).getAllByRole("button", { name: "Name this speaker: Ana" })[0]!);
+    expect(screen.getByRole("dialog", { name: "Name this speaker" })).toBeInTheDocument();
+
+    fireEvent.scroll(screen.getByTestId("replay-transcript-scroller"));
+    expect(screen.queryByRole("dialog", { name: "Name this speaker" })).not.toBeInTheDocument();
+  });
+
   it("shows the refining badge and announces complete when refinement finishes", async () => {
     const state = install({
       manifest: null,

@@ -438,7 +438,7 @@ export function toVtt(segments: readonly ReplaySegment[], labels?: SpeakerLabels
   const cues = segments.map(
     (segment) =>
       `${cueTime(segment.startMs, ".")} --> ${cueTime(segment.endMs, ".")}\n` +
-      `<v ${exportLabel(segment, labels)}>${escapeVtt(oneLine(displayText(segment)))}\n`,
+      `<v ${escapeVtt(exportLabel(segment, labels))}>${escapeVtt(oneLine(displayText(segment)))}\n`,
   );
   return ["WEBVTT\n", ...cues].join("\n");
 }

@@ -326,6 +326,11 @@ describe("transcript export", () => {
     expect(toSrt(named)).toContain("Ana: Ready");
     expect(toVtt(named)).toContain("<v Speaker 2>On it");
   });
+
+  it("escapes <, > and & in WebVTT speaker names so voice tags stay valid", () => {
+    const named = [{ ...seg(0, 1_000, "them"), speakerLabel: "A > B & <C>", text: "hello" }];
+    expect(toVtt(named)).toContain("<v A &gt; B &amp; &lt;C&gt;>hello");
+  });
 });
 
 describe("formatting", () => {
