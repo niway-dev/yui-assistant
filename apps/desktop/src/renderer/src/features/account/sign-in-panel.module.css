@@ -1,5 +1,5 @@
 /*
- * The welcome screen's sign-in panel. Theme tokens only; status colours are the
+ * The sign-in panel in Settings › Account. Theme tokens only; status colours are the
  * light hues that read on the dark ground.
  */
 .panel {
@@ -40,16 +40,10 @@
   gap: 0.5rem;
 }
 
-.actions > button {
-  flex: 1 1 auto;
-  justify-content: center;
-}
-
 .links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0.5rem;
 }
 

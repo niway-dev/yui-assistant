@@ -270,3 +270,9 @@ broke this ADR's rule that a false hidden is the answer that can hurt.
 indicator says Visible. macOS is unaffected. The decision text above is unchanged. The shadow
 amendment's `setHasShadow(false)` has no Windows counterpart here; its effect on Windows is not
 verified. Not verified on Windows.
+
+## Amendment (2026-12-30, the first run is the wizard alone)
+
+The welcome and sign-in screen is gone ([ADR-0093](0093-the-account-is-optional.md)), so the first
+run that lifts hiding is the setup wizard only, with or without an account, and there is no
+returning sign-in screen any more. The rest of the 2026-11-05 amendment stands.

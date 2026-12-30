@@ -77,15 +77,13 @@ downloading. There is no switch to turn updates off.
 
 `features/account/account-settings.tsx`. **Real** since ADR-0059
 (`docs/adr/0051-desktop-account-via-browser-sign-in.md`): the email, name and plan come from
-askyui.app, and there is no "Simulated" badge and no "Demo outcomes" row any more. Sign-in itself is on
-the [welcome and sign-in screen](/desktop/flow/onboarding/#welcome-and-sign-in), including the
-paste-code path that development builds rely on (the app registers `yui://` only when packaged).
+askyui.app. This is the only place to sign in, and signing in is optional (ADR-0093): every mode
+works without an account.
 
-- **Signed out:** there is no signed-out state here. Every mode needs an account (ADR-0054), so a
-  signed-out account shows the [welcome and sign-in
-  screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
-  and this section draws nothing until the person is signed in again. The waiting and failure views
-  live on that screen.
+- **Signed out:** one bordered card with the sign-in panel (`features/account/sign-in-panel.tsx`; its
+  states are [below](#the-sign-in-panel)). A footnote says "Signing in is optional: Yui works without
+  an account. In Local and Own key modes, your calls, transcripts and screenshots never reach Yui’s
+  servers."
 - **Signed in:** one bordered card with the initials avatar, name and email, and the plan as a neutral
   pill on the right, from the plan chosen on askyui.app ("No plan yet", "License", "Cloud trial",
   "Cloud", and "… · canceled"). Under a hairline, **"Cloud trial: not
@@ -100,7 +98,7 @@ paste-code path that development builds rely on (the app registers `yui://` only
   devices and account deletion live on askyui.app/account. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
 - **"Sign out"** (a quiet button, last in the button row) asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
   stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
-  stays) and deletes the local session.
+  stays) and deletes the local session. The page stays open and shows the sign-in panel again.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
@@ -109,6 +107,73 @@ The session token is kept in `userData/account-<host>.enc`, one file per web ori
 `safeStorage` (the macOS Keychain),
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
+
+#### The sign-in panel
+
+`SignInPanel` draws the snapshot from `useAccount()` and forwards presses to `window.api.account.*`.
+Sign-in itself happens in the browser on askyui.app; the panel never shows a password or card field.
+
+| `AccountState`                   | What the panel shows                                                                                                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out`, no failure         | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card." Nothing to paste yet: a pasted code needs the browser step first                                                               |
+| `waiting-browser`                | Spinner, "Waiting for your browser…", "Finish on askyui.app. This window picks it up by itself. If it doesn’t, paste the code the page shows.", a countdown to `expiresAt` (`m:ss`, 3 minutes), "Open browser again" (`startSignIn`), "Paste a code instead", "Cancel" (`cancelSignIn`) |
+| `waiting-browser`, pasting       | "Paste a code instead" reveals "Paste the code from the browser page.", a text field (label "Code from the browser page") and "Sign in" (disabled while the field is blank; Enter submits). The value goes to main as typed (`useCode(code)`); the renderer never decodes it            |
+| `signed-out`, `no-response`      | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`). Shown when the 3 minutes pass with no link and no code                                                                                            |
+| `signed-out`, `offline`          | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again". Shown when the code could not be exchanged because the network request failed                                                                                                          |
+| `signed-out`, `invalid-code`     | "That code didn’t work.", "It may have expired or been used already. Start again — each code works once.", "Try again". Shown when a pasted value is not a code at all (no request is made), or the server refuses it (a 4xx: expired after 300 s, or already used)                     |
+| `signed-out`, `not-started-here` | "This sign-in wasn’t started from this app.", "Start again from here, then use the new code.", "Try again". Shown when this run of the app holds no PKCE verifier for the code's state: a stale link, a code from before a restart, or one made for another app                         |
+| `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
+| `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
+
+None of these failures is shown for a code that arrives while the app is signed in: it changes
+nothing on screen and keeps the session, and is only logged as `account.sign-in.failed`. What
+counts is the state when the code arrives, so a sign-out made while that code was being exchanged
+shows no failure either. The common case is the same code arriving twice — the browser page shows
+"Open Yui" 4 s after it redirected, even when the app already opened, and the second exchange is
+refused because the code was used.
+
+A press that cannot be sent shows "That didn’t go through. Try again." The design's
+"Copy link" is not built, and neither is the device-code sign-in: it was deferred to the playbook
+(ADR-0059), so the panel has no "Use a code instead" link and no code of its own to show.
+
+**How the sign-in works** (ADR-0059; `main/account/yui-account-adapter.ts`):
+
+1. "Continue in your browser" makes a PKCE verifier and a state in main and opens
+   `<web origin>/auth/desktop?client_id=yui-desktop&state=…&code_challenge=…` in the default browser.
+   The web origin is `MAIN_VITE_WEB_URL` (inlined at build time), else `http://localhost:3001` in
+   development. A packaged build has no default: made without it, "Continue in your browser"
+   reports "This build doesn’t know where to sign in", and the release workflow refuses to build
+   without it (`apps/desktop/.env.example`).
+2. On that page the person signs in (Google, Apple or an emailed link) or picks "Continue as …", then
+   the page opens `yui://auth/callback#token=<value>` and also shows the same `<value>`.
+3. A packaged Yui receives the link (macOS `open-url`; the single-instance `second-instance` argument
+   on Windows and Linux) and exchanges it. **A development build does not register the scheme**:
+   the app calls `setAsDefaultProtocolClient("yui")` only when packaged. macOS may still deliver a
+   link through its own registration, to the development app or to another packaged Yui on the same
+   Mac, so in development the person pastes the page's value into "Paste a code instead".
+4. The exchange creates this Mac's own session. The server answers with the session token both in the
+   body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
+   server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any
+   failed exchange the person starts again from the app. Signing in over an existing session also signs
+   the old one out on the server. Main keeps the token in one file per web origin,
+   `userData/account-<host>.enc` (`account-askyui.app.enc`, `account-localhost-3001.enc`), encrypted
+   with `safeStorage` (the macOS Keychain). The blob records its origin, so a development run and the
+   installed app never load or send each other's token. Main calls `/api/auth/get-session` and
+   `/api/v1/account` with `Authorization: Bearer`. The renderer only ever receives the snapshot
+   (email, name, plan). The token never crosses the bridge.
+5. Only `yui://auth/callback` is handled; `yui://billing/refresh` is reserved and ignored.
+
+**Refreshing.** Main re-reads the session and plan on launch and whenever the main window gains focus,
+at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
+out for losing their connection. Only the server saying the session is gone (401, or an empty session)
+signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
+Signing out in Settings ends only this Mac's session on the server (the browser's stays) and
+clears that origin's file.
+
+Every launch deletes the old `userData/account.json` the simulated adapter wrote, so a demo account can
+never appear, and the `userData/account.enc` every build shared before per-origin files, whose origin is
+unknown: after updating, the person signs in once more. **Not verified live:** the macOS routing of `yui://` to a packaged
+build, the Keychain prompt behaviour of a signed build, and any run against a deployed askyui.app.
 
 ### Answers — "Which AI writes Yui's answers."
 
@@ -360,16 +425,16 @@ not verified live in a share.
 surface, in both states, and always reads main's status, never the value just
 requested:
 
-| Surface                        | Hidden (default)                                                                                              | Visible                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Main window, app               | Chip at the right end of the top bar: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
-| Main window, welcome and setup | The same chip, top-left in the title-bar strip beside the traffic lights (no top bar there)                   | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
-| Rail, expanded                 | "Hidden" chip in the controls row; ghost glass                                                                | The "Visible in screen share" strip instead of the chip; solid material |
-| Rail, slim                     | Ghost tile over "Hidden" at the top; ghost glass                                                              | Violet tile with an eye over "Visible"; solid material                  |
-| Panel                          | "Hidden" chip in the header; ghost glass                                                                      | The one-line strip instead of the chip; solid material                  |
-| Rail menu popover              | Footer line "Hidden from screen share"; ghost glass                                                           | Footer line "Visible in screen share" in violet text; solid material    |
-| Home footer                    | Fact "Hidden from screen share"                                                                               | Fact "Visible in screen share" in violet                                |
-| Settings › General             | Switch off, "Hidden · ghost" tile selected                                                                    | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
+| Surface            | Hidden (default)                                                                                              | Visible                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Main window, app   | Chip at the right end of the top bar: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Main window, setup | The same chip, top-left in the title-bar strip beside the traffic lights (no top bar there)                   | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Rail, expanded     | "Hidden" chip in the controls row; ghost glass                                                                | The "Visible in screen share" strip instead of the chip; solid material |
+| Rail, slim         | Ghost tile over "Hidden" at the top; ghost glass                                                              | Violet tile with an eye over "Visible"; solid material                  |
+| Panel              | "Hidden" chip in the header; ghost glass                                                                      | The one-line strip instead of the chip; solid material                  |
+| Rail menu popover  | Footer line "Hidden from screen share"; ghost glass                                                           | Footer line "Visible in screen share" in violet text; solid material    |
+| Home footer        | Fact "Hidden from screen share"                                                                               | Fact "Visible in screen share" in violet                                |
+| Settings › General | Switch off, "Hidden · ghost" tile selected                                                                    | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
 
 Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the

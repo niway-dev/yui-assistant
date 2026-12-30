@@ -8,8 +8,8 @@ import styles from "./share-visibility-indicator.module.css";
  *
  * - `bar` — the right end of the base app's top bar, with the full label (the
  *   Home v2 design's top-bar share chip).
- * - `corner` — the welcome and setup screens, which have no top bar: the same
- *   chip, absolutely placed in the title-bar strip beside the traffic lights.
+ * - `corner` — a full-window screen with no top bar: the same chip,
+ *   absolutely placed in the title-bar strip beside the traffic lights.
  * - `cornerCompact` — `corner` with the one-word label, for the setup wizard,
  *   whose 15rem stage rail leaves the full label too little room beside the
  *   traffic lights.

@@ -32,12 +32,12 @@ learn which surface they are from a `?surface=` query on their own URL
 (`apps/desktop/src/shared/types/surface.ts`, `resolveSurface`;
 `apps/desktop/src/renderer/src/app/app.tsx`, `App`).
 
-| Surface                   | Window                                                                                                                                                       | What it holds                                                                                                 | When it is on screen                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `main` — the **base app** | An ordinary resizable window, min 1100×720 (`windows/main-window.ts`); fixed 960×680 and non-resizable while the welcome screen or the setup wizard is shown | Sidebar with Home, Profiles, Scripts, History, Settings; the setup wizard replaces it as a full-window screen | Whenever no session is running; brought forward during a session on request |
-| `widget` — the **rail**   | A frameless always-on-top strip flush to a display edge, 60 px (slim) or 280 px (expanded) wide (`overlay/overlay-window.ts`, `windows/rail-controller.ts`)  | Status, timer, meters, Pause, Ask, Capture, Checklist, Script, panel toggle, End session                      | For the whole session, plus a 3 s "Session ended" card                      |
-| `panel`                   | A frameless always-on-top window, 580×620 by default, docked beside the rail until moved by hand (`windows/panel-window.ts`)                                 | Five tabs — Ask Yui, Thread, Checklist, Script, Recaps — and the Ask composer                                 | Shown at session start; toggled while the session runs                      |
-| `popover`                 | A small always-on-top menu window created on first use (`windows/rail-popover-window.ts`)                                                                    | The rail's microphone menu or screenshot-display menu                                                         | While one of those menus is open                                            |
+| Surface                   | Window                                                                                                                                                      | What it holds                                                                                                 | When it is on screen                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `main` — the **base app** | An ordinary resizable window, min 1100×720 (`windows/main-window.ts`); fixed 960×680 and non-resizable while the setup wizard is shown                      | Sidebar with Home, Profiles, Scripts, History, Settings; the setup wizard replaces it as a full-window screen | Whenever no session is running; brought forward during a session on request |
+| `widget` — the **rail**   | A frameless always-on-top strip flush to a display edge, 60 px (slim) or 280 px (expanded) wide (`overlay/overlay-window.ts`, `windows/rail-controller.ts`) | Status, timer, meters, Pause, Ask, Capture, Checklist, Script, panel toggle, End session                      | For the whole session, plus a 3 s "Session ended" card                      |
+| `panel`                   | A frameless always-on-top window, 580×620 by default, docked beside the rail until moved by hand (`windows/panel-window.ts`)                                | Five tabs — Ask Yui, Thread, Checklist, Script, Recaps — and the Ask composer                                 | Shown at session start; toggled while the session runs                      |
+| `popover`                 | A small always-on-top menu window created on first use (`windows/rail-popover-window.ts`)                                                                   | The rail's microphone menu or screenshot-display menu                                                         | While one of those menus is open                                            |
 
 Which surface is visible follows the session lifecycle and nothing else
 (`apps/desktop/src/main/windows/window-router.ts`, `createWindowRouter`):
@@ -66,13 +66,10 @@ edge; the material, the chip and the strip say which state is on.
 
 ```mermaid
 flowchart TD
-  launch([First launch]) --> welcome["Welcome and sign-in<br/>every mode needs an account"]
-  welcome -->|"Signed in"| wizard["Setup wizard<br/>Answers · Get ready · First conversation"]
+  launch([First launch]) --> wizard["Setup wizard<br/>Answers · Get ready · First conversation"]
   wizard -->|"Practice call: Skip, go to Home / Go to Home"| home
   wizard -->|"Set up later"| home
-  launch2([Later launch]) -->|"Signed in"| home
-  launch2 -->|"Signed out"| welcome
-  welcome -->|"Signed in, setup done"| home
+  launch2([Later launch]) --> home
   home["Home<br/>pick a profile or Quick call,<br/>review capture and answer settings"]
   home -->|"Profiles / New profile"| profiles["Profiles<br/>name, instructions, checklist, notes"]
   profiles --> home
@@ -158,7 +155,7 @@ Invariants a port must keep:
 
 ## Reading guide
 
-1. [Onboarding](/desktop/flow/onboarding/) — the welcome and sign-in screen, the
+1. [Onboarding](/desktop/flow/onboarding/) — the
    three-stage setup wizard and its practice call, what is simulated, what it saves and what it only reads.
 2. [Home and the base app](/desktop/flow/home/) — the sidebar shell, the
    profile picker, per-session settings, the Start gate, the tray.

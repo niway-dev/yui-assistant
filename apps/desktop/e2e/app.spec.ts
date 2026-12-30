@@ -50,11 +50,11 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
     await page.waitForLoadState("domcontentloaded");
 
     // The window exists and is really this app's renderer, not a blank page.
-    // A fresh profile has no account, and the app signs in first (PR #196), so
-    // the first screen is the welcome screen, not the sidebar shell. Found by
+    // A fresh profile has no account and needs none (ADR-0093): the first
+    // screen is the setup wizard, not the sidebar shell. Found by
     // its test id, not its copy: the heading and label are product text free
     // to change, and this suite runs in whatever locale the runner has.
-    await expect(page.getByTestId("welcome-screen")).toBeVisible();
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
 
     // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
     // reach Node. `contextIsolation: true` + `nodeIntegration: false`
