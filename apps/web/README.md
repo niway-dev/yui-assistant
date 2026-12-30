@@ -1,6 +1,6 @@
 # web
 
-The web product's home, served at `askyui.app` ([ADR-0055](../../docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)):
+The web product's home, served at `askyui.app` ([accounts and web](../../docs/features/accounts-billing-and-web.md)):
 Yui's public landing site (prerendered) and the signed-in account dashboard (`/dashboard/*`,
 client-rendered), backed by `apps/api`, plus the template's auth/todos example.
 TanStack Start on Cloudflare Workers (DDD + Hexagonal Client-Server Hono pattern — see the repo's

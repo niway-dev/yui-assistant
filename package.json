@@ -40,7 +40,6 @@
   "scripts": {
     "prepare": "lefthook install --reset-hooks-path",
     "env:pull": "bun scripts/env-pull.ts",
-    "adr:list": "bun scripts/adr-list.ts",
     "docs:answering": "bun scripts/answering-registry-doc.ts",
     "lint": "oxlint --deny-warnings && bun scripts/check-no-native-title.ts && bun scripts/check-no-cursor-important.ts",
     "format": "oxfmt --write .",

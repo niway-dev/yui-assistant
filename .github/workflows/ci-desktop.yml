@@ -12,7 +12,7 @@ name: Desktop CI
 #
 # Was LADDER RUNG 3 — `push: main` and `desktop-v*` tags, not every PR push
 # (2026-09-24, cost decision; numbers in docs/backlog/ci-minutes-audit.md, the
-# decision in docs/adr/0020, the rules in general-knowledge
+# decision in docs/features/release-and-deploy.md, the rules in general-knowledge
 # monorepos/ci-runner-cost.md). Before this change a desktop PR push cost
 # ~20 quota units: PR Validation 4 + this workflow's Linux job 3 + a macOS E2E
 # job 13.1 (0.82 min at 10.3x). What replaced the per-PR signal: lefthook

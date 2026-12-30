@@ -3,7 +3,8 @@
 The desktop overlay: a memory assistant for live conversations (meetings, interviews) that
 listens, watches and accumulates context quietly, and answers only when asked. See
 [`docs/execution-plan.md`](../../docs/execution-plan.md) for the full product plan and phase
-history, and [`docs/adr/`](../../docs/adr) for the decisions behind this app's shape.
+history, and [`docs/features/`](../../docs/features) and [`docs/architecture.md`](../../docs/architecture.md)
+for the decisions behind this app's shape.
 
 Built with [electron-vite](https://electron-vite.org) 5, Electron **44.1.1 exact** (ADR-0003),
 React 19 and CSS Modules, packaged by electron-builder 26.
@@ -17,7 +18,7 @@ This application was independently implemented after research into
 That research informed behaviour-level requirements including a protected Electron overlay,
 dual-channel audio labelling, an append-only session thread and explicit capture controls. No
 source code from those repositories is included in this application. See
-[`docs/adr/0002-clean-room-policy.md`](../../docs/adr/0002-clean-room-policy.md).
+[`docs/architecture.md`](../../docs/architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
 ## License
 
@@ -154,7 +155,8 @@ The language engine is started lazily for each request and stopped afterwards;
 Ask, Recap and digest share a queue. Reloading the model adds latency. Context is
 bounded to 8192 tokens on this developer setup; an oversized request reports an
 error. Local requests have a 90-second first-token budget and a 120-second total
-budget, including queueing and loading. See [ADR-0014](../../docs/adr/0014-request-owned-local-reasoning.md).
+budget, including queueing and loading. See
+[`docs/features/answering-and-reasoning.md`](../../docs/features/answering-and-reasoning.md).
 Gemini remains configurable in Settings for cloud/vision requests.
 
 `bun run --cwd apps/desktop test:e2e:local` verifies a real local Ask through the
@@ -176,8 +178,8 @@ which nothing in a real build can fake) — see `src/main/overlay/content-protec
 `bun run dev:capture-visible` runs the same dev server with that flag set, for the everyday case of
 just wanting to screenshot or screen-record the overlay itself (a demo, a bug report) without going
 through Settings' "Show overlay in screen captures" checkbox first — see
-`docs/adr/0008-debug-capture-visibility-toggle.md` for the runtime toggle this flag is a dev-only
-shortcut for.
+[`docs/features/desktop-overlay-and-windowing.md`](../../docs/features/desktop-overlay-and-windowing.md)
+for the runtime toggle this flag is a dev-only shortcut for.
 
 **Permissions in dev are your terminal's, not Electron's.** When `bun run dev` launches Electron
 from a terminal or IDE, macOS attributes every TCC request (Microphone, Screen Recording) to that
@@ -185,7 +187,7 @@ parent app — so "Electron" never appears in System Settings, and what the app'
 report is whatever cmux/Cursor/Terminal has been granted. Grant those two to your terminal to test
 capture in dev; the packaged app (`bun run package:dev` → `dist/mac-arm64/Yui.app`)
 has its own identity and icon in those lists. System audio deliberately stays under the Screen
-Recording permission (`docs/adr/0011-macos-system-audio-under-screen-recording.md`), so those two
+Recording permission ([`docs/features/audio-and-transcription.md`](../../docs/features/audio-and-transcription.md)), so those two
 grants are all capture needs. `bun run test:e2e:capture` proves it end to end on a machine where
 they are granted, and self-skips elsewhere. The reusable version of all this (TCC model, backend
 decision, probe method) is `general-knowledge/desktop/permissions-and-onboarding.md`.
