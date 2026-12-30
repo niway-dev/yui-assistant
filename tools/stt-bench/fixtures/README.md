@@ -33,6 +33,21 @@ overlap. A video whose captions are human-written also provides a reference
 transcript for free; auto-generated captions do not (they are another ASR's
 output, so they measure agreement, not accuracy).
 
+## 3. `contention-es.txt` / `contention-en.txt` — synthetic two-person speech
+
+Invented sentences, one utterance per line, read by macOS `say`. They feed
+`contention-probe.ts`, which needs many segments of mixed length rather than a
+reference transcript. No download, no real call.
+
+```sh
+mkdir -p .stt-bench
+for l in es:Paulina en:Samantha; do
+  sed 's/$/ [[slnc 1200]]/' tools/stt-bench/fixtures/contention-${l%:*}.txt |
+    say -v "${l#*:}" -f - -o .stt-bench/contention-${l%:*}.wav \
+      --file-format=WAVE --data-format=LEI16@16000
+done
+```
+
 ## Turning a recording into a runner fixture
 
 ```sh

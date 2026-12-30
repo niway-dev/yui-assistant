@@ -11,7 +11,7 @@
 # binaries and weights the app installed without writing into that directory.
 #
 # Usage:
-#   tools/stt-bench/engines.sh start parakeet [--port 18200] [--parakeet-model-dir NAME]
+#   tools/stt-bench/engines.sh start parakeet [--port 18200] [--parakeet-model-dir NAME] [--num-threads N]
 #   tools/stt-bench/engines.sh stop [parakeet|all]
 #
 # The run directory defaults to .stt-bench/ (git-ignored); override with
@@ -38,6 +38,7 @@ PARAKEET_MODEL_DIR="$USER_DATA/models/parakeet/$PARAKEET_MODEL_NAME"
 PARAKEET_MODEL_NAME_EFFECTIVE="$PARAKEET_MODEL_NAME"
 
 mkdir -p "$RUN_DIR"
+NUM_THREADS=""
 
 start_parakeet() {
   local port="$1"
@@ -52,6 +53,7 @@ start_parakeet() {
   # put the median segment at 278 ms and four at 84 ms on the same audio.
   DYLD_LIBRARY_PATH="$dir/lib" "$binary" \
     --port="$port" --num-work-threads="${STT_BENCH_THREADS:-4}" \
+    ${NUM_THREADS:+--num-threads="$NUM_THREADS"} \
     --tokens="$PARAKEET_MODEL_DIR/tokens.txt" \
     --encoder="$PARAKEET_MODEL_DIR/encoder.int8.onnx" \
     --decoder="$PARAKEET_MODEL_DIR/decoder.int8.onnx" \
@@ -92,9 +94,12 @@ case "$COMMAND" in
   start)
     ENGINE="${1:-}"; shift || true
     PORT=""
+    NUM_THREADS=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --port) PORT="$2"; shift 2 ;;
+        # ONNX Runtime threads per decode. The app does not set it (server default 2).
+        --num-threads) NUM_THREADS="$2"; shift 2 ;;
         # A checkpoint directory name under models/parakeet/, for comparing two
         # checkpoints in one session (ADR-0022's v2-against-v3 measurement).
         --parakeet-model-dir)
