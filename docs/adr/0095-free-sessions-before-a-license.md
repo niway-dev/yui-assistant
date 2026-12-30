@@ -12,7 +12,8 @@
   asking Yui needs an account. ADR-0093's reopening condition is met by this owner decision.
 - **Supersedes in part:** [ADR-0075](0075-software-license-and-five-useful-session-trial.md), its
   early-access rule (decision 8: early access spends no trial and shows no count) and its online
-  trial authorization (decision 9). Its one pool for Local and own keys (decision 2), no cut
+  trial authorization (decision 9), and narrows which requests count (decision 2: a summary requested
+  from History no longer spends a session). Its one pool for Local and own keys (decision 2), no cut
   mid-session (decision 5), and content staying readable and exportable after the limit (decision 10) stand.
 - **Relates to:** [ADR-0054](0054-an-account-for-every-mode.md) (its decision 1 was already
   superseded by ADR-0093), [ADR-0075](0075-software-license-and-five-useful-session-trial.md)
@@ -31,7 +32,9 @@ buy a license yet, so refusing after eight would have no exit.
 2. **The local 3 are spent first, signed in or not:** signing in early never loses sessions; the
    total is always 8.
 3. **A useful session is one that delivered an answer, an explanation or a live recap the person
-   asked for.** The same rule applies to Local and own keys.
+   asked for.** The same rule applies to Local and own keys. A summary requested from History is
+   refused once the sessions are spent, like any other request, but never spends one. This narrows
+   ADR-0075's decision 2, which counted requested summaries.
 4. **A counted session is never cut**, also after Continue (the promise already made in ADR-0075).
 5. **Sessions started before this version never count and are never refused.** The ledger records
    `introducedAt` when it is first created; earlier sessions are exempt.
