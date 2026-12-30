@@ -407,12 +407,15 @@ export class YuiAccountAdapter implements AccountService {
   async syncUploadBlob(
     docId: string,
     bytes: Uint8Array,
+    profileSlug?: string,
   ): Promise<{ kind: "ok"; storageId: string } | { kind: "rejected" } | { kind: "unavailable" }> {
     if (this.token === null) return { kind: "rejected" };
     if (this.options.webOrigin === null) return { kind: "unavailable" };
+    const query = new URLSearchParams({ docId });
+    if (profileSlug !== undefined) query.set("profileSlug", profileSlug);
     try {
       const response = await this.fetchFn(
-        `${this.options.webOrigin}/api/v1/sync/blob/upload?docId=${encodeURIComponent(docId)}`,
+        `${this.options.webOrigin}/api/v1/sync/blob/upload?${query.toString()}`,
         {
           method: "POST",
           headers: {

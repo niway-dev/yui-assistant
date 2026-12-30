@@ -39,6 +39,12 @@ import {
   writeSessionDigest,
 } from "@invisible-assistant/overlay-core/session-store";
 import {
+  mergeSessionBundles,
+  parseSessionBundle,
+  serializeSessionBundle,
+  type SessionSyncBundle,
+} from "@invisible-assistant/overlay-core/session-sync";
+import {
   type SyncExclusionState,
   type SyncKind,
   type SyncRemoteDocument,
@@ -257,7 +263,10 @@ interface Machine {
 
 let roots: string[] = [];
 
-async function machine(server: FakeSessionServer): Promise<Machine> {
+async function machine(
+  server: FakeSessionServer,
+  callbacks: { onSessionsChanged?: () => void; onMeetingsChanged?: () => void } = {},
+): Promise<Machine> {
   const root = await mkdtemp(join(tmpdir(), "yui-session-sync-"));
   roots.push(root);
   const profilesRoot = join(root, "profiles");
@@ -284,6 +293,8 @@ async function machine(server: FakeSessionServer): Promise<Machine> {
       rename: async () => undefined,
     },
     getActiveProfileSlug: () => activeProfile,
+    onSessionsChanged: callbacks.onSessionsChanged,
+    onMeetingsChanged: callbacks.onMeetingsChanged,
     now: () => nowValue,
     newId: () => `id-${++id}`,
   });
@@ -836,5 +847,164 @@ describe("Cloud Sync sessions and meetings (Slice 2)", () => {
     await macB.engine.syncNow();
     expect(server.docs.get(`session:${sessionId}`)?.contentHash).toBe(remoteBefore);
     expect(server.docs.has(`session:${sessionId}`)).toBe(true);
+  });
+
+  it("preserves local-only audio and screenshots across remote updates and recap auto-merges", async () => {
+    const server = new FakeSessionServer();
+    const macA = await machine(server);
+    const macB = await machine(server);
+    await createProfile(macA.profilesRoot, { name: "Interview" });
+    const sessionId = await seedClosedSession(macA, {
+      sessionId: "media-update",
+      digestText: "initial digest",
+      recaps: [{ version: 1, summary: "base recap" }],
+    });
+    await macA.engine.setEnabled(true);
+    await macB.engine.setEnabled(true);
+
+    const dirB = sessionDir(macB.sessionsRoot, sessionId);
+    await mkdir(join(dirB, "audio", "part-1"), { recursive: true });
+    await mkdir(join(dirB, "screenshots"), { recursive: true });
+    await writeFile(join(dirB, "audio", "part-1", "audio.mka"), "audio bytes");
+    await writeFile(join(dirB, "screenshots", "shot.png"), Buffer.from([4, 5, 6]));
+
+    // Remote-only update replaces the synced session files.
+    await writeSessionDigest(macA.sessionsRoot, sessionId, "updated digest");
+    await macA.engine.syncNow();
+    await macB.engine.syncNow();
+    expect(await readSessionDigest(macB.sessionsRoot, sessionId)).toBe("updated digest");
+    expect(await readFile(join(dirB, "audio", "part-1", "audio.mka"), "utf8")).toBe("audio bytes");
+    expect(await readFile(join(dirB, "screenshots", "shot.png"))).toEqual(Buffer.from([4, 5, 6]));
+
+    // Concurrent recaps auto-merge without touching local-only media.
+    await addRecap(macA, sessionId, 2, "A recap", 2_000);
+    await addRecap(macB, sessionId, 2, "B recap", 2_100);
+    await macA.engine.syncNow();
+    const merged = await macB.engine.syncNow();
+    expect(merged.conflicts).toEqual([]);
+    expect(await recapSummaries(macB, sessionId)).toEqual(["A recap", "B recap", "base recap"]);
+    expect((await readSessionMetadata(macB.sessionsRoot, sessionId))?.recap?.latestVersion).toBe(3);
+    expect(await readFile(join(dirB, "audio", "part-1", "audio.mka"), "utf8")).toBe("audio bytes");
+    expect(await readFile(join(dirB, "screenshots", "shot.png"))).toEqual(Buffer.from([4, 5, 6]));
+  });
+
+  it("normalizes renumbered recap versions during merge and advances latestVersion", () => {
+    const recap = (version: number, summary: string) =>
+      `${JSON.stringify({ version, body: { summary } }, null, 2)}\n`;
+    const bundle = (recaps: SessionSyncBundle["recaps"]) =>
+      serializeSessionBundle({
+        version: 1,
+        sessionId: "renumbered",
+        profileSlug: "interview",
+        metadata: {
+          sessionId: "renumbered",
+          profileSlug: "interview",
+          startedAt: 1,
+          endedAt: 2,
+          digest: { status: "complete", attempts: 1 },
+          recap: { latestVersion: 2, status: "complete", attempts: 1, completedAt: 5 },
+        },
+        digest: "digest",
+        checklist: null,
+        recaps,
+        eventsHash: "events-hash",
+      });
+    const localRaw = bundle([
+      { id: "mac-a:v1:aaa", content: recap(1, "base") },
+      { id: "mac-b:v2:bbb", content: recap(2, "A recap") },
+    ]);
+    const remoteRaw = bundle([
+      { id: "mac-a:v1:aaa", content: recap(1, "base") },
+      // Same recap id renumbered to v3 on disk: must not be a content conflict.
+      { id: "mac-b:v2:bbb", content: recap(3, "A recap") },
+      { id: "mac-c:v2:ccc", content: recap(2, "B recap") },
+    ]);
+
+    const merged = mergeSessionBundles(localRaw, remoteRaw);
+    expect(merged).not.toBeNull();
+    const parsed = parseSessionBundle(merged!.content);
+    expect(parsed?.recaps).toHaveLength(3);
+    expect(parsed?.metadata.recap?.latestVersion).toBe(3);
+    expect(mergeSessionBundles(merged!.content, remoteRaw)).not.toBeNull();
+    expect(mergeSessionBundles(localRaw, merged!.content)).not.toBeNull();
+  });
+
+  it("checks the local session hash before resolving a remote deletion and preserves local-only media", async () => {
+    const server = new FakeSessionServer();
+    const macA = await machine(server);
+    let sessionChanges = 0;
+    const macB = await machine(server, {
+      onSessionsChanged: () => {
+        sessionChanges += 1;
+      },
+    });
+    await createProfile(macA.profilesRoot, { name: "Interview" });
+    const sessionId = await seedClosedSession(macA, {
+      sessionId: "remote-deleted",
+      digestText: "original digest",
+    });
+    await macA.engine.setEnabled(true);
+    await macB.engine.setEnabled(true);
+
+    const dirB = sessionDir(macB.sessionsRoot, sessionId);
+    await mkdir(join(dirB, "audio", "part-1"), { recursive: true });
+    await mkdir(join(dirB, "screenshots"), { recursive: true });
+    await writeFile(join(dirB, "audio", "part-1", "audio.mka"), "audio bytes");
+    await writeFile(join(dirB, "screenshots", "shot.png"), Buffer.from([7, 8, 9]));
+
+    await writeSessionDigest(macB.sessionsRoot, sessionId, "B local edit");
+    await rm(sessionDir(macA.sessionsRoot, sessionId), { recursive: true, force: true });
+    await macA.engine.syncNow();
+    const conflicted = await macB.engine.syncNow();
+    expect(conflicted.conflicts).toHaveLength(1);
+    expect(conflicted.conflicts[0]?.remoteDeleted).toBe(true);
+
+    // A local edit after the conflict was recorded aborts the remote deletion.
+    await writeSessionDigest(macB.sessionsRoot, sessionId, "edited after conflict");
+    await expect(
+      macB.engine.resolveConflict(conflicted.conflicts[0]!.id, "remote"),
+    ).rejects.toThrow(/changed/);
+    expect(await readSessionMetadata(macB.sessionsRoot, sessionId)).not.toBeNull();
+
+    await writeSessionDigest(macB.sessionsRoot, sessionId, "B local edit");
+    sessionChanges = 0;
+    await macB.engine.resolveConflict(conflicted.conflicts[0]!.id, "remote");
+    expect(sessionChanges).toBeGreaterThan(0);
+    expect(await readSessionMetadata(macB.sessionsRoot, sessionId)).toBeNull();
+    expect(await readFile(join(dirB, "audio", "part-1", "audio.mka"), "utf8")).toBe("audio bytes");
+    expect(await readFile(join(dirB, "screenshots", "shot.png"))).toEqual(Buffer.from([7, 8, 9]));
+  });
+
+  it("notifies meeting changes when resolving a meeting conflict to remote", async () => {
+    const server = new FakeSessionServer();
+    const macA = await machine(server);
+    let meetingChanges = 0;
+    const macB = await machine(server, {
+      onMeetingsChanged: () => {
+        meetingChanges += 1;
+      },
+    });
+    await createMeeting(macA.meetingsRoot, { name: "Kickoff", createdAt: 10 });
+    await macA.engine.setEnabled(true);
+    await macB.engine.setEnabled(true);
+
+    await renameMeeting(macA.meetingsRoot, "kickoff", "A rename");
+    await renameMeeting(macB.meetingsRoot, "kickoff", "B rename");
+    await macA.engine.syncNow();
+    const conflicted = await macB.engine.syncNow();
+    expect(conflicted.conflicts).toHaveLength(1);
+    meetingChanges = 0;
+    await macB.engine.resolveConflict(conflicted.conflicts[0]!.id, "remote");
+    expect(meetingChanges).toBeGreaterThan(0);
+    expect((await readMeeting(macB.meetingsRoot, "kickoff"))?.name).toBe("A rename");
+  });
+
+  it("accepts meeting exclusion markers in a pulled response", async () => {
+    const server = new FakeSessionServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    server.exclusions.push({ scope: "meeting", key: "kickoff", excludedAt: 100 });
+    const status = await mac.engine.setEnabled(true);
+    expect(status.lastError).toBeNull();
   });
 });

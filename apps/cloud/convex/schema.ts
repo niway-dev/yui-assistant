@@ -106,6 +106,8 @@ export default defineSchema({
   syncBlobs: defineTable({
     userId: v.string(),
     docId: v.string(),
+    /** Profile the session belongs to, so a profile purge also removes unattached uploads. */
+    profileSlug: v.optional(v.string()),
     storageId: v.id("_storage"),
     size: v.number(),
     createdAt: v.number(),

@@ -801,4 +801,37 @@ describe("SyncEngine (Slice 1)", () => {
     await mac.engine.syncNow();
     expect(changes).toBeGreaterThan(beforeDelete);
   });
+
+  it("coalesces syncNow calls made during an in-flight pass into one follow-up pass", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    await mac.engine.setEnabled(true);
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let pullCalls = 0;
+    let paused = false;
+    const online = server.post.bind(server);
+    server.post = async (path, body) => {
+      if (path === "/api/v1/sync/pull") {
+        pullCalls += 1;
+        if (!paused) {
+          paused = true;
+          await gate;
+        }
+      }
+      return online(path, body);
+    };
+
+    const first = mac.engine.syncNow();
+    await vi.waitFor(() => expect(paused).toBe(true));
+    const second = mac.engine.syncNow();
+    const third = mac.engine.syncNow();
+    release();
+    await Promise.all([first, second, third]);
+    expect(pullCalls).toBe(2);
+  });
 });

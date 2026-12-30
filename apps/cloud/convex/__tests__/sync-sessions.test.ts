@@ -12,6 +12,7 @@ import {
   SITE,
   type Deployment,
 } from "../../tests/helpers";
+import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { MAX_BLOB_BYTES } from "../sync";
 
@@ -50,8 +51,11 @@ async function uploadBlob(
   authorization: string,
   docId: string,
   bytes: Uint8Array = EVENTS,
+  profileSlug?: string,
 ): Promise<Response> {
-  return t.fetch(`/api/v1/sync/blob/upload?docId=${encodeURIComponent(docId)}`, {
+  const query = new URLSearchParams({ docId });
+  if (profileSlug !== undefined) query.set("profileSlug", profileSlug);
+  return t.fetch(`/api/v1/sync/blob/upload?${query.toString()}`, {
     method: "POST",
     headers: rawHeaders(authorization, "application/octet-stream"),
     body: bytes.slice().buffer as ArrayBuffer,
@@ -74,8 +78,9 @@ async function uploadStorageId(
   authorization: string,
   docId: string,
   bytes: Uint8Array = EVENTS,
+  profileSlug?: string,
 ): Promise<string> {
-  const response = await uploadBlob(t, authorization, docId, bytes);
+  const response = await uploadBlob(t, authorization, docId, bytes, profileSlug);
   expect(response.status).toBe(200);
   const json = (await response.json()) as { storageId: string };
   return json.storageId;
@@ -338,5 +343,99 @@ describe("Cloud Sync sessions and blobs (Slice 2)", () => {
       const response = await push(ada.client, ada.authorization, [bad]);
       expect(response.status).toBe(400);
     }
+  });
+
+  it("deletes unattached blobs for an excluded profile while keeping other profiles", async () => {
+    const t = deployment();
+    const ada = await signedIn(t, "ada@example.com");
+
+    const orphanSession = await uploadStorageId(
+      t,
+      ada.authorization,
+      "session:orphan",
+      EVENTS,
+      "interview",
+    );
+    const orphanNote = await uploadStorageId(t, ada.authorization, "note:interview:cv.md");
+    const attached = await uploadStorageId(t, ada.authorization, "session:s1");
+    await push(ada.client, ada.authorization, [
+      sessionChange(attached, {
+        docId: "session:s1",
+        path: "sessions/interview/s1/session.json",
+        content: '{"version":1,"sessionId":"s1"}',
+        contentHash: "hash-s1",
+        baseHash: null,
+      }),
+    ]);
+    const secondOrphan = await uploadStorageId(t, ada.authorization, "session:s1");
+    const otherStorage = await uploadStorageId(t, ada.authorization, "session:other");
+    await push(ada.client, ada.authorization, [
+      sessionChange(otherStorage, {
+        docId: "session:other",
+        path: "sessions/other/other/session.json",
+        content: '{"version":1,"sessionId":"other"}',
+        contentHash: "hash-other",
+        baseHash: null,
+      }),
+    ]);
+
+    const excluded = await ada.client.request("/api/v1/sync/exclude", {
+      method: "POST",
+      headers: { authorization: ada.authorization },
+      body: { scope: "profile", key: "interview" },
+    });
+    expect(excluded.status).toBe(200);
+    expect(await blobExists(t, orphanSession)).toBe(false);
+    expect(await blobExists(t, orphanNote)).toBe(false);
+    expect(await blobExists(t, attached)).toBe(false);
+    expect(await blobExists(t, secondOrphan)).toBe(false);
+    expect(await blobExists(t, otherStorage)).toBe(true);
+    const remainingBlobs = await t.run((ctx) => ctx.db.query("syncBlobs").collect());
+    expect(remainingBlobs.map((row) => row.storageId)).toEqual([otherStorage]);
+  });
+
+  it("prunes unattached blobs older than an hour and keeps attached or recent blobs", async () => {
+    const t = deployment();
+    const ada = await signedIn(t, "ada@example.com");
+
+    const oldOrphan = await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["old"]));
+      await ctx.db.insert("syncBlobs", {
+        userId: ada.userId,
+        docId: "session:old",
+        storageId,
+        size: 3,
+        createdAt: Date.now() - 2 * 60 * 60 * 1000,
+      });
+      return storageId;
+    });
+    const freshOrphan = await uploadStorageId(t, ada.authorization, "session:fresh");
+
+    const attached = await uploadStorageId(t, ada.authorization, "session:attached");
+    await push(ada.client, ada.authorization, [
+      sessionChange(attached, {
+        docId: "session:attached",
+        path: "sessions/interview/attached/session.json",
+        content: '{"version":1,"sessionId":"attached"}',
+        contentHash: "hash-attached",
+        baseHash: null,
+      }),
+    ]);
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("syncBlobs").collect();
+      for (const row of rows) {
+        if (row.storageId === attached) {
+          await ctx.db.patch(row._id, { createdAt: Date.now() - 2 * 60 * 60 * 1000 });
+        }
+      }
+    });
+
+    const result = await t.mutation(internal.sync.pruneOrphanedBlobs, {});
+    expect(result.pruned).toBe(1);
+    expect(await blobExists(t, oldOrphan)).toBe(false);
+    expect(await blobExists(t, freshOrphan)).toBe(true);
+    expect(await blobExists(t, attached)).toBe(true);
+    const rows = await t.run((ctx) => ctx.db.query("syncBlobs").collect());
+    expect(rows.map((row) => row.storageId).sort()).toEqual([freshOrphan, attached].sort());
   });
 });

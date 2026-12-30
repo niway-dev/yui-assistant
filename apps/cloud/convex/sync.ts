@@ -163,6 +163,30 @@ async function forgetBlob(
   }
 }
 
+/** Deletes a blob ownership row and its stored file. */
+async function deleteBlobRow(
+  ctx: Pick<MutationCtx, "db" | "storage">,
+  row: Doc<"syncBlobs">,
+): Promise<void> {
+  await ctx.db.delete(row._id);
+  try {
+    await ctx.storage.delete(row.storageId);
+  } catch {
+    // Already gone: the ownership row is the source of truth.
+  }
+}
+
+/** True when a blob docId belongs to the profile/script/meeting scope being excluded. */
+function docIdBelongsToScope(docId: string, scope: SyncExclusionScope, key: string): boolean {
+  if (scope === "profile") {
+    return (
+      docId === `profile:${key}` || docId === `checklist:${key}` || docId.startsWith(`note:${key}:`)
+    );
+  }
+  if (scope === "meeting") return docId === `meeting:${key}`;
+  return docId === key;
+}
+
 /** True when `storageId` was uploaded for `docId` by `userId` and not yet consumed by another doc. */
 async function ownedBlobRow(
   ctx: Pick<MutationCtx, "db">,
@@ -207,13 +231,17 @@ export const registerBlob = internalMutation({
   args: {
     userId: v.string(),
     docId: v.string(),
+    profileSlug: v.optional(v.string()),
     storageId: v.id("_storage"),
     size: v.number(),
     now: v.number(),
   },
   returns: v.object({ storageId: v.id("_storage") }),
-  handler: async (ctx, { userId, docId, storageId, size, now }) => {
+  handler: async (ctx, { userId, docId, profileSlug, storageId, size, now }) => {
     if (!isValidSyncDocId(docId)) throw new Error("sync.registerBlob: invalid docId");
+    if (profileSlug !== undefined && !isValidExclusionKey("profile", profileSlug)) {
+      throw new Error("sync.registerBlob: invalid profileSlug");
+    }
     if (!Number.isFinite(size) || size < 0 || size > MAX_BLOB_BYTES) {
       throw new Error("sync.registerBlob: blob exceeds the size cap");
     }
@@ -222,7 +250,14 @@ export const registerBlob = internalMutation({
       .withIndex("by_user_storage", (q) => q.eq("userId", userId).eq("storageId", storageId))
       .collect();
     if (existing.length === 0) {
-      await ctx.db.insert("syncBlobs", { userId, docId, storageId, size, createdAt: now });
+      await ctx.db.insert("syncBlobs", {
+        userId,
+        docId,
+        ...(profileSlug !== undefined ? { profileSlug } : {}),
+        storageId,
+        size,
+        createdAt: now,
+      });
     }
     return { storageId };
   },
@@ -440,6 +475,7 @@ export const exclude = internalMutation({
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .collect();
     let purged = 0;
+    const purgedDocIds = new Set<string>();
     for (const doc of documents) {
       if (!isSyncKind(doc.kind)) continue;
       const docScope = syncScopeKeyOf({
@@ -451,7 +487,25 @@ export const exclude = internalMutation({
       if (doc.storageId) await forgetBlob(ctx, userId, doc.storageId);
       // Hard delete: no tombstone may propagate a deletion to another Mac.
       await ctx.db.delete(doc._id);
+      purgedDocIds.add(doc.docId);
       purged += 1;
+    }
+    // Failed/interrupted pushes leave uploaded blobs whose doc never attached:
+    // remove every remaining blob row for the purged docs and the scope's docId prefixes.
+    const blobs = await ctx.db
+      .query("syncBlobs")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect();
+    for (const blob of blobs) {
+      const matchesProfile = scope === "profile" && blob.profileSlug === key;
+      if (
+        !matchesProfile &&
+        !purgedDocIds.has(blob.docId) &&
+        !docIdBelongsToScope(blob.docId, scope, key)
+      ) {
+        continue;
+      }
+      await deleteBlobRow(ctx, blob);
     }
     const existing = await ctx.db
       .query("syncExclusions")
@@ -505,6 +559,44 @@ export const deleteRemote = internalMutation({
       .collect();
     for (const exclusion of exclusions) await ctx.db.delete(exclusion._id);
     return { purged: documents.length };
+  },
+});
+
+const ORPHAN_BLOB_GRACE_MS = 60 * 60 * 1000;
+
+/**
+ * Hourly cleanup for uploads that never attached to a session document (a push
+ * failed, conflicted or the upload was abandoned). Attached blobs are kept
+ * while their document references them; unattached rows older than one hour
+ * are deleted together with their Convex `_storage` file.
+ */
+export const pruneOrphanedBlobs = internalMutation({
+  args: {},
+  returns: v.object({ pruned: v.number() }),
+  handler: async (ctx) => {
+    const cutoff = Date.now() - ORPHAN_BLOB_GRACE_MS;
+    const blobs = await ctx.db.query("syncBlobs").collect();
+    const attachedByUser = new Map<string, Set<Id<"_storage">>>();
+    let pruned = 0;
+    for (const blob of blobs) {
+      if (blob.createdAt >= cutoff) continue;
+      let attached = attachedByUser.get(blob.userId);
+      if (!attached) {
+        const documents = await ctx.db
+          .query("syncDocuments")
+          .withIndex("by_user", (q) => q.eq("userId", blob.userId))
+          .collect();
+        attached = new Set<Id<"_storage">>();
+        for (const doc of documents) {
+          if (doc.storageId) attached.add(doc.storageId);
+        }
+        attachedByUser.set(blob.userId, attached);
+      }
+      if (attached.has(blob.storageId)) continue;
+      await deleteBlobRow(ctx, blob);
+      pruned += 1;
+    }
+    return { pruned };
   },
 });
 

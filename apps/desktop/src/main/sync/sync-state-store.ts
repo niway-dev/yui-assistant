@@ -37,6 +37,8 @@ export interface StoredSyncConflict {
   remotePreview: string | null;
   /** Device-owned blob holding a session's events.jsonl, when the remote side carried one. */
   remoteStorageId?: string | null;
+  /** Hash of this Mac's content when the conflict was recorded, to detect later edits. */
+  localHash?: string;
 }
 
 export interface SyncState {
@@ -166,6 +168,7 @@ function parseState(value: unknown): SyncState {
         ...(typeof conflict.remoteStorageId === "string"
           ? { remoteStorageId: conflict.remoteStorageId }
           : {}),
+        ...(typeof conflict.localHash === "string" ? { localHash: conflict.localHash } : {}),
       });
     }
   }

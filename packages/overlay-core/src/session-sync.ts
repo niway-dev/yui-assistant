@@ -107,6 +107,19 @@ function metadataWithoutRecap(metadata: SessionMetadata): Record<string, unknown
   return copy;
 }
 
+function recapContentForComparison(content: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return content;
+  }
+  if (!isRecord(parsed) || !("version" in parsed)) return content;
+  const copy = { ...parsed };
+  delete copy.version;
+  return stableStringify(copy);
+}
+
 function mergeRecapState(
   local: SessionMetadata["recap"],
   remote: SessionMetadata["recap"],
@@ -167,17 +180,29 @@ export function mergeSessionBundles(
   const byId = new Map<string, string>();
   for (const entry of [...local.recaps, ...remote.recaps]) {
     const existing = byId.get(entry.id);
-    if (existing !== undefined && existing !== entry.content) return null;
+    if (existing !== undefined) {
+      if (recapContentForComparison(existing) !== recapContentForComparison(entry.content)) {
+        return null;
+      }
+      continue;
+    }
     byId.set(entry.id, entry.content);
   }
   const recaps = [...byId.entries()]
     .map(([id, content]) => ({ id, content }))
     .sort((a, b) => a.id.localeCompare(b.id));
+  const mergedRecap =
+    recap.recap === undefined
+      ? undefined
+      : {
+          ...recap.recap,
+          latestVersion: Math.max(recap.recap.latestVersion, recaps.length),
+        };
 
   const metadata: SessionMetadata = {
     ...local.metadata,
-    ...(recap.recap !== undefined
-      ? { recap: recap.recap }
+    ...(mergedRecap !== undefined
+      ? { recap: mergedRecap }
       : (() => {
           const copy = { ...local.metadata };
           delete copy.recap;

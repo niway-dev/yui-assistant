@@ -38,6 +38,7 @@ import {
   SESSION_DIGEST_FILENAME,
   SESSION_EVENTS_FILENAME,
   SESSION_METADATA_FILENAME,
+  SESSION_TRANSCRIPT_FILENAME,
   isValidSessionId,
   type SessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
@@ -99,7 +100,7 @@ export interface SyncTransport {
   /** The signed-in account and deployment origin, or `null` when signed out. */
   binding(): { userId: string; deploymentOrigin: string } | null;
   post(path: string, body: unknown): Promise<SyncTransportReply>;
-  uploadBlob(docId: string, bytes: Uint8Array): Promise<SyncBlobUploadReply>;
+  uploadBlob(docId: string, bytes: Uint8Array, profileSlug?: string): Promise<SyncBlobUploadReply>;
   downloadBlob(storageId: string): Promise<SyncBlobDownloadReply>;
 }
 
@@ -136,6 +137,16 @@ interface PushResult {
 }
 
 const SEED_SLUGS = new Set(DEFAULT_PROFILE_SEEDS.map((seed) => seed.slug));
+
+const SESSION_CHECKLIST_FILENAME = "checklist.json";
+const SESSION_SYNCED_FILES = [
+  SESSION_METADATA_FILENAME,
+  SESSION_EVENTS_FILENAME,
+  SESSION_TRANSCRIPT_FILENAME,
+  SESSION_DIGEST_FILENAME,
+  SESSION_CHECKLIST_FILENAME,
+] as const;
+const SESSION_SYNCED_ENTRIES = new Set<string>([...SESSION_SYNCED_FILES, CALL_RECAP_DIR_NAME]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -192,7 +203,12 @@ function parsePulled(value: unknown): PulledState | null {
   for (const entry of value.exclusions) {
     if (!isRecord(entry)) continue;
     const { scope, key, excludedAt } = entry;
-    if ((scope !== "profile" && scope !== "script") || typeof key !== "string") continue;
+    if (
+      (scope !== "profile" && scope !== "script" && scope !== "meeting") ||
+      typeof key !== "string"
+    ) {
+      continue;
+    }
     if (typeof excludedAt !== "number") continue;
     exclusions.push({ scope, key, excludedAt });
   }
@@ -271,6 +287,7 @@ export class SyncEngine {
   private readonly onMeetingsChanged: () => void;
   private readonly listeners = new Set<(status: SyncStatusDto) => void>();
   private inFlight: Promise<SyncStatusDto> | null = null;
+  private pendingRerun = false;
   private syncing = false;
   private queue: Promise<void> = Promise.resolve();
 
@@ -392,21 +409,34 @@ export class SyncEngine {
   }
 
   async syncNow(): Promise<SyncStatusDto> {
-    if (this.inFlight) return this.inFlight;
+    if (this.inFlight) {
+      this.pendingRerun = true;
+      return this.inFlight;
+    }
     const flight = this.enqueue(async () => {
       try {
-        const { state } = this.bindIfPossible();
-        if (!state.enabled) {
-          this.emit();
-          return this.status();
+        let result = await this.runSyncNowPass();
+        while (this.pendingRerun) {
+          this.pendingRerun = false;
+          result = await this.runSyncNowPass();
         }
-        return await this.runSyncInQueue();
+        return result;
       } finally {
         this.inFlight = null;
+        this.pendingRerun = false;
       }
     });
     this.inFlight = flight;
     return flight;
+  }
+
+  private async runSyncNowPass(): Promise<SyncStatusDto> {
+    const { state } = this.bindIfPossible();
+    if (!state.enabled) {
+      this.emit();
+      return this.status();
+    }
+    return this.runSyncInQueue();
   }
 
   /** Runs one sync pass while the caller holds the queue. */
@@ -618,7 +648,8 @@ export class SyncEngine {
         const bytes = new TextEncoder().encode(eventsRaw);
         let upload: SyncBlobUploadReply;
         try {
-          upload = await this.transport.uploadBlob(change.docId, bytes);
+          const profileSlug = profileSlugOfSyncPath(change.kind, change.path);
+          upload = await this.transport.uploadBlob(change.docId, bytes, profileSlug ?? undefined);
         } catch {
           upload = { kind: "unavailable" };
         }
@@ -1053,6 +1084,7 @@ export class SyncEngine {
     const tmpDir = join(root, `.sync-tmp-${suffix}`);
     await mkdir(root, { recursive: true });
     await mkdir(tmpDir, { recursive: true });
+    let canDeleteTmpDir = true;
     try {
       await writeFile(join(tmpDir, SESSION_EVENTS_FILENAME), eventsRaw, "utf8");
       if (bundle.digest !== null) {
@@ -1097,6 +1129,7 @@ export class SyncEngine {
       );
 
       let backupDir: string | null = null;
+      const movedEntries: string[] = [];
       try {
         const existing = await readdir(target);
         if (existing.length > 0) {
@@ -1108,21 +1141,39 @@ export class SyncEngine {
         if (code !== "ENOENT") throw error;
       }
       try {
+        if (backupDir !== null) {
+          for (const entry of await readdir(backupDir)) {
+            if (SESSION_SYNCED_ENTRIES.has(entry)) continue;
+            await rename(join(backupDir, entry), join(tmpDir, entry));
+            movedEntries.push(entry);
+          }
+        }
         await rename(tmpDir, target);
       } catch (error) {
         if (backupDir !== null) {
-          try {
-            await rename(backupDir, target);
-          } catch {
-            // Leave the backup for manual recovery rather than hiding the original error.
+          let restored = true;
+          for (const entry of movedEntries) {
+            try {
+              await rename(join(tmpDir, entry), join(backupDir, entry));
+            } catch {
+              restored = false;
+            }
           }
+          if (restored) {
+            try {
+              await rename(backupDir, target);
+            } catch {
+              restored = false;
+            }
+          }
+          if (!restored) canDeleteTmpDir = false;
         }
         throw error;
       }
       if (backupDir !== null) await rm(backupDir, { recursive: true, force: true });
       return true;
     } catch {
-      await rm(tmpDir, { recursive: true, force: true });
+      if (canDeleteTmpDir) await rm(tmpDir, { recursive: true, force: true });
       return false;
     }
   }
@@ -1286,7 +1337,10 @@ export class SyncEngine {
     if (action.kind === "meeting") {
       const slug = meetingSlugFromPath(action.path);
       if (!slug) return false;
-      await rm(join(this.options.meetingsRoot, slug, "meeting.md"), { force: true });
+      const absolute = join(this.options.meetingsRoot, slug, "meeting.md");
+      const current = await readRevisioned(absolute);
+      if (!matchesExpectedLocalHash(current, expectedLocalHash)) return false;
+      await rm(absolute, { force: true });
       await removeDirIfEmpty(join(this.options.meetingsRoot, slug));
       return true;
     }
@@ -1373,6 +1427,7 @@ export class SyncEngine {
       remoteKind: draft.remoteKind,
       remoteDeleted: draft.remoteDeleted,
       ...(draft.remoteStorageId !== undefined ? { remoteStorageId: draft.remoteStorageId } : {}),
+      ...(draft.localContent !== null ? { localHash: hashSyncContent(draft.localContent) } : {}),
       localPreview: preview(draft.localContent),
       remotePreview: preview(draft.remoteContent),
     };
@@ -1399,31 +1454,45 @@ export class SyncEngine {
         }
         const localContent = await this.readLocalDocContent(conflict.kind, conflict.path);
         const localHash = localContent === null ? null : hashSyncContent(localContent);
+        const expectedLocalHash = conflict.localHash ?? localHash;
         let savedLocalPath: string | null = null;
         if (localContent !== null) {
           savedLocalPath = await this.writeConflictCopy(conflict, localContent);
         }
+        let sessionsChanged = false;
+        let meetingsChanged = false;
+        let historySlug: string | null = null;
         try {
           if (conflict.remoteDeleted) {
-            await this.deleteLocalConflictDoc(conflict.kind, conflict.path, working, localHash);
+            await this.deleteLocalConflictDoc(
+              conflict.kind,
+              conflict.path,
+              working,
+              expectedLocalHash,
+            );
             delete working.tracked[conflict.docId];
+            if (conflict.kind === "session") {
+              historySlug = profileSlugOfSyncPath("session", conflict.path);
+              sessionsChanged = true;
+            } else if (conflict.kind === "meeting") {
+              meetingsChanged = true;
+            }
           } else {
             const content = conflictCopy!.content;
             if (remoteKind === "session") {
-              await this.applyRemoteSessionConflict(conflict, content, localHash);
-              const slug = profileSlugOfSyncPath("session", remotePath);
-              if (slug) {
-                await rebuildProfileHistoryFromSessions({
-                  sessionsRoot: this.options.sessionsRoot,
-                  profilesRoot: this.options.profilesRoot,
-                  profileSlug: slug,
-                }).catch(() => undefined);
-              }
-              this.onSessionsChanged();
+              await this.applyRemoteSessionConflict(conflict, content, expectedLocalHash);
+              historySlug = profileSlugOfSyncPath("session", remotePath);
+              sessionsChanged = true;
             } else if (remoteKind === "script") {
-              await this.writeRemoteConflictScript(conflict, remotePath, content, localHash);
+              await this.writeRemoteConflictScript(
+                conflict,
+                remotePath,
+                content,
+                expectedLocalHash,
+              );
             } else {
-              await this.writeLocalConflictDoc(remoteKind, remotePath, content, localHash);
+              await this.writeLocalConflictDoc(remoteKind, remotePath, content, expectedLocalHash);
+              if (remoteKind === "meeting") meetingsChanged = true;
             }
             working.tracked[conflict.docId] = {
               docId: conflict.docId,
@@ -1437,6 +1506,15 @@ export class SyncEngine {
           if (savedLocalPath !== null) await rm(savedLocalPath, { force: true });
           throw error;
         }
+        if (historySlug) {
+          await rebuildProfileHistoryFromSessions({
+            sessionsRoot: this.options.sessionsRoot,
+            profilesRoot: this.options.profilesRoot,
+            profileSlug: historySlug,
+          }).catch(() => undefined);
+        }
+        if (sessionsChanged) this.onSessionsChanged();
+        if (meetingsChanged) this.onMeetingsChanged();
         // The remote copy is now live locally; the discarded local bytes stay in sync-conflicts/.
         await rm(conflictFilePath, { force: true });
       } else {
@@ -1584,7 +1662,16 @@ export class SyncEngine {
     if (kind === "session") {
       const sessionId = sessionIdFromPath(path);
       if (!sessionId) throw new Error("The session conflict path is invalid.");
-      await rm(sessionDir(this.options.sessionsRoot, sessionId), { recursive: true, force: true });
+      const deviceId = this.store.read().deviceId ?? "local";
+      const current = await this.readSessionSyncBundle(sessionId, deviceId);
+      if (expectedLocalHash === null) {
+        if (current) throw new Error("The local session changed since the conflict was recorded.");
+        return;
+      }
+      if (!current || hashSyncContent(current.raw) !== expectedLocalHash) {
+        throw new Error("The local session changed since the conflict was recorded.");
+      }
+      await this.removeSyncedSessionEntries(sessionId);
       return;
     }
     if (kind === "profile") {
@@ -1613,6 +1700,15 @@ export class SyncEngine {
       }
       await rm(absolute, { force: true });
     });
+  }
+
+  private async removeSyncedSessionEntries(sessionId: string): Promise<void> {
+    const dir = sessionDir(this.options.sessionsRoot, sessionId);
+    for (const filename of SESSION_SYNCED_FILES) {
+      await rm(join(dir, filename), { force: true });
+    }
+    await rm(join(dir, CALL_RECAP_DIR_NAME), { recursive: true, force: true });
+    await removeDirIfEmpty(dir);
   }
 
   private async writeLocalConflictDoc(

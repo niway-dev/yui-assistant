@@ -30,17 +30,17 @@ model.
 section column scrolls on its own and is at most 660px wide. Each nav item has an
 icon, its label and, when something needs attention, a pill:
 
-| Section            | Subtitle under the section title                                           | Pill                                                                                                                      |
-| ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                    |
-| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                         |
-| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the stored tier is Own key and its vendor has no stored key; it clears as soon as a key is saved here |
-| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
-| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
-| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
-| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
-| "Cloud Sync"       | "Optional opt-in sync of profiles, notes and scripts across your Macs."    | —                                                                                                                         |
-| "Licenses"         | "Third-party software and models Yui includes."                            | —                                                                                                                         |
+| Section            | Subtitle under the section title                                                                   | Pill                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| "General"          | "How Yui looks and behaves on this Mac."                                                           | "Visible" (violet) while Visible in screen share is on                                                                    |
+| "Account"          | "Your plan and usage. Money and invoices live on the web."                                         | —                                                                                                                         |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local."                         | "Key" (amber) while the stored tier is Own key and its vendor has no stored key; it clears as soon as a key is saved here |
+| "Audio and screen" | "What Yui hears and sees during a call."                                                           | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
+| "Transcription"    | "How speech becomes text."                                                                         | —                                                                                                                         |
+| "Shortcuts"        | "Global keys for the moments you can’t click."                                                     | —                                                                                                                         |
+| "Privacy and data" | "Everything Yui keeps, and where."                                                                 | —                                                                                                                         |
+| "Cloud Sync"       | "Optional opt-in sync of profiles, notes, scripts, meetings and finalized calls across your Macs." | —                                                                                                                         |
+| "Licenses"         | "Third-party software and models Yui includes."                                                    | —                                                                                                                         |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
 listed below (General's first row is its own highlighted card). Not verified in the running app.
@@ -393,14 +393,17 @@ for" retention select for transcripts (transcripts have no retention setting). P
 
 ### Cloud Sync
 
-`cloud-sync-settings.tsx` (docs/features/cloud-sync.md): opt-in sync of profiles, checklists, profile notes and
-scripts, off by default and bound to `(userId, deploymentOrigin)` in `sync-state.json`. A switch
-turns sync on or off; status shows off, syncing, last-synced time or the sign-in requirement;
-"Sync now" runs one pull/merge/push pass; conflicts list both previews with "Keep this Mac" and
-"Use remote" (copies live in `sync-conflicts/`, never `context/`); "Delete synced data on server"
-is a separate confirmed action from turning the switch off. The card states that confidential
-profiles and API keys stay local and that traffic is encrypted in transit and at rest on Convex
-but is not end-to-end encrypted. Not verified live across two Macs.
+`cloud-sync-settings.tsx` (docs/features/cloud-sync.md): opt-in sync of profiles, checklists, profile notes,
+scripts, meetings and finalized calls (session metadata, transcript event log, digest, checklist
+and structured recaps), off by default and bound to `(userId, deploymentOrigin)` in
+`sync-state.json`. Only a closed call whose digest and recap are terminal is pushed; active or
+in-progress calls stay local. A switch turns sync on or off; status shows off, syncing,
+last-synced time or the sign-in requirement; "Sync now" runs one pull/merge/push pass; conflicts
+list both previews with "Keep this Mac" and "Use remote" (copies live in `sync-conflicts/`, never
+`context/`); "Delete synced data on server" is a separate confirmed action from turning the
+switch off. The card states that confidential profiles and calls, call audio, screenshots,
+`history.md`, settings and API keys stay local and that traffic is encrypted in transit and at
+rest on Convex but is not end-to-end encrypted. Not verified live across two Macs.
 
 ### Licenses
 

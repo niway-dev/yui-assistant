@@ -180,6 +180,11 @@ export async function handleSyncBlobRequest(
     if (!isValidSyncDocId(docId)) {
       return jsonError(400, "BAD_REQUEST", "Invalid sync document id.");
     }
+    const rawProfileSlug = url.searchParams.get("profileSlug");
+    const profileSlug = rawProfileSlug === null ? undefined : rawProfileSlug;
+    if (profileSlug !== undefined && !isValidExclusionKey("profile", profileSlug)) {
+      return jsonError(400, "BAD_REQUEST", "Invalid profile slug.");
+    }
     const declaredLength = request.headers.get("content-length");
     if (declaredLength !== null && Number(declaredLength) > MAX_BLOB_BYTES) {
       return jsonError(413, "PAYLOAD_TOO_LARGE", "The sync blob is too large.");
@@ -201,6 +206,7 @@ export async function handleSyncBlobRequest(
       await ctx.runMutation(internal.sync.registerBlob, {
         userId,
         docId,
+        ...(profileSlug !== undefined ? { profileSlug } : {}),
         storageId,
         size,
         now: Date.now(),
