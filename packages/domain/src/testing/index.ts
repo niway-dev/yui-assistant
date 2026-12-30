@@ -1,5 +1,4 @@
 import type { AccountPlan, Device, TrialSession } from "../schemas/account";
-import type { TodoBase } from "../schemas/todo";
 
 /**
  * Test fixtures for the domain layer, exposed as `@invisible-assistant/domain/testing`.
@@ -9,22 +8,6 @@ import type { TodoBase } from "../schemas/todo";
  */
 
 let seq = 0;
-
-/** Build a `TodoBase`. Override any field via `overrides`. */
-export function makeTodo(overrides: Partial<TodoBase> = {}): TodoBase {
-  seq += 1;
-  const at = new Date("2026-01-01T00:00:00.000Z");
-  return {
-    id: `todo-${seq}`,
-    title: `Todo ${seq}`,
-    completed: false,
-    categoryId: null,
-    userId: "user-1",
-    createdAt: at,
-    updatedAt: at,
-    ...overrides,
-  };
-}
 
 /** Build an `AccountPlan` (a trial License plan by default). */
 export function makeAccountPlan(overrides: Partial<AccountPlan> = {}): AccountPlan {

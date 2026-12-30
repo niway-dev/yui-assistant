@@ -8,7 +8,7 @@ import {
 import { authed, req, signUpAndGetCookie, uniqueEmail, uniqueName } from "./helpers";
 
 // In-process integration tests against a real Neon branch (DATABASE_URL from
-// .env.test), same style as todo.test.ts. No mocks of our own code: the only spy
+// .env.test). No mocks of our own code: the only spy
 // reads the dev magic-link sender's console line, which is how a developer gets the
 // link today.
 const devices = new DeviceRepository(createDatabaseClient(process.env.DATABASE_URL ?? ""));
@@ -33,6 +33,12 @@ describe("account API (integration)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("serves health without auth", async () => {
+    const res = await req("/api/v1/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "healthy" });
   });
 
   it("rejects account and device reads without a session", async () => {

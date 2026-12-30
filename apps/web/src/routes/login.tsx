@@ -9,8 +9,8 @@ import { safeNext } from "@/lib/auth/safe-next";
  * same-origin path to land on afterwards; anything else is dropped. `?error=`
  * is the code better-auth appends when it sends a failed sign-in back here; the
  * page only uses it as a lookup key for a fixed message.
- * A sibling of `_app` and `/dashboard`, so it carries no chrome and no
- * session fetch beyond the redirect check below. Server-rendered.
+ * It carries no product chrome and no session fetch beyond the redirect check
+ * below. Server-rendered.
  */
 export const Route = createFileRoute("/login")({
   validateSearch: (
