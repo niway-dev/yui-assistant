@@ -6,7 +6,7 @@ source license). It is maintained by one person.
 ## Pull requests are not accepted at this time
 
 Outside pull requests will be closed without review. This is a capacity and licensing decision,
-not a judgement of your work, and it may change (see ADR 0086 in `docs/adr/`).
+not a judgement of your work, and it may change (see the license invariant in `docs/architecture.md`).
 
 **Issues are welcome.** Use the issue templates for bugs and feature requests. For security
 problems, do not open an issue: follow [SECURITY.md](SECURITY.md).
@@ -34,7 +34,7 @@ bun run verify               # the repository's full check
 
 ## Clean-room rule
 
-Anyone touching code must respect [ADR 0002](docs/adr/0002-clean-room-policy.md): the desktop
+Anyone touching code must respect the [clean-room invariant](docs/architecture.md): the desktop
 app is an independent implementation. Do not copy, translate or port code from
 `cheating-daddy-cris` or `sohzm/cheating-daddy` (GPL-3.0), and do not read their source while
 working on this repository. The provenance record is in

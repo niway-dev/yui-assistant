@@ -3,5 +3,5 @@
   it, or passes unchecked input from the renderer to the main process, is a security finding.
 - CLAUDE.md's "Docs track the code" table: a pull request that changes something a person can
   observe updates its docs page in the same pull request. A missing update is a note.
-- An ADR's decision text is never rewritten; a changed decision is a new ADR or a dated
-  Amendment.
+- Decisions live in living feature docs (`docs/features/<slug>.md`) and cross-feature invariants in
+  `docs/architecture.md`; they are rewritten in place, never appended, and no numbered ADRs exist.

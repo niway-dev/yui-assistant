@@ -86,14 +86,14 @@ running app. The authoritative statements are the [privacy policy](apps/web/src/
 
 A Bun and Turborepo monorepo. The desktop app is the product; the rest supports it.
 
-| Path                 | What it is                                                                 |
-| -------------------- | -------------------------------------------------------------------------- |
-| `apps/desktop`       | The Yui overlay (Electron, React). The active product.                     |
-| `apps/web`           | askyui.app: landing site and signed-in account dashboard (TanStack Start). |
-| `apps/api`           | The API behind the account and website (Hono + oRPC, Cloudflare Workers).  |
-| `apps/documentation` | Docs site (Astro Starlight): the desktop app flow and feature docs.        |
-| `packages/`          | Shared packages (domain, overlay-core, i18n, tokens, web-ui, infra-\*).    |
-| `docs/`              | ADRs (`docs/adr`), specs, plans, audits and the provenance ledger.         |
+| Path                 | What it is                                                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop`       | The Yui overlay (Electron, React). The active product.                                                                                    |
+| `apps/web`           | askyui.app: landing site and signed-in account dashboard (TanStack Start).                                                                |
+| `apps/api`           | The API behind the account and website (Hono + oRPC, Cloudflare Workers).                                                                 |
+| `apps/documentation` | Docs site (Astro Starlight): the desktop app flow and feature docs.                                                                       |
+| `packages/`          | Shared packages (domain, overlay-core, i18n, tokens, web-ui, infra-\*).                                                                   |
+| `docs/`              | Living feature docs (`docs/features/`), architecture invariants (`docs/architecture.md`), specs, plans, audits and the provenance ledger. |
 
 Common commands: `bun run dev`, `bun run build`, `bun run check-types`, `bun run test`,
 `bun run verify`. Architecture and conventions are in [`CLAUDE.md`](CLAUDE.md). The
