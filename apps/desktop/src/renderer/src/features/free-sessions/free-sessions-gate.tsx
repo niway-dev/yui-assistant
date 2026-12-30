@@ -4,7 +4,6 @@ import { SignInPanel } from "@renderer/features/account/sign-in-panel";
 import { useAccount } from "@renderer/features/account/use-account";
 import { Button } from "@renderer/ui/button";
 import { closeFreeSessionsGate, useFreeSessionsGate } from "./gate-store";
-import { FreeSessionsRefusal } from "./free-sessions-refusal";
 import styles from "./free-sessions.module.css";
 
 /**
@@ -23,33 +22,8 @@ export function FreeSessionsGate() {
     if (code !== null && signedIn) closeFreeSessionsGate();
   }, [code, signedIn]);
 
-  if (code === null || signedIn) return null;
-
-  if (code === "sign-in-required") {
-    if (!account) return null;
-    return (
-      <div className={styles.overlay} role="presentation">
-        <div
-          className={styles.dialog}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="free-sessions-gate-title"
-          data-testid="free-sessions-gate"
-        >
-          <h3 id="free-sessions-gate-title" className={styles.title}>
-            {t("freeSessions.cardTitle")}
-          </h3>
-          <p className={styles.body}>{t("freeSessions.gateBody")}</p>
-          <SignInPanel snapshot={account} hideIntro actionLabel={t("freeSessions.signInAction")} />
-          <div className={styles.gateActions}>
-            <Button type="button" variant="ghost" onClick={closeFreeSessionsGate}>
-              {t("freeSessions.notNow")}
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Only `sign-in-required` opens a gate; a hard exhaustion is shown inline.
+  if (code !== "sign-in-required" || signedIn || !account) return null;
 
   return (
     <div className={styles.overlay} role="presentation">
@@ -57,10 +31,14 @@ export function FreeSessionsGate() {
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label={t("freeSessions.trialExhausted")}
+        aria-labelledby="free-sessions-gate-title"
         data-testid="free-sessions-gate"
       >
-        <FreeSessionsRefusal code={code} />
+        <h3 id="free-sessions-gate-title" className={styles.title}>
+          {t("freeSessions.cardTitle")}
+        </h3>
+        <p className={styles.body}>{t("freeSessions.gateBody")}</p>
+        <SignInPanel snapshot={account} hideIntro actionLabel={t("freeSessions.signInAction")} />
         <div className={styles.gateActions}>
           <Button type="button" variant="ghost" onClick={closeFreeSessionsGate}>
             {t("freeSessions.notNow")}

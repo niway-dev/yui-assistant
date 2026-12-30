@@ -528,7 +528,7 @@ export function AskPanel({
         </p>
       )}
       {recap.state.status === "refused" && recap.state.code && (
-        <div className={styles.notice} data-testid="recap-refused">
+        <div className={styles.refusedNotice} data-testid="recap-refused">
           <FreeSessionsRefusalView code={recap.state.code} />
         </div>
       )}

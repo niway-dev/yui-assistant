@@ -88,6 +88,13 @@
   color: var(--ov-t2);
 }
 
+.refusedNotice {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.625rem 0.625rem;
+  border: 1px solid var(--ov-line);
+  border-radius: 0.5rem;
+}
+
 /* `.notice`/`.error` also style the context-incomplete decision block (a
  * `<div>` holding a message and buttons), so the Yui-face pairing gets its
  * own row layout rather than making every `.notice`/`.error` consumer flex. */

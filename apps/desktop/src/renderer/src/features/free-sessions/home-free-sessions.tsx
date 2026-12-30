@@ -29,6 +29,10 @@ export function HomeFreeSessions() {
 
   const localSpent = view.local.used >= view.local.included;
   const onAccount = localSpent && view.account !== null;
+  const signedIn = account?.state.status === "signed-in";
+  // Signed in but the account's count is not read yet: asking still works, so
+  // "0 of 3 left" would be wrong. Say nothing until the count arrives.
+  if (localSpent && signedIn && view.account === null) return null;
   const left = onAccount
     ? Math.max(0, view.account!.included - view.account!.used)
     : Math.max(0, view.local.included - view.local.used);
@@ -40,7 +44,9 @@ export function HomeFreeSessions() {
     view.account === null &&
     !cardDismissed &&
     account !== null &&
-    account.state.status === "signed-out";
+    // Every non-signed-in state: the card holds the waiting view (paste a
+    // code, open again, cancel) once sign-in starts.
+    account.state.status !== "signed-in";
 
   return (
     <div className={styles.homeBlock}>

@@ -307,7 +307,9 @@ text. On `sign-in-required` the panel window's `FreeSessionsGate` opens over
 it: title "You've used your 3 free sessions", body "Sign in to get 5 more.
 Your calls stay on this Mac, and you can still open and export them.", the
 reused `SignInPanel` ("Sign in and get 5 more") and "Not now". It closes itself
-when the account becomes signed in and never resends the refused question. On
+when the account becomes signed in and never resends the refused question. The
+inline refusal reads the title and that body with the sign-in button; once
+signed in, an earlier refused row keeps only the title. On
 `trial-exhausted` the refusal carries "See plans on askyui.app" (`upgrade-cloud`)
 instead. A refused Recap yields `{ type: "refused", code }`, appends nothing,
 shows the same refusal under the composer, and the Recap button stops running.

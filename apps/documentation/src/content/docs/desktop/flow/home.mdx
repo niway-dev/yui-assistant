@@ -147,8 +147,9 @@ drawn for a build with no web origin (`canSignIn: false`), which is never gated.
 
 - **Quiet line:** signed out, or signed in before the local pool is spent, "\{left\} of 3 free
   sessions left"; once the 3 local sessions are spent and the account is signed in, "\{left\} of 5
-  free sessions left on your account". It follows `free-sessions:changed`.
-- **Card:** after the third local session, signed out, a card titled "You've used your 3 free
+  free sessions left on your account". There is no line while the account is signed in, the local
+  pool is spent and the account's count is not read yet. It follows `free-sessions:changed`.
+- **Card:** after the third local session, until the account is signed in, a card titled "You've used your 3 free
   sessions" with the gate body "Sign in to get 5 more. Your calls stay on this Mac, and you can
   still open and export them.", the reused `SignInPanel` ("Sign in and get 5 more") and "Close". It
   shows once per launch: closing it (or signing in) hides it until the app restarts.

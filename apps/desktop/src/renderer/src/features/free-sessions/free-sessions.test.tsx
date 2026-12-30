@@ -14,6 +14,7 @@ import { AskBubble } from "@renderer/features/thread/ask-bubble";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { FreeSessionsGate } from "./free-sessions-gate";
+import { FreeSessionsRefusal } from "./free-sessions-refusal";
 import { FreeSessionsNotice, resetFreeSessionsNoticeForTests } from "./free-sessions-notice";
 import { openFreeSessionsGate, resetFreeSessionsGateForTests } from "./gate-store";
 import { HomeFreeSessions, resetHomeFreeSessionsCardForTests } from "./home-free-sessions";
@@ -138,6 +139,35 @@ describe("Home free sessions", () => {
       expect(screen.queryByTestId("free-sessions-card")).not.toBeInTheDocument();
     },
   );
+
+  it("keeps the card and its cancel control while the browser sign-in is waiting", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme" }],
+      account: {
+        canKeepSignIn: true,
+        state: { status: "waiting-browser", expiresAt: Date.now() + 60_000 },
+      },
+      freeSessions: view({ local: { used: 3, included: 3 }, next: "sign-in-required" }),
+    });
+    renderIn("en", <HomePage {...homeProps()} />);
+
+    const card = await screen.findByTestId("free-sessions-card");
+    expect(
+      await within(card).findByRole("button", { name: messages.en.onboarding.cloudCancel }),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing while a signed-in account's count is not read yet", async () => {
+    installFakeApi({
+      profiles: [{ name: "Acme" }],
+      account: SIGNED_IN,
+      freeSessions: view({ local: { used: 3, included: 3 } }),
+    });
+    renderIn("en", <HomePage {...homeProps()} />);
+
+    await waitFor(() => expect(screen.queryByTestId("home-free-sessions")).not.toBeInTheDocument());
+    expect(screen.queryByTestId("free-sessions-card")).not.toBeInTheDocument();
+  });
 
   it("shows neither line nor card when the build has no web origin", async () => {
     installFakeApi({
@@ -388,6 +418,17 @@ describe("Refused row, explanation and recap", () => {
     );
     expect(await screen.findByRole("dialog", { name: copy.cardTitle })).toBeInTheDocument();
     expect(state.accountCalls).toEqual([]);
+  });
+});
+
+describe("Stale refusal after sign-in", () => {
+  it("says what happened and offers no sign-in button", async () => {
+    installFakeApi({ account: SIGNED_IN });
+    renderIn("en", <FreeSessionsRefusal code="sign-in-required" />);
+
+    const refusal = await screen.findByTestId("free-sessions-refusal");
+    expect(refusal).toHaveTextContent(messages.en.freeSessions.cardTitle);
+    await waitFor(() => expect(within(refusal).queryByRole("button")).not.toBeInTheDocument());
   });
 });
 
