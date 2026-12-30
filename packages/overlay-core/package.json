@@ -56,7 +56,11 @@
     "./package.json": "./package.json",
     "./transcription-health": "./src/transcription-health.ts",
     "./free-sessions": "./src/free-sessions.ts",
-    "./speakers": "./src/speakers.ts"
+    "./speakers": "./src/speakers.ts",
+    "./speaker-embedding-port": "./src/speaker-embedding-port.ts",
+    "./kaldi-fbank": "./src/kaldi-fbank.ts",
+    "./speaker-clusterer": "./src/speaker-clusterer.ts",
+    "./diarization-align": "./src/diarization-align.ts"
   },
   "publishConfig": {
     "exports": {
@@ -104,6 +108,10 @@
       "./wer": "./dist/wer.mjs",
       "./free-sessions": "./dist/free-sessions.mjs",
       "./speakers": "./dist/speakers.mjs",
+      "./speaker-embedding-port": "./dist/speaker-embedding-port.mjs",
+      "./kaldi-fbank": "./dist/kaldi-fbank.mjs",
+      "./speaker-clusterer": "./dist/speaker-clusterer.mjs",
+      "./diarization-align": "./dist/diarization-align.mjs",
       "./package.json": "./package.json"
     }
   },

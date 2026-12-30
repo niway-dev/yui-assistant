@@ -41,6 +41,10 @@ export default defineConfig({
     wer: "src/wer.ts",
     "free-sessions": "src/free-sessions.ts",
     speakers: "src/speakers.ts",
+    "speaker-embedding-port": "src/speaker-embedding-port.ts",
+    "kaldi-fbank": "src/kaldi-fbank.ts",
+    "speaker-clusterer": "src/speaker-clusterer.ts",
+    "diarization-align": "src/diarization-align.ts",
   },
 
   // NOTE: exports are managed by hand in package.json (not `exports: devExports`)
