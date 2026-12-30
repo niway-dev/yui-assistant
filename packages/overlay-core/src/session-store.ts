@@ -33,6 +33,7 @@ import {
   type SessionPart,
 } from "./session-context";
 import type { CallRecapState } from "./call-recap";
+import type { SessionSpeakers } from "./speakers";
 import { renderTranscriptMarkdown } from "./transcript-md";
 
 export const SESSION_METADATA_FILENAME = "session.json";
@@ -316,6 +317,7 @@ export async function closeSession(
   sessionId: string,
   endedAt: number = Date.now(),
   endReason?: PartEndReason,
+  speakers?: SessionSpeakers | null,
 ): Promise<CloseSessionResult> {
   const metadata = await updateSessionMetadata(sessionsRoot, sessionId, (current) => {
     if (current.endedAt !== null) {
@@ -344,7 +346,7 @@ export async function closeSession(
   });
 
   const events = await readSessionEvents(sessionsRoot, sessionId);
-  const transcript = renderTranscriptMarkdown(metadata, events);
+  const transcript = renderTranscriptMarkdown(metadata, events, speakers);
   await writeTranscriptFile(sessionsRoot, sessionId, transcript);
 
   return { metadata, transcript };
@@ -417,13 +419,14 @@ export async function listSessions(sessionsRoot: string): Promise<SessionSummary
 export async function regenerateTranscript(
   sessionsRoot: string,
   sessionId: string,
+  speakers?: SessionSpeakers | null,
 ): Promise<string> {
   const metadata = await readSessionMetadata(sessionsRoot, sessionId);
   if (!metadata) {
     throw new Error(`session-store: no session found at ${JSON.stringify(sessionId)}`);
   }
   const events = await readSessionEvents(sessionsRoot, sessionId);
-  const transcript = renderTranscriptMarkdown(metadata, events);
+  const transcript = renderTranscriptMarkdown(metadata, events, speakers);
   await writeTranscriptFile(sessionsRoot, sessionId, transcript);
   return transcript;
 }

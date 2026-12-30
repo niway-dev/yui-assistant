@@ -49,6 +49,7 @@ import {
   type ProviderMessage,
 } from "./provider-port";
 import type { ReasoningSessionResult } from "./reasoning-session";
+import type { SessionSpeakers } from "./speakers";
 import {
   readSessionEvents,
   readSessionMetadata,
@@ -77,6 +78,8 @@ export interface CallRecapInput {
   edits: Record<string, string>;
   checklist: RecapChecklistContextItem[];
   notes: { name: string; content: string }[];
+  /** `speakers.json` sidecar for this session, when one exists. */
+  speakers?: SessionSpeakers | null;
 }
 
 export interface RunCallRecapDeps {
@@ -214,7 +217,7 @@ export async function runCallRecap(
   let markerKeys: string[];
   try {
     const input = await deps.loadInput(sessionId, metadata);
-    const segments = buildRecapSegments(events, input.edits);
+    const segments = buildRecapSegments(events, input.edits, input.speakers);
     const markers = buildRecapMarkers(events);
     segmentKeys = segments.map((segment) => segment.key);
     markerKeys = markers.map((marker) => marker.key);

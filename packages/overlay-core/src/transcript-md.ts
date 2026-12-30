@@ -11,6 +11,7 @@
  */
 
 import { formatClock } from "./bounded-transcript";
+import { formatSpeakerTextLabel, resolveSessionSpeakers, type SessionSpeakers } from "./speakers";
 import {
   gapSeconds,
   isGapEvent,
@@ -46,8 +47,10 @@ function formatTimestamp(t: number): string {
 export function renderTranscriptMarkdown(
   session: TranscriptSessionInfo,
   events: readonly SessionEvent[],
+  speakers?: SessionSpeakers | null,
 ): string {
   const sorted = [...events].sort((a, b) => a.t - b.t);
+  const resolved = resolveSessionSpeakers(sorted, speakers);
 
   const lines: string[] = [
     `# Session ${session.sessionId}`,
@@ -89,7 +92,7 @@ export function renderTranscriptMarkdown(
 
   for (const event of sorted) {
     if (isSpeechEvent(event)) {
-      const who = event.speaker === "me" ? "Me" : "Them";
+      const who = formatSpeakerTextLabel(resolved.voiceOf(event));
       const echoTag = event.echo ? " (echo, excluded from what the assistant reads)" : "";
       lines.push(`**${who}${echoTag}** _(${formatTimestamp(event.t)})_: ${event.text}`);
     } else if (isScreenEvent(event)) {

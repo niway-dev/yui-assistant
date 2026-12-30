@@ -6,7 +6,8 @@ import {
   formatClock,
   mergeTurns,
 } from "./bounded-transcript";
-import type { SessionEvent } from "./session-context";
+import type { SessionEvent, VoiceId } from "./session-context";
+import { emptySessionSpeakers, formatSpeakerPromptLabel, type SessionSpeakers } from "./speakers";
 
 const T0 = Date.UTC(2026, 8, 11, 10, 0, 0);
 const speech = (t: number, speaker: "me" | "them", text: string, echo?: true): SessionEvent => ({
@@ -15,6 +16,29 @@ const speech = (t: number, speaker: "me" | "them", text: string, echo?: true): S
   speaker,
   text,
   ...(echo ? { echo } : {}),
+});
+const voiced = (
+  t: number,
+  speaker: "me" | "them",
+  text: string,
+  voiceId: VoiceId,
+): SessionEvent => ({
+  kind: "speech",
+  t,
+  speaker,
+  text,
+  voiceId,
+});
+const fallbackVoice = (speaker: "me" | "them") => ({
+  voiceId: `${speaker}:1`,
+  channel: speaker,
+  customName: null,
+  speakerNumber: null,
+  colorIndex: 0,
+});
+const speakersWith = (partial: Partial<SessionSpeakers> = {}): SessionSpeakers => ({
+  ...emptySessionSpeakers(),
+  ...partial,
 });
 const opts = { ...BOUNDED_TRANSCRIPT_DEFAULTS, cutoffMs: null };
 
@@ -29,8 +53,22 @@ describe("mergeTurns", () => {
       null,
     );
     expect(turns).toEqual([
-      { speaker: "them", text: "hello world", startMs: T0, endMs: T0 + 2000 },
-      { speaker: "me", text: "hi", startMs: T0 + 4000, endMs: T0 + 4000 },
+      {
+        speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
+        text: "hello world",
+        startMs: T0,
+        endMs: T0 + 2000,
+      },
+      {
+        speaker: "me",
+        voiceId: "me:1",
+        resolvedSpeaker: fallbackVoice("me"),
+        text: "hi",
+        startMs: T0 + 4000,
+        endMs: T0 + 4000,
+      },
     ]);
   });
 
@@ -44,7 +82,16 @@ describe("mergeTurns", () => {
       ],
       T0 + 4000,
     );
-    expect(turns).toEqual([{ speaker: "me", text: "kept", startMs: T0, endMs: T0 }]);
+    expect(turns).toEqual([
+      {
+        speaker: "me",
+        voiceId: "me:1",
+        resolvedSpeaker: fallbackVoice("me"),
+        text: "kept",
+        startMs: T0,
+        endMs: T0,
+      },
+    ]);
   });
 });
 
@@ -165,7 +212,16 @@ describe("mergeTurns — turn boundaries in audio time (spec 2026-10-13, P13)", 
       ],
       null,
     );
-    expect(turns).toEqual([{ speaker: "them", text: "one two", startMs: 1_000, endMs: 8_500 }]);
+    expect(turns).toEqual([
+      {
+        speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
+        text: "one two",
+        startMs: 1_000,
+        endMs: 8_500,
+      },
+    ]);
   });
 
   it("starts a new turn when the same speaker resumes more than 30 s later", () => {
@@ -189,5 +245,69 @@ describe("mergeTurns — turn boundaries in audio time (spec 2026-10-13, P13)", 
     );
     expect(turns).toHaveLength(1);
     expect(turns[0]!.endMs).toBe(30_000);
+  });
+});
+
+describe("mergeTurns — speaker voices and labels", () => {
+  it("splits turns on resolved voiceId and renders formatSpeakerPromptLabel labels", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const events = [
+      voiced(T0, "them", "hello", "them:1"),
+      voiced(T0 + 1_000, "them", "hi", "them:2"),
+    ];
+    const turns = mergeTurns(events, null, speakers);
+    expect(turns).toHaveLength(2);
+    expect(formatSpeakerPromptLabel(turns[0]!.resolvedSpeaker!)).toBe("them (Ana)");
+    expect(formatSpeakerPromptLabel(turns[1]!.resolvedSpeaker!)).toBe("them (Speaker 2)");
+    expect(buildBoundedTranscript(events, { ...opts, focusTurns: 0, speakers }).text).toBe(
+      "them (Ana): hello\nthem (Speaker 2): hi",
+    );
+  });
+
+  it("merges fragments of voices folded together by a merge map", () => {
+    const speakers = speakersWith({ merges: { "them:3": "them:1" } });
+    const turns = mergeTurns(
+      [voiced(T0, "them", "one", "them:1"), voiced(T0 + 1_000, "them", "two", "them:3")],
+      null,
+      speakers,
+    );
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ voiceId: "them:1", text: "one two" });
+  });
+
+  it("renders an unattributed segment on a multi-voice channel as plain Them and never merges it into a named voice", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const events = [
+      voiced(T0, "them", "first", "them:1"),
+      speech(T0 + 1_000, "them", "unknown"),
+      voiced(T0 + 2_000, "them", "third", "them:1"),
+      voiced(T0 + 3_000, "them", "other voice", "them:2"),
+    ];
+    const turns = mergeTurns(events, null, speakers);
+    expect(turns).toHaveLength(4);
+    expect(turns[1]!.voiceId).toBeNull();
+    expect(turns[1]!.resolvedSpeaker).toMatchObject({
+      voiceId: null,
+      customName: null,
+      speakerNumber: null,
+    });
+    expect(buildBoundedTranscript(events, { ...opts, focusTurns: 0, speakers }).text).toBe(
+      [
+        "them (Ana): first",
+        "them: unknown",
+        "them (Ana): third",
+        "them (Speaker 2): other voice",
+      ].join("\n"),
+    );
+  });
+
+  it("stabilizes speaker numbers across cutoffMs by resolving voices on the full event list", () => {
+    const events = [
+      voiced(T0, "them", "before", "them:1"),
+      voiced(T0 + 10_000, "them", "after", "them:2"),
+    ];
+    const turns = mergeTurns(events, T0 + 5_000, emptySessionSpeakers());
+    expect(turns).toHaveLength(1);
+    expect(formatSpeakerPromptLabel(turns[0]!.resolvedSpeaker!)).toBe("them (Speaker 1)");
   });
 });
