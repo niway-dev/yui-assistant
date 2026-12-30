@@ -636,7 +636,7 @@ async function bootstrap(): Promise<void> {
   registerSessionReviewIpc({ sessionsRoot });
 
   // Per-call speaker state in each stored call's own `speakers.json` sidecar
-  // (ADR-0095); the event log stays immutable.
+  // (ADR-0096); the event log stays immutable.
   registerSessionSpeakersIpc({ sessionsRoot, broadcast: broadcastToAllWindows });
 
   // The session checklist: the profile's lines plus reminders added during the

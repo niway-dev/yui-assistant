@@ -364,6 +364,46 @@ describe("session speakers IPC", () => {
       SESSION_SPEAKERS_FILENAME,
     ]);
   });
+
+  it("preserves both updates when a patch and a refinement write run concurrently", async () => {
+    await Promise.all([
+      patch({ sessionId: "s1", op: "rename", voiceId: "them:1", name: "Ana" }),
+      writeSessionSpeakersRefinement(sessionsRoot, "s1", {
+        refined: { "5:them": "them:1" },
+        refinement: {
+          status: "complete",
+          coversParts: [0],
+          attempts: 1,
+          completedAt: 999,
+        },
+      }),
+    ]);
+    const stored = await get("s1");
+    expect(stored.labels).toEqual({ "them:1": { name: "Ana" } });
+    expect(stored.refined).toEqual({ "5:them": "them:1" });
+    expect(stored.refinement).toEqual({
+      status: "complete",
+      coversParts: [0],
+      attempts: 1,
+      completedAt: 999,
+    });
+  });
+
+  it("refinement write on a deleted call returns cleanly without recreating its folder", async () => {
+    await rm(join(sessionsRoot, "s1"), { recursive: true, force: true });
+    const result = await writeSessionSpeakersRefinement(sessionsRoot, "s1", {
+      refined: { "5:them": "them:1" },
+      refinement: {
+        status: "failed",
+        coversParts: [0],
+        attempts: 1,
+        lastError: "call deleted",
+      },
+    });
+    expect(result.refined).toEqual({ "5:them": "them:1" });
+    expect(result.refinement.status).toBe("failed");
+    await expect(readdir(join(sessionsRoot, "s1"))).rejects.toThrow(/ENOENT/);
+  });
 });
 
 describe("collectSpeakerSuggestions", () => {

@@ -592,7 +592,7 @@ export interface DesktopApi {
     get(sessionId: string): Promise<SessionReview>;
     patch(input: SessionReviewPatch): Promise<SessionReview>;
   };
-  /** Per-call speaker labels, overrides and merges (`speakers.json`, ADR-0095). */
+  /** Per-call speaker labels, overrides and merges (`speakers.json`, ADR-0096). */
   sessionSpeakers: {
     get(sessionId: string): Promise<SessionSpeakers>;
     /** Applies one rename/override/merge/unmerge patch and returns the whole sidecar. */
@@ -602,7 +602,7 @@ export interface DesktopApi {
     /** main -> all windows: a call's speaker sidecar changed (payload: session id). */
     onChanged(listener: (sessionId: string) => void): () => void;
   };
-  /** Local speaker diarization (ADR-0095): pinned models and Stage B re-detection. */
+  /** Local speaker diarization (ADR-0096): pinned models and Stage B re-detection. */
   diarization: {
     modelStatus(): Promise<DiarizationModelState>;
     /** Downloads both pinned model files; the same outcome shape as `transcription.downloadModel`. */

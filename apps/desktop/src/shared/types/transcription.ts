@@ -103,7 +103,7 @@ export interface LiveCaption {
   sequence: number;
   startedAt: number;
   text: string;
-  /** Background read-only speaker attribution (ADR-0095); absent until matched. */
+  /** Background read-only speaker attribution (ADR-0096); absent until matched. */
   voiceId?: VoiceId;
 }
 

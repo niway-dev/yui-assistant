@@ -19,7 +19,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const SPEECH_SEGMENT_KEY = /^\d+:(me|them)$/;
 
 /**
- * One change to a call's `speakers.json` sidecar (ADR-0095). A distributive
+ * One change to a call's `speakers.json` sidecar (ADR-0096). A distributive
  * union: each operation carries only the fields it actually uses, so callers
  * narrow on `op` and handlers validate the exact variant instead of a bag of
  * optional fields.

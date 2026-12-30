@@ -31,7 +31,7 @@ import {
   type SpeakerSuggestionsRequest,
 } from "@shared/types";
 
-/** `sessions/<id>/speakers.json` (ADR-0095). */
+/** `sessions/<id>/speakers.json` (ADR-0096). */
 export const SESSION_SPEAKERS_FILENAME = "speakers.json";
 
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is forbidden
@@ -46,7 +46,32 @@ const DIARIZATION_STATUSES: readonly DiarizationStatus[] = [
 ];
 const MAX_SUGGESTION_SESSIONS = 30;
 const MAX_SUGGESTIONS = 20;
-const MAX_REFINEMENT_WRITE_RETRIES = 3;
+const MAX_WRITE_RETRIES = 3;
+
+// Module-level so an IPC patch and a Stage B refinement write on the same
+// session directory share one queue and never race each other.
+const sessionWriteQueues = new Map<string, Promise<unknown>>();
+
+function serializeSessionWrite<T>(dir: string, work: () => Promise<T>): Promise<T> {
+  const previous = sessionWriteQueues.get(dir) ?? Promise.resolve();
+  const next = previous.then(work, work);
+  const settled = next.then(
+    () => {},
+    () => {},
+  );
+  sessionWriteQueues.set(dir, settled);
+  void settled.then(() => {
+    if (sessionWriteQueues.get(dir) === settled) sessionWriteQueues.delete(dir);
+  });
+  return next;
+}
+
+async function directoryExists(dir: string): Promise<boolean> {
+  return stat(dir).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+}
 
 export interface RegisterSessionSpeakersIpcOptions {
   sessionsRoot: string;
@@ -55,23 +80,12 @@ export interface RegisterSessionSpeakersIpcOptions {
 
 /**
  * Per-call speaker labels, overrides, merges and Stage B refinement state,
- * stored in `sessions/<id>/speakers.json` beside `events.jsonl` (ADR-0095).
+ * stored in `sessions/<id>/speakers.json` beside `events.jsonl` (ADR-0096).
  * Writes are atomic and serialized per call; reads fall back to an empty
  * sidecar when the file is missing, corrupt or has corrupt entries.
  */
 export function registerSessionSpeakersIpc(options: RegisterSessionSpeakersIpcOptions): void {
   const { sessionsRoot, broadcast } = options;
-  const queues = new Map<string, Promise<unknown>>();
-
-  const serialized = <T>(sessionId: string, work: () => Promise<T>): Promise<T> => {
-    const previous = queues.get(sessionId) ?? Promise.resolve();
-    const next = previous.then(work, work);
-    queues.set(
-      sessionId,
-      next.catch(() => {}),
-    );
-    return next;
-  };
 
   ipcMain.handle(IPC_CHANNELS.sessionSpeakersGet, async (_event, rawId: unknown) => {
     const sessionId = validateSessionId(rawId, IPC_CHANNELS.sessionSpeakersGet);
@@ -80,26 +94,33 @@ export function registerSessionSpeakersIpc(options: RegisterSessionSpeakersIpcOp
 
   ipcMain.handle(IPC_CHANNELS.sessionSpeakersPatch, async (_event, raw: unknown) => {
     const patch = validatePatch(raw);
-    return serialized(patch.sessionId, async () => {
-      const dir = sessionDir(sessionsRoot, patch.sessionId);
-      const exists = await stat(dir).then(
-        (info) => info.isDirectory(),
-        () => false,
-      );
-      if (!exists) {
+    const dir = sessionDir(sessionsRoot, patch.sessionId);
+    return serializeSessionWrite(dir, async () => {
+      if (!(await directoryExists(dir))) {
         throw new Error(`session:speakers-patch: no stored session ${patch.sessionId}`);
       }
-
-      const read = await readRevisioned(join(dir, SESSION_SPEAKERS_FILENAME));
-      const current = read ? parseSessionSpeakers(read.content) : emptySessionSpeakers();
-      const next = applySpeakerPatch(current, patch);
-      await writeAtomicRevisioned(
-        join(dir, SESSION_SPEAKERS_FILENAME),
-        `${JSON.stringify(next, null, 2)}\n`,
-        read?.revision ?? null,
-      );
-      broadcast(IPC_CHANNELS.sessionSpeakersChanged, patch.sessionId);
-      return next;
+      const filePath = join(dir, SESSION_SPEAKERS_FILENAME);
+      for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt += 1) {
+        const read = await readRevisioned(filePath);
+        const current = read ? parseSessionSpeakers(read.content) : emptySessionSpeakers();
+        const next = applySpeakerPatch(current, patch);
+        try {
+          await writeAtomicRevisioned(
+            filePath,
+            `${JSON.stringify(next, null, 2)}\n`,
+            read?.revision ?? null,
+          );
+          broadcast(IPC_CHANNELS.sessionSpeakersChanged, patch.sessionId);
+          return next;
+        } catch (error) {
+          if (error instanceof RevisionMismatchError && attempt < MAX_WRITE_RETRIES - 1) {
+            continue;
+          }
+          throw error;
+        }
+      }
+      /* c8 ignore next -- unreachable: the loop above always returns or throws */
+      throw new Error("session:speakers-patch: unreachable");
     });
   });
 
@@ -137,37 +158,50 @@ export async function writeSessionSpeakersRefinement(
     throw new Error(`session speakers: invalid session id ${JSON.stringify(sessionId)}`);
   }
   const dir = sessionDir(sessionsRoot, sessionId);
-  const filePath = join(dir, SESSION_SPEAKERS_FILENAME);
-  for (let attempt = 0; attempt < MAX_REFINEMENT_WRITE_RETRIES; attempt += 1) {
-    const read = await readRevisioned(filePath);
-    const current = read ? parseSessionSpeakers(read.content) : emptySessionSpeakers();
-    const next: SessionSpeakers = {
-      ...current,
-      refined: { ...update.refined },
-      refinement: {
-        ...update.refinement,
-        coversParts: [...update.refinement.coversParts],
-        ...(update.refinement.numSpeakersHint
-          ? { numSpeakersHint: { ...update.refinement.numSpeakersHint } }
-          : {}),
-      },
-    };
-    try {
-      await writeAtomicRevisioned(
-        filePath,
-        `${JSON.stringify(next, null, 2)}\n`,
-        read?.revision ?? null,
-      );
-      return next;
-    } catch (error) {
-      if (error instanceof RevisionMismatchError && attempt < MAX_REFINEMENT_WRITE_RETRIES - 1) {
-        continue;
-      }
-      throw error;
+  return serializeSessionWrite(dir, async () => {
+    const filePath = join(dir, SESSION_SPEAKERS_FILENAME);
+    // A deleted call must not be resurrected by a late Stage B write.
+    if (!(await directoryExists(dir))) {
+      return refinementView(emptySessionSpeakers(), update);
     }
-  }
-  /* c8 ignore next -- unreachable: the loop above always returns or throws */
-  throw new Error("session speakers: unreachable");
+    for (let attempt = 0; attempt < MAX_WRITE_RETRIES; attempt += 1) {
+      const read = await readRevisioned(filePath);
+      const current = read ? parseSessionSpeakers(read.content) : emptySessionSpeakers();
+      const next = refinementView(current, update);
+      try {
+        await writeAtomicRevisioned(
+          filePath,
+          `${JSON.stringify(next, null, 2)}\n`,
+          read?.revision ?? null,
+        );
+        return next;
+      } catch (error) {
+        if (error instanceof RevisionMismatchError && attempt < MAX_WRITE_RETRIES - 1) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    /* c8 ignore next -- unreachable: the loop above always returns or throws */
+    throw new Error("session speakers: unreachable");
+  });
+}
+
+function refinementView(
+  current: SessionSpeakers,
+  update: Pick<SessionSpeakers, "refined" | "refinement">,
+): SessionSpeakers {
+  return {
+    ...current,
+    refined: { ...update.refined },
+    refinement: {
+      ...update.refinement,
+      coversParts: [...update.refinement.coversParts],
+      ...(update.refinement.numSpeakersHint
+        ? { numSpeakersHint: { ...update.refinement.numSpeakersHint } }
+        : {}),
+    },
+  };
 }
 
 /**

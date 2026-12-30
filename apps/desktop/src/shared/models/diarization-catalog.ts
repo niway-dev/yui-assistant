@@ -2,7 +2,7 @@ import rawCatalog from "./diarization-catalog.json";
 
 /**
  * The two diarization models this app downloads, as one pinned unit
- * (ADR-0095): CAM++ embeddings and Pyannote segmentation.
+ * (ADR-0096): CAM++ embeddings and Pyannote segmentation.
  *
  * The downloader installs both or neither (`src/main/diarization/`), so the
  * catalog pins the exact URLs, byte sizes, SHA-256 digests and licenses.
