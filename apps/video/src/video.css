@@ -2,8 +2,8 @@
  * The app shell pins `html, body, #root` to the window height; Remotion owns the
  * page here, so nothing else is needed on top of the desktop sheet. A transition
  * would start whenever a frame happens to be rendered, so none may run: motion
- * that matters is rebuilt from the frame. CSS animations keep running, but
- * `stage/settle.ts` pins each one to the frame's own time.
+ * that matters is rebuilt from the frame. `stage/settle.ts` pins CSS animations: a
+ * looping one to the frame's own time, one that plays once to its end.
  */
 *,
 *::before,
@@ -17,13 +17,11 @@
 }
 
 /*
- * The composer's input sets no colour and no font of its own, so the browser's defaults apply:
- * black text, in whatever system font the rendering machine has. The panel's own are used here.
+ * The composer's input sets no font, so it takes the system's. On a Mac that is San Francisco; the
+ * machine that renders may not have it, and Geist is the closest face every render has.
  */
 input {
-  color: inherit;
   font-family: inherit;
-  font-size: 12.5px;
 }
 
 /* The landing gets this reset from Tailwind, which the desktop's sheet does not load. */

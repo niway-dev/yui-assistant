@@ -5,6 +5,7 @@ import { I18nRoot } from "@renderer/app/i18n-root";
 import { PlatformProvider } from "@renderer/app/platform-context";
 import { hydrateSettings } from "@renderer/app/settings-store";
 import { ShortcutsProvider } from "@renderer/app/shortcuts-context";
+import { ThemeEffect } from "@renderer/app/theme";
 import {
   captureEngine,
   type CaptureEngineSnapshot,
@@ -106,6 +107,7 @@ export function YuiRuntime(props: YuiRuntimeProps) {
   const phase = `${visible}-${ask}`;
   return (
     <PlatformProvider initialPlatform="mac">
+      <ThemeEffect />
       <I18nRoot>
         <CaptureVisibilityProvider key={phase} initialStatus={{ visible, canHide: true }}>
           <ClickThroughProvider initialClickThrough={false}>

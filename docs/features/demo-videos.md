@@ -29,16 +29,16 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
   divider, as `share-compare.tsx` does with a pointer. The video passes `text` to it so that words
   arrive over time and the title names no call provider.
 - `remotion.config.ts` gives webpack the desktop renderer's two aliases (`@renderer`, `@shared`),
-  one for the web app (`@web`) and an empty module for `node:*` imports, which is what Vite gives the renderer. The desktop app is
-  not changed for the videos.
-- For the next videos, which show the app itself, `stage/yui-runtime.tsx` installs the desktop's own test double as `window.api`, replaces what the
-  capture engine reports, and wraps the scene in the app's provider tree. Nothing records,
-  transcribes or calls a model.
+  one for the web app (`@web`) and an empty module for `node:*` imports, which is what Vite gives
+  the renderer. The desktop app is not changed for the videos.
+- For the next videos, which show the app itself, `stage/yui-runtime.tsx` installs the
+  desktop's own test double as `window.api`, replaces what the capture engine reports, and wraps
+  the scene in the app's provider tree. Nothing records, transcribes or calls a model.
 - `stage/surfaces.tsx` renders the real `Widget` and `Panel` from props. Each frame computes those
   props from `call.ts` and the video's timeline, so the frame number alone decides what is shown.
 - `stage/settle.ts` holds each frame until the fonts are loaded, the components have stopped
-  changing the page and the result is painted. CSS transitions are off, and each CSS animation is
-  set to the frame's own time.
+  changing the page and the result is painted. CSS transitions are off. A looping CSS animation is
+  set to the frame's own time, and one that plays once is shown at its end.
 - `check-types` runs in `verify`. Rendering does not run in CI. `apps/video` is not a release-please
   package, so it has no version, tag or changelog.
 
@@ -83,6 +83,6 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 - Captions and typed text are sent when they change. A panel that mounts while one is already on
   screen, without a new key, does not get it.
 - The composer keeps its text to itself, so the video types into the real input with an `input`
-  event. That input sets no colour or font, and `video.css` gives it the panel's.
+  event. That input sets no font, so `video.css` gives it Geist; the app shows the system's font.
 - Remotion warns that it wants another `zod` version. It concerns `@remotion/zod-types`, which this
   project does not use.
