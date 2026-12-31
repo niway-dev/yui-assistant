@@ -273,7 +273,7 @@ function finishReasonOf(event: object): unknown {
  * system prompt (the stable prefix) for an adapter that reads per-prompt
  * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
  * `middleware` runs inside `chat()`, so what it drops or rewrites never reaches
- * the text this function accumulates (the local `<think>` guard, ADR-0087).
+ * the text this function accumulates (the local `<think>` guard).
  */
 export async function* runChat(
   adapter: AnyTextAdapter,

@@ -121,7 +121,7 @@ export const ANSWER_TIERS = { cloud: "CLOUD", local: "LOCAL", byok: "BYOK" } as 
 export type AnswerTier = (typeof ANSWER_TIERS)[keyof typeof ANSWER_TIERS];
 
 export const ANSWER_VENDORS = {
-  yui: "YUI",            // Cloud's gateway; no model behind it yet
+  yui: "YUI", // Cloud's gateway; no model behind it yet
   gemini: "GEMINI",
   openai: "OPENAI",
   anthropic: "ANTHROPIC",
@@ -131,7 +131,7 @@ export const ANSWER_VENDORS = {
 export const NODE_STATUSES = {
   available: "available",
   comingSoon: "coming-soon", // drawn disabled, with a message
-  disabled: "disabled",      // not drawn; main refuses it
+  disabled: "disabled", // not drawn; main refuses it
 } as const;
 
 interface NodeInfo {
@@ -145,22 +145,37 @@ interface NodeInfo {
 export const ANSWER_TIER_INFO = {
   CLOUD: { ...node, order: 0, vendors: ["YUI"], labelKey: "answering.tier.cloud" },
   LOCAL: { ...node, order: 1, vendors: ["LLAMA_CPP"], labelKey: "answering.tier.local" },
-  BYOK:  { ...node, order: 2, vendors: ["GEMINI", "OPENAI", "ANTHROPIC"], labelKey: "answering.tier.byok" },
+  BYOK: {
+    ...node,
+    order: 2,
+    vendors: ["GEMINI", "OPENAI", "ANTHROPIC"],
+    labelKey: "answering.tier.byok",
+  },
 } as const satisfies Record<AnswerTier, TierInfo>;
 
 export const ANSWER_VENDOR_INFO = {
-  GEMINI:    { ...node, credential: "api-key", models: ["gemini-3.8-flash"], fallbackModels: ["gemini-3.5-flash-lite"] },
-  OPENAI:    { ...node, credential: "api-key", models: ["gpt-6.1-sol"] },
-  ANTHROPIC: { ...node, credential: "api-key", models: ["claude-sonnet-5-5"], fallbackModels: ["claude-haiku-5-5"] },
-  LLAMA_CPP: { ...node, credential: "none", models: "catalog" },   // ids come from overlay-core's LLM catalog
-  YUI:       { status: "coming-soon", credential: "account", models: [] },
+  GEMINI: {
+    ...node,
+    credential: "api-key",
+    models: ["gemini-3.8-flash"],
+    fallbackModels: ["gemini-3.5-flash-lite"],
+  },
+  OPENAI: { ...node, credential: "api-key", models: ["gpt-6.1-sol"] },
+  ANTHROPIC: {
+    ...node,
+    credential: "api-key",
+    models: ["claude-sonnet-5-5"],
+    fallbackModels: ["claude-haiku-5-5"],
+  },
+  LLAMA_CPP: { ...node, credential: "none", models: "catalog" }, // ids come from overlay-core's LLM catalog
+  YUI: { status: "coming-soon", credential: "account", models: [] },
 } as const satisfies Record<AnswerVendor, VendorInfo>;
 
 interface ModelInfo {
   vendor: AnswerVendor;
   source: "catalog" | "custom";
   options: readonly ModelOptionDescriptor[]; // e.g. { id: "effort", choices: ["low","medium","high"] }
-  creditWeight?: number;                      // Cloud only (ADR-0070); absent elsewhere
+  creditWeight?: number; // Cloud only (ADR-0070); absent elsewhere
 }
 ```
 

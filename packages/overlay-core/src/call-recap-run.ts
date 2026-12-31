@@ -49,6 +49,7 @@ import {
   type ProviderMessage,
 } from "./provider-port";
 import type { ReasoningSessionResult } from "./reasoning-session";
+import type { SessionSpeakers } from "./speakers";
 import {
   readSessionEvents,
   readSessionMetadata,
@@ -77,6 +78,8 @@ export interface CallRecapInput {
   edits: Record<string, string>;
   checklist: RecapChecklistContextItem[];
   notes: { name: string; content: string }[];
+  /** `speakers.json` sidecar for this session, when one exists. */
+  speakers?: SessionSpeakers | null;
 }
 
 export interface RunCallRecapDeps {
@@ -214,7 +217,7 @@ export async function runCallRecap(
   let markerKeys: string[];
   try {
     const input = await deps.loadInput(sessionId, metadata);
-    const segments = buildRecapSegments(events, input.edits);
+    const segments = buildRecapSegments(events, input.edits, input.speakers);
     const markers = buildRecapMarkers(events);
     segmentKeys = segments.map((segment) => segment.key);
     markerKeys = markers.map((marker) => marker.key);
@@ -367,7 +370,20 @@ export async function generateCallRecapBody(
 }
 
 function partialText(reply: JsonReply): string {
-  return reply.ok ? JSON.stringify(reply.body) : reply.raw.trim();
+  if (!reply.ok) return reply.raw.trim();
+  const { body } = reply;
+  // The reduce prompt re-parses these partials through `RecapBodySchema`, which
+  // expects the model's snake_case `owner_label`; the stored body uses
+  // `ownerLabel`. Serialize back to the snake_case shape so it is not stripped.
+  const toModelItem = <T extends { ownerLabel?: string }>(item: T): Record<string, unknown> => {
+    const { ownerLabel, ...rest } = item;
+    return ownerLabel === undefined ? rest : { ...rest, owner_label: ownerLabel };
+  };
+  return JSON.stringify({
+    ...body,
+    open_items: body.open_items.map(toModelItem),
+    action_items: body.action_items.map(toModelItem),
+  });
 }
 
 async function askForJson(

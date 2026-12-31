@@ -32,12 +32,12 @@ learn which surface they are from a `?surface=` query on their own URL
 (`apps/desktop/src/shared/types/surface.ts`, `resolveSurface`;
 `apps/desktop/src/renderer/src/app/app.tsx`, `App`).
 
-| Surface                   | Window                                                                                                                                                       | What it holds                                                                                        | When it is on screen                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `main` — the **base app** | An ordinary resizable window, min 1100×720 (`windows/main-window.ts`); fixed 960×680 and non-resizable while the welcome screen or the setup wizard is shown | Sidebar with Home, Profiles, History, Settings; the setup wizard replaces it as a full-window screen | Whenever no session is running; brought forward during a session on request |
-| `widget` — the **rail**   | A frameless always-on-top strip flush to a display edge, 60 px (slim) or 280 px (expanded) wide (`overlay/overlay-window.ts`, `windows/rail-controller.ts`)  | Status, timer, meters, Pause, Ask, Capture, Checklist, panel toggle, End session                     | For the whole session, plus a 3 s "Session ended" card                      |
-| `panel`                   | A frameless always-on-top window, 580×620 by default, docked beside the rail until moved by hand (`windows/panel-window.ts`)                                 | Four tabs — Ask Yui, Thread, Checklist, Recaps — and the Ask composer                                | Shown at session start; toggled while the session runs                      |
-| `popover`                 | A small always-on-top menu window created on first use (`windows/rail-popover-window.ts`)                                                                    | The rail's microphone menu or screenshot-display menu                                                | While one of those menus is open                                            |
+| Surface                   | Window                                                                                                                                                      | What it holds                                                                                                 | When it is on screen                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `main` — the **base app** | An ordinary resizable window, min 1100×720 (`windows/main-window.ts`); fixed 960×680 and non-resizable while the setup wizard is shown                      | Sidebar with Home, Profiles, Scripts, History, Settings; the setup wizard replaces it as a full-window screen | Whenever no session is running; brought forward during a session on request |
+| `widget` — the **rail**   | A frameless always-on-top strip flush to a display edge, 60 px (slim) or 280 px (expanded) wide (`overlay/overlay-window.ts`, `windows/rail-controller.ts`) | Status, timer, meters, Pause, Ask, Capture, Checklist, Script, panel toggle, End session                      | For the whole session, plus a 3 s "Session ended" card                      |
+| `panel`                   | A frameless always-on-top window, 580×620 by default, docked beside the rail until moved by hand (`windows/panel-window.ts`)                                | Five tabs — Ask Yui, Thread, Checklist, Script, Recaps — and the Ask composer                                 | Shown at session start; toggled while the session runs                      |
+| `popover`                 | A small always-on-top menu window created on first use (`windows/rail-popover-window.ts`)                                                                   | The rail's microphone menu or screenshot-display menu                                                         | While one of those menus is open                                            |
 
 Which surface is visible follows the session lifecycle and nothing else
 (`apps/desktop/src/main/windows/window-router.ts`, `createWindowRouter`):
@@ -66,21 +66,21 @@ edge; the material, the chip and the strip say which state is on.
 
 ```mermaid
 flowchart TD
-  launch([First launch]) --> welcome["Welcome and sign-in<br/>every mode needs an account"]
-  welcome -->|"Signed in"| wizard["Setup wizard<br/>Answers · Get ready · First conversation"]
+  launch([First launch]) --> wizard["Setup wizard<br/>Answers · Get ready · First conversation"]
   wizard -->|"Practice call: Skip, go to Home / Go to Home"| home
   wizard -->|"Set up later"| home
-  launch2([Later launch]) -->|"Signed in"| home
-  launch2 -->|"Signed out"| welcome
-  welcome -->|"Signed in, setup done"| home
+  launch2([Later launch]) --> home
   home["Home<br/>pick a profile or Quick call,<br/>review capture and answer settings"]
   home -->|"Profiles / New profile"| profiles["Profiles<br/>name, instructions, checklist, notes"]
   profiles --> home
+  home -->|"Sidebar → Scripts"| scripts["Scripts<br/>app-wide, never sent to the AI"]
+  scripts --> home
   home -->|"Change defaults / Add a key"| settings["Settings"]
   settings --> home
   home -->|"Start session (gated on permissions and model)"| live
   live["Live session<br/>rail + panel over the call"]
   live -->|"Ask · Assist me · Analyze screen · Explain · Recap · Capture"| live
+  live -.->|"Script tab reads and saves"| scripts
   live -->|"Open profile / showBaseApp"| home
   live -->|"End session → confirm"| ending["Ending<br/>flush 3 s, close folder,<br/>digest in background"]
   ending -->|"Session ended card (3 s)"| home
@@ -94,6 +94,7 @@ flowchart TD
 | Term                     | Meaning in this build                                                                                                                                                                                                                                              | Where it lives                                                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | **Profile**              | A folder of markdown that says how Yui should answer (`profile.md`: name, `confidential`, optional `model`, instructions) and carries memory between calls (`checklist.md`, `history.md`, `context/*.md` notes). The unit Home starts a session on.                | `userData/profiles/<slug>/`, `packages/overlay-core/src/profile.ts`                                                         |
+| **Script**               | A Markdown text the person reads during a session (a video script, talking points). App-wide, owned by no profile, and **never sent to the model** (ADR-0090). Read in the panel's Script tab; managed there and on the Scripts screen.                            | `userData/scripts/`, `packages/overlay-core/src/scripts.ts`, `features/scripts/`                                            |
 | **Quick call**           | A session with no profile material. Implemented as a reserved, empty profile `quick-call` named "Quick call", created on first use and hidden from every list.                                                                                                     | `apps/desktop/src/shared/types/profiles.ts` (`QUICK_CALL_SLUG`)                                                             |
 | **Session**              | One call: a folder with `session.json` (metadata, digest state, frozen settings), `events.jsonl` (the thread), `transcript.md` (derived), `digest.md` (its summary, once written), `checklist.json`, `screenshots/`, `evidence/`. Exactly one is active at a time. | `userData/sessions/<id>/`, `packages/overlay-core/src/session-store.ts`, `apps/desktop/src/main/session/session-manager.ts` |
 | **Thread**               | In History, a **grouping only** (code name `meeting`, ADR-0050): a name and the calls assigned to it, one thread or none per call. It gives Yui no memory in v0. Not the same as the call's event thread below.                                                    | `packages/overlay-core/src/meetings.ts`, `features/history/`                                                                |
@@ -123,6 +124,7 @@ fixed path regardless of the display name (ADR-0028,
 | `settings.json`                                                | main (`SettingsStore`)    | Every preference; the renderer keeps a mirror, never a copy (ADR-0018)                                                                                      |
 | `credentials.json`                                             | main (`CredentialsStore`) | Provider API keys, encrypted with the OS keychain-backed `safeStorage`                                                                                      |
 | `profiles/<slug>/`                                             | main (`profile.ts`)       | `profile.md`, `checklist.md`, `history.md`, `context/*.md`                                                                                                  |
+| `scripts/`                                                     | main (`scripts.ts`)       | `<title>.md` per script (never read for the model) and `.recent.json` (last-used time per script, for the most-recent-first order)                          |
 | `meetings/<slug>/`                                             | main (`meetings.ts`)      | `meeting.md` (frontmatter `name`, `createdAt`): a History thread. Membership is `meetingSlug` in each `session.json`                                        |
 | `sessions/<id>/`                                               | main (`session-store.ts`) | `session.json` (incl. optional `meetingSlug`), `events.jsonl`, `transcript.md`, `digest.md`, `checklist.json`, `screenshots/*.png`, `evidence/<askId>.json` |
 | `main-window.json`, `overlay-window.json`, `panel-window.json` | main                      | Window bounds (the rail persists position only)                                                                                                             |
@@ -153,21 +155,23 @@ Invariants a port must keep:
 
 ## Reading guide
 
-1. [Onboarding](/desktop/flow/onboarding/) — the welcome and sign-in screen, the
+1. [Onboarding](/desktop/flow/onboarding/) — the
    three-stage setup wizard and its practice call, what is simulated, what it saves and what it only reads.
 2. [Home and the base app](/desktop/flow/home/) — the sidebar shell, the
    profile picker, per-session settings, the Start gate, the tray.
 3. [Profiles](/desktop/flow/profiles/) — the editor, autosave with revisions,
    the on-disk contract.
-4. [The live session: rail and windows](/desktop/flow/live-session/) — window
+4. [Scripts](/desktop/flow/scripts/) — app-wide texts read during a session and
+   never sent to the AI: the screen, the shared dialogs, the folder.
+5. [The live session: rail and windows](/desktop/flow/live-session/) — window
    placement, the rail's two states, status and health, pause, source menus.
-5. [The panel: Ask, thread, checklist, recaps](/desktop/flow/panel/) — the four
+6. [The panel: Ask, thread, checklist, recaps](/desktop/flow/panel/) — the five
    tabs, every Ask action and its source policy, streaming states, screenshots.
-6. [Ending a session](/desktop/flow/ending-a-session/) — the confirmation, the
+7. [Ending a session](/desktop/flow/ending-a-session/) — the confirmation, the
    3 s flush, what is saved, the digest loop, History.
-7. [Call replay](/desktop/flow/call-replay/) — the History page for a call that
+8. [Call replay](/desktop/flow/call-replay/) — the History page for a call that
    saved its audio: lanes, playhead, transport, transcript review, export.
-8. [Settings, shortcuts and permissions](/desktop/flow/settings/) — every
+9. [Settings, shortcuts and permissions](/desktop/flow/settings/) — every
    control, the global shortcuts, how permissions are read and requested.
 
 ## Platform notes: the whole picture

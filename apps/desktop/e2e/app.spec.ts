@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
+import { DEFAULT_LLM_MODEL_ID } from "../src/shared/models/llm-catalog";
 import type { DesktopApi } from "../src/shared/types";
 
 /**
@@ -50,11 +51,11 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
     await page.waitForLoadState("domcontentloaded");
 
     // The window exists and is really this app's renderer, not a blank page.
-    // A fresh profile has no account, and the app signs in first (PR #196), so
-    // the first screen is the welcome screen, not the sidebar shell. Found by
+    // A fresh profile has no account and needs none (ADR-0093): the first
+    // screen is the setup wizard, not the sidebar shell. Found by
     // its test id, not its copy: the heading and label are product text free
     // to change, and this suite runs in whatever locale the runner has.
-    await expect(page.getByTestId("welcome-screen")).toBeVisible();
+    await expect(page.getByTestId("setup-wizard")).toBeVisible();
 
     // Exit criterion (docs/execution-plan.md Phase 1): the renderer cannot
     // reach Node. `contextIsolation: true` + `nodeIntegration: false`
@@ -80,6 +81,112 @@ test("the built app opens a window whose renderer cannot reach Node", async () =
       (window as unknown as { api: DesktopApi }).api.app.getVersion(),
     );
     expect(version).toMatch(/^\d+\.\d+\.\d+/);
+  } finally {
+    await app.close();
+    rmSync(userDataDir, { recursive: true, force: true });
+  }
+});
+
+test("a ledger with 3 local entries shows the gate when asking, and Home, History and Settings still open", async () => {
+  const userDataDir = mkdtempSync(join(tmpdir(), "invisible-assistant-e2e-free-"));
+  // A finished setup with no account, and the three local sessions already
+  // spent; introducedAt is in the past so this new session is checked.
+  writeFileSync(
+    join(userDataDir, "settings.json"),
+    `${JSON.stringify(
+      {
+        locale: "en",
+        hasCompletedOnboarding: true,
+        setupVersion: 1,
+        callAudioPromptSeen: true,
+        callAudioFirstStartNoteSeen: true,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  writeFileSync(
+    join(userDataDir, "free-sessions.json"),
+    JSON.stringify({
+      version: 1,
+      introducedAt: 1,
+      entries: [
+        { sessionId: "spent-1", to: "local" },
+        { sessionId: "spent-2", to: "local" },
+        { sessionId: "spent-3", to: "local" },
+      ],
+    }),
+  );
+  const args = [APP_ENTRY, `--user-data-dir=${userDataDir}`];
+  if (process.env.CI) args.push("--no-sandbox");
+
+  const app = await electron.launch({ args });
+  try {
+    const page =
+      app.windows().find((p) => p.url().includes("surface=main")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=main") }));
+    await page.waitForLoadState("domcontentloaded");
+    await page.waitForFunction(() => !!(window as unknown as { api?: DesktopApi }).api);
+
+    // Home is the base app, and the spent local sessions are already visible there.
+    await expect(page.getByTestId("home-free-sessions")).toHaveText("0 of 3 free sessions left");
+
+    // A profile and a session through the real IPC: the Ask below goes through
+    // the panel window's composer and main's free-sessions check.
+    await page.evaluate(async (modelId) => {
+      const api = (window as unknown as { api: DesktopApi }).api;
+      const created = await api.profiles.create({ name: "Free sessions e2e" });
+      if (!created.ok) throw new Error(created.error.message);
+      await api.session.start(created.value.slug, {
+        audioMode: "microphone",
+        captureDisplayId: null,
+        transcriptionMode: "local-parakeet",
+        answers: {
+          version: 1,
+          tier: "LOCAL",
+          vendor: "LLAMA_CPP",
+          modelId,
+          localModelId: modelId,
+        },
+      });
+    }, DEFAULT_LLM_MODEL_ID);
+
+    const panelPage =
+      app.windows().find((p) => p.url().includes("surface=panel")) ??
+      (await app.waitForEvent("window", { predicate: (p) => p.url().includes("surface=panel") }));
+    await panelPage.waitForLoadState("domcontentloaded");
+    await expect(panelPage.getByTestId("panel")).toBeVisible();
+
+    const composer = panelPage.getByRole("textbox");
+    await expect(composer).toBeEnabled();
+    await composer.fill("What is the plan?");
+    await panelPage.getByRole("button", { name: "Ask", exact: true }).click();
+
+    const gate = panelPage.getByRole("dialog", {
+      name: "You've used your 3 free sessions",
+    });
+    await expect(gate).toBeVisible();
+    await expect(gate).toContainText("Sign in to get 5 more.");
+    await expect(gate.getByRole("button", { name: "Sign in and get 5 more" })).toBeVisible();
+    await expect(gate.getByRole("button", { name: "Not now" })).toBeVisible();
+    await expect(panelPage.getByTestId("free-sessions-refusal")).toBeVisible();
+    await gate.getByRole("button", { name: "Not now" }).click();
+    await expect(gate).toBeHidden();
+
+    // End the call through IPC; the base app returns and every page still opens.
+    await page.evaluate(async () => {
+      await (window as unknown as { api: DesktopApi }).api.session.close();
+    });
+    await expect(page.getByTestId("home-free-sessions")).toBeVisible();
+
+    await page.getByRole("button", { name: /^History/ }).click();
+    await expect(page.getByRole("navigation", { name: "History" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await expect(page.getByTestId("home-free-sessions")).toBeVisible();
   } finally {
     await app.close();
     rmSync(userDataDir, { recursive: true, force: true });

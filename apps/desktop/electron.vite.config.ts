@@ -46,6 +46,7 @@ const ESM_ONLY_RUNTIME_DEPS = [
   "@tanstack/ai-anthropic",
   "better-auth",
   "@better-auth/electron",
+  "opus-decoder",
 ];
 const alias = {
   "@shared": resolve("src/shared"),
@@ -55,6 +56,17 @@ export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ESM_ONLY_RUNTIME_DEPS })],
     resolve: { alias },
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve("src/main/index.ts"),
+          // Stage A speaker embeddings run in their own Node worker thread
+          // (ADR-0096); a second entry makes `out/main/embedding-worker.js`
+          // build deterministically beside `index.js`.
+          "embedding-worker": resolve("src/main/diarization/embedding-worker.ts"),
+        },
+      },
+    },
   },
   preload: {
     plugins: [externalizeDepsPlugin()],

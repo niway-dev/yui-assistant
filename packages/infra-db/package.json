@@ -1,6 +1,6 @@
 {
   "name": "@invisible-assistant/infra-db",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
     "./client": "./src/client/index.ts",
@@ -8,16 +8,8 @@
     "./schemas": "./src/schema/index.ts",
     "./package.json": "./package.json"
   },
-  "publishConfig": {
-    "exports": {
-      "./client": "./dist/client.mjs",
-      "./repositories": "./dist/repositories.mjs",
-      "./schemas": "./dist/schemas.mjs",
-      "./package.json": "./package.json"
-    }
-  },
   "scripts": {
-    "build": "tsdown",
+    "build": "bun build --library --outdir dist",
     "db:push": "drizzle-kit push",
     "db:pull": "drizzle-kit pull",
     "db:generate": "drizzle-kit generate",
@@ -35,7 +27,6 @@
     "@invisible-assistant/domain": "workspace:*",
     "@types/ws": "^8.18.1",
     "drizzle-kit": "^0.31.8",
-    "tsdown": "catalog:",
     "typescript": "catalog:"
   }
 }

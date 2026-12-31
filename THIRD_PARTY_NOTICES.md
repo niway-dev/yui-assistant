@@ -25,6 +25,27 @@ means stated from upstream's published terms but not re-read against the pinned 
   nothing in them. The files are fetched at the person's request and stored on their Mac; they
   are not part of the installer.
 
+## Speaker diarization models (downloaded, not bundled)
+
+Pinned in `apps/desktop/src/shared/models/diarization-catalog.json` (ADR-0096). Yui fetches both files only when the
+person asks, into `<userData>/models/diarization/sherpa-diarization-v1`; they are not part of the installer.
+
+### 3D-Speaker CAM++ speaker embedding model (downloaded, not bundled)
+
+- Model: `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`, from the `speaker-recongition-models` release
+  (upstream's spelling) of the sherpa-onnx project: <https://github.com/k2-fsa/sherpa-onnx>.
+- License: Apache-2.0. The full text is in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt).
+- SHA-256: `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`.
+- Credit shown in the app: "Voice models: 3D-Speaker CAM++ (Apache-2.0) & Pyannote 3.0 (MIT)".
+
+### Pyannote Segmentation 3.0 int8 (downloaded, not bundled)
+
+- Model: `pyannote-segmentation-3-0.int8.onnx`, converted from Pyannote Segmentation 3.0 at revision
+  `9403a6902bb58e3d5ae8c7e77c3422de279db2e0` and hosted at
+  <https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0>.
+- License: MIT. Copyright (c) 2022 CNRS. The MIT permission notice above applies.
+- SHA-256: `d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d`.
+
 ## Bundled engines (inside the signed app, `Contents/Resources/engines/`)
 
 These are copied in by `apps/desktop/scripts/stage-engines.sh` and shipped through

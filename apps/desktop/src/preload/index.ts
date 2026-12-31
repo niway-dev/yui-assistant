@@ -16,6 +16,8 @@ import {
   type CallAudioWriteInput,
   type SaveExportInput,
   type SessionReviewPatch,
+  type SessionSpeakersPatch,
+  type SpeakerSuggestionsRequest,
   type CallRecapFinishedPayload,
   type CaptureStateReport,
   type CaptureVisibilityStatus,
@@ -24,10 +26,15 @@ import {
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type DiarizationModelState,
+  type DiarizationRedetectRequest,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type FreeSessionsView,
+  type CaptionPreview,
+  type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
   type LogFields,
@@ -52,6 +59,8 @@ import {
   type ShortcutAction,
   type ShortcutSettings,
   type SubmittedSegment,
+  type SyncConflictChoice,
+  type SyncStatusDto,
   type TranscriptionEngineState,
   type UpdateProfileChecklistInput,
   type UpdateProfileDocumentInput,
@@ -245,6 +254,13 @@ const api: DesktopApi = {
     reportCaptureState: (report: CaptureStateReport) =>
       ipcRenderer.invoke(IPC_CHANNELS.transcriptionReportCaptureState, report),
     retry: () => ipcRenderer.invoke(IPC_CHANNELS.transcriptionRetry),
+    submitPreview: (preview: CaptionPreview) =>
+      ipcRenderer.invoke(IPC_CHANNELS.transcriptionSubmitPreview, preview),
+    onLiveCaption: (listener: (update: LiveCaptionUpdate) => void) => {
+      const handler = (_event: unknown, update: LiveCaptionUpdate): void => listener(update);
+      ipcRenderer.on(IPC_CHANNELS.transcriptionLiveCaption, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.transcriptionLiveCaption, handler);
+    },
     onPowerEvent: (listener: (event: PowerEvent) => void) => {
       const handler = (_event: unknown, power: PowerEvent): void => listener(power);
       ipcRenderer.on(IPC_CHANNELS.transcriptionPowerEvent, handler);
@@ -334,6 +350,18 @@ const api: DesktopApi = {
       return () => ipcRenderer.removeListener(IPC_CHANNELS.meetingsChanged, handler);
     },
   },
+  scripts: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.scriptsList),
+    get: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.scriptsGet, filename),
+    save: (input) => ipcRenderer.invoke(IPC_CHANNELS.scriptsSave, input),
+    delete: (input) => ipcRenderer.invoke(IPC_CHANNELS.scriptsDelete, input),
+    markUsed: (filename: string) => ipcRenderer.invoke(IPC_CHANNELS.scriptsMarkUsed, filename),
+    onChanged: (listener: () => void) => {
+      const handler = (): void => listener();
+      ipcRenderer.on(IPC_CHANNELS.scriptsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.scriptsChanged, handler);
+    },
+  },
   account: {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.accountGet),
     startSignIn: () => ipcRenderer.invoke(IPC_CHANNELS.accountStartSignIn),
@@ -345,6 +373,14 @@ const api: DesktopApi = {
       const handler = (_event: unknown, snapshot: AccountSnapshot): void => listener(snapshot);
       ipcRenderer.on(IPC_CHANNELS.accountChanged, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.accountChanged, handler);
+    },
+  },
+  freeSessions: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.freeSessionsGet),
+    onChanged: (listener: (view: FreeSessionsView) => void) => {
+      const handler = (_event: unknown, view: FreeSessionsView): void => listener(view);
+      ipcRenderer.on(IPC_CHANNELS.freeSessionsChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.freeSessionsChanged, handler);
     },
   },
   sessionWindow: {
@@ -474,6 +510,33 @@ const api: DesktopApi = {
     patch: (input: SessionReviewPatch) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionReviewPatch, input),
   },
+  sessionSpeakers: {
+    get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakersGet, sessionId),
+    patch: (input: SessionSpeakersPatch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakersPatch, input),
+    suggestions: (request: SpeakerSuggestionsRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakerSuggestions, request),
+    onChanged: (listener: (sessionId: string) => void) => {
+      const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
+      ipcRenderer.on(IPC_CHANNELS.sessionSpeakersChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionSpeakersChanged, handler);
+    },
+  },
+  diarization: {
+    modelStatus: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationModelStatus) as Promise<DiarizationModelState>,
+    downloadModel: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationModelDownload) as Promise<DownloadOutcome>,
+    cancelModelDownload: () => ipcRenderer.invoke(IPC_CHANNELS.diarizationModelCancel),
+    onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
+      ipcRenderer.on(IPC_CHANNELS.diarizationModelProgressChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.diarizationModelProgressChanged, handler);
+    },
+    redetect: (request: DiarizationRedetectRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationRedetect, request),
+  },
   callRecap: {
     get: (sessionId: string, version?: number) =>
       ipcRenderer.invoke(IPC_CHANNELS.callRecapGet, sessionId, version),
@@ -492,6 +555,19 @@ const api: DesktopApi = {
         listener(payload);
       ipcRenderer.on(IPC_CHANNELS.callRecapFinished, handler);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.callRecapFinished, handler);
+    },
+  },
+  sync: {
+    getStatus: () => ipcRenderer.invoke(IPC_CHANNELS.syncGetStatus),
+    setEnabled: (enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.syncSetEnabled, enabled),
+    syncNow: () => ipcRenderer.invoke(IPC_CHANNELS.syncNow),
+    resolveConflict: (conflictId: string, choice: SyncConflictChoice) =>
+      ipcRenderer.invoke(IPC_CHANNELS.syncResolveConflict, conflictId, choice),
+    deleteRemote: () => ipcRenderer.invoke(IPC_CHANNELS.syncDeleteRemote),
+    onChanged: (listener: (status: SyncStatusDto) => void) => {
+      const handler = (_event: unknown, status: SyncStatusDto): void => listener(status);
+      ipcRenderer.on(IPC_CHANNELS.syncChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.syncChanged, handler);
     },
   },
 };

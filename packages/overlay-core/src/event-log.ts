@@ -18,6 +18,7 @@ import { dirname } from "node:path";
 import {
   ASK_ACTION_KINDS,
   GAP_REASONS,
+  isVoiceId,
   type GapReason,
   type AskActionKind,
   type AskSources,
@@ -72,6 +73,8 @@ export function isValidSessionEvent(value: unknown): value is SessionEvent {
       return (
         (record.speaker === "them" || record.speaker === "me") &&
         typeof record.text === "string" &&
+        (record.voiceId === undefined ||
+          (isVoiceId(record.voiceId) && record.voiceId.startsWith(`${record.speaker}:`))) &&
         (record.echo === undefined || record.echo === true) &&
         (record.durationMs === undefined ||
           (typeof record.durationMs === "number" && Number.isFinite(record.durationMs)))

@@ -2,8 +2,9 @@
  * The Yui account as the desktop sees it (business docs:
  * `business/desktop-sign-in-and-entitlements.mdx`). Sign-in always happens
  * in the browser on askyui.app; the desktop never shows a password or a card
- * field. Local and own-key modes never need an account, but the app asks for
- * one first anyway (ADR-0054).
+ * field. The account is optional (ADR-0093): launching, Home, Settings,
+ * History and export work without one, while free sessions (ADR-0095) gate
+ * asking Yui after the 3 local sessions and offer sign-in for 5 more.
  *
  * Everything here is real data from the server (ADR-0059). The session token
  * that proves it never appears in this file: main keeps it, the renderer only

@@ -1,5 +1,4 @@
-import type { AccountPlan, Device } from "../schemas/account";
-import type { TodoBase } from "../schemas/todo";
+import type { AccountPlan, Device, TrialSession } from "../schemas/account";
 
 /**
  * Test fixtures for the domain layer, exposed as `@invisible-assistant/domain/testing`.
@@ -9,22 +8,6 @@ import type { TodoBase } from "../schemas/todo";
  */
 
 let seq = 0;
-
-/** Build a `TodoBase`. Override any field via `overrides`. */
-export function makeTodo(overrides: Partial<TodoBase> = {}): TodoBase {
-  seq += 1;
-  const at = new Date("2026-01-01T00:00:00.000Z");
-  return {
-    id: `todo-${seq}`,
-    title: `Todo ${seq}`,
-    completed: false,
-    categoryId: null,
-    userId: "user-1",
-    createdAt: at,
-    updatedAt: at,
-    ...overrides,
-  };
-}
 
 /** Build an `AccountPlan` (a trial License plan by default). */
 export function makeAccountPlan(overrides: Partial<AccountPlan> = {}): AccountPlan {
@@ -54,6 +37,20 @@ export function makeDevice(overrides: Partial<Device> = {}): Device {
     appVersion: "1.0.0",
     lastCheckAt: at,
     revokedAt: null,
+    createdAt: at,
+    ...overrides,
+  };
+}
+
+/** Build a `TrialSession` (one claimed free session). */
+export function makeTrialSession(overrides: Partial<TrialSession> = {}): TrialSession {
+  seq += 1;
+  const at = new Date("2026-01-01T00:00:00.000Z");
+  return {
+    id: `trial-session-${seq}`,
+    userId: "user-1",
+    claimId: `00000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+    slot: 1,
     createdAt: at,
     ...overrides,
   };

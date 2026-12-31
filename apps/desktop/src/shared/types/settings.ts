@@ -109,6 +109,18 @@ export interface AppSettings {
    */
   saveCallAudio: boolean;
   /**
+   * Show the words of a sentence still being spoken as a provisional caption,
+   * decoded on this machine. On by default. The committed transcript is the
+   * same either way.
+   */
+  liveCaptions: boolean;
+  /**
+   * Separate voices inside each capture channel and show speaker labels
+   * (ADR-0096). Defaults to `true`; missing or corrupt stored values keep the
+   * default, and only an explicit `false` turns it off.
+   */
+  speakerDiarizationEnabled: boolean;
+  /**
    * `true` once the person has seen the one-time sheet that explains what
    * saving audio stores, where, for how long, and that telling participants
    * is their responsibility. Shown the first time `saveCallAudio` turns on.

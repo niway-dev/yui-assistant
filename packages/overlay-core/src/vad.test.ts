@@ -490,3 +490,92 @@ describe("flush through a frame boundary (spec §1/§7)", () => {
     expect(channel.flush(9)).toBeNull();
   });
 });
+
+describe("VadChannel.snapshot — a read-only copy of the open segment", () => {
+  const loud = DEFAULT_VAD_CONFIG.onsetRmsThreshold * 2;
+  const push = (channel: ReturnType<typeof createVadChannel>, count: number, value: number) => {
+    for (let i = 0; i < count; i += 1) channel.pushFrame(new Float32Array(8).fill(value));
+  };
+
+  it("is null while idle, including a lone loud frame that has not confirmed onset", () => {
+    const channel = createVadChannel("mic");
+    expect(channel.snapshot()).toBeNull();
+    push(channel, 1, loud);
+    expect(channel.snapshot()).toBeNull();
+  });
+
+  it("returns the open speech, pre-roll included, as one run of samples", () => {
+    const channel = createVadChannel("mic");
+    push(channel, 3, 0);
+    push(channel, 5, loud);
+
+    const snapshot = channel.snapshot()!;
+
+    expect(snapshot.startFrameIndex).toBe(0);
+    expect(snapshot.endFrameIndex).toBe(7);
+    expect(snapshot.samples).toHaveLength(8 * 8);
+    expect(snapshot.samples[0]).toBe(0);
+    expect(snapshot.samples[8 * 7]).toBeCloseTo(loud, 6);
+  });
+
+  it("trims the trailing silence", () => {
+    const channel = createVadChannel("mic");
+    push(channel, 5, loud);
+    push(channel, DEFAULT_VAD_CONFIG.silenceFramesToEndSegment - 1, 0);
+
+    const snapshot = channel.snapshot()!;
+
+    expect(snapshot.endFrameIndex).toBe(4);
+    expect(snapshot.samples).toHaveLength(5 * 8);
+  });
+
+  it("is a copy: writing into it changes nothing the segment emits", () => {
+    const channel = createVadChannel("mic");
+    push(channel, 5, loud);
+
+    channel.snapshot()!.samples.fill(0);
+
+    expect(channel.snapshot()!.samples[0]).toBeCloseTo(loud, 6);
+    expect(channel.flush(channel.lastFrameIndex())!.frames[0]![0]).toBeCloseTo(loud, 6);
+  });
+
+  it("is null after a flush that emitted everything", () => {
+    const channel = createVadChannel("mic");
+    push(channel, 5, loud);
+    channel.flush(channel.lastFrameIndex());
+    expect(channel.snapshot()).toBeNull();
+  });
+
+  it("is null after a max-length cut that leaves an empty remainder", () => {
+    const channel = createVadChannel("mic", { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 0.2 });
+    // Nine voice frames, then a quiet tenth that is the cut point.
+    push(channel, 9, loud);
+    const cut = channel.pushFrame(new Float32Array(8));
+    expect(cut?.endReason).toBe("max-length");
+    expect(channel.snapshot()).toBeNull();
+  });
+
+  it("leaves pushFrame's output identical with and without snapshots between frames", () => {
+    const config: VadConfig = { ...DEFAULT_VAD_CONFIG, maxSegmentSeconds: 1 };
+    const script = [
+      ...range(0, 4).map(() => 0),
+      ...range(0, 69).map(() => loud),
+      ...range(0, config.silenceFramesToEndSegment + 4).map(() => 0),
+      ...range(0, 9).map(() => loud),
+      ...range(0, config.silenceFramesToEndSegment).map(() => 0),
+    ];
+    const run = (snapshots: boolean) => {
+      const channel = createVadChannel("mic", config);
+      return script.map((value) => {
+        const completed = channel.pushFrame(new Float32Array(8).fill(value));
+        if (snapshots) channel.snapshot();
+        return completed;
+      });
+    };
+
+    const plain = run(false);
+
+    expect(run(true)).toEqual(plain);
+    expect(plain.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+  });
+});

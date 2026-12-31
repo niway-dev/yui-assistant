@@ -1,4 +1,5 @@
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
+import { formatSpeakerTextLabel, type SessionSpeakers } from "@shared/types";
 import { projectThread, type ThreadRow } from "@invisible-assistant/overlay-core/thread-view";
 import { formatClockTime } from "./format-clock-time";
 
@@ -13,6 +14,8 @@ export interface TranscriptLabels {
   recap: string;
   /** The line a resumed call's next part begins with (ADR-0083), already formatted ("Part 2 · resumed 13:40"). Absent: the row is left out. */
   part?: (index: number, t: number) => string;
+  /** Localized `Speaker N` label (ADR-0096); defaults to English `Speaker N`. */
+  numbered?: (n: number) => string;
 }
 
 /**
@@ -28,8 +31,9 @@ export function threadToText(
   events: readonly SessionEvent[],
   locale: string,
   labels: TranscriptLabels,
+  speakers?: SessionSpeakers | null,
 ): string {
-  return projectThread(events)
+  return projectThread(events, speakers !== undefined ? { speakers } : undefined)
     .map((row) => rowToText(row, locale, labels))
     .filter((block): block is string => block !== null)
     .join("\n\n");
@@ -37,8 +41,18 @@ export function threadToText(
 
 function rowToText(row: ThreadRow, locale: string, labels: TranscriptLabels): string | null {
   switch (row.kind) {
-    case "speech":
-      return `[${formatClockTime(locale, row.startedAt)}] ${row.speaker === "me" ? labels.me : labels.them}: ${row.text}`;
+    case "speech": {
+      const label = row.resolvedSpeaker
+        ? formatSpeakerTextLabel(row.resolvedSpeaker, {
+            me: labels.me,
+            them: labels.them,
+            ...(labels.numbered ? { numbered: labels.numbered } : {}),
+          })
+        : row.speaker === "me"
+          ? labels.me
+          : labels.them;
+      return `[${formatClockTime(locale, row.startedAt)}] ${label}: ${row.text}`;
+    }
     case "ask": {
       const question = row.question ?? labels.aboutTheCall;
       const lines = [`[${formatClockTime(locale, row.t)}] ${labels.me}: ${question}`];

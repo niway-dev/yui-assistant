@@ -32,6 +32,13 @@ const storedNotes = async () => (await window.api.profiles.get("interview"))!.no
 const filenameField = () => screen.getByPlaceholderText("Filename, e.g. cv.md");
 
 describe("ReferenceMaterial", () => {
+  it("says Yui reads these to answer, so they are not mistaken for scripts", async () => {
+    await setup([]);
+    expect(screen.getByTestId("refs-hint")).toHaveTextContent(
+      "Yui reads these to answer your questions.",
+    );
+  });
+
   it("lists notes with their size", async () => {
     await setup([
       { filename: "cv.md", content: "x".repeat(812) },

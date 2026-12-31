@@ -16,7 +16,13 @@ and the track alignment budget are the unchecked parts. The phase 2 additions
 (Review by stored confidence, karaoke by word time, the two-file voice
 export) are unit-tested only; that real Parakeet replies fill `confidence`
 and `words` on a live call, and that the exported `.opus` files play in other
-players, is not verified live.
+players, is not verified live. The speaker-label controls (ADR-0096: voice
+turn grouping, rename/merge/reassign popovers, speaker filters, `Re-detect
+speakers…` and the `speakers.json` store) are built and unit-tested only.
+Stage A (live captions attach `voiceId`) and Stage B (offline refinement
+before every recap, and the `diarization:redetect` handler) are on `main`,
+but nobody has run them on a real call, and the popovers have not been
+verified live in a screen share.
 
 ## Entry
 
@@ -103,9 +109,52 @@ suspects), a **Review** toggle and the filter chips **All / Me / Them /
 Flagged**, each with a count. A chip is hidden for a track the audio did not
 capture. Filters change the panel only, never the lanes or the audio.
 
-- **Rows** are grouped into turns: consecutive segments from the same speaker
-  sit under an uppercase header, `ME` or `THEM`. A row shows the mono time and
-  the text.
+- **Rows** are grouped into turns: consecutive segments of one voice on one
+  channel (ADR-0096) sit under an uppercase header. A single-voice channel
+  keeps the plain `ME` or `THEM` header; a multi-voice channel labels turns
+  by resolved name or call-wide `Speaker N` (`speakers.json`, a 6-slot color
+  dot per voice), and a segment with no attribution on a multi-voice channel
+  stays plain `ME` or `THEM` (never folded into a named `:1` voice). A row
+  shows the mono time and the text.
+- **Turn header popover.** Clicking a turn header opens an in-DOM dialog
+  (never native, ADR-0073) with **Name this speaker** (text input, max 60
+  chars, **Save**, **Reset name** when named, and one-click name pills under
+  "From recent calls" from the same Thread/Profile; Enter saves, Escape
+  closes) and, when the channel has more than one voice, **Merge into another
+  speaker** entries (`Merge into <name>`). A merge folds the voice into the
+  target for the whole call and its confirmation toast offers **Undo merge**
+  (`unmerge`); if the merged-away voice was the active speaker filter, the
+  filter returns to All speakers.
+- **Speaker filter pills.** When either channel has more than one voice, the
+  filter row becomes **All speakers**, one pill per resolved voice (color dot,
+  label, count) and **Flagged**; single-voice calls keep **All / Me / Them /
+  Flagged**. Rows with no voice on a channel that has voices get a **Me ·
+  unknown** / **Them · unknown** pill, so the pills add up to the channel
+  total, and their turn header shows no color dot (Speaker 1's color would
+  attribute them to a person). A track the audio did not capture still hides that channel's
+  pills. Filters change the panel only, never the lanes or the audio.
+- **Change speaker.** Each row's actions include **Change speaker**, an
+  in-DOM dialog listing the channel's voices, plus the channel default
+  (`them:1`) while rows without a voice still play as it, and **+ New
+  speaker** (the next unused `VoiceId` on that channel). A channel with no
+  detected voice (diarization off, or an older call) offers no **+ New
+  speaker**: the new voice would still read as plain "Them". The dialogs are
+  at most 240 px tall and scroll. Scrolling the list by hand closes an open
+  dialog; the list's own follow-the-playhead scroll does not. It writes a per-segment `override` in
+  `speakers.json` (overrides win over `refined` and the event's `voiceId`).
+  An override-reassigned row is marked `data-speaker-overridden`.
+- **Re-detect speakers…** (only with audio) opens an in-DOM menu with **Auto**
+  and **2–8 speakers**; it calls `diarization.redetect`. Choosing one toasts
+  **Re-detecting speakers…** at once. While Stage B is running the panel
+  shows a **Refining speakers…** badge. The sidecar's next status says how it
+  ended: a new `complete` toasts **Speakers updated**, `failed` (or a failed
+  IPC call) toasts **Could not re-detect speakers**, and `skipped` toasts
+  **Speakers were not re-detected:** with the reason (diarization off, models
+  missing, no saved audio). A cancelled run restores the previous refinement
+  and toasts nothing. The control is disabled only while this page's own
+  request is in flight, never by a `running` read from disk, which a crash
+  mid-run can leave behind. Speaker rewrites save through
+  `sessionSpeakers.patch`; failures toast "That did not save: …".
 - **The active row** has a left border and a tint in its lane's colour. The
   word being spoken is highlighted: the one whose stored time (the speech
   event's `words`, `[t + s, t + e)`) holds the playhead, and none in a pause
@@ -135,7 +184,7 @@ capture. Filters change the panel only, never the lanes or the audio.
   playing. With more than 300 rows only the rows on screen are rendered.
 - Toasts at the bottom centre confirm actions: "Marked as wrong · m:ss", "Mark
   removed · m:ss", "Edit saved", "Original text restored", "Exporting…", "Saved
-  \<file\>", "Audio deleted. The transcript stays.", and the matching failures.
+  \<file\>", "Export after the call ends: …", "Audio deleted. The transcript stays.", and the matching failures.
 
 ## A call in parts
 
@@ -176,14 +225,25 @@ and is never played.
 ## Subtitles mode
 
 The toggle in the header hides the panel and shows one centred card under the
-lanes with the speaker label and the current line, the current word
-highlighted by the same rule as the active row ("…" during silence). It is available only with audio.
+lanes with the resolved speaker label (`segment.speakerLabel`: name,
+`Speaker N`, or plain `Me`/`Them`) and the current line, tinted by the lane's
+channel, the current word highlighted by the same rule as the active row
+("…" during silence). It is available only with audio.
 
 ## Export
 
 The header's **Export ▾** menu, each item saved through a save dialog main
 opens on the main window (cancel saves nothing). File names start with
 `yui-call-YYYY-MM-DD-HHmm`.
+
+**While a session (live call) runs, no export opens the dialog.** The save
+dialog is an OS window outside content protection and would show in a screen
+share while Yui stays hidden (ADR-0073). Main refuses in the
+`call-audio:save-export` handler (`getActiveSessionId() !== null`) and answers
+`{ savedTo: null, refused: "session-active" }`; the page shows the toast
+"Export after the call ends: the save window would show in a screen share."
+and stops (the second voice file is not attempted). After the call ends,
+exports work as below. Not verified live.
 
 - **Audio · mixed** — "One file, as you heard it." Both tracks decoded and
   mixed in the renderer to a mono 16-bit `.wav` at the recording's sample
@@ -196,8 +256,10 @@ opens on the main window (cancel saves nothing). File names start with
   tracks run from the call's start, so the two files have the same length.
   Only when both tracks exist.
 - **Transcript** — "Text with timestamps and speakers", as `.txt`
-  (`[m:ss] Me: …`), `.srt` or `.vtt`, using an edited line's edited text.
-  Always available.
+  (`[m:ss] Me: …`), `.srt` or `.vtt`, using an edited line's edited text and
+  the resolved speaker names (per-call rename, merge and reassign reflected
+  from `speakers.json`; WebVTT uses `<v Name>` with markup escaped). Always
+  available.
 
 ## Delete audio and Delete call
 
@@ -226,10 +288,15 @@ app yet.
   ("v2 ▾", an in-DOM list, never native, ADR-0073) lists "Version \{n\} · latest"
   and older versions. **"Regenerate"** asks main for a new version with the
   current effective engine; while one runs it reads **"Generating…"** and is
-  disabled. A finished run shows the new version.
+  disabled. A finished run shows the new version. A free-sessions refusal of
+  the manual run shows the same localized refusal as the panel, chosen by
+  `code`: sign-in opens the gate, `trial-exhausted` shows "See plans on
+  askyui.app". The Summary card's manual Generate summary does the same.
 - **Body:** the summary paragraph, then the sections that have content —
   **Decisions**; **Open items** and **Action items** with an owner chip
-  (**Me** lavender, **Them** cyan) and, for an action, "Due \{when\}";
+  (**Me** lavender, **Them** cyan; when the recap item carries `ownerLabel`
+  the chip shows that speaker name instead of the channel default) and, for
+  an action, "Due \{when\}";
   **Questions asked to Yui** with "Answered" (green) or "Unanswered" (amber);
   **Checklist** with "Done", "Open" or "Skipped".
 - **Evidence chips:** each point ends with one mono chip per cited segment,
@@ -241,14 +308,15 @@ app yet.
   second part. A question's chip seeks to when it was asked. A citation that
   resolves to nothing shows no chip.
 
-| State        | What the card shows                                                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Generating   | "Yui is writing the recap of this call." (or, over an existing version, "Generating a new version…").                                       |
-| Pending      | "Recap waits for the model" and "It runs as soon as the answer engine is available."; with a recorded error, "Last error: …" and **Retry**. |
-| Failed       | "Recap failed", "Last error: …" and **Retry** (a fresh cycle of attempts).                                                                  |
-| Refused      | "Confidential profile: needs a local model" and how to get one.                                                                             |
-| Unstructured | "The model did not return a structured recap. This is its text." and the text as it came.                                                   |
-| Not started  | "No recap for this call yet." and **Generate recap** (a call from before recaps, or with no speech).                                        |
+| State                 | What the card shows                                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generating            | "Yui is writing the recap of this call." (or, over an existing version, "Generating a new version…").                                       |
+| Pending               | "Recap waits for the model" and "It runs as soon as the answer engine is available."; with a recorded error, "Last error: …" and **Retry**. |
+| Failed                | "Recap failed", "Last error: …" and **Retry** (a fresh cycle of attempts).                                                                  |
+| Refused               | "Confidential profile: needs a local model" and how to get one.                                                                             |
+| Free sessions refused | The localized refusal and its action (gate on sign-in, plans link on `trial-exhausted`) — see [Free sessions](/features/free-sessions/).    |
+| Unstructured          | "The model did not return a structured recap. This is its text." and the text as it came.                                                   |
+| Not started           | "No recap for this call yet." and **Generate recap** (a call from before recaps, or with no speech).                                        |
 
 The page lends the card its controls through `ReplayPageContext`
 (`features/replay/replay-page-context.ts`): `hasAudio`, `startedAt`,
@@ -282,6 +350,14 @@ audio/
   part-1/peaks.bin     Int8 peaks, 50 per second per track, interleaved by track in the order of parts[].tracks
   part-2/…             a continued call's next part, its startedAt the part's own start (ADR-0083)
 review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "<t>:<speaker>": "text" } }
+speakers.json          { version: 1,
+                         refined:   { "<t>:<speaker>": "them:2" },       // Stage B output
+                         overrides: { "<t>:<speaker>": "them:1" },       // manual Change speaker
+                         merges:    { "them:3": "them:1" },              // Merge into …, cycle-safe
+                         labels:    { "them:1": { name: "Ana", colorIndex: 0 } },
+                         refinement: { status: "not-started" | "running" | "complete" | "failed" | "skipped",
+                                       coversParts: number[], attempts: number, lastError?, completedAt?,
+                                       numSpeakersHint?: { me?: number | null, them?: number | null } } }
 ```
 
 - Every time is milliseconds since the part's `startedAt` (the session's
@@ -296,6 +372,15 @@ review.json            { version, flagged: { "<t>:<speaker>": true }, edits: { "
   written by `sessionReview.patch` (`main/ipc/session-review.ipc.ts`,
   atomic, one patch at a time); the original text always stays in
   `events.jsonl`.
+- `speakers.json` (ADR-0096) is the per-call speaker sidecar, read with
+  `sessionSpeakers.get` and patched atomically through
+  `sessionSpeakers.patch` (`rename`, `override`, `merge`, `unmerge`). The
+  effective voice of a segment is `overrides` > `refined` > the speech
+  event's optional `voiceId` > channel default, canonicalized through
+  `merges`. The renderer resolves labels with the pure
+  `resolveSessionSpeakers` from `packages/overlay-core` and never touches
+  Node; a missing or corrupt sidecar reads as empty (plain `Me`/`Them`).
+  `events.jsonl` stays immutable.
 - The page reads files only through main (`callAudio.read` by range, 8 MiB at
   most per call), never the whole file; the renderer never touches Node. The
   engine (`features/replay/engine/`) decodes both tracks with mediabunny and
@@ -309,3 +394,5 @@ not in this change: pitch-preserving 1.5× and 2×, "skip silences", the
 device name on a lane, a
 "Keep" mark that excludes a call from retention, and the "Remind me to say I'm
 recording" reminder. Phase 1 also defers the reference-tone alignment test.
+A startup reset of a stale `running` refinement status that a crash left in
+`speakers.json` is not built; the badge can stay until the next re-detect.

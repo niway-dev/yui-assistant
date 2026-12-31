@@ -39,7 +39,7 @@ export function useSelectPlan() {
 }
 
 export function useCancelPlan() {
-  return usePlanMutation((_: void) => accountClient.account.cancelPlan());
+  return usePlanMutation<void>(() => accountClient.account.cancelPlan());
 }
 
 /** Signs a Mac out of its activation, freeing the seat. Optimistic. */

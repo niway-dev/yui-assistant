@@ -33,6 +33,7 @@ import {
   type SessionPart,
 } from "./session-context";
 import type { CallRecapState } from "./call-recap";
+import type { SessionSpeakers } from "./speakers";
 import { renderTranscriptMarkdown } from "./transcript-md";
 
 export const SESSION_METADATA_FILENAME = "session.json";
@@ -68,6 +69,14 @@ export interface SessionDigestState {
   completedAt?: number;
 }
 
+export {
+  DEFAULT_SESSION_KIND,
+  SESSION_KINDS,
+  isSessionKind,
+  sessionKindOf,
+  type SessionKind,
+} from "./session-kind";
+
 export interface SessionMetadata {
   sessionId: string;
   /** The profile this session's digest is appended to on close (D17's own post-session loop) — every session belongs to exactly one profile. */
@@ -98,6 +107,12 @@ export interface SessionMetadata {
    * recaps existed, which reads as `not-started`.
    */
   recap?: CallRecapState;
+  /**
+   * The Cloud Sync device that owns this session's digest/recap lifecycle.
+   * Stamped at close by that Mac; another Mac syncing this session must not
+   * resume its pending digest or recap (invariant: no duplicate model runs).
+   */
+  ownerDeviceId?: string;
 }
 
 export type SessionSummary = SessionMetadata;
@@ -158,6 +173,8 @@ export interface CreateSessionInput {
   settings?: Record<string, unknown>;
   /** Recorded as `true` only; see {@link SessionMetadata.confidential}. */
   confidential?: boolean;
+  /** The Mac that created this session; see {@link SessionMetadata.ownerDeviceId}. */
+  ownerDeviceId?: string;
 }
 
 export interface SessionHandle {
@@ -179,6 +196,7 @@ export async function createSession(
     endedAt: null,
     ...(input.settings ? { settings: input.settings } : {}),
     ...(input.confidential === true ? { confidential: true } : {}),
+    ...(input.ownerDeviceId ? { ownerDeviceId: input.ownerDeviceId } : {}),
     digest: initialDigestState(),
   };
 
@@ -308,6 +326,8 @@ export async function closeSession(
   sessionId: string,
   endedAt: number = Date.now(),
   endReason?: PartEndReason,
+  ownerDeviceId?: string,
+  speakers?: SessionSpeakers | null,
 ): Promise<CloseSessionResult> {
   const metadata = await updateSessionMetadata(sessionsRoot, sessionId, (current) => {
     if (current.endedAt !== null) {
@@ -320,6 +340,7 @@ export async function closeSession(
     return {
       ...current,
       endedAt,
+      ...(ownerDeviceId ? { ownerDeviceId } : {}),
       ...(current.parts
         ? {
             parts: current.parts.map((part) =>
@@ -336,7 +357,7 @@ export async function closeSession(
   });
 
   const events = await readSessionEvents(sessionsRoot, sessionId);
-  const transcript = renderTranscriptMarkdown(metadata, events);
+  const transcript = renderTranscriptMarkdown(metadata, events, speakers);
   await writeTranscriptFile(sessionsRoot, sessionId, transcript);
 
   return { metadata, transcript };
@@ -395,7 +416,7 @@ export async function listSessions(sessionsRoot: string): Promise<SessionSummary
 
   const summaries: SessionSummary[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || !isValidSessionId(entry.name)) continue;
     const metadata = await readSessionMetadata(sessionsRoot, entry.name);
     if (!metadata) continue;
     summaries.push(metadata);
@@ -409,13 +430,14 @@ export async function listSessions(sessionsRoot: string): Promise<SessionSummary
 export async function regenerateTranscript(
   sessionsRoot: string,
   sessionId: string,
+  speakers?: SessionSpeakers | null,
 ): Promise<string> {
   const metadata = await readSessionMetadata(sessionsRoot, sessionId);
   if (!metadata) {
     throw new Error(`session-store: no session found at ${JSON.stringify(sessionId)}`);
   }
   const events = await readSessionEvents(sessionsRoot, sessionId);
-  const transcript = renderTranscriptMarkdown(metadata, events);
+  const transcript = renderTranscriptMarkdown(metadata, events, speakers);
   await writeTranscriptFile(sessionsRoot, sessionId, transcript);
   return transcript;
 }

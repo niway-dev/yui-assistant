@@ -1,0 +1,22 @@
+Okay, that makes sense.
+I went through the draft this morning and I have a few questions about the second section.
+Not yet.
+The main risk is that the vendor ships late, and we only find out a week before the launch.
+Can you share your screen for a moment?
+We could start with a small group of users and widen it after two weeks.
+What happens to the old reports if we move everything to the new storage next month?
+Right.
+I would rather spend the extra time now, because the last release went out with three open problems and we spent the whole following week answering support messages instead of building anything, and nobody wants to repeat that, especially with the holidays coming and half of the team away for most of December.
+Let's write down who owns each item before we hang up.
+The numbers in the chart look higher than last quarter.
+Sorry, you were on mute.
+I will check with finance and get back to you by Wednesday.
+If the test passes on the slower machine, I think we are ready to ship it.
+That is exactly my point.
+We measured it twice, and both times the second request waited for the first one to finish.
+Give me one second to find the link.
+Here is what I suggest: we keep the current design for this version, we add a simple measurement so that we know how long people actually wait, and then in January we look at the numbers together and decide whether the bigger change is worth it, instead of arguing about it now with nothing but guesses and a couple of anecdotes from the office.
+Sounds good to me.
+So you handle the announcement and I will update the help page before Friday.
+I am not convinced yet.
+Thanks everyone, talk soon.

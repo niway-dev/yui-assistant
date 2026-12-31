@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { makeAccountPlan, makeDevice } from "../../testing";
+import { makeAccountPlan, makeDevice, makeTrialSession } from "../../testing";
 import {
   deviceStatusAt,
   reactivatedStatus,
+  toAccountTrial,
   toDeviceView,
   toPlanView,
   trialEndsAtFrom,
@@ -78,5 +79,16 @@ describe("views", () => {
     });
     expect(device).not.toHaveProperty("userId");
     expect(device).not.toHaveProperty("revokedAt");
+  });
+
+  it("turns trial rows into claim ids ordered by slot, with soft enforcement", () => {
+    const second = "00000000-0000-4000-8000-000000000002";
+    const first = "00000000-0000-4000-8000-000000000001";
+    expect(
+      toAccountTrial([
+        makeTrialSession({ slot: 2, claimId: second }),
+        makeTrialSession({ slot: 1, claimId: first }),
+      ]),
+    ).toEqual({ included: 5, claimIds: [first, second], enforcement: "soft" });
   });
 });

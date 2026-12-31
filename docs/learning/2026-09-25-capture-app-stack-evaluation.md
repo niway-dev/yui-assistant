@@ -107,7 +107,10 @@ service, this is the main structural limit.
   `TranscriptionPort`:
 
 ```ts
-export interface PcmAudio { sampleRate: 16_000; samples: Float32Array } // no WAV round-trip
+export interface PcmAudio {
+  sampleRate: 16_000;
+  samples: Float32Array;
+} // no WAV round-trip
 
 export interface Transcript {
   text: string;
@@ -118,7 +121,11 @@ export interface Transcript {
 }
 
 export interface SttEngine {
-  readonly capabilities: { languages: readonly string[]; tokenConfidence: boolean; streaming: false };
+  readonly capabilities: {
+    languages: readonly string[];
+    tokenConfidence: boolean;
+    streaming: false;
+  };
   transcribe(audio: PcmAudio, signal?: AbortSignal): Promise<Transcript>;
 }
 

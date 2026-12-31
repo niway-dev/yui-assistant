@@ -171,16 +171,17 @@ Retention verdict: no public/protocol/storage contract; event types remain as ty
 ### testing/audio-fixtures.test.ts (120)
 
 These test a test helper (`generateBurstFixture`, `encodeWav/decodeWav` in `./testing`), used by benches and other tests.
-| test | decls | mark | evidence |
-|---|---|---|---|
-| encode/decode round-trip, preserves rate, clamps, rejects non-WAV, canonical size | 5 | C | Production `encodeWav16` has its own wav.test; move these rows next to it, one table. |
-| exact silence outside burst | 1 | R | Ground truth other VAD tests rely on. |
-| burst RMS = amplitude/sqrt2 | 1 | R | Same; a wrong fixture would silently corrupt VAD tests. |
-| noise bounded | 1 | D | Fixture implementation detail. |
-| deterministic same seed | 1 | D | Pure tautology. |
-| different seed differs | 1 | D | |
-| bursts list carried unchanged (`toBe`) | 1 | D | Identity check of an input. |
-| wav decodes to same audio (rate + length only) | 1 | D | Weak and duplicate of round-trip. |
+
+| test                                                                              | decls | mark | evidence                                                                              |
+| --------------------------------------------------------------------------------- | ----- | ---- | ------------------------------------------------------------------------------------- |
+| encode/decode round-trip, preserves rate, clamps, rejects non-WAV, canonical size | 5     | C    | Production `encodeWav16` has its own wav.test; move these rows next to it, one table. |
+| exact silence outside burst                                                       | 1     | R    | Ground truth other VAD tests rely on.                                                 |
+| burst RMS = amplitude/sqrt2                                                       | 1     | R    | Same; a wrong fixture would silently corrupt VAD tests.                               |
+| noise bounded                                                                     | 1     | D    | Fixture implementation detail.                                                        |
+| deterministic same seed                                                           | 1     | D    | Pure tautology.                                                                       |
+| different seed differs                                                            | 1     | D    |                                                                                       |
+| bursts list carried unchanged (`toBe`)                                            | 1     | D    | Identity check of an input.                                                           |
+| wav decodes to same audio (rate + length only)                                    | 1     | D    | Weak and duplicate of round-trip.                                                     |
 
 ### testing/text-fixtures.test.ts (28)
 

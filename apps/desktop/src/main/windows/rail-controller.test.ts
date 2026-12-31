@@ -13,6 +13,9 @@ import {
 } from "./rail-controller";
 import { RailPlacementStore } from "./rail-placement-store";
 
+// Only the pure functions are tested here; loading the module must not need Electron.
+vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
+
 /** A window with no OS behind it: `setBounds` is recorded, and a test "drags" it with `drag`. */
 class FakeWindow implements PlacedWindow {
   listeners = new Map<string, () => void>();

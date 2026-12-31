@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Panel, type PanelTab } from "@renderer/features/panel/panel";
+import { FreeSessionsGate } from "@renderer/features/free-sessions/free-sessions-gate";
 import { useSessionChecklist } from "@renderer/features/checklist/use-session-checklist";
 import { useSession } from "@renderer/features/session/session-context";
 import { useThreadEvents } from "@renderer/features/thread/use-thread-events";
+import { useScripts } from "@renderer/features/scripts/use-scripts";
 import { useProfileSummary } from "@renderer/features/widget/use-profile-summary";
 import styles from "./panel-surface.module.css";
 import { usePanelMoved } from "./use-panel-moved";
@@ -35,6 +37,8 @@ export function PanelSurface() {
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
   const sessionId = currentSession?.sessionId ?? null;
   const checklist = useSessionChecklist(sessionId);
+  // App-wide, not the profile's: the Script tab reads scripts, never notes (ADR-0090).
+  const { scripts } = useScripts();
   const [tab, setTab] = useState<PanelTab>("thread");
   const moved = usePanelMoved();
 
@@ -65,6 +69,10 @@ export function PanelSurface() {
         sessionStartedAt={currentSession?.startedAt ?? null}
         checklist={checklist}
         profileName={summary?.name ?? null}
+        scripts={scripts}
+        sessionId={sessionId}
+        profileSlug={currentSession?.profileSlug}
+        meetingSlug={null}
         onToggleChecklistItem={(itemId) => {
           if (sessionId) void window.api.checklist.toggle(sessionId, itemId);
         }}
@@ -72,6 +80,7 @@ export function PanelSurface() {
           if (sessionId) void window.api.checklist.add(sessionId, text);
         }}
       />
+      <FreeSessionsGate />
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { messages } from "@invisible-assistant/i18n";
-import type { SessionEvent } from "@shared/types";
+import type { ScriptDto, SessionEvent } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
 import type { SessionChecklist } from "@renderer/features/checklist/use-session-checklist";
@@ -19,6 +19,17 @@ const EVENTS: SessionEvent[] = [
   { t: 1_000, kind: "speech", speaker: "them", text: "so tell me about the migration" },
   { t: 25_000, kind: "ask", question: "what is D22?", answer: "the length-based cut" },
   { t: 90_000, kind: "ask", question: "what is D23?", answer: "" },
+];
+
+const SCRIPTS: ScriptDto[] = [
+  {
+    filename: "Intro.md",
+    title: "Intro",
+    content: "# Intro\n\nHello **world**",
+    revision: "r1",
+    lastUsedAt: 2,
+  },
+  { filename: "Demo.md", title: "Demo", content: "Second script", revision: "r2", lastUsedAt: 1 },
 ];
 
 const STARTED_AT = Date.UTC(2026, 8, 6, 14, 32, 0);
@@ -61,6 +72,8 @@ function PanelHarness({ initialTab = "thread", ...overrides }: HarnessProps) {
       sessionStartedAt={overrides.sessionStartedAt ?? STARTED_AT}
       checklist={overrides.checklist === undefined ? checklistOf(0, 4) : overrides.checklist}
       profileName={overrides.profileName ?? "Acme"}
+      scripts={"scripts" in overrides ? overrides.scripts : SCRIPTS}
+      sessionId={overrides.sessionId ?? "s1"}
       onToggleChecklistItem={overrides.onToggleChecklistItem ?? vi.fn()}
       onAddChecklistItem={overrides.onAddChecklistItem ?? vi.fn()}
     />
@@ -110,6 +123,8 @@ function LiveEventsHarness({
       sessionStartedAt={STARTED_AT}
       checklist={null}
       profileName={null}
+      scripts={[]}
+      sessionId="s1"
       onToggleChecklistItem={vi.fn()}
       onAddChecklistItem={vi.fn()}
     />
@@ -236,7 +251,54 @@ describe("Panel — header", () => {
     expect(screen.queryByTestId("panel-badge-checklist")).not.toBeInTheDocument();
   });
 
-  it("has a fourth Recaps tab, badged with the recap count", async () => {
+  it("shows five tabs with Script between Checklist and Recaps, badged with the script count", async () => {
+    installPanelApi();
+    await renderPanel();
+
+    const names = screen.getAllByRole("tab").map((tab) => tab.textContent ?? "");
+    expect(names).toHaveLength(5);
+    [t.answers, t.thread, t.checklist, t.script, t.recaps].forEach((label, index) =>
+      expect(names[index]).toContain(label),
+    );
+    expect(screen.getByTestId("panel-badge-script")).toHaveTextContent("2");
+  });
+
+  it("renders the Script tab's body and keeps the composer when Script is selected", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    await renderPanel();
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.script}`) }));
+
+    expect(screen.getByTestId("script-tab")).toBeInTheDocument();
+    const footer = screen.getByTestId("panel-footer");
+    expect(within(footer).getByPlaceholderText(t.composerPlaceholder)).toBeVisible();
+    expect(within(footer).queryByTestId("add-reminder")).not.toBeInTheDocument();
+  });
+
+  it("keeps the script's scroll position and text size after a visit to another tab", async () => {
+    const user = userEvent.setup();
+    installPanelApi();
+    await renderPanel();
+    const scriptTab = () => screen.getByRole("tab", { name: new RegExp(`^${t.script}`) });
+
+    await user.click(scriptTab());
+    await user.click(screen.getByTestId("script-size"));
+    const pane = screen.getByTestId("script-pane");
+    pane.scrollTop = 240;
+    pane.dispatchEvent(new Event("scroll"));
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.thread}`) }));
+    expect(screen.getByTestId("script-tab")).not.toBeVisible();
+    // Chromium drops a scroll container's offset under display: none; jsdom does not, so do it by hand.
+    pane.scrollTop = 0;
+    await user.click(scriptTab());
+
+    expect(screen.getByTestId("script-pane")).toHaveAttribute("data-size", "l");
+    expect(screen.getByTestId("script-pane").scrollTop).toBe(240);
+  });
+
+  it("has a Recaps tab, badged with the recap count", async () => {
     installPanelApi();
     await renderPanel({
       events: [
@@ -298,7 +360,7 @@ describe("Panel — body", () => {
     installPanelApi();
     await renderPanel();
 
-    for (const tab of ["answers", "thread", "checklist", "recaps"]) {
+    for (const tab of ["answers", "thread", "checklist", "script", "recaps"]) {
       expect(screen.getByTestId(`panel-tab-${tab}`).querySelector("svg")).not.toBeNull();
     }
   });

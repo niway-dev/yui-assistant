@@ -164,14 +164,14 @@ describe("downloadModel", () => {
   it("keeps the partial when cancelled, so cancelling is not discarding", async () => {
     const controller = new AbortController();
     const promise = downloadModel(opts({ signal: controller.signal, stallAfter: 16 }));
-    // Give the mock server's stalled bytes time to actually reach the
-    // client and be written before we cancel — an abort fired in the same
-    // tick would race the connection and prove nothing about the partial.
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // Cancel only once the mock server's stalled bytes are on disk: an abort fired
+    // earlier would race the connection and prove nothing about the partial.
+    const partial = join(dir, `${entry.file}.partial`);
+    while (!existsSync(partial)) await new Promise((resolve) => setTimeout(resolve, 5));
     controller.abort();
     const outcome = await promise;
     expect(outcome.status).toBe("cancelled");
-    expect(existsSync(join(dir, `${entry.file}.partial`))).toBe(true);
+    expect(existsSync(partial)).toBe(true);
     // Never renamed into place, and never deleted — cancelling costs nothing.
     expect(existsSync(join(dir, entry.file))).toBe(false);
   });

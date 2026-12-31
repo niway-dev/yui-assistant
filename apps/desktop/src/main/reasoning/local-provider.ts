@@ -19,7 +19,7 @@ import { THINK_UNTERMINATED_CODE, thinkGuardMiddleware } from "./think-guard";
  * The concrete local adapter — implements the pure `ProviderPort` over
  * `llama-server`'s OpenAI-compatible `/v1/chat/completions` (ADR-0012),
  * through `@tanstack/ai`'s official chat-completions adapter and the same
- * `runChat` every cloud provider uses (ADR-0087). Only this module knows the
+ * `runChat` every cloud provider uses. Only this module knows the
  * answer came from llama-server; everything else sees `ProviderStreamEvent`.
  *
  * **The image refusal is the reason this module is more than a one-liner.**
@@ -34,7 +34,7 @@ import { THINK_UNTERMINATED_CODE, thinkGuardMiddleware } from "./think-guard";
  * change here.
  *
  * No tools yet: whether every local tier can call `searchProfileNotes` well is
- * measured first (ADR-0087 decision 5).
+ * measured first.
  *
  * Never call this directly from outside `reasoning-provider.ts`'s own
  * `buildLocalPort` — that is the one function `@invisible-assistant/overlay-core/reasoning-session`'s
@@ -88,7 +88,7 @@ export function createLocalProvider(
             ...(request.traceId ? { traceId: request.traceId } : {}),
           });
           if (code === THINK_UNTERMINATED_CODE) return EMPTY_ANSWER_MESSAGE;
-          return isConnectionFailure(message)
+          return isConnectionFailure(message, code)
             ? LOCAL_CONNECTION_LOST_MESSAGE
             : LOCAL_SERVER_ERROR_MESSAGE;
         },
@@ -107,10 +107,15 @@ export function createLocalProvider(
  * answers, "Request timed out." on a timeout, undici's "terminated" or
  * "fetch failed" when the stream is cut — never a word inside it: a server
  * error ("500 slot terminated: …") or llama.cpp's own mid-stream message can
- * contain the same words and is still the server's error.
+ * contain the same words and is still the server's error. Bun reports a
+ * dropped socket with the exact code `ECONNRESET` and a longer message, so
+ * that exact code also counts.
  */
-function isConnectionFailure(message: string): boolean {
-  return /^(connection error\.|request timed out\.|terminated|fetch failed)$/i.test(message.trim());
+function isConnectionFailure(message: string, code?: string): boolean {
+  return (
+    code === "ECONNRESET" ||
+    /^(connection error\.|request timed out\.|terminated|fetch failed)$/i.test(message.trim())
+  );
 }
 
 function requestCarriesImage(request: ProviderRequest): boolean {

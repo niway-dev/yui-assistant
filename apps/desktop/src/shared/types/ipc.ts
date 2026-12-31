@@ -223,6 +223,23 @@ export const IPC_CHANNELS = {
   meetingsDelete: "meetings:delete",
   /** main -> renderer, broadcast after a thread was created, renamed or deleted. */
   meetingsChanged: "meetings:changed",
+  /**
+   * Scripts (ADR-0090): app-wide Markdown the person reads during a session
+   * and the model never reads. The renderer sends filenames, never paths;
+   * main validates each one.
+   */
+  /** Every script, most recently used first. */
+  scriptsList: "scripts:list",
+  /** One script by filename, or `null`. */
+  scriptsGet: "scripts:get",
+  /** Creates (`filename: null`) or edits a script; renames when the title changed. */
+  scriptsSave: "scripts:save",
+  /** Deletes one script. The renderer confirms first. */
+  scriptsDelete: "scripts:delete",
+  /** The person opened a script in the Script tab: it moves to the top. */
+  scriptsMarkUsed: "scripts:mark-used",
+  /** main -> renderer, broadcast after any script was created, edited, deleted or opened. */
+  scriptsChanged: "scripts:changed",
   /** The Yui account (business/desktop-sign-in-and-entitlements). Current snapshot. */
   accountGet: "account:get",
   /** Opens askyui.app in the browser and waits for `yui://auth/callback`. */
@@ -235,6 +252,10 @@ export const IPC_CHANNELS = {
   accountOpenWeb: "account:open-web",
   /** main -> all windows, broadcast on every account snapshot change. */
   accountChanged: "account:changed",
+  /** Free sessions before a license (ADR-0095): counts and next state, never a claim or account id. */
+  freeSessionsGet: "free-sessions:get",
+  /** main -> all windows, broadcast whenever the free-sessions view changes. */
+  freeSessionsChanged: "free-sessions:changed",
   /** Live transcription (docs/specs/2026-09-04-live-transcription-pipeline-design.md §2). */
   transcriptionSubmitSegment: "transcription:submit-segment",
   transcriptionGetState: "transcription:get-state",
@@ -244,6 +265,10 @@ export const IPC_CHANNELS = {
   transcriptionFlushRequest: "transcription:flush-request",
   /** capture owner -> main: the flush's last submitted sequence per channel. */
   transcriptionFlushComplete: "transcription:flush-complete",
+  /** capture owner -> main: a segment still open, to decode into a provisional caption. */
+  transcriptionSubmitPreview: "transcription:submit-preview",
+  /** main -> all windows: a channel's provisional caption, or its removal. */
+  transcriptionLiveCaption: "transcription:live-caption",
   /** capture owner -> main: which channels currently have open audio, and real capture errors. */
   transcriptionReportCaptureState: "transcription:report-capture-state",
   /** main -> capture owner: the machine is going to sleep, or woke up a second ago (`powerMonitor`). */
@@ -431,6 +456,30 @@ export const IPC_CHANNELS = {
   /** renderer -> main: flag/unflag or edit one segment; returns the whole review after the change. */
   sessionReviewPatch: "session:review-patch",
   /**
+   * Per-call speaker state (`sessions/<id>/speakers.json`, ADR-0096). Main
+   * validates every id and patch; `events.jsonl` is never rewritten.
+   */
+  /** renderer -> main: the call's speaker sidecar, or an empty one when it has none. */
+  sessionSpeakersGet: "session:speakers-get",
+  /** renderer -> main: apply one rename/override/merge/unmerge patch; answers the whole sidecar. */
+  sessionSpeakersPatch: "session:speakers-patch",
+  /** main -> all windows: a call's speaker sidecar changed (payload: session id). */
+  sessionSpeakersChanged: "session:speakers-changed",
+  /** renderer -> main: recent speaker names from the same Thread and Profile, for rename suggestions. */
+  sessionSpeakerSuggestions: "session:speaker-suggestions",
+  /**
+   * Local diarization models and Stage B re-detection (ADR-0096). The model
+   * downloader and the offline re-detection runner register their handlers in
+   * later steps; the channels live here from the start so renderer, preload
+   * and main share one contract.
+   */
+  diarizationModelStatus: "diarization:model-status",
+  diarizationModelDownload: "diarization:model-download",
+  diarizationModelCancel: "diarization:model-cancel",
+  /** main -> all windows, on every progress tick of the diarization model download. */
+  diarizationModelProgressChanged: "diarization:model-progress-changed",
+  diarizationRedetect: "diarization:redetect",
+  /**
    * Call recaps (`call-recap.ts`, ADR-0082): the structured recap of a closed
    * call, one file per version under `sessions/<id>/recaps/`. Main validates
    * every id; the renderer never sees a path.
@@ -447,6 +496,18 @@ export const IPC_CHANNELS = {
   callRecapStarted: "call-recap:started",
   /** main -> all windows: a recap run ended, with its outcome. */
   callRecapFinished: "call-recap:finished",
+  /** Cloud Sync (docs/features/cloud-sync.md): opt-in profiles, notes, checklists and scripts. */
+  syncGetStatus: "sync:get-status",
+  /** Opt in or out of future sync. Turning off leaves local files and remote copies untouched. */
+  syncSetEnabled: "sync:set-enabled",
+  /** Runs one pull/merge/push pass now. */
+  syncNow: "sync:now",
+  /** Resolves one conflict by keeping this Mac's version or the remote one. */
+  syncResolveConflict: "sync:resolve-conflict",
+  /** Deletes this account's synced copies on the server; separate from turning sync off. */
+  syncDeleteRemote: "sync:delete-remote",
+  /** main -> all windows, broadcast whenever sync status or conflicts change. */
+  syncChanged: "sync:changed",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -7,16 +7,21 @@ name: Deploy web
 # release PR is merged, with the `web-v*` tag it created. It can also be run by
 # hand from the Actions tab (pick the tag as the ref) to redeploy a release.
 #
-# The web Worker's `API_SERVICE` binding points at `yui-api`, which must already be
-# deployed. A web release that needs a new API endpoint waits for that api release.
+# The web Worker proxies `/api/auth/*` and `/api/v1/*` to `apps/cloud` (Convex), so a
+# web release that needs a new backend endpoint waits for that cloud release.
 #
 # Configuration lives in the GitHub Environment `production`, never in the repo and
-# never in a `vars` block in wrangler.jsonc. The web Worker receives only what it reads:
+# never in a `vars` block in wrangler.jsonc. `bun run build` validates against `apps/web/.env.schema`
+# via `varlockCloudflareVitePlugin`, and `bun run deploy` runs `varlock-wrangler deploy`, which
+# uploads the `__VARLOCK_ENV` secret the Worker reads at runtime.
 #
 #   Web Worker
 #     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
-#                                                          URL: https://yui-api.<account>.workers.dev
-#                                                          (not routed: yui-api has workers_dev off)
+#                                                          URL: the Convex HTTP site URL
+#                                                          (https://<deployment>.convex.site)
+#     secrets  PROXY_SECRET                                required (build and runtime), the shared
+#                                                          secret Convex expects as
+#                                                          X-Yui-Proxy-Secret
 #   Deploy credentials
 #     secrets  CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #
@@ -55,7 +60,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -86,7 +91,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
 
       - name: Cache bun dependencies
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -102,37 +107,19 @@ jobs:
       - name: Build packages
         run: bun run build --filter='web^...'
 
-      # The build prerenders the landing inside a local Worker (workerd), and that Worker reads
-      # its variables from apps/web/.env only, never from this job's environment. Without the
-      # file the prerender sees no VITE_SERVER_URL and the build fails with a ZodError.
-      # CLOUDFLARE_INCLUDE_PROCESS_ENV=true would also work, but it copies the whole job
-      # environment, CLOUDFLARE_API_TOKEN included, into dist/server/.dev.vars.
-      - name: Write the web app's .env for the prerender
-        working-directory: apps/web
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-        run: printf 'VITE_SERVER_URL=%s\n' "$VITE_SERVER_URL" > .env
-
       - name: Build the web app
         working-directory: apps/web
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
         run: bun run build
-
-      - name: Write the web Worker's secrets file
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-        run: >-
-          node .github/scripts/write-secrets-file.mjs "$RUNNER_TEMP/web-secrets.json"
-          --required VITE_SERVER_URL
 
       - name: Deploy the web Worker
         working-directory: apps/web
-        run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/web-secrets.json"
-
-      - name: Remove the secrets file
-        if: always()
-        run: rm -f "$RUNNER_TEMP/web-secrets.json" apps/web/.env
+        env:
+          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
+          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
+        run: bun run deploy
 
       - name: Summary
         env:

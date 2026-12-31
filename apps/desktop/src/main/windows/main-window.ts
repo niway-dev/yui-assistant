@@ -1,7 +1,12 @@
 import { app, BrowserWindow, screen } from "electron";
+import { release } from "node:os";
 import type { CaptureVisibilityStatus } from "@shared/types";
 import { canHideFromCapture, resolveContentProtection } from "../overlay/capture-visibility";
-import { mainWindowMaterial, mainWindowMaterialCalls } from "../overlay/glass-material";
+import {
+  applyCaptureHiddenShadow,
+  mainWindowMaterial,
+  mainWindowMaterialCalls,
+} from "../overlay/glass-material";
 import { shouldEnableContentProtection } from "../overlay/content-protection-gate";
 import type { OverlayWindowStateStore } from "../overlay/overlay-window-state";
 import { persistBoundsOnChange } from "../overlay/overlay-window";
@@ -58,7 +63,9 @@ export interface MainWindow {
   /**
    * Locks the window's edges while hidden from screen share (issue #279):
    * the OS draws resize cursors there, and a share captures the cursor.
-   * Merged with the setup layout's own lock. Called with the same status.
+   * Merged with the setup layout's own lock. Drops the OS shadow too: a
+   * share captures it around the excluded window (`applyCaptureHiddenShadow`).
+   * Called with the same status.
    */
   applyCaptureHidden(hidden: boolean): void;
 }
@@ -92,6 +99,7 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
   const canHide = canHideFromCapture({
     buildCanProtect: baseProtectionEnabled,
     platform: process.platform,
+    osRelease: release(),
   });
   const window = new BrowserWindow({
     ...bounds,
@@ -159,7 +167,9 @@ export function registerMainWindow(options: RegisterMainWindowOptions): MainWind
     hide: () => window.hide(),
     setMode: modeController.setMode,
     applyCaptureHidden: (hidden) => {
-      if (!window.isDestroyed()) modeController.setCaptureHidden(hidden);
+      if (window.isDestroyed()) return;
+      modeController.setCaptureHidden(hidden);
+      applyCaptureHiddenShadow(window, hidden);
     },
     applyShareMaterial: (status) => {
       if (window.isDestroyed()) return;

@@ -76,7 +76,7 @@ Every tool speaks two file formats, so any fixture works with any engine:
   `prepare-librispeech.ts` (a public corpus) or `make-noise-clips.ts`
   (synthetic non-speech).
 - **A results file** — one JSON line per segment: `{engine, file, startMs,
-durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
+  durationMs, elapsedMs, text, …}`. Produced by the runners, consumed by
   `score.ts`.
 
 Cutting a recording the way the app cuts it is the point. A whole-file
@@ -100,6 +100,7 @@ noise-only segment.
 | `run-parakeet.cjs`       | The same through the `sherpa-onnx-node` addon, for decode cost without a socket. Needs `npm i sherpa-onnx-node` in a scratch directory; cannot run inside Electron. |
 | `sherpa-ws-client.ts`    | The websocket wire format, shared by the runner and the probe.                                                                                                      |
 | `provisional-probe.ts`   | Re-decodes an open segment every N ms: what a provisional "grey" caption layer would cost, deliver and revise.                                                      |
+| `contention-probe.ts`    | Plays two channels on a real-time clock: how much later the final text arrives while open segments are being re-decoded on the same engine.                         |
 | `score.ts`               | WER (the app's own `wordErrorRate`), proper nouns, negations, latency percentiles, and words invented over a silent tail.                                           |
 | `prepare-hf.ts`          | Turns a slice of a public Hugging Face speech dataset (MLS Spanish, Common Voice Spanish) into a segments directory, through the datasets-server `/rows` API.       |
 | `gate-report.ts`         | Measures the `low-token-confidence` gate on real speech: false drops, the score distribution and its margin above -0.3, a threshold sweep, and a noise arm.         |
@@ -230,6 +231,48 @@ tools/stt-bench/engines.sh start parakeet
 bun tools/stt-bench/provisional-probe.ts .stt-bench/own --every-ms 400
 ```
 
+### Do live captions delay the final text?
+
+Two channels, each with its own open segment re-decoded while the finals of
+both go through one serial queue, on one server. `overlap` has both people
+talking at once; `turns` never lets them overlap. Speech is synthetic (see
+`fixtures/README.md`, section 3), one channel per language.
+
+```sh
+# 1. Speech: the two `say` commands in fixtures/README.md, then
+bun tools/stt-bench/segment.ts .stt-bench/contention-es.wav .stt-bench/seg-es
+bun tools/stt-bench/segment.ts .stt-bench/contention-en.wav .stt-bench/seg-en
+
+# 2. One pool, alternating the two languages (es, en, es, …): the probe deals
+#    clips alternately, so mic gets Spanish and system gets English
+bun -e '
+  const fs = require("node:fs");
+  const read = (l) => JSON.parse(fs.readFileSync(`.stt-bench/seg-${l}/index.json`)).segments;
+  const sets = { es: read("es"), en: read("en") };
+  const out = [];
+  fs.mkdirSync(".stt-bench/pool", { recursive: true });
+  // Pairs only, so a channel never gets the other language; one spare `es` clip still fits.
+  const pairs = Math.min(sets.es.length, sets.en.length);
+  for (let k = 0; k <= pairs; k++)
+    for (const [l, s] of Object.entries(sets)) {
+      if (!s[k] || (k === pairs && l !== "es")) continue;
+      const file = `${String(out.length).padStart(3, "0")}.wav`;
+      fs.copyFileSync(`.stt-bench/seg-${l}/${s[k].file}`, `.stt-bench/pool/${file}`);
+      out.push({ ...s[k], file });
+    }
+  fs.writeFileSync(".stt-bench/pool/index.json", JSON.stringify({ segments: out }));
+'
+
+# 3. Previews off and on, both schedules, three runs each (about 40 minutes)
+tools/stt-bench/engines.sh start parakeet
+bun tools/stt-bench/contention-probe.ts .stt-bench/pool --out .stt-bench/contention.json
+tools/stt-bench/engines.sh stop all
+```
+
+`--interval-ms` and `--rest` change the preview cadence; `--schedule` and
+`--previews` narrow a run. The verdict number is `addedFinalWaitMs.p95` of the
+`overlap` schedule.
+
 ### Does the reasoning model slow transcription down?
 
 Start `llama-server` as `apps/desktop/scripts/bench/README.md` documents, keep
@@ -248,4 +291,6 @@ transcript they produce. **Audio is never committed** — see
 provisional layer, cut thresholds) and
 `docs/learning/2026-09-22-silero-vad-gate.md` (the VAD gate, Whisper-era), and
 `docs/learning/2026-09-26-parakeet-v3-vs-whisper.md` (the comparison behind
-ADR-0022 and ADR-0025).
+ADR-0022 and ADR-0025), and
+`docs/learning/2026-12-30-live-captions-contention.md` (whether live captions
+delay the final text).

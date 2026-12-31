@@ -77,6 +77,24 @@ export function deriveProfileSlug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const profileLocks = new Map<string, Promise<unknown>>();
+
+/**
+ * Serializes multi-step profile-folder work against other writers in main
+ * (the IPC handlers and the sync engine) without changing the pure store's
+ * revision checks. Not re-entrant: the callback must not call another helper
+ * that takes this same lock.
+ */
+export function withProfileLock<T>(profilesRoot: string, run: () => Promise<T>): Promise<T> {
+  const previous = profileLocks.get(profilesRoot) ?? Promise.resolve();
+  const next = previous.then(run, run);
+  profileLocks.set(
+    profilesRoot,
+    next.catch(() => undefined),
+  );
+  return next;
+}
+
 function profileDir(profilesRoot: string, slug: string): string {
   if (!isValidProfileSlug(slug)) {
     throw new Error(`profile.ts: invalid profile slug: ${JSON.stringify(slug)}`);
@@ -204,10 +222,8 @@ export async function writeProfileDocument(
     body: fields.instructions,
   });
 
-  return writeAtomicRevisioned(
-    profileDocumentPath(profilesRoot, slug),
-    serialized,
-    expectedRevision,
+  return withProfileLock(profilesRoot, () =>
+    writeAtomicRevisioned(profileDocumentPath(profilesRoot, slug), serialized, expectedRevision),
   );
 }
 
@@ -231,7 +247,9 @@ export async function writeChecklist(
   expectedRevision: string | null,
 ): Promise<{ revision: string }> {
   const filePath = join(profileDir(profilesRoot, slug), CHECKLIST_FILENAME);
-  return writeAtomicRevisioned(filePath, serializeChecklist(items), expectedRevision);
+  return withProfileLock(profilesRoot, () =>
+    writeAtomicRevisioned(filePath, serializeChecklist(items), expectedRevision),
+  );
 }
 
 export async function readHistory(
@@ -257,7 +275,9 @@ export async function writeHistory(
   expectedRevision: string | null,
 ): Promise<{ revision: string }> {
   const filePath = join(profileDir(profilesRoot, slug), HISTORY_FILENAME);
-  return writeAtomicRevisioned(filePath, content, expectedRevision);
+  return withProfileLock(profilesRoot, () =>
+    writeAtomicRevisioned(filePath, content, expectedRevision),
+  );
 }
 
 async function listNoteFilenames(profilesRoot: string, slug: string): Promise<string[]> {
@@ -312,7 +332,9 @@ export async function writeNote(
 ): Promise<{ revision: string }> {
   assertValidNoteFilename(filename);
   const filePath = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME, filename);
-  return writeAtomicRevisioned(filePath, content, expectedRevision);
+  return withProfileLock(profilesRoot, () =>
+    writeAtomicRevisioned(filePath, content, expectedRevision),
+  );
 }
 
 export async function deleteNote(
@@ -326,7 +348,7 @@ export async function deleteNote(
   }
   assertValidNoteFilename(filename);
   const filePath = join(profileDir(profilesRoot, slug), CONTEXT_DIRNAME, filename);
-  await rm(filePath, { force: false });
+  await withProfileLock(profilesRoot, () => rm(filePath, { force: false }));
 }
 
 export async function profileExists(profilesRoot: string, slug: string): Promise<boolean> {
@@ -402,37 +424,39 @@ export async function createProfile(
   if (slug.length === 0) {
     throw new Error(`profile.ts: name ${JSON.stringify(input.name)} does not derive a usable slug`);
   }
-  if (await profileExists(profilesRoot, slug)) {
-    throw new Error(`profile.ts: a profile with slug ${JSON.stringify(slug)} already exists`);
-  }
+  await withProfileLock(profilesRoot, async () => {
+    if (await profileExists(profilesRoot, slug)) {
+      throw new Error(`profile.ts: a profile with slug ${JSON.stringify(slug)} already exists`);
+    }
 
-  await mkdir(profilesRoot, { recursive: true });
-  const tmpDir = join(profilesRoot, `.tmp-create-${randomBytes(6).toString("hex")}`);
-  const finalDir = join(profilesRoot, slug);
+    await mkdir(profilesRoot, { recursive: true });
+    const tmpDir = join(profilesRoot, `.tmp-create-${randomBytes(6).toString("hex")}`);
+    const finalDir = join(profilesRoot, slug);
 
-  try {
-    await mkdir(join(tmpDir, CONTEXT_DIRNAME), { recursive: true });
+    try {
+      await mkdir(join(tmpDir, CONTEXT_DIRNAME), { recursive: true });
 
-    const serializedProfile = serializeFrontmatter({
-      managed: {
-        name: trimmedName,
-        confidential: input.confidential ?? false,
-        ...(input.model && input.model.trim().length > 0 ? { model: input.model } : {}),
-        ...(input.icon && input.icon.trim().length > 0 ? { icon: input.icon.trim() } : {}),
-      },
-      unknownLines: [],
-      body: input.instructions ?? BASE_INSTRUCTIONS,
-    });
+      const serializedProfile = serializeFrontmatter({
+        managed: {
+          name: trimmedName,
+          confidential: input.confidential ?? false,
+          ...(input.model && input.model.trim().length > 0 ? { model: input.model } : {}),
+          ...(input.icon && input.icon.trim().length > 0 ? { icon: input.icon.trim() } : {}),
+        },
+        unknownLines: [],
+        body: input.instructions ?? BASE_INSTRUCTIONS,
+      });
 
-    await writeFile(join(tmpDir, PROFILE_DOCUMENT_FILENAME), serializedProfile, "utf8");
-    await writeFile(join(tmpDir, CHECKLIST_FILENAME), "", "utf8");
-    await writeFile(join(tmpDir, HISTORY_FILENAME), "", "utf8");
+      await writeFile(join(tmpDir, PROFILE_DOCUMENT_FILENAME), serializedProfile, "utf8");
+      await writeFile(join(tmpDir, CHECKLIST_FILENAME), "", "utf8");
+      await writeFile(join(tmpDir, HISTORY_FILENAME), "", "utf8");
 
-    await rename(tmpDir, finalDir);
-  } catch (error) {
-    await rm(tmpDir, { recursive: true, force: true });
-    throw error;
-  }
+      await rename(tmpDir, finalDir);
+    } catch (error) {
+      await rm(tmpDir, { recursive: true, force: true });
+      throw error;
+    }
+  });
 
   const created = await readProfileDocument(profilesRoot, slug);
   if (!created) {
@@ -452,10 +476,12 @@ export async function deleteProfile(
   if (!options.confirmed) {
     throw new Error("profile.ts: deleteProfile requires explicit confirmation (confirmed: true)");
   }
-  if (!(await profileExists(profilesRoot, slug))) {
-    throw new Error(`profile.ts: no profile found at slug ${JSON.stringify(slug)}`);
-  }
-  await rm(profileDir(profilesRoot, slug), { recursive: true, force: false });
+  await withProfileLock(profilesRoot, async () => {
+    if (!(await profileExists(profilesRoot, slug))) {
+      throw new Error(`profile.ts: no profile found at slug ${JSON.stringify(slug)}`);
+    }
+    await rm(profileDir(profilesRoot, slug), { recursive: true, force: false });
+  });
 }
 
 // Re-exported so callers that only import from "profile" (e.g. the IPC

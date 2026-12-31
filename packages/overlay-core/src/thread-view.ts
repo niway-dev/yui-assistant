@@ -22,7 +22,9 @@ import type {
   GapReason,
   SessionEvent,
   Speaker,
+  VoiceId,
 } from "./session-context";
+import { resolveSessionSpeakers, type ResolvedVoice, type SessionSpeakers } from "./speakers";
 
 export const DEFAULT_SPEECH_MERGE_WINDOW_MS = 8_000;
 
@@ -44,6 +46,7 @@ export interface ThreadProjectionOptions {
   speechMergeWindowMs?: number;
   speechSoftSpanMs?: number;
   speechHardSpanMs?: number;
+  speakers?: SessionSpeakers | null;
 }
 
 /** Terminal punctuation, optionally followed by a closing quote or bracket. */
@@ -61,6 +64,10 @@ export function endsSentence(text: string): boolean {
 export interface SpeechThreadRow {
   kind: "speech";
   speaker: Speaker;
+  /** Canonical voice id resolved for this row, or `null` for an unattributed segment on a multi-voice channel. Always set by `projectThread`; optional so hand-built fixtures stay valid. */
+  voiceId?: VoiceId | null;
+  /** Resolved speaker name, number and palette for this row. Always set by `projectThread`; optional so hand-built fixtures stay valid. */
+  resolvedSpeaker?: ResolvedVoice;
   text: string;
   startedAt: number;
   endedAt: number;
@@ -180,6 +187,7 @@ export function projectThread(
   const speechHardSpanMs = options.speechHardSpanMs ?? DEFAULT_SPEECH_HARD_SPAN_MS;
 
   const sorted = [...events].sort((a, b) => a.t - b.t);
+  const resolved = resolveSessionSpeakers(events, options.speakers);
   const rows: ThreadRow[] = [];
   let lastSpeechIndex = -1;
 
@@ -239,9 +247,11 @@ export function projectThread(
       }
       case "speech": {
         const eventEndedAt = event.t + (event.durationMs ?? 0);
+        const voice = resolved.voiceOf(event);
         const lastSpeech =
           lastSpeechIndex >= 0 ? (rows[lastSpeechIndex] as SpeechThreadRow) : undefined;
         const sameSpeaker = lastSpeech?.speaker === event.speaker;
+        const sameVoice = lastSpeech?.voiceId === voice.voiceId;
         const sameEchoStatus = Boolean(lastSpeech?.echo) === Boolean(event.echo);
         const withinWindow =
           lastSpeech !== undefined && event.t - lastSpeech.endedAt <= speechMergeWindowMs;
@@ -259,7 +269,14 @@ export function projectThread(
           (wouldSpan > speechHardSpanMs ||
             (wouldSpan > speechSoftSpanMs && endsSentence(lastSpeech.text)));
 
-        if (lastSpeech && sameSpeaker && sameEchoStatus && withinWindow && !overBudget) {
+        if (
+          lastSpeech &&
+          sameSpeaker &&
+          sameVoice &&
+          sameEchoStatus &&
+          withinWindow &&
+          !overBudget
+        ) {
           rows[lastSpeechIndex] = {
             ...lastSpeech,
             text: `${lastSpeech.text} ${event.text}`.trim(),
@@ -269,6 +286,8 @@ export function projectThread(
           rows.push({
             kind: "speech",
             speaker: event.speaker,
+            voiceId: voice.voiceId,
+            resolvedSpeaker: voice,
             text: event.text,
             startedAt: event.t,
             endedAt: eventEndedAt,

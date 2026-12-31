@@ -36,7 +36,9 @@ describe("SignInPanel", () => {
 
   it("waiting for the browser: counts down, reopens the browser, offers a paste or cancel", async () => {
     const user = userEvent.setup();
-    const fake = renderPanel(WAITING);
+    // Its own deadline: `WAITING`'s runs from when the file loaded, which a busy machine
+    // can put more than a second ago.
+    const fake = renderPanel({ status: "waiting-browser", expiresAt: Date.now() + 125_000 });
 
     expect(screen.getByText("Waiting for your browser…")).toBeVisible();
     expect(

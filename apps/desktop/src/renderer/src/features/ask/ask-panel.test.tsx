@@ -732,4 +732,53 @@ describe("AskPanel (D15: a single entry point for asking)", () => {
       expect(screen.getByRole("button", { name: t.cancel })).toBeInTheDocument();
     });
   });
+  describe("in a solo session (ADR-0088)", () => {
+    const soloSession = {
+      sessionId: "s1",
+      profileSlug: "interview",
+      settings: {
+        audioMode: "microphone" as const,
+        kind: "solo" as const,
+        captureDisplayId: null,
+        transcriptionMode: "local-parakeet" as const,
+        answers: {
+          version: 1 as const,
+          tier: "BYOK" as const,
+          vendor: "GEMINI" as const,
+          modelId: "gemini-3.8-flash",
+          localModelId: "qwen3.5-4b-instruct",
+        },
+      },
+    };
+
+    it("names the action Help me, and it still sends assist-me", async () => {
+      const user = userEvent.setup();
+      const state = installFakeApi({ currentSession: soloSession, askEvents: [] });
+      renderWithProviders(<AskPanel />);
+
+      const input = await waitForComposerReady();
+      expect(screen.getAllByRole("button", { name: t.helpMe })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: t.assistMe })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: t.helpMe })[0]).toHaveAccessibleDescription(
+        t.helpMeTitle,
+      );
+
+      await user.click(within(input.parentElement!).getByRole("button", { name: t.helpMe }));
+
+      await waitFor(() => expect(state.askCalls).toHaveLength(1));
+      expect(state.askCalls[0]).toMatchObject({ action: "assist-me", question: null });
+    });
+
+    it("keeps Assist me in a call session", async () => {
+      installFakeApi({
+        currentSession: { sessionId: "s1", profileSlug: "interview" },
+        askEvents: [],
+      });
+      renderWithProviders(<AskPanel />);
+
+      await waitForComposerReady();
+      expect(screen.getAllByRole("button", { name: t.assistMe })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: t.helpMe })).not.toBeInTheDocument();
+    });
+  });
 });

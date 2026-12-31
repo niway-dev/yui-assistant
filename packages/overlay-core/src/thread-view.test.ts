@@ -5,7 +5,9 @@ import type {
   ScreenEvent,
   SessionEvent,
   SpeechEvent,
+  VoiceId,
 } from "./session-context";
+import { emptySessionSpeakers, type SessionSpeakers } from "./speakers";
 import {
   DEFAULT_SPEECH_HARD_SPAN_MS,
   DEFAULT_SPEECH_MERGE_WINDOW_MS,
@@ -27,6 +29,29 @@ const speech = (
   speaker,
   text,
   ...(echo ? { echo } : {}),
+});
+const voiced = (
+  t: number,
+  speaker: SpeechEvent["speaker"],
+  text: string,
+  voiceId?: VoiceId,
+): SpeechEvent => ({
+  t,
+  kind: "speech",
+  speaker,
+  text,
+  ...(voiceId ? { voiceId } : {}),
+});
+const fallbackVoice = (speaker: "me" | "them") => ({
+  voiceId: `${speaker}:1`,
+  channel: speaker,
+  customName: null,
+  speakerNumber: null,
+  colorIndex: 0,
+});
+const speakersWith = (partial: Partial<SessionSpeakers> = {}): SessionSpeakers => ({
+  ...emptySessionSpeakers(),
+  ...partial,
 });
 const screen = (t: number, imageRef: string, caption?: string): ScreenEvent => ({
   t,
@@ -58,7 +83,15 @@ describe("projectThread — speech merging", () => {
   it("merges two adjacent same-speaker fragments within the 8s window", () => {
     const rows = projectThread([speech(0, "them", "Hello"), speech(2000, "them", "there")]);
     expect(rows).toEqual([
-      { kind: "speech", speaker: "them", text: "Hello there", startedAt: 0, endedAt: 2000 },
+      {
+        kind: "speech",
+        speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
+        text: "Hello there",
+        startedAt: 0,
+        endedAt: 2000,
+      },
     ]);
   });
 
@@ -102,7 +135,15 @@ describe("projectThread — speech merging", () => {
       speech(2000, "them", "three"),
     ]);
     expect(rows).toEqual([
-      { kind: "speech", speaker: "them", text: "one two three", startedAt: 0, endedAt: 2000 },
+      {
+        kind: "speech",
+        speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
+        text: "one two three",
+        startedAt: 0,
+        endedAt: 2000,
+      },
     ]);
   });
 
@@ -116,6 +157,8 @@ describe("projectThread — speech merging", () => {
     expect(rows[0]).toEqual({
       kind: "speech",
       speaker: "them",
+      voiceId: "them:1",
+      resolvedSpeaker: fallbackVoice("them"),
       text: "Hello there",
       startedAt: 0,
       endedAt: 2000,
@@ -133,6 +176,8 @@ describe("projectThread — speech merging", () => {
     expect(rows[0]).toEqual({
       kind: "speech",
       speaker: "them",
+      voiceId: "them:1",
+      resolvedSpeaker: fallbackVoice("them"),
       text: "Hello there",
       startedAt: 0,
       endedAt: 2000,
@@ -142,7 +187,15 @@ describe("projectThread — speech merging", () => {
   it("sorts unsorted input by t before merging", () => {
     const rows = projectThread([speech(2000, "them", "World"), speech(0, "them", "Hello")]);
     expect(rows).toEqual([
-      { kind: "speech", speaker: "them", text: "Hello World", startedAt: 0, endedAt: 2000 },
+      {
+        kind: "speech",
+        speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
+        text: "Hello World",
+        startedAt: 0,
+        endedAt: 2000,
+      },
     ]);
   });
 
@@ -475,6 +528,8 @@ describe("projectThread — mixed realistic sequence", () => {
       {
         kind: "speech",
         speaker: "them",
+        voiceId: "them:1",
+        resolvedSpeaker: fallbackVoice("them"),
         text: "So, can you walk me through your last project?",
         startedAt: 0,
         endedAt: 1200,
@@ -482,6 +537,8 @@ describe("projectThread — mixed realistic sequence", () => {
       {
         kind: "speech",
         speaker: "me",
+        voiceId: "me:1",
+        resolvedSpeaker: fallbackVoice("me"),
         text: "Sure, so it was a migration project.",
         startedAt: 3000,
         endedAt: 4100,
@@ -571,6 +628,109 @@ describe("projectThread — gap events (ADR-0037)", () => {
       durationMs: 5_000,
       reason: "input-lost",
       t: 1_000,
+    });
+  });
+});
+
+describe("projectThread — speaker voice projection", () => {
+  it("splits adjacent same-channel speech on resolved voiceId and exposes resolvedSpeaker", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const rows = projectThread(
+      [voiced(0, "them", "Hello", "them:1"), voiced(1_000, "them", "Hi", "them:2")],
+      { speakers },
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      voiceId: "them:1",
+      resolvedSpeaker: {
+        voiceId: "them:1",
+        channel: "them",
+        customName: "Ana",
+        speakerNumber: null,
+        colorIndex: 0,
+      },
+    });
+    expect(rows[1]).toMatchObject({
+      voiceId: "them:2",
+      resolvedSpeaker: {
+        voiceId: "them:2",
+        customName: null,
+        speakerNumber: 2,
+        colorIndex: 1,
+      },
+    });
+  });
+
+  it("merges adjacent fragments of the same resolved voice through a merge map", () => {
+    const speakers = speakersWith({ merges: { "them:3": "them:1" } });
+    const rows = projectThread(
+      [voiced(0, "them", "Hello", "them:1"), voiced(1_000, "them", "there", "them:3")],
+      { speakers },
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      voiceId: "them:1",
+      text: "Hello there",
+    });
+  });
+
+  it("keeps an unattributed segment on a multi-voice channel unknown and never merges it into a known voice", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const rows = projectThread(
+      [
+        voiced(0, "them", "first", "them:1"),
+        speech(1_000, "them", "unknown"),
+        voiced(2_000, "them", "third", "them:1"),
+        voiced(3_000, "them", "other voice", "them:2"),
+      ],
+      { speakers },
+    );
+    expect(rows).toHaveLength(4);
+    const unknown = rows[1] as SpeechThreadRow;
+    expect(unknown.speaker).toBe("them");
+    expect(unknown.voiceId).toBeNull();
+    expect(unknown.resolvedSpeaker).toEqual({
+      voiceId: null,
+      channel: "them",
+      customName: null,
+      speakerNumber: null,
+      colorIndex: 0,
+    });
+  });
+
+  it("still merges two consecutive unknown fragments on the same channel", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const rows = projectThread(
+      [
+        voiced(0, "them", "known", "them:1"),
+        voiced(1_000, "them", "other", "them:2"),
+        speech(2_000, "them", "unknown one"),
+        speech(3_000, "them", "unknown two"),
+      ],
+      { speakers },
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows[2]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      voiceId: null,
+      text: "unknown one unknown two",
+    });
+  });
+
+  it("keeps legacy projection output when speakers are omitted and events carry no voiceId", () => {
+    const rows = projectThread([speech(0, "them", "Hello"), speech(1_000, "them", "there")]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      text: "Hello there",
+      voiceId: "them:1",
+      resolvedSpeaker: fallbackVoice("them"),
     });
   });
 });

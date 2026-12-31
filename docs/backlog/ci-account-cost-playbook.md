@@ -166,7 +166,7 @@ These are account- or repository-level settings. Listed for the owner to do by h
    `gh api -X PUT repos/csdev19/invisible-assistant/environments/<name>`. Both exist with **no
    protection rules and no branch policy**, matching kaipu's `production`, so neither gates or
    pauses a run. `release-desktop.yml` and `deploy-production.yml` declare `environment:
-production`; `pr-integration.yml` declares `testing`. A job only sees an environment's secrets
+   production`; `pr-integration.yml` declares `testing`. A job only sees an environment's secrets
    when it declares that environment, which is where the signing and Cloudflare secrets belong.
 
 ## Next step

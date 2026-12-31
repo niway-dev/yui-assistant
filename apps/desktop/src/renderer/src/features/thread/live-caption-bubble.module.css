@@ -1,0 +1,13 @@
+/*
+ * The provisional form of `speech-bubble.module.css`'s turn: same bar, same
+ * indent, same width. Two-class selectors so these win over that module's
+ * whatever order the two stylesheets load in.
+ */
+.provisional[data-speaker] {
+  border-left-style: dashed;
+}
+
+/* Grey, but still a sentence someone reads while it is said: t2, never t3. */
+.provisional .text {
+  color: var(--ov-t2);
+}

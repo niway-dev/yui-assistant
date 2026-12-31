@@ -72,7 +72,9 @@ between profiles:
   priorities, approach, what to avoid."), under it "Sent with every answer in
   this profile." and a mono "\{n\} chars".
 - **"Reference material"** (`reference-material.tsx`) with "+ Add Markdown
-  file": one row per `context/*.md` note — file glyph, mono filename, its size
+  file", and under the title "Yui reads these to answer your questions." (so
+  it is never mistaken for a script, which Yui never reads; see
+  [Scripts](/desktop/flow/scripts/), ADR-0090): one row per `context/*.md` note — file glyph, mono filename, its size
   ("812 B", "4 KB"), "Edit" (expands the note's own editor inline, its own
   autosave region and save status; "Done" collapses it) and an × "Delete note
   \{filename\}" → confirm "Delete this note?" / "“\{filename\}” will be
@@ -145,6 +147,10 @@ userData/profiles/<slug>/
   history.md      post-session digests, "## <ISO timestamp>" per entry, trimmed to 20
   context/*.md    the person's notes, read whole into the prompt
 ```
+
+Scripts are **not** part of a profile: they live in `userData/scripts/`, a
+sibling of `profiles/`, so deleting a profile never deletes one and every
+profile (or none) sees the same list. See [Scripts](/desktop/flow/scripts/).
 
 Rules a port must keep:
 

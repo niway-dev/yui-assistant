@@ -11,6 +11,9 @@ import {
   type AskAction,
   type AskPendingDecision,
 } from "@shared/types/ask";
+import { sessionKindOf, type FreeSessionsRefusal } from "@shared/types";
+import { FreeSessionsRefusal as FreeSessionsRefusalView } from "@renderer/features/free-sessions/free-sessions-refusal";
+import { handleFreeSessionsRefusal } from "@renderer/features/free-sessions/gate-store";
 import styles from "./ask-panel.module.css";
 import { useAsk } from "./use-ask";
 import { useRecap } from "./use-recap";
@@ -64,7 +67,11 @@ export interface AskPanelProps {
    * "nothing in flight" report downstream. `Panel` holds it until a new ask
    * starts or the row's own durable explanation lands.
    */
-  onExplanationFailed?: (parentAskId: string, message: string | null) => void;
+  onExplanationFailed?: (
+    parentAskId: string,
+    message: string | null,
+    code: FreeSessionsRefusal | null,
+  ) => void;
   /**
    * The seam the pending row's own Cancel control (`AskBubble`'s `onCancel`,
    * threaded through `ThreadTab`/`ThreadView`) reaches into the composer's
@@ -123,6 +130,16 @@ export function AskPanel({
   const { state, ask, resolvePending, cancel } = useAsk();
   const recap = useRecap();
   const answerModel = useSessionAnswerModel();
+  // A sign-in refusal opens the gate over this window; a hard exhaustion is
+  // shown inline by the refused row or the recap notice below.
+  useEffect(() => {
+    if (state.status === "refused" && state.code) handleFreeSessionsRefusal(state.code);
+  }, [state.status, state.code]);
+  useEffect(() => {
+    if (recap.state.status === "refused" && recap.state.code) {
+      handleFreeSessionsRefusal(recap.state.code);
+    }
+  }, [recap.state.status, recap.state.code]);
   const [question, setQuestion] = useState("");
   // What the in-flight ask asked, kept so the thread can show it while the
   // answer streams. An object rather than a bare string because `null` is a
@@ -148,6 +165,11 @@ export function AskPanel({
   // anyway), so that gap disables the composer honestly rather than leaving
   // it looking submittable and having `submit` silently no-op.
   const profileSlug = currentSession?.profileSlug ?? null;
+  // Same action and shortcut, honest name: alone there is nobody to assist
+  // against, so it answers the person's own words (ADR-0088).
+  const solo = sessionKindOf(currentSession?.settings) === "solo";
+  const assistLabel = t(solo ? "ask.helpMe" : "ask.assistMe");
+  const assistTitle = t(solo ? "ask.helpMeTitle" : "ask.assistMeTitle");
   const isAsking = state.status === "streaming" || state.status === "context-incomplete";
   const isDisabled = disabled || profileSlug === null;
   const hasQuestion = question.trim().length > 0;
@@ -353,7 +375,7 @@ export function AskPanel({
           inFlight.parentAskId &&
           (state.status === "error" || state.status === "refused")
         ) {
-          onExplanationFailed?.(inFlight.parentAskId, state.message);
+          onExplanationFailed?.(inFlight.parentAskId, state.message, state.code);
         }
         setInFlight(null);
         onPendingAskChange?.(null);
@@ -368,6 +390,7 @@ export function AskPanel({
     state.toolCalls,
     state.pendingSegments,
     state.message,
+    state.code,
   ]);
 
   return (
@@ -378,10 +401,10 @@ export function AskPanel({
           variant="ghost"
           disabled={isDisabled || isAsking}
           onClick={assistMe}
-          aria-description={t("ask.assistMeTitle")}
+          aria-description={assistTitle}
         >
           <Sparkles size={14} aria-hidden="true" />
-          {t("ask.assistMe")}
+          {assistLabel}
         </Button>
         <Button
           type="button"
@@ -462,7 +485,7 @@ export function AskPanel({
           disabled={isDisabled || isAsking}
           onClick={primaryAsks ? () => submit("context") : assistMe}
         >
-          {primaryAsks ? t("ask.submit") : t("ask.assistMe")}
+          {primaryAsks ? t("ask.submit") : assistLabel}
         </Button>
       </div>
 
@@ -503,6 +526,11 @@ export function AskPanel({
           <YuiFace state="failed" size={20} />
           {t("ask.recapFailed", { message: recap.state.message })}
         </p>
+      )}
+      {recap.state.status === "refused" && recap.state.code && (
+        <div className={styles.refusedNotice} data-testid="recap-refused">
+          <FreeSessionsRefusalView code={recap.state.code} />
+        </div>
       )}
       {recap.state.status === "done" && <p className={styles.notice}>{t("ask.recapDone")}</p>}
       {recap.state.status === "cancelled" && <p className={styles.notice}>{t("ask.cancelled")}</p>}

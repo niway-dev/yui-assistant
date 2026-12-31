@@ -6,13 +6,22 @@ import type {
   TranscriptionPort,
   TranscriptionResponse,
 } from "@invisible-assistant/overlay-core/transcription-port";
-import type { SubmittedSegment, TranscriptionEngineState } from "@shared/types";
+import type {
+  CaptionPreview,
+  CaptureChannel,
+  LiveCaptionUpdate,
+  SubmittedSegment,
+  TranscriptionEngineState,
+  VoiceId,
+} from "@shared/types";
 import {
   decodeDeadlineMs,
   TranscriptionService,
   type TranscriptionServiceDeps,
 } from "./transcription-service";
 import type { EngineProcessHandle } from "./engine-process";
+import type { SpeakerEmbeddingPort } from "@invisible-assistant/overlay-core/speaker-embedding-port";
+import { LiveDiarizer, type LiveDiarizerPort } from "../diarization/live-diarizer";
 
 /** A port whose every call is a deferred the test resolves or rejects by hand, in order. */
 function controlledPort() {
@@ -105,9 +114,17 @@ const tickHealth = () => {
   for (const tick of healthTicks) tick();
 };
 
+/**
+ * Every service a test builds, stopped after it. A service left running keeps
+ * real timers (the gap coalescing window, a restart backoff) that would fire
+ * during a later test and write into that test's `appended`: on a slow CI
+ * runner the file outlives the 2 s gap window, and unrelated tests saw gaps.
+ */
+let built: TranscriptionService[] = [];
+
 function service(over: Partial<TranscriptionServiceDeps> = {}, port?: TranscriptionPort) {
   handle = fakeHandle();
-  return new TranscriptionService({
+  const s = new TranscriptionService({
     userData: "/tmp/x",
     getModelId: () => "large-v3-turbo",
     getCurrentSessionId: () => currentSession,
@@ -138,6 +155,8 @@ function service(over: Partial<TranscriptionServiceDeps> = {}, port?: Transcript
     },
     ...over,
   });
+  built.push(s);
+  return s;
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 /**
@@ -161,7 +180,10 @@ beforeEach(() => {
   clock = 1_000_000;
   healthTicks = [];
 });
-afterEach(() => {
+afterEach(async () => {
+  const running = built;
+  built = [];
+  for (const s of running) await s.stop();
   vi.useRealTimers();
 });
 
@@ -1474,5 +1496,1023 @@ describe("TranscriptionService.drain — Stop keeps the last words (spec D10)", 
   it("returns at once when nothing is running", async () => {
     const s = service();
     await expect(s.drain(3_000)).resolves.toEqual({ settled: true, pending: 0 });
+  });
+});
+
+describe("TranscriptionService live captions", () => {
+  /** What each preview and final carries in its first sample, so a port call says whose it was. */
+  const TAG = { mic: 1, system: 2, final: 9 } as const;
+
+  /** Appends and caption broadcasts in the order they happened. */
+  let timeline: string[];
+  let updates: LiveCaptionUpdate[];
+  let captionsOn: boolean;
+  let records: LogRecord[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    timeline = [];
+    updates = [];
+    captionsOn = true;
+    records = [];
+    registerSink({ name: "transcription-captions-test", write: (r) => records.push(r) });
+  });
+  afterEach(() => clearSinks());
+
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  async function ready(over: Partial<TranscriptionServiceDeps> = {}) {
+    const c = controlledPort();
+    const calls: number[] = [];
+    const port: TranscriptionPort = {
+      transcribe: (wav, signal) => {
+        calls.push(wav[44]!);
+        return c.port.transcribe(wav, signal);
+      },
+    };
+    const s = service(
+      {
+        getLiveCaptions: () => captionsOn,
+        onCaption: (update) => {
+          updates.push(update);
+          timeline.push(`${update.channel}:${update.caption?.text ?? "removed"}`);
+        },
+        appendAndBroadcast: async (e) => {
+          appended.push(e);
+          timeline.push(e.kind === "speech" ? `append:${e.text}` : `append:${e.kind}`);
+        },
+        ...over,
+      },
+      port,
+    );
+    const run = s.start("s1").engineRunId;
+    await settle();
+    expect(s.getState().status).toBe("ready");
+    return { s, run, c, calls };
+  }
+
+  const preview = (run: string, over: Partial<CaptionPreview> = {}): CaptionPreview => {
+    const channel = over.channel ?? "mic";
+    return {
+      sessionId: "s1",
+      engineRunId: run,
+      channel,
+      sequence: 0,
+      startedAt: 10_000,
+      endedAt: 10_800,
+      pcm16: new Uint8Array(25_600).fill(TAG[channel]),
+      ...over,
+    };
+  };
+
+  const final = (run: string, channel: CaptureChannel = "system", sequence = 0): SubmittedSegment =>
+    segment({
+      engineRunId: run,
+      channel,
+      sequence,
+      pcm16: new Uint8Array(32_000).fill(TAG.final),
+    });
+
+  /** A caption on screen for `channel`: one preview offered and answered. */
+  async function shown(
+    harness: Awaited<ReturnType<typeof ready>>,
+    text = "so far",
+    over: Partial<CaptionPreview> = {},
+  ) {
+    expect(harness.s.submitPreview(preview(harness.run, over)).accepted).toBe(true);
+    harness.c.resolveNext(text);
+    await settle();
+    expect(updates.at(-1)?.caption?.text).toBe(text);
+  }
+
+  const removals = () => updates.filter((u) => u.caption === null);
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function previewDiarizer(previewVoiceId: LiveDiarizerPort["previewVoiceId"]) {
+    const calls: Array<{
+      channel: "mic" | "system";
+      pcm16: Uint8Array;
+      sampleRate: number;
+      durationMs: number;
+      signal: AbortSignal | undefined;
+    }> = [];
+    let currentSession: string | null = null;
+    const diarizer: LiveDiarizerPort = {
+      currentSessionId: () => currentSession,
+      onSessionStarted: (sessionId) => {
+        currentSession = sessionId;
+      },
+      extractForFinal: async () => new Float32Array([1, 0, 0, 0]),
+      assign: (channel) => (channel === "me" ? "me:1" : "them:1"),
+      hasWaitingFinal: () => false,
+      previewVoiceId: (channel, pcm16, sampleRate, durationMs, signal) => {
+        calls.push({ channel, pcm16, sampleRate, durationMs, signal });
+        return previewVoiceId(channel, pcm16, sampleRate, durationMs, signal);
+      },
+    };
+    return { diarizer, calls };
+  }
+
+  it("broadcasts caption text immediately without waiting for previewVoice", async () => {
+    const voice = deferred<VoiceId | null>();
+    const { diarizer, calls } = previewDiarizer(() => voice.promise);
+    const h = await ready({ liveDiarizer: diarizer });
+
+    h.s.submitPreview(preview(h.run, { endedAt: 11_400 }));
+    h.c.resolveNext("so far");
+    await settle();
+
+    expect(updates.at(-1)?.caption).toMatchObject({ text: "so far" });
+    expect(updates.at(-1)?.caption?.voiceId).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ channel: "mic", sampleRate: 16_000, durationMs: 1_400 });
+    expect(calls[0]!.pcm16.byteLength).toBe(25_600);
+    expect(calls[0]!.signal?.aborted).toBe(false);
+
+    voice.resolve(null);
+    await settle();
+    expect(updates.at(-1)?.caption?.voiceId).toBeUndefined();
+  });
+
+  it("rebroadcasts a late previewVoice with the newest caption text and keeps the 3 s expiry intact", async () => {
+    const voice = deferred<VoiceId | null>();
+    const { diarizer, calls } = previewDiarizer(() => voice.promise);
+    const h = await ready({ liveDiarizer: diarizer });
+
+    await shown(h, "older words", { endedAt: 11_400 });
+    await vi.advanceTimersByTimeAsync(100);
+    await shown(h, "newest words", { endedAt: 11_400 });
+    expect(calls).toHaveLength(1); // still the one lookup for this sequence
+
+    await vi.advanceTimersByTimeAsync(400);
+    voice.resolve("me:1");
+    await settle();
+
+    expect(updates.at(-1)?.caption).toEqual({
+      sequence: 0,
+      startedAt: 10_000,
+      text: "newest words",
+      voiceId: "me:1",
+    });
+
+    await vi.advanceTimersByTimeAsync(2_599);
+    expect(removals()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(removals()).toHaveLength(1);
+  });
+
+  it("keeps a sequence's voiceId across later text updates without rerunning previewVoice", async () => {
+    const { diarizer, calls } = previewDiarizer(async () => "me:1");
+    const h = await ready({ liveDiarizer: diarizer });
+
+    await shown(h, "first words", { endedAt: 11_400 });
+    expect(updates.at(-1)?.caption?.voiceId).toBe("me:1");
+    expect(calls).toHaveLength(1);
+
+    await shown(h, "first words more", { endedAt: 11_400 });
+    expect(calls).toHaveLength(1);
+    expect(updates.filter((u) => u.caption !== null).map((u) => u.caption)).toEqual([
+      { sequence: 0, startedAt: 10_000, text: "first words" },
+      { sequence: 0, startedAt: 10_000, text: "first words", voiceId: "me:1" },
+      { sequence: 0, startedAt: 10_000, text: "first words more", voiceId: "me:1" },
+    ]);
+  });
+
+  it("never calls previewVoice for an echo-flagged preview", async () => {
+    const sentence = "we should ship the report before friday";
+    const { diarizer, calls } = previewDiarizer(async () => "me:1");
+    const h = await ready({ liveDiarizer: diarizer });
+
+    h.s.submit(final(h.run, "system", 0));
+    h.c.resolveNext(sentence);
+    await settle();
+    await settle();
+
+    h.s.submitPreview(preview(h.run, { startedAt: 10_000, endedAt: 11_400 }));
+    h.c.resolveNext(sentence);
+    await settle();
+
+    expect(updates).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("drops a stale previewVoice silently after clear, finalSettled, session change, or a newer sequence", async () => {
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before clear", { endedAt: 11_400 });
+      captionsOn = false;
+      h.s.applyLiveCaptionsSetting();
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      captionsOn = true;
+      await h.s.stop();
+    }
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before final", { endedAt: 11_400 });
+      h.s.submit(final(h.run, "mic", 0));
+      h.c.resolveNext("before final done");
+      await settle();
+      await settle();
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      await h.s.stop();
+    }
+    {
+      const voice = deferred<VoiceId | null>();
+      const { diarizer } = previewDiarizer(() => voice.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "before session change", { endedAt: 11_400 });
+      currentSession = "s2";
+      const before = updates.length;
+      voice.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      currentSession = "s1";
+      await h.s.stop();
+    }
+    {
+      const voices = [deferred<VoiceId | null>(), deferred<VoiceId | null>()];
+      let index = 0;
+      const { diarizer, calls } = previewDiarizer(() => voices[index++]!.promise);
+      const h = await ready({ liveDiarizer: diarizer });
+      await shown(h, "sequence zero", { endedAt: 11_400 });
+      await shown(h, "sequence one", { sequence: 1, endedAt: 11_400 });
+      expect(calls).toHaveLength(2);
+      expect(calls[0]!.signal?.aborted).toBe(true);
+      const before = updates.length;
+      voices[0]!.resolve("me:1");
+      await settle();
+      expect(updates.slice(before).some((u) => u.caption?.voiceId)).toBe(false);
+      voices[1]!.resolve(null);
+      await settle();
+      await h.s.stop();
+    }
+  });
+
+  it("gives a final its speaker while a preview embedding runs and stalls new previews", async () => {
+    const extractionCalls: Array<{
+      pcm16: Int16Array;
+      resolve: (embedding: Float32Array | null) => void;
+    }> = [];
+    const createPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: (pcm16) =>
+        new Promise((resolve) => {
+          extractionCalls.push({ pcm16, resolve });
+        }),
+    }));
+    const diarizer = new LiveDiarizer({
+      modelPath: "/tmp/campplus.onnx",
+      enabled: () => true,
+      createPort,
+    });
+    const h = await ready({ liveDiarizer: diarizer });
+    expect(diarizer.assign("me", new Float32Array([1, 0, 0, 0]), 2_000)).toBe("me:1");
+
+    await shown(h, "live words", { endedAt: 11_400 });
+    expect(extractionCalls).toHaveLength(1);
+    expect(extractionCalls[0]!.pcm16).toHaveLength(12_800); // the preview owns the worker
+
+    h.s.submit(final(h.run, "mic", 0));
+    expect(diarizer.hasWaitingFinal()).toBe(true);
+    expect(extractionCalls).toHaveLength(1); // final waits in the priority slot
+    await expect(
+      diarizer.previewVoiceId("mic", new Uint8Array(25_600), 16_000, 1_400),
+    ).resolves.toBeNull();
+    expect(extractionCalls).toHaveLength(1);
+
+    // The preview finishes first; the waiting final then gets the worker.
+    extractionCalls[0]!.resolve(new Float32Array([1, 0, 0, 0]));
+    await settle();
+    expect(extractionCalls).toHaveLength(2);
+
+    extractionCalls[1]!.resolve(new Float32Array([1, 0, 0, 0]));
+    h.c.resolveNext("final words");
+    await settle();
+    await settle();
+
+    expect(appended.find((event) => event.kind === "speech")).toMatchObject({
+      text: "final words",
+      voiceId: "me:1",
+    });
+    expect(createPort).toHaveBeenCalledTimes(1);
+    await h.s.stop();
+  });
+
+  it("decodes the open segment and broadcasts it, without appending anything", async () => {
+    const h = await ready();
+
+    await shown(h, "hello there");
+
+    expect(updates).toEqual([
+      {
+        sessionId: "s1",
+        channel: "mic",
+        caption: { sequence: 0, startedAt: 10_000, text: "hello there" },
+      },
+    ]);
+    expect(appended).toEqual([]);
+  });
+
+  it("a final starts at once while a preview is running, and both complete", async () => {
+    const h = await ready();
+    h.s.submitPreview(preview(h.run));
+    expect(h.calls).toEqual([TAG.mic]);
+
+    h.s.submit(final(h.run, "system"));
+    expect(h.calls).toEqual([TAG.mic, TAG.final]);
+
+    h.c.resolveNext("still talking");
+    h.c.resolveNext("a whole sentence");
+    await settle();
+
+    expect(timeline).toEqual(["mic:still talking", "append:a whole sentence"]);
+    expect(h.s.getState()).toMatchObject({ inFlight: false, queueDepth: 0, droppedCount: 0 });
+  });
+
+  it("never starts a preview with a final queued, in flight, or an Ask waiting", async () => {
+    const h = await ready();
+    h.s.submit(final(h.run, "system", 0));
+    h.s.submit(final(h.run, "system", 1));
+    const ask = h.s.waitForSettled({ mic: null, system: 1 }, 10_000);
+
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(true);
+    expect(h.calls).toEqual([TAG.final]); // one in flight, one queued, an Ask waiting
+
+    h.c.resolveNext("first");
+    await settle();
+    expect(h.calls).toEqual([TAG.final, TAG.final]); // nothing queued, one in flight
+
+    h.c.resolveNext("second");
+    await settle();
+    await expect(ask).resolves.toMatchObject({ settled: true });
+    expect(h.calls).toEqual([TAG.final, TAG.final, TAG.mic]);
+  });
+
+  it("discards a late preview of a closed segment and keeps the caption until its final is appended", async () => {
+    const h = await ready();
+    await shown(h, "hello");
+    h.s.submitPreview(preview(h.run));
+    h.s.submit(final(h.run, "mic", 0));
+
+    h.c.resolveNext("hello wor"); // the preview, answering after its final was accepted
+    await settle();
+    expect(timeline).toEqual(["mic:hello"]);
+
+    h.c.resolveNext("hello world");
+    await settle();
+    expect(timeline).toEqual(["mic:hello", "append:hello world", "mic:removed"]);
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
+  });
+
+  it("discards a preview that lands after the session changed", async () => {
+    const h = await ready();
+    h.s.submitPreview(preview(h.run));
+
+    currentSession = "s2";
+    h.c.resolveNext("old call");
+    await settle();
+
+    expect(updates).toEqual([]);
+  });
+
+  it("keeps a caption of the next segment when an older final settles", async () => {
+    const h = await ready();
+    h.s.submit(final(h.run, "mic", 0));
+    h.c.resolveNext("done");
+    await settle();
+    await shown(h, "next one", { sequence: 2 });
+
+    // Same channel, an earlier segment than the one on screen.
+    h.s.submit(final(h.run, "mic", 1));
+    h.c.resolveNext("older");
+    await settle();
+
+    expect(removals()).toEqual([]);
+  });
+
+  type Harness = Awaited<ReturnType<typeof ready>>;
+  const endings: [string, Partial<TranscriptionServiceDeps>, (h: Harness) => unknown][] = [
+    [
+      "an empty final",
+      {},
+      (h) => {
+        h.s.submit(final(h.run, "mic"));
+        h.c.resolveNextWith({ text: "", language: "en", segments: [] });
+      },
+    ],
+    [
+      "a filtered final",
+      {},
+      (h) => {
+        h.s.submit(final(h.run, "mic"));
+        h.c.resolveNextWith({
+          text: "thank you",
+          language: "en",
+          segments: [{ text: "thank you", meanTokenLogProb: -3 }],
+        });
+      },
+    ],
+    [
+      "a failed final",
+      {},
+      (h) => {
+        h.s.submit(final(h.run, "mic"));
+        h.c.rejectNext();
+      },
+    ],
+    [
+      "an overflowed final",
+      { maxQueueDepth: 1 },
+      (h) => {
+        h.s.submit(final(h.run, "system", 0));
+        h.s.submit(final(h.run, "mic", 0));
+        h.s.submit(final(h.run, "system", 1));
+      },
+    ],
+    [
+      "pause",
+      {},
+      (h) =>
+        h.s.reportCaptureState({
+          sessionId: "s1",
+          engineRunId: h.run,
+          speakingChannels: [],
+          captureErrors: { mic: null, system: null },
+          running: false,
+        }),
+    ],
+    ["stop", {}, (h) => h.s.stop()],
+    ["an engine failure that ends the run", { maxRestarts: 0 }, () => handle.resolveExited(1)],
+    ["a lost engine generation", {}, () => handle.resolveExited(1)],
+    [
+      "the setting turning off",
+      {},
+      (h) => {
+        captionsOn = false;
+        h.s.applyLiveCaptionsSetting();
+      },
+    ],
+  ];
+
+  it.each(endings)("removes the caption on %s", async (_name, over, end) => {
+    const h = await ready(over);
+    await shown(h);
+
+    await end(h);
+    await settle();
+
+    expect(removals()).toEqual([{ sessionId: "s1", channel: "mic", caption: null }]);
+  });
+
+  it("expires a caption 3 s after its last update once nothing is coming to replace it", async () => {
+    const h = await ready();
+    const speaking = (speakingChannels: CaptureChannel[]) =>
+      h.s.reportCaptureState({
+        sessionId: "s1",
+        engineRunId: h.run,
+        speakingChannels,
+        captureErrors: { mic: null, system: null },
+      });
+    speaking(["mic"]);
+    await shown(h);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(removals()).toEqual([]); // still speaking
+
+    speaking([]);
+    expect(removals()).toEqual([]); // the report alone removes nothing
+    // The final follows that report: the full wait starts over, whatever was left of it.
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(removals()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(removals()).toHaveLength(1);
+
+    await shown(h, "again");
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(removals()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(removals()).toHaveLength(2);
+  });
+
+  it("refuses a preview after a pause reported without channels", async () => {
+    const h = await ready();
+    h.s.reportCaptureState({
+      sessionId: "s1",
+      engineRunId: h.run,
+      speakingChannels: [],
+      captureErrors: { mic: null, system: null },
+      running: false,
+    });
+
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
+  });
+
+  it.each([
+    ["timeouts", () => vi.advanceTimersByTimeAsync(2_000)],
+    [
+      "failures",
+      (h: Harness) => {
+        h.c.rejectNext();
+        return settle();
+      },
+    ],
+  ])(
+    "turns previews off after two %s, leaving the engine's own counters alone, until the next generation",
+    async (_name, fail) => {
+      const h = await ready({ startProcess: async () => (handle = fakeHandle()) });
+      const before = h.s.getState();
+
+      for (let i = 0; i < 2; i += 1) {
+        expect(h.s.submitPreview(preview(h.run)).accepted).toBe(true);
+        await fail(h);
+      }
+
+      expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.calls).toHaveLength(2);
+      expect(appended).toEqual([]); // no gap
+      expect(h.s.getState()).toMatchObject({
+        status: "ready",
+        droppedCount: 0,
+        detail: null,
+        health: { state: before.health.state, lost: { segments: 0 } },
+      });
+      expect(records.filter((r) => r.event === "transcription.restarted")).toEqual([]);
+
+      handle.resolveExited(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.s.getState().status).toBe("ready");
+      expect(h.s.submitPreview(preview(h.run)).accepted).toBe(true);
+      expect(h.calls).toHaveLength(3);
+    },
+  );
+
+  it("alternates channels, rests twice the decode time, and runs what arrived during the rest", async () => {
+    const h = await ready();
+    h.s.submitPreview(preview(h.run, { channel: "mic" }));
+    h.s.submitPreview(preview(h.run, { channel: "system" }));
+    h.s.submitPreview(preview(h.run, { channel: "mic" }));
+    expect(h.calls).toEqual([TAG.mic]); // one decode at a time
+
+    clock += 100;
+    h.c.resolveNext("a");
+    await vi.advanceTimersByTimeAsync(199);
+    expect(h.calls).toEqual([TAG.mic]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.calls).toEqual([TAG.mic, TAG.system]); // both waiting: the other channel
+
+    h.s.submitPreview(preview(h.run, { channel: "system" }));
+    clock += 50;
+    h.c.resolveNext("b");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.calls).toEqual([TAG.mic, TAG.system, TAG.mic]);
+
+    h.c.resolveNext("c");
+    await settle();
+    expect(h.calls).toEqual([TAG.mic, TAG.system, TAG.mic, TAG.system]);
+  });
+
+  it("never broadcasts an echo or a low-confidence preview, and never logs caption text", async () => {
+    const h = await ready();
+    const sentence = "we should ship the report before friday";
+    h.s.submit(final(h.run, "system", 0));
+    h.c.resolveNext(sentence);
+    await settle();
+
+    h.s.submitPreview(preview(h.run, { startedAt: 10_500, endedAt: 11_300 }));
+    h.c.resolveNext(sentence); // the microphone hearing the speakers
+    await settle();
+    h.s.submitPreview(preview(h.run));
+    h.c.resolveNextWith({
+      text: "thank you",
+      language: "en",
+      segments: [{ text: "thank you", meanTokenLogProb: -3 }],
+    });
+    await settle();
+    expect(updates).toEqual([]);
+
+    await shown(h, "a caption nobody logs", { channel: "system", sequence: 1 });
+
+    expect(appended).toHaveLength(1);
+    expect(records.map((r) => JSON.stringify(r)).join("\n")).not.toContain("caption nobody");
+    expect(records.filter((r) => r.event.startsWith("transcription.echo"))).toHaveLength(0);
+    expect(records.filter((r) => r.event === "transcription.segmentScored")).toHaveLength(1);
+  });
+
+  it("checks a microphone preview against the system caption still on screen", async () => {
+    const h = await ready();
+    const sentence = "we should ship the report before friday";
+    await shown(h, sentence, { channel: "system" });
+
+    h.s.submitPreview(preview(h.run, { startedAt: 10_500, endedAt: 11_300 }));
+    h.c.resolveNext(sentence);
+    await settle();
+
+    expect(updates.map((u) => u.channel)).toEqual(["system"]);
+  });
+
+  it("refuses a preview with the setting off and never calls the port", async () => {
+    captionsOn = false;
+    const h = await ready();
+
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(h.calls).toEqual([]);
+    expect(updates).toEqual([]);
+  });
+
+  it("refuses a preview of a stale run, another session, or paused capture", async () => {
+    const h = await ready();
+    expect(h.s.submitPreview(preview("gone")).accepted).toBe(false);
+    expect(h.s.submitPreview(preview(h.run, { sessionId: "s2" })).accepted).toBe(false);
+    h.s.reportCaptureState({
+      sessionId: "s1",
+      engineRunId: h.run,
+      speakingChannels: [],
+      captureErrors: { mic: null, system: null },
+      running: false,
+      channels: { mic: "off", system: "off" },
+    });
+    expect(h.s.submitPreview(preview(h.run)).accepted).toBe(false);
+    expect(h.calls).toEqual([]);
+    expect(h.s.getState().droppedCount).toBe(0);
+  });
+
+  it("logs each final's queue wait, decode time and time to append, and the previews as numbers", async () => {
+    const h = await ready();
+    h.s.submitPreview(preview(h.run));
+    clock += 80;
+    h.c.resolveNext("so far");
+    await settle();
+    await vi.advanceTimersByTimeAsync(160);
+
+    h.s.submit(final(h.run, "system", 0));
+    h.s.submit(final(h.run, "mic", 0));
+    clock += 300;
+    h.c.resolveNext("theirs");
+    await settle();
+    clock += 200;
+    h.c.resolveNext("mine");
+    await settle();
+
+    const latency = records.filter((r) => r.event === "transcription.latency");
+    expect(latency.map((r) => r.fields)).toEqual([
+      expect.objectContaining({
+        channel: "system",
+        queueWaitMs: 0,
+        decodeMs: 300,
+        appendedMs: clock - 200 - 11_560,
+        previews: 0,
+        previewDecodeMs: 0,
+      }),
+      expect.objectContaining({
+        channel: "mic",
+        queueWaitMs: 300,
+        decodeMs: 200,
+        previews: 1,
+        previewDecodeMs: 80,
+      }),
+    ]);
+  });
+});
+
+describe("TranscriptionService Stage A live diarization (ADR-0096)", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function fakeDiarizer(over: Partial<LiveDiarizerPort> = {}) {
+    const starts: Array<{ sessionId: string; existingNextIndex: unknown }> = [];
+    const assigned: Array<{ channel: string; embedding: Float32Array; durationMs: number }> = [];
+    let currentSession: string | null = null;
+    const diarizer: LiveDiarizerPort = {
+      currentSessionId: () => currentSession,
+      onSessionStarted: (sessionId, existingNextIndex) => {
+        starts.push({ sessionId, existingNextIndex });
+        currentSession = sessionId;
+      },
+      extractForFinal: async () => new Float32Array([1, 0, 0, 0]),
+      assign: (channel, embedding, durationMs) => {
+        assigned.push({ channel, embedding, durationMs });
+        return channel === "me" ? "me:1" : "them:1";
+      },
+      hasWaitingFinal: () => false,
+      previewVoiceId: async () => null,
+      ...over,
+    };
+    return { diarizer, starts, assigned };
+  }
+
+  async function ready(over: Partial<TranscriptionServiceDeps> = {}, port?: TranscriptionPort) {
+    const controlled = controlledPort();
+    const s = service({ ...over }, port ?? controlled.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    expect(s.getState().status).toBe("ready");
+    return { s, run, c: controlled };
+  }
+
+  it("passes the continued session's existing voice indices and assigns the returned voiceId", async () => {
+    const { diarizer, starts, assigned } = fakeDiarizer();
+    const existingVoiceIndex = vi.fn(() => ({ them: 3 }));
+    const { s, run, c } = await ready({ liveDiarizer: diarizer, existingVoiceIndex });
+
+    expect(starts).toEqual([{ sessionId: "s1", existingNextIndex: { them: 3 } }]);
+    expect(existingVoiceIndex).toHaveBeenCalledWith("s1");
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+
+    expect(appended[0]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      text: "hello there",
+      voiceId: "them:1",
+    });
+    expect(assigned).toHaveLength(1);
+    expect(assigned[0]).toMatchObject({ channel: "them", durationMs: 1_000 });
+  });
+
+  it("appends without a voiceId when the embedding misses the 150 ms post-Parakeet cap", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("slow voice");
+    const resolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    const addedWaitMs = performance.now() - resolvedAt;
+
+    expect(addedWaitMs).toBeLessThanOrEqual(250);
+    expect(appended[0]).toMatchObject({ kind: "speech", text: "slow voice" });
+    expect(appended.filter((event) => event.kind === "speech")[0]!.voiceId).toBeUndefined();
+    expect(assigned).toEqual([]);
+
+    // A late embedding is ignored: no second append, no late voiceId mutation.
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+    expect(appended).toHaveLength(1);
+    expect(appended.filter((event) => event.kind === "speech")[0]!.voiceId).toBeUndefined();
+  });
+
+  it("re-checks the session after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    // The session changes while the final is still awaiting its embedding.
+    currentSession = "s2";
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(assigned).toEqual([]);
+    expect(appended).toEqual([]);
+  });
+
+  it("re-checks run invalidation after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    await s.stop();
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+
+    expect(assigned).toEqual([]);
+    expect(appended.filter((event) => event.kind === "speech")).toEqual([]);
+  });
+
+  it("re-checks the engine generation after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer, maxRestarts: 0 });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    handle.resolveExited(1);
+    await vi.waitFor(() => expect(s.getState().status).toBe("error"), { interval: 1 });
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+
+    expect(assigned).toEqual([]);
+    expect(appended.filter((event) => event.kind === "speech")).toEqual([]);
+  });
+
+  it("leaves echo-flagged mic turns without a voiceId and never calls assign", async () => {
+    const sentence = "we should ship the report before friday";
+    const { diarizer, assigned } = fakeDiarizer();
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext(sentence);
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    await flush();
+    await flush();
+
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "mic",
+        sequence: 0,
+        startedAt: 10_500,
+        closedAt: 11_300,
+        pcm16: new Uint8Array(25_600),
+      }),
+    );
+    await flush();
+    c.resolveNext(sentence);
+    await vi.waitFor(() => expect(appended).toHaveLength(2), { interval: 1 });
+
+    expect(appended[1]).toMatchObject({ kind: "speech", speaker: "me", echo: true });
+    expect(appended.filter((event) => event.kind === "speech")[1]!.voiceId).toBeUndefined();
+    // Only the system turn was assigned; the echo-flagged mic turn never called assign.
+    expect(assigned.filter((entry) => entry.channel === "me")).toEqual([]);
+    expect(assigned).toHaveLength(1);
+  });
+
+  it("shrinks the post-Parakeet wait to zero once 250 ms elapsed from decode start", async () => {
+    const pendingEmbedding = deferred<Float32Array | null>();
+    let extraction = 0;
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => {
+        extraction += 1;
+        return extraction === 1
+          ? Promise.resolve(new Float32Array([1, 0, 0, 0]))
+          : pendingEmbedding.promise;
+      },
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    // An already-resolved embedding still lands immediately at the zero wait.
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    clock += 250;
+    c.resolveNext("first turn");
+    const firstResolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    expect(performance.now() - firstResolvedAt).toBeLessThan(100);
+    expect(appended[0]).toMatchObject({
+      kind: "speech",
+      text: "first turn",
+      voiceId: "them:1",
+    });
+    expect(assigned).toHaveLength(1);
+    await flush();
+    await flush();
+
+    // A pending embedding is dropped immediately rather than waited on.
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 1 }));
+    await flush();
+    clock += 400;
+    c.resolveNext("second turn");
+    const secondResolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(2), { interval: 1 });
+    expect(performance.now() - secondResolvedAt).toBeLessThan(100);
+    expect(appended[1]).toMatchObject({ kind: "speech", text: "second turn" });
+    expect(appended.filter((event) => event.kind === "speech")[1]!.voiceId).toBeUndefined();
+    expect(assigned).toHaveLength(1);
+    pendingEmbedding.resolve(null);
+    await flush();
+  });
+
+  it("calls existingVoiceIndex only when switching to a new session", async () => {
+    const { diarizer, starts } = fakeDiarizer();
+    const existingVoiceIndex = vi.fn((_sessionId: string) => ({ them: 2 }));
+    const { s } = await ready({ liveDiarizer: diarizer, existingVoiceIndex });
+
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(1);
+    expect(starts).toEqual([{ sessionId: "s1", existingNextIndex: { them: 2 } }]);
+
+    await s.stop();
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(1);
+    expect(starts.at(-1)).toEqual({ sessionId: "s1", existingNextIndex: undefined });
+
+    await s.stop();
+    s.start("s2");
+    await flush();
+    await flush();
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(2);
+    expect(existingVoiceIndex).toHaveBeenLastCalledWith("s2");
+    expect(starts.at(-1)).toEqual({ sessionId: "s2", existingNextIndex: { them: 2 } });
+  });
+
+  it("keeps added wait p95 <= 250 ms across 20 simulated finals with mixed embeddings", async () => {
+    // Same distribution the brief asks for: mostly instant, some within the
+    // cap, two slower than the 150 ms post-Parakeet window.
+    const delays = Array.from({ length: 20 }, (_, index) =>
+      index < 14 ? 0 : index < 18 ? 40 : 400,
+    );
+    let extraction = 0;
+    const { diarizer } = fakeDiarizer({
+      extractForFinal: () =>
+        new Promise((resolve) => {
+          const delay = delays[extraction] ?? 0;
+          extraction += 1;
+          setTimeout(() => resolve(new Float32Array([1, 0, 0, 0])), delay);
+        }),
+    });
+    const port: TranscriptionPort = {
+      transcribe: async () => ({
+        text: "hello",
+        language: "en",
+        segments: [{ text: "hello", meanTokenLogProb: undefined }],
+      }),
+    };
+    const events: SessionEvent[] = [];
+    const appendedTimes: number[] = [];
+    const s = service(
+      {
+        liveDiarizer: diarizer,
+        appendAndBroadcast: async (event) => {
+          events.push(event);
+          appendedTimes.push(performance.now());
+        },
+      },
+      port,
+    );
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+
+    const waits: number[] = [];
+    const speechCount = () => events.filter((event) => event.kind === "speech").length;
+    for (let index = 0; index < 20; index += 1) {
+      const before = speechCount();
+      const startedAt = performance.now();
+      s.submit(
+        segment({
+          engineRunId: run,
+          channel: "system",
+          sequence: index,
+          startedAt: 10_000 + index * 2_000,
+          closedAt: 11_000 + index * 2_000,
+        }),
+      );
+      await vi.waitFor(() => expect(speechCount()).toBe(before + 1), { interval: 1 });
+      waits.push(performance.now() - startedAt);
+    }
+
+    const sorted = [...waits].sort((a, b) => a - b);
+    const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!;
+    const voiced = events.filter((event) => event.kind === "speech" && event.voiceId);
+    // The last two finals exceeded the cap: they appended promptly without a voice.
+    expect(voiced).toHaveLength(18);
+    expect(speechCount()).toBe(20);
+    expect(appendedTimes).toHaveLength(20);
+    console.log(`Stage A added-wait p95 across 20 finals: ${p95.toFixed(1)} ms`);
+    expect(p95).toBeLessThanOrEqual(250);
   });
 });

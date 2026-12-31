@@ -10,7 +10,7 @@
  * component.
  *
  * Ported from apps/web/src/styles/theme.css when the landing moved into this
- * app (the template's own auth/todos pages render under the shadcn defaults
+ * app (the template's remaining pages render under the shadcn defaults
  * these overrides replace — see docs/adr/0029-web-hono-serves-the-landing.md).
  *
  * Palette (same source as apps/desktop/src/renderer/src/assets/theme.css):

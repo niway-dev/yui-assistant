@@ -65,7 +65,7 @@ const criticalStyles = `
 function RootDocument() {
   // The landing routes ("/", "/en", "/es") are prerendered with a fixed
   // locale and have no client-side locale switch to react to; every other
-  // route (auth, todos) has no locale segment at all and falls back to the
+  // route (auth, dashboard) has no locale segment at all and falls back to the
   // default "en" — see `localeFromPathname`'s own doc comment. Reading the
   // current path once per render is enough either way.
   const pathname = useRouterState({ select: (state) => state.location.pathname });

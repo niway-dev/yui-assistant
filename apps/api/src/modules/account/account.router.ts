@@ -2,6 +2,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { PLAN_SELECTION_OPEN } from "@invisible-assistant/domain/constants";
 import {
   cancelPlan,
+  claimTrialSession,
   getAccount,
   listDevices,
   revokeDevice,
@@ -12,6 +13,7 @@ import { createDatabaseClient } from "@invisible-assistant/infra-db/client";
 import {
   AccountPlanRepository,
   DeviceRepository,
+  TrialSessionRepository,
 } from "@invisible-assistant/infra-db/repositories";
 import { accountContract, devicesContract } from "../../contract/account.contract";
 import { authMiddleware } from "../../middleware/auth";
@@ -21,6 +23,7 @@ const db = createDatabaseClient(env.DATABASE_URL);
 const repos: AccountRepos = {
   plans: new AccountPlanRepository(db),
   devices: new DeviceRepository(db),
+  trialSessions: new TrialSessionRepository(db),
 };
 
 function assertPlanSelectionOpen() {
@@ -49,6 +52,12 @@ export const accountRouter = accountImpl.router({
     if (result.error) throw new ORPCError("NOT_FOUND", { message: result.error.message });
     return result.data;
   }),
+
+  claimTrial: accountImpl.claimTrial
+    .use(authMiddleware)
+    .handler(({ input, context }) =>
+      claimTrialSession({ repos, userId: context.user.id, claimId: input.claimId }),
+    ),
 });
 
 const devicesImpl = implement(devicesContract).$context<{ headers: Headers }>();

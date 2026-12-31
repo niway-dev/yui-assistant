@@ -9,16 +9,34 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", "out/**"]
-    },
-    "lint": {
-      "dependsOn": ["transit"]
+      "outputs": ["dist/**", "out/**"],
+      "env": [
+        "DATABASE_URL",
+        "BETTER_AUTH_*",
+        "CORS_ORIGIN",
+        "GOOGLE_CLIENT_*",
+        "GITHUB_CLIENT_*",
+        "APPLE_*",
+        "RESEND_API_KEY",
+        "AUTH_EMAIL_FROM",
+        "EMAIL_PASSWORD_AUTH",
+        "VITE_*",
+        "PROXY_SECRET"
+      ]
     },
     "check-types": {
       "dependsOn": ["transit"]
     },
     "test": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "env": [
+        "CONVEX_DEPLOY_KEY",
+        "CONVEX_DEPLOYMENT",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "PROXY_SECRET",
+        "CORS_ORIGIN"
+      ]
     },
     "test:integration": {
       "dependsOn": ["transit"],

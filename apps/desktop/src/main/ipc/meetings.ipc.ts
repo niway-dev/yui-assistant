@@ -39,9 +39,8 @@ export function registerMeetingsIpc(options: RegisterMeetingsIpcOptions): void {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel);
   };
 
-  ipcMain.handle(
-    IPC_CHANNELS.meetingsList,
-    async (): Promise<MeetingDto[]> => (await listMeetings(meetingsRoot)).map(toDto),
+  ipcMain.handle(IPC_CHANNELS.meetingsList, async (): Promise<MeetingDto[]> =>
+    (await listMeetings(meetingsRoot)).map(toDto),
   );
 
   ipcMain.handle(IPC_CHANNELS.meetingsCreate, async (_event, rawName: unknown) => {

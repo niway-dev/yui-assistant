@@ -1,2 +1,5 @@
-export { TodoRepository } from "./todo.repository";
-export { AccountPlanRepository, DeviceRepository } from "./account.repository";
+export {
+  AccountPlanRepository,
+  DeviceRepository,
+  TrialSessionRepository,
+} from "./account.repository";

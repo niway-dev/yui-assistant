@@ -17,7 +17,6 @@ import { Route as EsRouteImport } from './routes/es'
 import { Route as EnRouteImport } from './routes/en'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as AccountRouteImport } from './routes/account'
-import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as EsFeaturesRouteImport } from './routes/es_.features'
@@ -28,11 +27,9 @@ import { Route as DashboardMacsRouteImport } from './routes/dashboard/macs'
 import { Route as DashboardHowRouteImport } from './routes/dashboard/how'
 import { Route as DashboardBillingRouteImport } from './routes/dashboard/billing'
 import { Route as AuthDesktopRouteImport } from './routes/auth.desktop'
-import { Route as AppAuthenticatedRouteImport } from './routes/_app/_authenticated'
 import { Route as AuthDesktopDoneRouteImport } from './routes/auth.desktop_.done'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as AppAuthenticatedTodosIndexRouteImport } from './routes/_app/_authenticated/todos/index'
 
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
@@ -72,10 +69,6 @@ const DashboardRoute = DashboardRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -128,10 +121,6 @@ const AuthDesktopRoute = AuthDesktopRouteImport.update({
   path: '/auth/desktop',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAuthenticatedRoute = AppAuthenticatedRouteImport.update({
-  id: '/_authenticated',
-  getParentRoute: () => AppRoute,
-} as any)
 const AuthDesktopDoneRoute = AuthDesktopDoneRouteImport.update({
   id: '/auth/desktop_/done',
   path: '/auth/desktop/done',
@@ -147,12 +136,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppAuthenticatedTodosIndexRoute =
-  AppAuthenticatedTodosIndexRouteImport.update({
-    id: '/todos/',
-    path: '/todos/',
-    getParentRoute: () => AppAuthenticatedRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -176,7 +159,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
-  '/todos/': typeof AppAuthenticatedTodosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -199,12 +181,10 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
-  '/todos': typeof AppAuthenticatedTodosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_app': typeof AppRouteWithChildren
   '/account': typeof AccountRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/en': typeof EnRoute
@@ -213,7 +193,6 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
-  '/_app/_authenticated': typeof AppAuthenticatedRouteWithChildren
   '/auth/desktop': typeof AuthDesktopRoute
   '/dashboard/billing': typeof DashboardBillingRoute
   '/dashboard/how': typeof DashboardHowRoute
@@ -226,7 +205,6 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop_/done': typeof AuthDesktopDoneRoute
-  '/_app/_authenticated/todos/': typeof AppAuthenticatedTodosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -252,7 +230,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop/done'
-    | '/todos/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -275,11 +252,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop/done'
-    | '/todos'
   id:
     | '__root__'
     | '/'
-    | '/_app'
     | '/account'
     | '/dashboard'
     | '/en'
@@ -288,7 +263,6 @@ export interface FileRouteTypes {
     | '/login'
     | '/privacy'
     | '/terms'
-    | '/_app/_authenticated'
     | '/auth/desktop'
     | '/dashboard/billing'
     | '/dashboard/how'
@@ -301,12 +275,10 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop_/done'
-    | '/_app/_authenticated/todos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AppRoute: typeof AppRouteWithChildren
   AccountRoute: typeof AccountRoute
   DashboardRoute: typeof DashboardRouteWithChildren
   EnRoute: typeof EnRoute
@@ -381,13 +353,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/': {
       id: '/'
       path: '/'
@@ -458,13 +423,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthDesktopRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/_authenticated': {
-      id: '/_app/_authenticated'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppAuthenticatedRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/auth/desktop_/done': {
       id: '/auth/desktop_/done'
       path: '/auth/desktop/done'
@@ -486,36 +444,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/_authenticated/todos/': {
-      id: '/_app/_authenticated/todos/'
-      path: '/todos'
-      fullPath: '/todos/'
-      preLoaderRoute: typeof AppAuthenticatedTodosIndexRouteImport
-      parentRoute: typeof AppAuthenticatedRoute
-    }
   }
 }
-
-interface AppAuthenticatedRouteChildren {
-  AppAuthenticatedTodosIndexRoute: typeof AppAuthenticatedTodosIndexRoute
-}
-
-const AppAuthenticatedRouteChildren: AppAuthenticatedRouteChildren = {
-  AppAuthenticatedTodosIndexRoute: AppAuthenticatedTodosIndexRoute,
-}
-
-const AppAuthenticatedRouteWithChildren =
-  AppAuthenticatedRoute._addFileChildren(AppAuthenticatedRouteChildren)
-
-interface AppRouteChildren {
-  AppAuthenticatedRoute: typeof AppAuthenticatedRouteWithChildren
-}
-
-const AppRouteChildren: AppRouteChildren = {
-  AppAuthenticatedRoute: AppAuthenticatedRouteWithChildren,
-}
-
-const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface DashboardRouteChildren {
   DashboardBillingRoute: typeof DashboardBillingRoute
@@ -541,7 +471,6 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AppRoute: AppRouteWithChildren,
   AccountRoute: AccountRoute,
   DashboardRoute: DashboardRouteWithChildren,
   EnRoute: EnRoute,

@@ -15,7 +15,12 @@ export function plan(overrides: Partial<AccountPlan> = {}): AccountPlan {
 }
 
 export function account(planValue: AccountPlan | null, used = 2): Account {
-  return { user: USER, plan: planValue, seats: { used, included: 2 } };
+  return {
+    user: USER,
+    plan: planValue,
+    seats: { used, included: 2 },
+    trial: { included: 5, claimIds: [], enforcement: "soft" },
+  };
 }
 
 export const DEVICES: Device[] = [

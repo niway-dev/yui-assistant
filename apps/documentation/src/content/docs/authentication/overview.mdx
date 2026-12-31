@@ -88,8 +88,8 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     const session = await getAuthSession();
 
     return {
-      session,              // Full session object
-      isAuthenticated: !!session  // Boolean flag
+      session, // Full session object
+      isAuthenticated: !!session, // Boolean flag
     };
   },
 });
@@ -112,16 +112,15 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 **Purpose**: Server function to validate session with backend.
 
 ```typescript
-export const getAuthSession = createServerFn({ method: "GET" })
-  .handler(async () => {
-    // Get request headers (includes cookies)
-    const headers = getRequestHeaders();
+export const getAuthSession = createServerFn({ method: "GET" }).handler(async () => {
+  // Get request headers (includes cookies)
+  const headers = getRequestHeaders();
 
-    // Validate session with Better Auth
-    const session = await auth.api.getSession({ headers });
+  // Validate session with Better Auth
+  const session = await auth.api.getSession({ headers });
 
-    return session;
-  });
+  return session;
+});
 ```
 
 **Flow**:
@@ -169,9 +168,9 @@ function HomePage() {
 
 ```typescript
 export const authClient = createAuthClient({
-  basePath: "/api/auth",  // Uses current origin + proxy
+  basePath: "/api/auth", // Uses current origin + proxy
   fetchOptions: {
-    credentials: "include",  // Send cookies
+    credentials: "include", // Send cookies
   },
 });
 
@@ -494,7 +493,7 @@ beforeLoad: async () => {
   const session = await getAuthSession();
   console.log("Session validated:", session); // Check server logs
   return { session, isAuthenticated: !!session };
-}
+};
 ```
 
 ### Check Context Flow
@@ -520,12 +519,11 @@ Backend responded: 200 OK
 
 ```typescript
 // Add logging to getAuthSession
-export const getAuthSession = createServerFn({ method: "GET" })
-  .handler(async () => {
-    console.log("Validating session (cache miss)");
-    const session = await auth.api.getSession({ headers });
-    return session;
-  });
+export const getAuthSession = createServerFn({ method: "GET" }).handler(async () => {
+  console.log("Validating session (cache miss)");
+  const session = await auth.api.getSession({ headers });
+  return session;
+});
 ```
 
 If you don't see logs on every navigation, cache is working!

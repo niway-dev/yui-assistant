@@ -24,7 +24,7 @@ standalone — nothing here depends on Electron, a live window, or any other wor
 Implemented from `cheating-daddy-cris/documentation/09-reimplementation-reference.md` §3-§4 and
 `03-decisions.md` D5/D22/D23/D25 — never from `cheating-daddy-cris/{src,test,tools}`, which stayed
 unopened for the entire duration of this package's implementation, per
-`docs/adr/0002-clean-room-policy.md`.
+[`docs/architecture.md`](../../docs/architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
 **VAD thresholds are freshly benchmarked, not carried over** (clean-room rule 4): the RMS-energy
 onset/offset thresholds and the silence-frame count are this project's own first-principles
@@ -34,8 +34,8 @@ validation once one exists (Phase 7+).
 
 D22 (length-based cut), D23 (echo detection) and D25 (hallucination filtering) carry their
 documented parameters from `03-decisions.md`'s own prose — a permitted input under
-`docs/adr/0002-clean-room-policy.md` rule 2 (this project's own decision record, not upstream
-source expression).
+[`docs/architecture.md`](../../docs/architecture.md#clean-room-policy-and-kaipu-reuse-approval)
+rule 2 (this project's own decision record, not upstream source expression).
 
 ## Standalone usage
 
@@ -43,7 +43,6 @@ source expression).
 cd packages/overlay-core
 bun install   # only needed once, from the repo root
 bun run check-types
-bun run lint
 bun run test
 bun run bench
 ```

@@ -4,7 +4,7 @@ labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Outside pull requests are not accepted at this time, but ideas are welcome.
+      value: Ideas and feature requests are welcome. Outside pull requests are welcome after discussing the change in an issue; see CONTRIBUTING.md.
   - type: textarea
     id: problem
     attributes:

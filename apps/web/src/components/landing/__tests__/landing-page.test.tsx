@@ -34,7 +34,17 @@ describe("Home", () => {
     for (const link of downloads) expect(link).toHaveAttribute("href", DMG);
     const closing = screen.getByRole("region", { name: "Bring Yui to your next call." });
     expect(closing).toHaveTextContent("macOS 13 or later");
-    expect(closing).toHaveTextContent("An account is required to use Yui.");
+  });
+
+  it("never says an account is required, in either locale", () => {
+    const { container, unmount } = render(<LandingPage locale="en" pathname="/en" />);
+    expect(container).toHaveTextContent("macOS 13 or later");
+    expect(container).not.toHaveTextContent(/account is required/i);
+    unmount();
+
+    const spanish = render(<LandingPage locale="es" pathname="/es" />);
+    expect(spanish.container).toHaveTextContent("macOS 13 o posterior");
+    expect(spanish.container).not.toHaveTextContent(/necesitas una cuenta/i);
   });
 
   it("never labels a link as a download while no verified build exists", () => {
@@ -94,23 +104,48 @@ describe("Home", () => {
 });
 
 describe("Pricing", () => {
-  it("shows Local and bring-your-own AI free during early access and Cloud with no price yet", () => {
+  it("shows the free sessions rule and keeps prices and Cloud unpublished", () => {
     render(<LandingPage locale="en" pathname="/en" />);
     const pricing = screen.getByRole("region", { name: "Simple pricing." });
     const plans = within(pricing).getAllByRole("heading", { level: 3 });
 
     expect(plans.map((h) => h.textContent)).toEqual(["Local", "Yui Cloud", "Bring your own AI"]);
-    expect(pricing).toHaveTextContent("Free during early access.");
-    expect(pricing).toHaveTextContent("A paid Yui license is planned");
+    expect(pricing).toHaveTextContent(
+      "Try Yui in 3 sessions with no account. Sign in to get 5 more.",
+    );
+    expect(pricing).toHaveTextContent(
+      "After that, Yui stays free until licenses open, and we’ll tell you before that changes.",
+    );
+    expect(pricing).toHaveTextContent("A session counts when Yui gives you its first answer.");
+    expect(pricing).not.toHaveTextContent(/another account|new account/i);
     expect(within(pricing).getAllByText("Early access")).toHaveLength(2);
     expect(pricing).toHaveTextContent("Yui Cloud is not available yet");
     // No price or allowance is published for anything until one is approved.
     expect(pricing).not.toHaveTextContent("$");
     expect(pricing).not.toHaveTextContent(/questions/i);
-    // No checkout exists: every plan leads to account creation.
-    for (const link of within(pricing).getAllByRole("link")) {
-      expect(link).toHaveAttribute("href", "/login?mode=signup");
-    }
+    // No checkout exists: the free cards lead to the verified installer, Cloud to sign-up.
+    const links = within(pricing).getAllByRole("link");
+    expect(links).toHaveLength(3);
+    expect(links[0]).toHaveTextContent("Download for Mac");
+    expect(links[0]).toHaveAttribute("href", DMG);
+    expect(links[1]).toHaveTextContent("Create account");
+    expect(links[1]).toHaveAttribute("href", "/login?mode=signup");
+    expect(links[2]).toHaveTextContent("Download for Mac");
+    expect(links[2]).toHaveAttribute("href", DMG);
+  });
+
+  it("explains the same free sessions rule in Spanish", () => {
+    render(<LandingPage locale="es" pathname="/es" />);
+    const pricing = screen.getByRole("region", { name: "Precios simples." });
+
+    expect(pricing).toHaveTextContent(
+      "Prueba Yui en 3 sesiones sin cuenta. Inicia sesión para conseguir 5 más.",
+    );
+    expect(pricing).toHaveTextContent(
+      "Yui sigue siendo gratis hasta que se abran las licencias, y te avisaremos antes de que eso cambie.",
+    );
+    expect(pricing).toHaveTextContent("Una sesión cuenta cuando Yui te da su primera respuesta.");
+    expect(pricing).not.toHaveTextContent(/otra cuenta|cuenta nueva/i);
   });
 });
 

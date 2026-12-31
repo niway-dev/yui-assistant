@@ -41,6 +41,7 @@ export function classifyAnthropicError(message: string, code?: string): ModelFai
   // Structured fields only (spec D9): the HTTP status (the adapter's `code`,
   // or the one the SDK puts at the start of its message), then the error
   // body's own `type` — never a number or a word somewhere in the prose.
+  if (code === "incomplete-stream") return "overloaded";
   const status = code ?? /^(\d{3})\b/.exec(message.trim())?.[1];
   const type = /"error"\s*:\s*\{\s*"type"\s*:\s*"([a-z_]+)"/.exec(message)?.[1];
   if (status === "400" || type === "invalid_request_error") return "other";

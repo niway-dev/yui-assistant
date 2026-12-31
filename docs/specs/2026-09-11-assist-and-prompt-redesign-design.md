@@ -256,10 +256,10 @@ export interface AskRequest {
 ```ts
 export interface SourcePolicy {
   profileInstructions: boolean; // layer [2]
-  profileMaterial: boolean;     // notes, history, checklist (layer [3]) and the notes tool
+  profileMaterial: boolean; // notes, history, checklist (layer [3]) and the notes tool
   transcript: "none" | "bounded";
   image: "forbidden" | "required" | "optional";
-  waitForCutoff: boolean;       // run prepareContext barrier
+  waitForCutoff: boolean; // run prepareContext barrier
 }
 export function resolveSourcePolicy(action: AskAction, mode: AskMode): SourcePolicy;
 ```
@@ -279,23 +279,31 @@ is replaced by `notesTool: boolean`.
 ### 4.3 Bounded transcript (`packages/overlay-core/src/bounded-transcript.ts`)
 
 ```ts
-export interface TranscriptTurn { speaker: Speaker; text: string; startMs: number; endMs: number; }
+export interface TranscriptTurn {
+  speaker: Speaker;
+  text: string;
+  startMs: number;
+  endMs: number;
+}
 export interface BoundedTranscriptOptions {
-  cutoffMs: number | null;   // events after this are excluded; null = no cutoff
-  windowMs: number;          // initial 900_000 (15 min)
-  maxTurns: number;          // initial 40
-  maxChars: number;          // initial 16_000 (≈4,000 tokens)
-  focusTurns: number;        // initial 3
+  cutoffMs: number | null; // events after this are excluded; null = no cutoff
+  windowMs: number; // initial 900_000 (15 min)
+  maxTurns: number; // initial 40
+  maxChars: number; // initial 16_000 (≈4,000 tokens)
+  focusTurns: number; // initial 3
   checkpoint?: { text: string; coverageEndMs: number } | null; // a prior Recap (section 7)
 }
 export interface BoundedTranscript {
-  text: string;              // what goes into PayloadVolatileInput.transcript
+  text: string; // what goes into PayloadVolatileInput.transcript
   includedTurns: number;
   omittedTurns: number;
   coverageStartMs: number | null;
 }
 export function mergeTurns(events: readonly SessionEvent[]): TranscriptTurn[];
-export function buildBoundedTranscript(events: readonly SessionEvent[], options: BoundedTranscriptOptions): BoundedTranscript;
+export function buildBoundedTranscript(
+  events: readonly SessionEvent[],
+  options: BoundedTranscriptOptions,
+): BoundedTranscript;
 ```
 
 Algorithm:
@@ -363,11 +371,15 @@ export interface AskEvent extends BaseSessionEvent {
   mode?: AskSourceMode;
   /** New fields; all absent on events written before this block. */
   askId?: string;
-  action?: AskAction;              // re-declared here as a string union, not imported from the app
+  action?: AskAction; // re-declared here as a string union, not imported from the app
   sources?: AskSources;
-  evidenceRef?: string;            // "evidence/<askId>.json", relative to the session dir
+  evidenceRef?: string; // "evidence/<askId>.json", relative to the session dir
 }
-export interface AskSources { profile: boolean; transcript: "none" | "bounded"; image: boolean; }
+export interface AskSources {
+  profile: boolean;
+  transcript: "none" | "bounded";
+  image: boolean;
+}
 ```
 
 `isValidSessionEvent` accepts each new field when absent or of the right shape.
@@ -400,9 +412,9 @@ export interface RecapEvent extends BaseSessionEvent {
   coverageStartMs: number;
   coverageEndMs: number;
   predecessorRecapId?: string;
-  text: string;                 // markdown with the four headings from section 7.3
+  text: string; // markdown with the four headings from section 7.3
   modelId: string;
-  chunks: number;               // provider calls this recap needed
+  chunks: number; // provider calls this recap needed
 }
 ```
 
@@ -429,8 +441,8 @@ export interface AskEvidenceSnapshot {
   askId: string;
   action: AskAction;
   modelId: string;
-  systemPrompt: string;          // the exact stable prefix sent
-  volatileSuffix: string;        // the exact user text sent
+  systemPrompt: string; // the exact stable prefix sent
+  volatileSuffix: string; // the exact user text sent
   imageRef: string | null;
   toolResults: { toolName: string; input: unknown; output: unknown }[]; // from `tool-result` stream events
   locale: string;

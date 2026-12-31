@@ -24,8 +24,8 @@ were captured.
 **Why two channels matter:** the transcript's `me` / `them` labels are a fact
 about which device the audio came from, not a guess about who was speaking. That
 is decision **D6 / N5** in `docs/execution-plan.md`, "channel labelling, not
-diarisation". It is cheap, it is always right, and it cannot tell two people on
-the far end apart.
+diarisation", amended by ADR-0096: channels stay physical, and Stage A now adds
+a `voiceId` inside each channel without changing `me` / `them`.
 
 ## 2. Segmentation — a state machine over loudness
 
@@ -180,13 +180,133 @@ reasoning mode the session chose. When Stop is pressed, the service waits up to 
 (`STOP_DRAIN_MS`) for the last words; what is still queued after that is written
 as a `session-closed` gap.
 
+## Live captions: previews of the open segment
+
+On by default (`settings.liveCaptions`,
+[ADR-0094](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0094-live-captions-re-decode-the-open-segment.md)).
+On, the engine that decodes finals also decodes the audio of a segment that is
+**still open**, so words show before the segment closes. Segmentation is the
+same: the same 560 ms of silence and 12 s ceiling cut the same finals.
+
+| Stage   | Rule                                                                                                                                                                                                 |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Capture | Per channel: at most one preview every 600 ms, from 600 ms of open audio, only when the audio grew. Numbered with the sequence its final will have.                                                  |
+| Waiting | One latest-wins slot per channel, apart from the final queue. A newer preview replaces the older one.                                                                                                |
+| Start   | Only when the engine is ready, no final is queued or decoding and no Ask is waiting. One preview at a time; the channels take turns.                                                                 |
+| Rest    | After a preview that took D ms, the next starts no sooner than 2 × D later.                                                                                                                          |
+| Failure | 2 s deadline. Two failures or timeouts in a row turn previews off for that engine generation (`transcription.previewsOff`).                                                                          |
+| Result  | Dropped if the session, run or generation changed, a final with that sequence or a later one was accepted, the text is empty or fails the confidence filters, or a microphone preview reads as echo. |
+| Removal | When its final is appended or given up on; on Pause, End, engine failure or restart, and the setting going off. A 3 s safety net covers a final that never comes.                                    |
+
+A final never waits for a preview, but the two share one engine process, so a
+preview already decoding can slow it. Measured on the engine alone ([the
+bench](https://github.com/csdev19/invisible-assistant/pull/358), M5, synthetic speech): previews added nothing measurable at p95,
+and a final that collided with one lost about 25 ms at p95 (the app's thread settings). Not measured in the
+app. Each final's `transcription.latency` record carries numbers only: queue wait, decode
+time, and how many previews ran and for how long. Preview text is never logged
+or stored, and reaches no Ask, recap or digest.
+
+## Stage A live speaker separation (ADR-0096)
+
+Speech events may also carry a channel-scoped `voiceId` (`"them:1"`,
+`"them:2"`, `"me:1"`, …) assigned by Stage A live clustering
+([ADR-0096](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0096-local-speaker-diarization-and-per-call-labels.md)).
+Channels remain physical: `speaker` stays `me` or `them`, and the `voiceId`
+belongs to that channel.
+
+- **Off unless enabled and installed.** Stage A runs only when
+  `speakerDiarizationEnabled` is on and both pinned ONNX files are on disk
+  (`diarizationModelsInstalled`). A missing model never blocks session start,
+  transcription or Ask: events simply carry no `voiceId`.
+- **Worker, not main.** `LiveDiarizer`
+  (`src/main/diarization/live-diarizer.ts`) owns one Node `worker_threads`
+  worker (`src/main/diarization/embedding-worker.ts`) running CAM++ on
+  `onnxruntime-web` WASM with `ort.env.wasm.numThreads = 1`. The worker builds
+  an 80-bin Kaldi Fbank matrix with
+  `@invisible-assistant/overlay-core/kaldi-fbank` and returns an L2-normalized
+  embedding.
+- **Crop before Fbank.** Final audio longer than four seconds
+  (`128_000` bytes at 16 kHz PCM16LE) is cropped to its last four seconds on a
+  fresh copy; the segment's original buffer is never detached while Parakeet
+  still encodes it.
+- **Bounded wait after Parakeet.** Embedding extraction starts beside the
+  Parakeet decode. For a kept, non-echo event the service waits the smaller of
+  **150 ms** after Parakeet returns and the **250 ms total soft cap** from
+  decode start — `min(150 ms, max(0, 250 ms - elapsedMs))`. When that misses,
+  the event is appended without a `voiceId`. The embedding is only passed to
+  the in-memory `OnlineSpeakerClusterer` and appended after re-checking run,
+  generation and session currency. Echo-flagged mic turns never get a voice or
+  create one.
+- **Memory only.** Centroids and embeddings live for one session in the main
+  process and are never written to disk or matched across calls.
+- **Continued calls keep numbering.** A new part scans `events.jsonl` and
+  `speakers.json` for the highest `VoiceId` number per channel and starts at
+  max + 1, so a resumed call cannot reuse an earlier named voice. The same
+  session id in one process keeps its live clusterers. A worker crash is
+  restarted at most once per session.
+- **Preview slot reserved for step-11.** Finals take priority: a final waits in
+  a one-slot waiter behind a lower-priority request, and previews yield while
+  any final is queued or running (`hasWaitingFinal()`).
+- **Not verified live.** The clustering thresholds are initial calibration
+  values; no real call, microphone or screen share has been measured on macOS,
+  and Stage A cannot split two speakers inside one segment (ADR-0096).
+
+## Stage B offline refinement (ADR-0096)
+
+When a call part closes after saving its two-track Opus `.mka` audio
+(`manifest.json` under `sessions/<id>/audio/`), Stage B refines the whole call
+after the digest and **before Call Recap**:
+
+- **Gate first, no delay on a skip.** `RefinementRunner`
+  (`src/main/diarization/refinement-runner.ts`) writes
+  `refinement.status = "skipped"` and returns immediately — so Recap starts
+  at once — when `speakerDiarizationEnabled` is off, the pinned diarization
+  ONNX models are not installed, the offline binary is missing, no saved call
+  audio exists, or an audio file is missing.
+- **`.mka` to WAV, zero FFmpeg.** `mka-to-wav.ts` demuxes each audio track
+  through `mediabunny` (`CustomSource` over the file), decodes Opus with
+  `opus-decoder`, mixes to mono, resamples to 16 kHz (3:1 boxcar at 48 kHz,
+  passthrough at 16 kHz, linear interpolation otherwise) and writes a
+  temporary mono 16-bit WAV under `os.tmpdir()`. The temp directory is always
+  removed in `finally`; no FFmpeg binary or renderer window is involved.
+- **One supervised child per track.** `offline-diarizer.ts` spawns
+  `sherpa-onnx-offline-speaker-diarization` (sherpa-onnx `v1.13.8`) with
+  `DYLD_LIBRARY_PATH` pointing at the staged `lib/` directory. The verified
+  flags are `--segmentation.pyannote-model=…`, `--embedding.model=…`, and
+  either `--clustering.num-clusters=N` (when a speaker-count hint is chosen)
+  or `--clustering.cluster-threshold=0.65` for `me` / `0.55` for `them` (the
+  flag is `--clustering.cluster-threshold`, never `--clustering.threshold`).
+  Each track gets `min(120 s, max(30 s, round(hours × 45 s)))`; a timeout,
+  abort or quit sends `SIGTERM`, then `SIGKILL` after 3 s. The child writes an
+  orphan record (`runtimes/sherpa-diarization.json`, port `0`) removed on exit
+  and reaped at the next launch by `cleanupOrphanedEngine`.
+- **Alignment and immutable history.** `parseSherpaDiarizationOutput` and
+  `alignOfflineSpansToEvents` in `packages/overlay-core/src/diarization-align.ts`
+  map offline `speaker_N` spans to `VoiceId`s, matching live `voiceId`s by
+  overlap and allocating fresh channel-scoped numbers for unmatched clusters.
+  The runner writes only `refined` and `refinement` to
+  `sessions/<id>/speakers.json`; `labels`, `merges`, `overrides` and
+  `events.jsonl` are never modified. A timeout or failure writes
+  `refinement.status = "failed"` with `lastError` and resolves, so Recap still
+  runs with the live labels.
+- **Cancellation and manual re-detect.** `RefinementRunner` runs one job at a
+  time (single-flight per call). `SessionManager.continueSession` cancels an
+  in-flight or queued Stage B run beside the recap cancel, and app quit calls
+  `abortAll()`. `diarization:redetect` (`Re-detect speakers…` in Call Replay)
+  validates the session id and an optional integer `numSpeakersHint` in
+  `1..12`, then re-runs refinement with that hint. `speakers-changed` is
+  broadcast after each sidecar write.
+- **Not verified live on macOS arm64.** The real `.mka` decode, child
+  invocation, thresholds and timing have unit coverage only; no real call,
+  microphone or screen share has been run through Stage B yet.
+
 ## What this pipeline does not do yet
 
-- **No provisional text.** There is no grey, in-progress line: a segment is
-  invisible until it closes and comes back decoded. It is a post-release idea
-  (`docs/specs/2026-09-04-provisional-live-captions-roadmap.md`), not built.
-- **No speaker separation inside `them`.** Everyone on the far end is one
-  speaker (D6).
+- **No word-level speaker split inside a segment.** Stage A gives one voice per
+  VAD segment and Stage B assigns one voice per speech event by dominant
+  overlap; two people interleaved in one segment still read as one voice.
+  Everyone on a channel is no longer collapsed into one speaker once Stage A
+  has an embedding, but a missed budget (see above) leaves plain `Me` / `Them`.
 - **No confidence score shown as a number.** The per-token confidence gates a
   segment, is logged on every drop, and is stored on the speech event; the
   only place it reaches the person is the Call replay's Review, as a "Low

@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data, Licenses — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data, Cloud Sync, Licenses — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -25,21 +25,22 @@ model.
 `features/settings/settings-page.tsx`, `SettingsPage`: a 208px left section nav
 ("Settings sections") and one section at a time, each in its own file
 (`general-section.tsx`, `answers-section.tsx`, `audio-section.tsx`,
-`transcription-section.tsx`, `data-section.tsx`, `notices-section.tsx`; Account and Shortcuts reuse
+`transcription-section.tsx`, `data-section.tsx`, `cloud-sync-settings.tsx`, `notices-section.tsx`; Account and Shortcuts reuse
 `AccountSettings` and `ShortcutsSection`). The page fills the main column; the
 section column scrolls on its own and is at most 660px wide. Each nav item has an
 icon, its label and, when something needs attention, a pill:
 
-| Section            | Subtitle under the section title                                           | Pill                                                                                                                      |
-| ------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| "General"          | "How Yui looks and behaves on this Mac."                                   | "Visible" (violet) while Visible in screen share is on                                                                    |
-| "Account"          | "Your plan and usage. Money and invoices live on the web."                 | —                                                                                                                         |
-| "Answers"          | "Where answers are generated. Transcription is separate and always local." | "Key" (amber) while the stored tier is Own key and its vendor has no stored key; it clears as soon as a key is saved here |
-| "Audio and screen" | "What Yui hears and sees during a call."                                   | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
-| "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
-| "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
-| "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
-| "Licenses"         | "Third-party software and models Yui includes."                            | —                                                                                                                         |
+| Section            | Subtitle under the section title                                                                   | Pill                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| "General"          | "How Yui looks and behaves on this Mac."                                                           | "Visible" (violet) while Visible in screen share is on                                                                    |
+| "Account"          | "Your plan and usage. Money and invoices live on the web."                                         | —                                                                                                                         |
+| "Answers"          | "Where answers are generated. Transcription is separate and always local."                         | "Key" (amber) while the stored tier is Own key and its vendor has no stored key; it clears as soon as a key is saved here |
+| "Audio and screen" | "What Yui hears and sees during a call."                                                           | "Fix" (amber) while screen recording is "Denied" or "Not requested yet" (read once on mount)                              |
+| "Transcription"    | "How speech becomes text."                                                                         | —                                                                                                                         |
+| "Shortcuts"        | "Global keys for the moments you can’t click."                                                     | —                                                                                                                         |
+| "Privacy and data" | "Everything Yui keeps, and where."                                                                 | —                                                                                                                         |
+| "Cloud Sync"       | "Optional opt-in sync of profiles, notes, scripts, meetings and finalized calls across your Macs." | —                                                                                                                         |
+| "Licenses"         | "Third-party software and models Yui includes."                                                    | —                                                                                                                         |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
 listed below (General's first row is its own highlighted card). Not verified in the running app.
@@ -77,15 +78,13 @@ downloading. There is no switch to turn updates off.
 
 `features/account/account-settings.tsx`. **Real** since ADR-0059
 (`docs/adr/0051-desktop-account-via-browser-sign-in.md`): the email, name and plan come from
-askyui.app, and there is no "Simulated" badge and no "Demo outcomes" row any more. Sign-in itself is on
-the [welcome and sign-in screen](/desktop/flow/onboarding/#welcome-and-sign-in), including the
-paste-code path that development builds rely on (the app registers `yui://` only when packaged).
+askyui.app. This is the only place to sign in, and signing in is optional (ADR-0093): every mode
+works without an account.
 
-- **Signed out:** there is no signed-out state here. Every mode needs an account (ADR-0054), so a
-  signed-out account shows the [welcome and sign-in
-  screen](/desktop/flow/onboarding/#welcome-and-sign-in) over the whole window instead of Home,
-  and this section draws nothing until the person is signed in again. The waiting and failure views
-  live on that screen.
+- **Signed out:** one bordered card with the sign-in panel (`features/account/sign-in-panel.tsx`; its
+  states are [below](#the-sign-in-panel)). A footnote says "Signing in is optional: Yui works without
+  an account. In Local and Own key modes, your calls, transcripts and screenshots never reach Yui’s
+  servers."
 - **Signed in:** one bordered card with the initials avatar, name and email, and the plan as a neutral
   pill on the right, from the plan chosen on askyui.app ("No plan yet", "License", "Cloud trial",
   "Cloud", and "… · canceled"). Under a hairline, **"Cloud trial: not
@@ -99,16 +98,89 @@ paste-code path that development builds rely on (the app registers `yui://` only
   sits at the right end of the same row. A footnote under the card says invoices, payment method,
   devices and account deletion live on askyui.app/account. The old "Get 200 more · $5" top-up is gone: there is no top-up page (ADR-0052, ADR-0053).
 - **"Sign out"** (a quiet button, last in the button row) asks "Sign out of Yui on this Mac?" / "Local and BYOC keep working. History and notes
-  stay on this Mac." and then signs out. It ends only this Mac's session on the server (the browser's
-  stays) and deletes the local session.
+  stay on this Mac." and then signs out. It always deletes the local session, and asks the
+  server to end this Mac's session only (the browser's stays). If the server cannot be reached or
+  refuses, the failure is logged, this Mac still signs out, and the server's copy can stay active. The page stays open and shows the sign-in panel again.
 - **When this Mac cannot store the sign-in securely,** a note reads "Yui can’t keep you signed in on
   this Mac, because it can’t store the sign-in securely. You’ll sign in again each time you open Yui."
   The session then lives in memory only.
+- **Free sessions** (`features/free-sessions/free-sessions-settings.tsx`, hidden when the build has no
+  web origin): a card "Free sessions" with "This Mac: \{used\} of 3 free sessions used", the account
+  line "Account: \{used\} of 5 free sessions used" once signed in and its trial is read, and "A
+  session counts when Yui gives you its first answer. Transcription never counts." The counts follow
+  `free-sessions:changed`. See [Free sessions](/features/free-sessions/).
 
 The session token is kept in `userData/account-<host>.enc`, one file per web origin, encrypted with
 `safeStorage` (the macOS Keychain),
 and re-read on launch and when the main window gains focus (at most once a minute; offline keeps the
 last good snapshot). Not verified against a deployed askyui.app.
+
+#### The sign-in panel
+
+`SignInPanel` draws the snapshot from `useAccount()` and forwards presses to `window.api.account.*`.
+Sign-in itself happens in the browser on askyui.app; the panel never shows a password or card field.
+
+| `AccountState`                   | What the panel shows                                                                                                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out`, no failure         | Heading "Sign in on askyui.app", primary button "Continue in your browser" (`startSignIn`), note "Google, Apple or an email link. No password, no card." Nothing to paste yet: a pasted code needs the browser step first                                                               |
+| `waiting-browser`                | Spinner, "Waiting for your browser…", "Finish on askyui.app. This window picks it up by itself. If it doesn’t, paste the code the page shows.", a countdown to `expiresAt` (`m:ss`, 3 minutes), "Open browser again" (`startSignIn`), "Paste a code instead", "Cancel" (`cancelSignIn`) |
+| `waiting-browser`, pasting       | "Paste a code instead" reveals "Paste the code from the browser page.", a text field (label "Code from the browser page") and "Sign in" (disabled while the field is blank; Enter submits). The value goes to main as typed (`useCode(code)`); the renderer never decodes it            |
+| `signed-out`, `no-response`      | "We didn’t hear back from your browser.", "The sign-in window may have been closed. Nothing was saved.", "Try again" (`startSignIn`). Shown when the 3 minutes pass with no link and no code                                                                                            |
+| `signed-out`, `offline`          | "Couldn’t reach askyui.app", "Check your connection and retry. Nothing was saved.", "Try again". Shown when the code could not be exchanged because the network request failed                                                                                                          |
+| `signed-out`, `invalid-code`     | "That code didn’t work.", "It may have expired or been used already. Start again — each code works once.", "Try again". Shown when a pasted value is not a code at all (no request is made), or the server refuses it (a 4xx: expired after 300 s, or already used)                     |
+| `signed-out`, `not-started-here` | "This sign-in wasn’t started from this app.", "Start again from here, then use the new code.", "Try again". Shown when this run of the app holds no PKCE verifier for the code's state: a stale link, a code from before a restart, or one made for another app                         |
+| `signed-out`, `unknown`          | "Something went wrong.", "Nothing was saved. Start again.", "Try again". Any other failure of the exchange (a 5xx, a response without a signed token)                                                                                                                                   |
+| `signed-out`, `not-configured`   | "This build doesn’t know where to sign in.", "It was built without askyui.app’s address. Use an official build, or set MAIN_VITE_WEB_URL and build again." No button: there is nothing to retry                                                                                         |
+
+None of these failures is shown for a code that arrives while the app is signed in: it changes
+nothing on screen and keeps the session, and is only logged as `account.sign-in.failed`. What
+counts is the state when the code arrives, so a sign-out made while that code was being exchanged
+shows no failure either. The common case is the same code arriving twice — the browser page shows
+"Open Yui" 4 s after it redirected, even when the app already opened, and the second exchange is
+refused because the code was used.
+
+A press that cannot be sent shows "That didn’t go through. Try again." The design's
+"Copy link" is not built, and neither is the device-code sign-in: it was deferred to the playbook
+(ADR-0059), so the panel has no "Use a code instead" link and no code of its own to show.
+
+**How the sign-in works** (ADR-0059; `main/account/yui-account-adapter.ts`):
+
+1. "Continue in your browser" makes a PKCE verifier and a state in main and opens
+   `<web origin>/auth/desktop?client_id=yui-desktop&state=…&code_challenge=…` in the default browser.
+   The web origin is `MAIN_VITE_WEB_URL` (inlined at build time), else `http://localhost:3001` in
+   development. A packaged build has no default: made without it, "Continue in your browser"
+   reports "This build doesn’t know where to sign in", and the release workflow refuses to build
+   without it (`apps/desktop/.env.example`).
+2. On that page the person signs in (Google, Apple or an emailed link) or picks "Continue as …", then
+   the page opens `yui://auth/callback#token=<value>` and also shows the same `<value>`.
+3. A packaged Yui receives the link (macOS `open-url`; the single-instance `second-instance` argument
+   on Windows and Linux) and exchanges it. **A development build does not register the scheme**:
+   the app calls `setAsDefaultProtocolClient("yui")` only when packaged. macOS may still deliver a
+   link through its own registration, to the development app or to another packaged Yui on the same
+   Mac, so in development the person pastes the page's value into "Paste a code instead".
+4. The exchange creates this Mac's own session. The server answers with the session token both in the
+   body (raw) and in the `set-auth-token` header (signed); main keeps the **signed** one, because the
+   server accepts only signed bearer tokens. A failed attempt burns the PKCE verifier too, so after any
+   failed exchange the person starts again from the app. Signing in over an existing session also signs
+   the old one out on the server. Main keeps the token in one file per web origin,
+   `userData/account-<host>.enc` (`account-askyui.app.enc`, `account-localhost-3001.enc`), encrypted
+   with `safeStorage` (the macOS Keychain). The blob records its origin, so a development run and the
+   installed app never load or send each other's token. Main calls `/api/auth/get-session` and
+   `/api/v1/account` with `Authorization: Bearer`. The renderer only ever receives the snapshot
+   (email, name, plan). The token never crosses the bridge.
+5. Only `yui://auth/callback` is handled; `yui://billing/refresh` is reserved and ignored.
+
+**Refreshing.** Main re-reads the session and plan on launch and whenever the main window gains focus,
+at most once a minute. Being offline, or a server error, keeps the last good snapshot: nobody is signed
+out for losing their connection. Only the server saying the session is gone (401, or an empty session)
+signs the person out. This is the behaviour ADR-0054 left open; it is recorded in the [archived sign-in entry](https://github.com/csdev19/invisible-assistant/blob/f1b179aa46f89f0cd79d9130a8aebabaea537553/docs/progress.md#desktop-sign-in-first-then-onboarding-2026-10-19).
+Signing out in Settings always clears that origin's file. Ending this Mac's session on the server is
+best effort: when the request fails it is logged and not retried, and the browser's session is never touched.
+
+Every launch deletes the old `userData/account.json` the simulated adapter wrote, so a demo account can
+never appear, and the `userData/account.enc` every build shared before per-origin files, whose origin is
+unknown: after updating, the person signs in once more. **Not verified live:** the macOS routing of `yui://` to a packaged
+build, the Keychain prompt behaviour of a signed build, and any run against a deployed askyui.app.
 
 ### Answers — "Which AI writes Yui's answers."
 
@@ -233,7 +305,7 @@ renderer.
 
 ### Audio and screen — "What Yui hears and sees during a call."
 
-One card with four rows, each with an icon tile. The macOS permission status
+One card with five rows, each with an icon tile. The macOS permission status
 is read once on mount and shown inline after the title: a green dot and
 "Allowed" when granted, otherwise an amber dot and macOS's own word ("Denied",
 "Not requested yet"; "Not required on this platform" is neutral).
@@ -243,6 +315,7 @@ is read once on mount and shown inline after the title: a green dot and
 | "Microphone"      | "Your voice. Yui reads macOS for the permission; it is not a switch here." Status: microphone permission.                                                                                                                                                                                                                                                                                                                                                                                                                                                 | "Open System Settings" while "Denied" or "Not requested yet"; no device select                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | "Audio mode"      | "What the other side says, from your Mac's output. A preference only — it never implies a permission was granted." No status.                                                                                                                                                                                                                                                                                                                                                                                                                             | Select: "System audio only", "Microphone only", "Both" (`settings.audioMode`, default "Both")                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | "Save call audio" | A badge after the title only while on: "On" in the recording red (`--status-recording`, with a red dot); nothing while off, because red is reserved for "audio is being kept right now". The icon tile takes the red tint while on. Helper: "On: Yui keeps both voices of each call on this Mac." or "Off: Yui transcribes but keeps no audio.", and under either, always, "Kept \{retention\} (Privacy and data). Nothing is uploaded." (e.g. "Kept 30 days …"). Off on disk by default; the wizard's Stage 3 and Home's one-time sheet preselect it on. | A switch (`settings.saveCallAudio`). Turning it on while `callAudioConsentAcknowledged` is still `false` opens the **consent sheet** (in-DOM dialog, "Save call audio?"): the same four facts as the wizard and Home (what is saved · where · how long · what never happens) and the responsibility line, with "Not now" and "Turn on". "Turn on" sets `callAudioConsentAcknowledged` and turns the switch on; "Not now", Escape or a click outside leave it off. It is the default for new calls; a profile can override it ([Profiles](/desktop/flow/profiles/)). Design of ADR-0081; not verified live. |
+| "Live captions"   | "Shows the words while someone is still speaking. They can change until a pause saves the line, and it uses more processing on this Mac." No status.                                                                                                                                                                                                                                                                                                                                                                                                      | A switch (`settings.liveCaptions`), on by default. Takes effect mid-call. What it shows: [panel › Live captions](/desktop/flow/panel/#live-captions). Not verified live.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | "Screen"          | "Used only when you capture. Chosen here, never asked again when a session starts." Status: screen permission. When not granted: "Needed for screenshots and call audio. Allow it in System Settings, then reopen Yui."                                                                                                                                                                                                                                                                                                                                   | Select: "Primary display" plus every display (`settings.captureDisplayId`, `null` = primary); "Open System Settings" beside it while "Denied" or "Not requested yet"                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 "Open System Settings" calls `permissions.openSystemSettings(kind)`, the same
@@ -258,17 +331,33 @@ ignores the capture display. Not verified in the running app.
 
 ### Transcription — "Transcription" / "How speech becomes text."
 
-`transcription-section.tsx` and `transcription-engine-section.tsx`. One card:
+`transcription-section.tsx` and `transcription-engine-section.tsx`. One card
+with two rows:
 
-| Row                           | Shows                                                                                                                     | Control                                                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Parakeet" (audio-lines tile) | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages") | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads |
+| Row                               | Shows                                                                                                                                      | Control                                                                                                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Parakeet" (audio-lines tile)     | Mono meta from the catalog: checkpoint id, size, language coverage (today "parakeet-tdt-0.6b-v3 · 639 MB · 25 languages")                  | A state pill: green with a lock "On this Mac · ready"; "On this Mac · downloading"; amber "On this Mac · not downloaded" or "Engine missing"; "Checking…" while the engine list loads                                                               |
+| "Speaker separation" (users tile) | "Identify different voices in your mic and call audio on this Mac." and "Voice models: 3D-Speaker CAM++ (Apache-2.0) & Pyannote 3.0 (MIT)" | A state pill (green "On this Mac · ready", "On this Mac · downloading", amber "On this Mac · not downloaded", "Checking…" while the model list loads) beside a switch "Separate voices automatically" (`speakerDiarizationEnabled`, default `true`) |
 
 While the checkpoint is not on disk, the shared download panel sits under the
 meta line ("Download", "Cancel", "\{received\} of \{total\}", "Needs \{needed\} ·
 \{free\} free", the checksum and engine-missing messages, "Retry" after an
 error). Footnote: "Transcription always runs on this Mac, whichever answer mode
 you use. There is nothing to choose."
+
+`SpeakerSeparationRow` sits directly beneath the Parakeet row (ADR-0096). Its
+two pinned ONNX weights (CAM++ embeddings and Pyannote Segmentation 3.0 int8,
+about 29.8 MB combined) download on demand into
+`<userData>/models/diarization/sherpa-diarization-v1`. While they are missing,
+the row draws an inline "Download" button, a progress bar with "\{received\} of
+\{total\}" and "Cancel", a checksum failure or main's error, and "Retry" after a
+failure. Download stays enabled even when the optional Stage B offline
+diarization binary is missing, because Stage A live clustering only needs the
+ONNX weights; a missing binary or model never blocks starting a session or
+transcribing. The switch writes `speakerDiarizationEnabled` through
+`settings:update` (a preference, not a download check) and is independent of
+whether the weights are on disk. The model row, its download and its progress
+are component-tested; not verified live in the running app.
 
 The mode select is gone, with one exception: **"Transcription mode"** appears
 above the Parakeet row only while the stored `transcriptionMode` is not an
@@ -318,6 +407,20 @@ the job does nothing. Not verified live.
 Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
 for" retention select for transcripts (transcripts have no retention setting). Profiles are not touched by the delete. Not verified in the running app.
 
+### Cloud Sync
+
+`cloud-sync-settings.tsx` (docs/features/cloud-sync.md): opt-in sync of profiles, checklists, profile notes,
+scripts, meetings and finalized calls (session metadata, transcript event log, digest, checklist
+and structured recaps), off by default and bound to `(userId, deploymentOrigin)` in
+`sync-state.json`. Only a closed call whose digest and recap are terminal is pushed; active or
+in-progress calls stay local. A switch turns sync on or off; status shows off, syncing,
+last-synced time or the sign-in requirement; "Sync now" runs one pull/merge/push pass; conflicts
+list both previews with "Keep this Mac" and "Use remote" (copies live in `sync-conflicts/`, never
+`context/`); "Delete synced data on server" is a separate confirmed action from turning the
+switch off. The card states that confidential profiles and calls, call audio, screenshots,
+`history.md`, settings and API keys stay local and that traffic is encrypted in transit and at
+rest on Convex but is not end-to-end encrypted. Not verified live across two Macs.
+
 ### Licenses
 
 `notices-section.tsx`: one card holding the text of `THIRD_PARTY_NOTICES.md` followed by every file in
@@ -351,21 +454,25 @@ every indicator elsewhere is status only, and its accessible description says
 screen share, ADR-0073.) Home's Start asks before a call starts while it is on (see
 [Home](/desktop/flow/home/#starting-a-session)).
 
+**Menu bar.** The rail, the panel and the rail menu popover are non-activating panels on
+macOS (ADR-0091), so using them does not switch the menu bar to Yui's name. Implemented,
+not verified live in a share.
+
 **Where it is shown.** The share indicator
 (`features/share-visibility/share-visibility-indicator.tsx`) is present on every
 surface, in both states, and always reads main's status, never the value just
 requested:
 
-| Surface                        | Hidden (default)                                                                                              | Visible                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Main window, app               | Chip at the right end of the top bar: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
-| Main window, welcome and setup | The same chip, top-left in the title-bar strip beside the traffic lights (no top bar there)                   | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
-| Rail, expanded                 | "Hidden" chip in the controls row; ghost glass                                                                | The "Visible in screen share" strip instead of the chip; solid material |
-| Rail, slim                     | Ghost tile over "Hidden" at the top; ghost glass                                                              | Violet tile with an eye over "Visible"; solid material                  |
-| Panel                          | "Hidden" chip in the header; ghost glass                                                                      | The one-line strip instead of the chip; solid material                  |
-| Rail menu popover              | Footer line "Hidden from screen share"; ghost glass                                                           | Footer line "Visible in screen share" in violet text; solid material    |
-| Home footer                    | Fact "Hidden from screen share"                                                                               | Fact "Visible in screen share" in violet                                |
-| Settings › General             | Switch off, "Hidden · ghost" tile selected                                                                    | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
+| Surface            | Hidden (default)                                                                                              | Visible                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Main window, app   | Chip at the right end of the top bar: quiet, ghost, "Hidden from screen share"; the OS blur under light tints | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Main window, setup | The same chip, top-left in the title-bar strip beside the traffic lights (no top bar there)                   | Violet chip, eye, "Visible in screen share"; solid `#121318`            |
+| Rail, expanded     | "Hidden" chip in the controls row; ghost glass                                                                | The "Visible in screen share" strip instead of the chip; solid material |
+| Rail, slim         | Ghost tile over "Hidden" at the top; ghost glass                                                              | Violet tile with an eye over "Visible"; solid material                  |
+| Panel              | "Hidden" chip in the header; ghost glass                                                                      | The one-line strip instead of the chip; solid material                  |
+| Rail menu popover  | Footer line "Hidden from screen share"; ghost glass                                                           | Footer line "Visible in screen share" in violet text; solid material    |
+| Home footer        | Fact "Hidden from screen share"                                                                               | Fact "Visible in screen share" in violet                                |
+| Settings › General | Switch off, "Hidden · ghost" tile selected                                                                    | Switch on, violet card edge, "On" pill, "Visible · solid" tile selected |
 
 Every window keeps a neutral `rgba(255,255,255,.12)` border and its own corner
 radius in both states: no violet edge (ADR-0066 — it did not follow the
@@ -379,18 +486,42 @@ cancelled; selecting, typing and copying still work; ADR-0080, issue #279).
 Visible changes none of this: a control's own `cursor: pointer` is its visible-mode
 affordance and is overridden while hidden. Not verified in a share.
 
+**Keyboard.** On macOS the press-and-hold accent popover (hold `e` for é è ê …) is a system
+window a share captures, so Yui turns it off for itself (`ApplePressAndHoldEnabled = false` in
+its own defaults domain, written at launch before any window exists; other apps keep it). In
+the Ask box and notes a held key repeats instead. Dead keys still work (Option+e then e, or the
+`´` key of a Spanish layout). The IME candidate window used for CJK input cannot be suppressed
+this way and is a known residual. Not verified in a share.
+
+**Shadow.** Hidden also drops the OS window shadow on the main window, the panel and the
+rail menu popover: macOS leaves a protected window out of a capture but still draws its
+shadow around it, so a recording showed a shadowed empty rectangle where Yui was (seen with
+a Kaipu recording, 2026-11-05). Visible brings the shadow back (ADR-0066 amendment). Not
+verified in a share after the change.
+
 **Truthfulness.** Main reports `{ visible, canHide }`
 (`resolveCaptureVisibilityStatus` in `main/overlay/capture-visibility.ts`):
 `canHide` is the build gate (`shouldEnableContentProtection`) and platform
-support (`setContentProtection` exists on macOS and Windows only) together;
+support together. `setContentProtection` exists on macOS and Windows only, and
+on Windows only from build 19041 (Windows 10 2004) up: earlier builds fall back
+to `WDA_MONITOR`, which draws the window as a black rectangle in captures, so
+`canHideFromCapture` reads `os.release()` and says it cannot hide below that
+(or when the release string cannot be parsed);
 `visible` is true when `canHide` is false or any of the four windows is not
-protected. Where the app cannot hide (Linux, or the dev control build) every
+protected. Where the app cannot hide (Linux, Windows before build 19041, or
+the dev control build) every
 surface says visible, Start does not ask, and the Settings switch is on
 and disabled with the hint "This system can’t keep Yui out of screen shares, so
 Yui is always visible in shares and recordings here."
 
+The shadow toggle above (`setHasShadow(false)` while hidden) is a macOS
+fix; Windows has no equivalent in this app, and Electron's typings for 44.1.1
+do not document `setHasShadow` for Windows, so its effect there is not
+verified.
+
 Not verified live on this change: that a real screen share shows or hides the
-windows in step with the indicator.
+windows in step with the indicator. Not verified on Windows at all (neither the
+build gate nor the shadow).
 
 ## The global shortcuts
 
@@ -452,6 +583,7 @@ launch; the wizard says so.
 | `theme`                        | `system`                                                           | Settings                                                                                           |
 | `shortcuts`                    | per-platform table above                                           | Settings › Shortcuts                                                                               |
 | `audioMode`                    | `both`                                                             | Settings, wizard, Home                                                                             |
+| `liveCaptions`                 | `true`                                                             | Settings › Audio and screen                                                                        |
 | `saveCallAudio`                | `false`                                                            | Settings › Audio and screen (consent sheet on first enable), wizard Stage 3, Home's one-time sheet |
 | `callAudioConsentAcknowledged` | `false`                                                            | the consent sheet, the wizard's Stage 3 or Home's sheet when answered with the switch on           |
 | `callAudioPromptSeen`          | `false`                                                            | the wizard's Stage 3 or Home's one-time sheet, whichever answered first (any answer)               |

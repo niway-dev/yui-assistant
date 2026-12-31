@@ -52,6 +52,22 @@ describe("PanelSurface", () => {
     expect(await screen.findByTestId("panel-badge-checklist")).toHaveTextContent("0/3");
   });
 
+  it("shows app-wide scripts on the Script tab, never the profile's notes (ADR-0090)", async () => {
+    const user = userEvent.setup();
+    await renderSurface({
+      profiles: [{ name: "Acme", notes: [{ filename: "cv.md", content: "My CV" }] }],
+      scripts: [
+        { filename: "Intro.md", title: "Intro", content: "Hello", revision: "r1", lastUsedAt: 1 },
+      ],
+    });
+
+    await user.click(screen.getByRole("tab", { name: new RegExp(`^${t.script}`) }));
+
+    expect(await screen.findByTestId("script-pane")).toHaveTextContent("Hello");
+    expect(screen.getByTestId("panel-badge-script")).toHaveTextContent("1");
+    expect(screen.queryByText("My CV")).not.toBeInTheDocument();
+  });
+
   it("shows the thread the session is accumulating", async () => {
     await renderSurface({ threadEvents: EVENTS });
 

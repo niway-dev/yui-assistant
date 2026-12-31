@@ -222,8 +222,13 @@ export interface SaveExportInput {
 }
 
 export interface SaveExportResult {
-  /** `null` when the person cancelled. */
+  /** `null` when the person cancelled or main refused. */
   savedTo: string | null;
+  /**
+   * `"session-active"`: a call is running, so main did not open the native save
+   * dialog (an OS window outside content protection would show in a screen share, ADR-0073).
+   */
+  refused?: "session-active";
 }
 
 // ---------------------------------------------------------------- transcript review (design: Mark as wrong, Edit text)

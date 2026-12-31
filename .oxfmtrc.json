@@ -5,6 +5,7 @@
     "routeTree.gen.ts",
     "apps/web/src/routeTree.gen.ts",
     "**/worker-configuration.d.ts",
+    "**/env.generated.ts",
     "**/.next/**",
     "**/.astro/**",
     "**/out/**",

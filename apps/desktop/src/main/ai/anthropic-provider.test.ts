@@ -1,4 +1,7 @@
-import { collectProviderResponse } from "@invisible-assistant/overlay-core/provider-port";
+import {
+  collectProviderResponse,
+  type ProviderStreamEvent,
+} from "@invisible-assistant/overlay-core/provider-port";
 import type { AnyTextAdapter, TextOptions } from "@tanstack/ai";
 import { EventType } from "@tanstack/ai";
 import {
@@ -15,7 +18,9 @@ import {
   friendlyAnthropicError,
 } from "./anthropic-provider";
 
-type Script = { answer: string; cutOff?: boolean } | { error: string; code?: string };
+type Script =
+  | { answer: string; cutOff?: boolean; incomplete?: boolean }
+  | { error: string; code?: string };
 
 /**
  * A stand-in for `@tanstack/ai-anthropic`'s adapter: answers or fails per
@@ -67,6 +72,18 @@ function fakeAdapters(script: Record<string, Script>) {
             message,
             code: "max_tokens",
             error: { message, code: "max_tokens" },
+          };
+          return;
+        }
+        if (step.incomplete) {
+          // What @tanstack/ai-anthropic@1.4.2 yields when the body ends before a stop reason.
+          const message = "Anthropic stream ended before a stop reason";
+          yield {
+            ...base,
+            type: EventType.RUN_ERROR,
+            message,
+            code: "incomplete-stream",
+            error: { message, code: "incomplete-stream" },
           };
           return;
         }
@@ -204,6 +221,46 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
   });
 
+  it("falls back to Haiku when the stream is cut before any text", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": {
+        error: "Anthropic stream ended before a stop reason",
+        code: "incomplete-stream",
+      },
+      "claude-haiku-5-5": { answer: "answered by Haiku" },
+    });
+
+    const response = await collectProviderResponse(provider(createAdapter).sendToProvider(request));
+
+    expect(response.text).toBe("answered by Haiku");
+    expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+  });
+
+  it("surfaces an error without falling back or reporting done when the stream is cut after text", async () => {
+    const { createAdapter, calls } = fakeAdapters({
+      "claude-sonnet-5-5": { answer: "half an", incomplete: true },
+      "claude-haiku-5-5": { answer: "answered by Haiku" },
+    });
+
+    const events: ProviderStreamEvent[] = [];
+    for await (const event of provider(createAdapter).sendToProvider(request)) {
+      events.push(event);
+    }
+
+    expect(events.some((e) => e.type === "text-delta" && e.text === "half an")).toBe(true);
+    expect(events.some((e) => e.type === "done")).toBe(false);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      message: friendlyAnthropicError(
+        "overloaded",
+        "Anthropic stream ended before a stop reason",
+        "incomplete-stream",
+      ),
+      model: "claude-sonnet-5-5",
+    });
+    expect(calls.map((c) => c.model)).toEqual(["claude-sonnet-5-5"]);
+  });
+
   it("keeps an answer cut at the length limit as a finished answer, not an outage", async () => {
     const { createAdapter } = fakeAdapters({
       "claude-sonnet-5-5": { answer: "A long listing", cutOff: true },
@@ -262,8 +319,16 @@ describe("createAnthropicProvider (ADR-0031)", () => {
     });
     // Thinking stays adaptive with its text omitted, as the model's default:
     // Sonnet 5.5 rejects `{ type: "disabled" }` and every manual budget with
-    // a 400. Since 1.0 the adapter sends the adaptive mode explicitly.
-    expect(requests[0]).toMatchObject({ thinking: { type: "adaptive", display: "omitted" } });
+    // a 400. @tanstack/ai-anthropic@1.4.2 also sends block_binding with the
+    // thinking-binding beta so a rewritten prefix drops stale signed blocks.
+    expect(requests[0]).toMatchObject({
+      thinking: {
+        type: "adaptive",
+        display: "omitted",
+        block_binding: { prefix_mismatch_behavior: "drop_block" },
+      },
+      betas: expect.arrayContaining(["thinking-binding-controls-2026-08-01"]),
+    });
     expect(requests[0]).not.toHaveProperty("thinking.budget_tokens");
   });
 
@@ -377,6 +442,9 @@ describe("classifyAnthropicError / friendlyAnthropicError", () => {
         '500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}',
         "500",
       ),
+    ).toBe("overloaded");
+    expect(
+      classifyAnthropicError("Anthropic stream ended before a stop reason", "incomplete-stream"),
     ).toBe("overloaded");
     expect(
       classifyAnthropicError(
@@ -586,11 +654,14 @@ describe("Anthropic usage (ADR-0041, D7)", () => {
     ]
       .map(sse)
       .join("");
-    const fakeFetch = (async () =>
-      new Response(body, {
+    let sentHeaders: Headers | undefined;
+    const fakeFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sentHeaders = new Headers(init?.headers);
+      return new Response(body, {
         status: 200,
         headers: { "content-type": "text/event-stream" },
-      })) as unknown as typeof fetch;
+      });
+    }) as unknown as typeof fetch;
 
     const createAdapter = (model: string) =>
       createAnthropicAdapter(model, "sk-ant-unused", { fetch: fakeFetch });
@@ -598,6 +669,7 @@ describe("Anthropic usage (ADR-0041, D7)", () => {
 
     expect(response.text).toBe("ok");
     expect(response.usage).toMatchObject({ inputTokens: 100, cachedTokens: 95, outputTokens: 3 });
+    expect(sentHeaders?.get("anthropic-beta")).toContain("thinking-binding-controls-2026-08-01");
   });
 });
 

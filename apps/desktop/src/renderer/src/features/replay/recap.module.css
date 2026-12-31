@@ -65,6 +65,10 @@
   font-size: 0.8125rem;
 }
 
+.freeSessionsRefusal {
+  padding-top: 0.25rem;
+}
+
 .unstructured {
   margin: 0;
   font-size: 0.875rem;

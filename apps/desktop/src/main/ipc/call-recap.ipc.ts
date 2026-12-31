@@ -15,10 +15,13 @@ import {
   type CallRecapView,
 } from "@shared/types";
 import type { CallRecapRunner } from "../call-recap/call-recap-runner";
+import type { FreeSessionsGate } from "../free-sessions/free-sessions-service";
 
 export interface RegisterCallRecapIpcOptions {
   sessionsRoot: string;
   runner: Pick<CallRecapRunner, "regenerate" | "ensurePending" | "viewState">;
+  /** Free-sessions policy for the manual Regenerate action (ADR-0095); never charges. Absent in tests. */
+  freeSessions?: FreeSessionsGate;
 }
 
 const MAX_ENSURE_IDS = 500;
@@ -61,19 +64,26 @@ export function registerCallRecapIpc(options: RegisterCallRecapIpcOptions): void
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.callRecapListVersions,
-    (_event, rawId: unknown): Promise<number[]> =>
-      listCallRecapVersions(
-        sessionsRoot,
-        validateSessionId(rawId, IPC_CHANNELS.callRecapListVersions),
-      ),
+  ipcMain.handle(IPC_CHANNELS.callRecapListVersions, (_event, rawId: unknown): Promise<number[]> =>
+    listCallRecapVersions(
+      sessionsRoot,
+      validateSessionId(rawId, IPC_CHANNELS.callRecapListVersions),
+    ),
   );
 
   ipcMain.handle(
     IPC_CHANNELS.callRecapRegenerate,
-    (_event, rawId: unknown): Promise<CallRecapRegenerateResult> =>
-      runner.regenerate(validateSessionId(rawId, IPC_CHANNELS.callRecapRegenerate)),
+    async (_event, rawId: unknown): Promise<CallRecapRegenerateResult> => {
+      const sessionId = validateSessionId(rawId, IPC_CHANNELS.callRecapRegenerate);
+      if (options.freeSessions) {
+        const metadata = await readSessionMetadata(sessionsRoot, sessionId);
+        if (metadata && metadata.endedAt !== null) {
+          const check = options.freeSessions.check({ sessionId, startedAt: metadata.startedAt });
+          if (!check.ok) return { started: false, refused: check.code };
+        }
+      }
+      return runner.regenerate(sessionId);
+    },
   );
 
   ipcMain.handle(

@@ -8,6 +8,7 @@ import {
   createSession,
   deleteSession,
   generateSessionId,
+  isSessionKind,
   listSessions,
   readSessionEvents,
   readSessionMetadata,
@@ -15,6 +16,7 @@ import {
   regenerateTranscript,
   resetSessionDigestForRetry,
   sessionDir,
+  sessionKindOf,
   updateSessionMetadata,
 } from "./session-store";
 import type { SessionEvent } from "./session-context";
@@ -262,5 +264,16 @@ describe("session settings (two-surface flow)", () => {
     });
     const without = await createSession(sessionsRoot, { profileSlug: "p" });
     expect((await readSessionMetadata(sessionsRoot, without.sessionId))?.settings).toBeUndefined();
+  });
+});
+
+describe("sessionKindOf", () => {
+  it("reads call for an absent, unknown or missing kind and solo for solo", () => {
+    expect(sessionKindOf(undefined)).toBe("call");
+    expect(sessionKindOf({})).toBe("call");
+    expect(sessionKindOf({ kind: "party" })).toBe("call");
+    expect(sessionKindOf({ kind: "solo" })).toBe("solo");
+    expect(isSessionKind("call")).toBe(true);
+    expect(isSessionKind("Solo")).toBe(false);
   });
 });

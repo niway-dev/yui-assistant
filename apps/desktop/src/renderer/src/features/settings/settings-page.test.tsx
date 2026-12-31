@@ -68,6 +68,8 @@ function settings(patch: Partial<AppSettings> = {}): AppSettings {
     answers: answersFor("gemini"),
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: false,
+    speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: true,
@@ -95,6 +97,7 @@ describe("SettingsPage", () => {
       "Transcription",
       "Shortcuts",
       "Privacy and data",
+      "Cloud Sync",
       "Licenses",
     ];
 
@@ -102,7 +105,7 @@ describe("SettingsPage", () => {
       return within(sectionNav()).getByRole("button", { name: new RegExp(`^${label}`) });
     }
 
-    it("lists the eight sections in order and opens General with its header", async () => {
+    it("lists the nine sections in order and opens General with its header", async () => {
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 
@@ -418,6 +421,24 @@ describe("SettingsPage", () => {
 
     await openSection(user, "Audio and screen");
     await screen.findByLabelText("Capture display");
+  });
+
+  it("turns live captions on from the fixture's explicit off setting and says what it costs", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi();
+    renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
+    await openSection(user, "Audio and screen");
+
+    const captions = screen.getByRole("switch", { name: "Live captions" });
+    expect(captions).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("settings-audio-captions")).toHaveTextContent(
+      "They can change until a pause saves the line, and it uses more processing on this Mac.",
+    );
+
+    await user.click(captions);
+
+    await waitFor(() => expect(state.settings.liveCaptions).toBe(true));
+    await waitFor(() => expect(captions).toHaveAttribute("aria-checked", "true"));
   });
 
   describe("save call audio", () => {

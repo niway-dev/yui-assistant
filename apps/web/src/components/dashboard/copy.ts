@@ -33,7 +33,7 @@ export function runsFor(kind: "license" | "cloud"): RunRow[] {
 export const FAQ: ReadonlyArray<{ q: string; a: string }> = [
   {
     q: "What does Yui cost?",
-    a: "Nothing during early access. Yui is free with Local models or your own AI keys. Plans and billing open later, with notice and an effective date.",
+    a: "Nothing during early access. Yui gives you 3 free sessions without an account, then 5 more with your account; after that, Yui stays free until licenses open, and we’ll tell you before that changes. Local models or your own AI keys are free during early access.",
   },
   {
     q: "Can I pick a plan?",

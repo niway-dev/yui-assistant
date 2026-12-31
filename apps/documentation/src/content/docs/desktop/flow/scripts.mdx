@@ -1,0 +1,100 @@
+---
+title: Scripts
+description: App-wide Markdown scripts the person reads during a session and the model never reads — the Scripts screen, the shared New/Edit/Delete dialogs, recency, live updates, and the on-disk folder.
+---
+
+A **script** is a text the person delivers: a video script, talking points, a
+rehearsal. It is one Markdown file, owned by no profile, read in the panel's
+[Script tab](/desktop/flow/panel/#script-tab), and **never sent to the model**:
+no prompt, payload, recap, digest or tool reads it. What Yui reads to answer is
+a profile's [reference material](/desktop/flow/profiles/#layout), a different
+thing. Decision and alternatives:
+[ADR-0090](/adr/0090-app-wide-markdown-scripts-kept-out-of-the-model/); design:
+`docs/specs/2026-10-29-app-wide-scripts-design.md`.
+
+Implemented, not verified live.
+
+## Purpose and entry points
+
+- Sidebar → "Scripts" (between Profiles and History; badge: script count).
+- During a session, the panel's Script tab: New, Edit, Delete and reading.
+  Scripts are not under the profile editor's session lock, so saving one
+  mid-session works and asks for no profile.
+
+## The Scripts screen
+
+`features/scripts/scripts-page.tsx`, `ScriptsPage`. Plain on purpose (the
+owner will refine the visuals):
+
+- Header: "Scripts", under it "Only for you to read during a session. Never
+  sent to the AI.", and a **New script** button.
+- One row per script, most recently used first: file glyph, title, size
+  ("812 B", "4.2 KB"), "Last used \{date\}", and icon buttons "Edit \{title\}"
+  and "Delete \{title\}" (accessible names, no tooltip).
+- Empty: "No scripts yet." / "Paste a script before a session and read it in
+  the panel's Script tab." Loading: "Loading scripts…".
+
+## The dialogs (shared with the Script tab)
+
+`features/scripts/script-dialog.tsx` and `use-script-actions.tsx`, used by both
+the screen and the tab. In-DOM, fixed inside the window that opened it, never a
+native dialog or `window.prompt` (ADR-0073):
+
+- **New / Edit:** a "Title" field prefilled `Script YYYY-MM-DD HH.MM` (local
+  time; `Guion …` in Spanish), a large "Script text" area that takes focus on
+  open, Cancel and Save. Save is disabled while the text is empty; a cleared
+  title falls back to the stamp. Escape, Cancel or the backdrop closes it.
+  The title becomes the filename; a taken one is saved as "\{title\} (2)",
+  "(3)"…, on create and on rename. A revision conflict keeps the draft and
+  offers to save again over the disk version.
+- **Delete:** the profile editor's in-DOM confirmation, "Delete “\{title\}”?" /
+  "The script is removed from this computer. This cannot be undone."
+
+## Recency and live updates
+
+"Used" means opened in the Script tab, created, or edited. Every list (the
+screen, the tab's picker, the rail's count) is most recently used first and
+re-reads on the `scripts:changed` broadcast that main sends to every window
+after any save, delete or open. The tab pins the script on screen so a reorder
+never swaps the text being read; a new session opens on the most recent one.
+
+## Data — the folder
+
+`packages/overlay-core/src/scripts.ts` is the only reader and writer; the IPC
+layer (`main/ipc/scripts.ipc.ts`) takes filenames, never paths.
+
+```
+userData/scripts/
+  <title>.md      the script, Markdown, as typed or pasted
+  .recent.json    { "version": 1, "lastUsedAt": { "<title>.md": <epoch ms> } }
+```
+
+Rules a port must keep:
+
+- **Never in a prompt.** Only the scripts IPC handler imports the store;
+  boundary tests in `overlay-core` and `apps/desktop` fail otherwise.
+- **Filenames** follow the profile-note rule: one path segment ending in `.md`,
+  no leading dot. A title's `/ \ : * ? " < > |` and control characters become
+  `-`, leading dots and a typed `.md` are dropped, at most 100 characters.
+  Collisions are compared without case (macOS treats `A.md` and `a.md` as one).
+- **Atomic, revisioned writes** (`atomic-file.ts`); a stale edit is refused.
+- **Recency in the index, not the file:** reading must not rewrite the
+  person's document. A file missing from the index sorts by its mtime.
+- **Independent of profiles:** deleting a profile leaves `scripts/` alone.
+
+IPC: `scripts:list`, `scripts:get`, `scripts:save`, `scripts:delete`,
+`scripts:mark-used`; broadcast `scripts:changed`.
+
+## Limits
+
+- In "Visible in screen share" mode the panel, and the script in it, can be
+  seen in a share, like every Yui surface (ADR-0066).
+- In a solo session, Help me cannot see the script being read (accepted:
+  "never sent" has no exceptions).
+- No search in the picker yet; recency keeps the scripts in play on top.
+
+## Platform notes
+
+Nothing here is Electron-specific beyond the file system: a port needs a
+folder of Markdown files with atomic replace and a content-hash revision, one
+small JSON index, and a broadcast to every open surface.

@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "electron";
 import { resolveContentProtection } from "./capture-visibility";
 import { shouldEnableContentProtection } from "./content-protection-gate";
-import { overlayWindowMaterial } from "./glass-material";
+import { overlayWindowMaterial, overlayWindowType } from "./glass-material";
 import { MIN_WINDOW_SIZE, type OverlayWindowStateStore } from "./overlay-window-state";
 import { applyPlatformActions, platformOverlayActions } from "./platform-overlay-actions";
 
@@ -99,6 +99,7 @@ export function registerOverlayWindow(options: RegisterOverlayWindowOptions): Ov
     // docked side, rounded inside): see `overlayWindowMaterial`. Docked and
     // resized in place, so no OS shadow.
     ...overlayWindowMaterial(process.platform, { shadow: false }),
+    ...overlayWindowType(process.platform),
     fullscreenable: false,
     // Never resizable by the person: main sizes it from the measured content
     // (`resolveSessionWindowSize`), and an OS resize cursor on its edges would

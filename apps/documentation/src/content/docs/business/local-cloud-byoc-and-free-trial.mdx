@@ -5,6 +5,8 @@ description: Business proposal for Yui's three modes (Local, Yui Cloud, Bring Yo
 
 **Superseded in part (2026-10-18):** the pricing on this page (USD 10/month, Pro USD 39, and the earlier USD 6/12 plans) is replaced by the [Yui pricing and Polar billing](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-18-yui-pricing-design.md) design: Cloud USD 15/month or USD 144/year with a provisional 500 questions, Local and BYOC free, Pro deferred ([ADR-0053](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0053-launch-pricing-and-question-allowance.md)). Every mode now requires an account ([ADR-0054](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0054-an-account-for-every-mode.md)). The body below is kept as recorded. Nothing is implemented.
 
+**Current rule (2026-12-30):** Yui gives 3 useful sessions on each Mac without an account, then 5 more with a signed-in account, for 8 in total; the local 3 are spent first whether signed in or not (ADR-0095). A session counts when Yui delivers an answer, an explanation or a live recap the person asked for; failed, cancelled and refused attempts, automatic digests and recaps, and refused History summaries charge nothing. After 8 sessions Yui stays free in `soft` mode with a notice until licenses open; `hard` refusal is built and stays off. The **paid Yui license is planned**, with no price, checkout or billing yet. A build with no web origin is never gated.
+
 ## One-minute context
 
 **Recorded: 2026-10-18. Status: business proposal and hypotheses. No price, plan,

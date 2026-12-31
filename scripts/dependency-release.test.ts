@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  APPS,
   affectedApps,
   buildPlan,
   type App,
@@ -15,6 +18,7 @@ import {
   plannedCommit,
   skipReason,
   turboVersion,
+  WORKSPACE_NAMES,
 } from "./dependency-release";
 
 const commit = (sha: string, subject: string, files: string[], body = ""): CommitInfo => ({
@@ -27,16 +31,32 @@ const commit = (sha: string, subject: string, files: string[], body = ""): Commi
 const closures: Record<App, string[]> = {
   api: ["packages/infra-db", "packages/domain"],
   web: ["packages/web-ui", "packages/domain"],
+  cloud: ["packages/domain", "packages/application", "packages/infra-email"],
   desktop: ["packages/overlay-core"],
+  ops: ["packages/domain"],
 };
 
 describe("dependency-release", () => {
+  test("WORKSPACE_NAMES matches each app's package.json name", () => {
+    for (const app of APPS) {
+      const path = join(import.meta.dir, "..", "apps", app, "package.json");
+      expect(WORKSPACE_NAMES[app]).toBe(JSON.parse(readFileSync(path, "utf8")).name);
+    }
+  });
+
   test("affectedApps keeps only the release apps, from packages and tasks", () => {
     const json = {
-      packages: ["//", "@invisible-assistant/infra-db", "api", "documentation"],
+      packages: [
+        "//",
+        "@invisible-assistant/infra-db",
+        "api",
+        "@invisible-assistant/cloud",
+        "documentation",
+      ],
       tasks: [{ package: "documentation" }, { package: "web" }],
     };
-    expect(affectedApps(json)).toEqual(["web", "api"]);
+    expect(affectedApps(json)).toEqual(["web", "cloud", "api"]);
+    expect(affectedApps({ packages: ["cloud"] })).toEqual([]);
     expect(affectedApps({})).toEqual([]);
   });
 
@@ -178,6 +198,28 @@ describe("dependency-release", () => {
     expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
       "feat(api): new column (packages/infra-db, 10000000)",
     ]);
+  });
+
+  test("ops gets a domain-schema change and nothing from unrelated packages", () => {
+    const commits = [
+      commit("1", "feat(domain): ops flag schema", ["packages/domain/src/schemas/ops.ts"]),
+      commit("2", "fix(i18n): wording", ["packages/i18n/a.ts"]),
+    ];
+    const plan = buildPlan(["ops"], commits, closures);
+    expect(plan.direct).toEqual([]);
+    expect(plan.indirect).toHaveLength(1);
+    expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
+      "feat(ops): ops flag schema (packages/domain, 10000000)",
+    ]);
+  });
+
+  test("closure attribution: cloud gets shared-domain changes and no web-ui", () => {
+    const commits = [
+      commit("1", "fix(domain): a", ["packages/domain/a.ts"]),
+      commit("2", "fix(ui): b", ["packages/web-ui/b.ts"]),
+    ];
+    const [cloud] = buildPlan(["cloud"], commits, closures).indirect;
+    expect(cloud.commits.map((c) => c.source.subject)).toEqual(["fix(domain): a"]);
   });
 
   test("closure attribution: desktop does not get an infra-db change", () => {

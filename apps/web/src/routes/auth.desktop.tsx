@@ -3,9 +3,9 @@ import { DesktopAuthPage } from "@/components/account/desktop-auth-page";
 import { parseDesktopQuery, validateDesktopSearch } from "@/lib/auth/desktop-auth";
 
 /**
- * `/auth/desktop` (ADR-0059): the page the Yui app opens in the browser to sign in. A sibling of
- * `/login` and `/dashboard`, outside `_app`, so no chrome and no server session fetch. Every
- * success ends on `/auth/desktop/done` (`auth.desktop_.done.tsx`).
+ * `/auth/desktop` (ADR-0059): the page the Yui app opens in the browser to sign in. Sibling of
+ * `/login` and `/dashboard`, so no chrome and no server session fetch. Every success ends on
+ * `/auth/desktop/done` (`auth.desktop_.done.tsx`).
  *
  * `ssr: false`: it reads the browser's cookies and `document.cookie` and is private to the
  * visitor, so the server sends only the document shell, as it does for `/dashboard`.

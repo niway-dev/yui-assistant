@@ -4,6 +4,7 @@ import { IPC_CHANNELS } from "@shared/types";
 import type { AskPendingDecision } from "@shared/types/ask";
 import type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "@shared/types/recap";
 import type { CurrentSession } from "@shared/types/session";
+import type { FreeSessionsSession } from "../free-sessions/free-sessions-service";
 import { runRecap, type RecapSessionDeps } from "../ai/recap-session";
 import { logError } from "../observability/log";
 import {
@@ -24,6 +25,16 @@ export interface RegisterRecapIpcOptions {
    */
   recapDeps: RecapSessionDeps;
   getCurrentSession: () => CurrentSession | null;
+  /**
+   * Binds the session current when `recap:generate` runs to the run's own log
+   * and free-sessions target, like Ask's `bindSessionLog` (ADR-0033 D5), so a
+   * late recap cannot write to or charge the next call. Absent in tests: the
+   * deps' own log and the current session are used.
+   */
+  bindSessionLog?: () => {
+    eventLog: RecapSessionDeps["eventLog"];
+    session?: FreeSessionsSession | null;
+  };
   /** Absent when no transcription subsystem is wired: a recap then waits for nothing, same as Ask. */
   transcription?: ContextPreparationTranscription;
 }
@@ -63,15 +74,15 @@ export function registerRecapIpc(options: RegisterRecapIpcOptions): RecapIpc {
   };
 
   /** Mirrors `ask.ipc.ts`'s own `eventLog` wrapper exactly — see its doc comment. */
-  const eventLog: RecapSessionDeps["eventLog"] = {
-    readAll: () => options.recapDeps.eventLog.readAll(),
+  const wrapEventLog = (inner: RecapSessionDeps["eventLog"]): RecapSessionDeps["eventLog"] => ({
+    readAll: () => inner.readAll(),
     append: async (event) => {
-      await options.recapDeps.eventLog.append(event);
+      await inner.append(event);
       for (const window of BrowserWindow.getAllWindows()) {
         window.webContents.send(IPC_CHANNELS.threadEventAppended, event);
       }
     },
-  };
+  });
 
   const prepareContext =
     options.recapDeps.prepareContext ?? buildContextPreparation(options.transcription, decisions);
@@ -81,9 +92,16 @@ export function registerRecapIpc(options: RegisterRecapIpcOptions): RecapIpc {
     cutoff: RecapGenerateRequest["captureCutoff"],
     recapId: string,
     controller: AbortController,
+    session: FreeSessionsSession,
+    innerEventLog: RecapSessionDeps["eventLog"],
   ): Promise<void> => {
     try {
-      const deps: RecapSessionDeps = { ...options.recapDeps, eventLog, prepareContext };
+      const deps: RecapSessionDeps = {
+        ...options.recapDeps,
+        eventLog: wrapEventLog(innerEventLog),
+        session,
+        prepareContext,
+      };
       for await (const event of runRecap(profileSlug, cutoff, deps, recapId, controller.signal)) {
         broadcastEvent(recapId, event);
       }
@@ -109,6 +127,13 @@ export function registerRecapIpc(options: RegisterRecapIpcOptions): RecapIpc {
     if (!session) {
       throw new Error("recap:generate requires an active session");
     }
+    // Bind the log and session identity now: a late recap must fail rather
+    // than write to (or charge) a different call that became current later.
+    const bound = options.bindSessionLog?.() ?? { eventLog: options.recapDeps.eventLog };
+    const boundSession: FreeSessionsSession = bound.session ?? {
+      sessionId: session.sessionId,
+      startedAt: session.startedAt,
+    };
     const recapId = randomBytes(8).toString("hex");
     const controller = new AbortController();
     current = { recapId, controller };
@@ -117,6 +142,8 @@ export function registerRecapIpc(options: RegisterRecapIpcOptions): RecapIpc {
       candidate?.captureCutoff ?? null,
       recapId,
       controller,
+      boundSession,
+      bound.eventLog,
     );
     const result: RecapStartResult = { recapId, alreadyRunning: false };
     return result;

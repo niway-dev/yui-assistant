@@ -13,9 +13,8 @@
     "composite": true,
     "types": ["electron-vite/node", "node"],
     "resolveJsonModule": true,
-    "baseUrl": ".",
     "paths": {
-      "@shared/*": ["src/shared/*"]
+      "@shared/*": ["./src/shared/*"]
     }
   }
 }

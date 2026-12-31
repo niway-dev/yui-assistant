@@ -3,6 +3,7 @@ import {
   listSessions,
   readSessionDigest,
   readSessionEvents,
+  readSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
 import type { SessionEvent } from "@invisible-assistant/overlay-core/session-context";
 import { BrowserWindow, ipcMain } from "electron";
@@ -14,13 +15,18 @@ import {
   llmCatalogEntry,
   recordableSessionSettings,
   sessionAnswers,
+  sessionKindOf,
   type ContinueSessionResult,
   type CurrentSession,
+  type DigestActionRefusal,
+  type FreeSessionsRefusal,
   type PartEndReason,
   type RedigestFailedResult,
+  type RefusedSession,
   type SessionSummary,
   type TranscriptionMode,
 } from "@shared/types";
+import type { FreeSessionsGate } from "../free-sessions/free-sessions-service";
 import type { SessionManager } from "../session/session-manager";
 
 export interface RegisterSessionIpcOptions {
@@ -42,6 +48,8 @@ export interface RegisterSessionIpcOptions {
   defaultTranscriptionMode?: () => TranscriptionMode;
   /** Fired after every `session:changed` broadcast (start, continue, close) — `bootstrap()` re-arms the auto-close timer here (ADR-0083). */
   onChanged?: (session: CurrentSession | null) => void;
+  /** Free-sessions policy for the manual History actions (ADR-0095); those checks never charge. Absent in tests. */
+  freeSessions?: FreeSessionsGate;
 }
 
 /** What `registerSessionIpc` hands back to the composition root. */
@@ -162,9 +170,17 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
       // ADR-0025 removed the only engine that offered a choice of checkpoint,
       // so there is no catalog to check against. `SessionSettings` still
       // carries the field because sessions recorded before then have one.
+      // ADR-0088: a solo session hears the microphone only, whatever audio
+      // mode the draft carried, so the rail's capture owner never opens the system stream.
+      const settings =
+        rawSettings === undefined
+          ? undefined
+          : sessionKindOf(rawSettings) === "solo"
+            ? { ...rawSettings, audioMode: "microphone" as const }
+            : rawSettings;
       const result = await sessionManager.startSession(
         rawProfileSlug,
-        rawSettings === undefined ? undefined : recordableSessionSettings(rawSettings),
+        settings === undefined ? undefined : recordableSessionSettings(settings),
       );
       options.onStarted?.(result.sessionId);
       broadcastChanged();
@@ -172,9 +188,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionClose,
-    (): Promise<{ sessionId: string } | null> => closeCurrent("ended"),
+  ipcMain.handle(IPC_CHANNELS.sessionClose, (): Promise<{ sessionId: string } | null> =>
+    closeCurrent("ended"),
   );
 
   // Continuing a call (ADR-0083) is a start of its next part: the same
@@ -196,9 +211,8 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionListHistory,
-    (): Promise<SessionSummary[]> => listSessions(sessionsRoot),
+  ipcMain.handle(IPC_CHANNELS.sessionListHistory, (): Promise<SessionSummary[]> =>
+    listSessions(sessionsRoot),
   );
 
   ipcMain.handle(
@@ -221,22 +235,42 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
     },
   );
 
+  const refusalFor = (sessionId: string, startedAt: number): FreeSessionsRefusal | null => {
+    if (!options.freeSessions) return null;
+    const check = options.freeSessions.check({ sessionId, startedAt });
+    return check.ok ? null : check.code;
+  };
+
   ipcMain.handle(
     IPC_CHANNELS.sessionGenerateDigest,
-    async (_event, rawSessionId: unknown): Promise<void> => {
+    async (_event, rawSessionId: unknown): Promise<DigestActionRefusal> => {
+      // Checked before the id becomes a path in the metadata read below.
       if (typeof rawSessionId !== "string" || rawSessionId.length === 0) {
         throw new Error("session:generate-digest expects a non-empty sessionId");
       }
+      if (!isValidSessionId(rawSessionId)) {
+        throw new Error("session:generate-digest expects a valid sessionId");
+      }
+      const metadata = await readSessionMetadata(sessionsRoot, rawSessionId);
+      if (metadata) {
+        const refusal = refusalFor(rawSessionId, metadata.startedAt);
+        if (refusal !== null) return { refused: refusal };
+      }
       await sessionManager.generateDigest(rawSessionId);
+      return {};
     },
   );
 
-  ipcMain.handle(
-    IPC_CHANNELS.sessionRedigestFailed,
-    async (): Promise<RedigestFailedResult> => ({
-      sessionIds: await sessionManager.redigestFailedSessions(),
-    }),
-  );
+  ipcMain.handle(IPC_CHANNELS.sessionRedigestFailed, async (): Promise<RedigestFailedResult> => {
+    const refused: RefusedSession[] = [];
+    const sessionIds = await sessionManager.redigestFailedSessions((sessionId, startedAt) => {
+      const refusal = refusalFor(sessionId, startedAt);
+      if (refusal === null) return true;
+      refused.push({ sessionId, code: refusal });
+      return false;
+    });
+    return { sessionIds, refused };
+  });
 
   ipcMain.handle(
     IPC_CHANNELS.sessionResummarize,
@@ -247,7 +281,17 @@ export function registerSessionIpc(options: RegisterSessionIpcOptions): SessionI
       if (!rawSessionIds.every((id) => isValidSessionId(id))) {
         throw new Error("session:resummarize expects valid session ids");
       }
-      return { sessionIds: await sessionManager.resummarize(rawSessionIds as string[]) };
+      const refused: RefusedSession[] = [];
+      const sessionIds = await sessionManager.resummarize(
+        rawSessionIds as string[],
+        (sessionId, startedAt) => {
+          const refusal = refusalFor(sessionId, startedAt);
+          if (refusal === null) return true;
+          refused.push({ sessionId, code: refusal });
+          return false;
+        },
+      );
+      return { sessionIds, refused };
     },
   );
 

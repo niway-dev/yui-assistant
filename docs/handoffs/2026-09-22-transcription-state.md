@@ -63,7 +63,10 @@ Check which engine really ran, every time, in
 `~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"large-v3-turbo","vad":false}}
+{
+  "event": "transcription.ready",
+  "fields": { "engine": "local-parakeet", "model": "large-v3-turbo", "vad": false }
+}
 ```
 
 That line exists because a session once looked like a test of Parakeet and was

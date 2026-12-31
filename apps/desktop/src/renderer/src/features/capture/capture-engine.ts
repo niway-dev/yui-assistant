@@ -11,6 +11,7 @@ import {
   CAPTURE_CHANNELS,
   SEGMENT_SAMPLE_RATE,
   type AudioMode,
+  type CaptionPreview,
   type CaptureChannel,
   type CaptureGap,
   type ChannelHealth,
@@ -48,6 +49,10 @@ import { acquireSystemAudioStream } from "./system-audio-capture";
 const ANALYSER_FFT_SIZE = 1024;
 /** One worklet frame's span of audio, in ms. */
 const FRAME_DURATION_MS = (FRAME_SAMPLES / SEGMENT_SAMPLE_RATE) * 1000;
+/** A channel offers its open segment for a live caption at most this often. */
+const PREVIEW_INTERVAL_MS = 600;
+/** Less open audio than this is not worth decoding yet. */
+const PREVIEW_MIN_SAMPLES = (600 / 1000) * SEGMENT_SAMPLE_RATE;
 
 /**
  * Little-endian signed 16-bit PCM bytes → Web-Audio floats, the inverse of
@@ -225,6 +230,13 @@ export interface CaptureEngine {
    * run (a switch, a re-acquisition, a Resume).
    */
   setMicMuted(muted: boolean): void;
+  /**
+   * Turns live-caption previews on or off, mid-call included (the
+   * `liveCaptions` setting). While on, each channel's open segment is offered
+   * to main as it grows; off, nothing is sent. The segments submitted for the
+   * transcript are the same either way.
+   */
+  setLiveCaptions(enabled: boolean): void;
   /** Adds a frame listener (`CaptureFrameListener`); returns its removal. */
   onFrame(listener: CaptureFrameListener): () => void;
 }
@@ -241,6 +253,10 @@ interface ChannelRig {
   vad: VadChannel;
   sequence: number;
   lastSubmitted: number | null;
+  /** `deps.now()` at the last preview, `null` before the first. */
+  lastPreviewAt: number | null;
+  /** The last frame index a preview included: none is sent again without new audio. */
+  lastPreviewEndFrame: number;
   /**
    * Submissions handed to main but not yet acknowledged. `flush()` waits on
    * these as well as on what it closes itself — audio that closed moments
@@ -388,6 +404,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
   let strategy: SystemAudioStrategy = "unavailable";
   let context: AudioContext | null = null;
   const rigs: Partial<Record<CaptureChannel, ChannelRig>> = {};
+  let liveCaptions = false;
   let meterTimer: ReturnType<typeof setInterval> | null = null;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   /** One pacing timer per replayed fixture (test/benchmark only) — released by `stop()` like every other run-owned resource. */
@@ -528,26 +545,44 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
 
   // ------------------------------------------------------------------ submit
 
+  /**
+   * Where a run of frames sits in audio time. Times come from sample positions
+   * counted forward from this channel's clock origin — never from a
+   * `Date.now()` taken when the audio was *detected*, which is always late by
+   * the silence-confirmation window. The origin was anchored by this rig's
+   * first frame, and audio exists only because frames arrived, so it is a
+   * number by the time anything is sent; the fallback only keeps the
+   * arithmetic total.
+   */
+  const audioSpan = (
+    rig: ChannelRig,
+    startFrameIndex: number,
+    endFrameIndex: number,
+  ): { startSample: number; endSample: number; startedAt: number; endedAt: number } => {
+    const startSample = startFrameIndex * FRAME_SAMPLES;
+    const endSample = (endFrameIndex + 1) * FRAME_SAMPLES;
+    const clockOriginMs = rig.clockOriginMs ?? deps.now();
+    return {
+      startSample,
+      endSample,
+      startedAt: Math.round(clockOriginMs + (startSample / SEGMENT_SAMPLE_RATE) * 1000),
+      endedAt: Math.round(clockOriginMs + (endSample / SEGMENT_SAMPLE_RATE) * 1000),
+    };
+  };
+
   const submit = async (rig: ChannelRig, segment: VadSegment): Promise<void> => {
     const session = snapshot.session;
     // Without a session there is nowhere to submit to: frames still drive the
     // meters and the VAD, they are simply never sent.
     if (!session) return;
 
-    const startSample = segment.startFrameIndex * FRAME_SAMPLES;
-    const endSample = (segment.endFrameIndex + 1) * FRAME_SAMPLES;
+    const { startSample, endSample, startedAt, endedAt } = audioSpan(
+      rig,
+      segment.startFrameIndex,
+      segment.endFrameIndex,
+    );
     const samples = new Float32Array(segment.frames.length * FRAME_SAMPLES);
     segment.frames.forEach((frame, i) => samples.set(frame, i * FRAME_SAMPLES));
-
-    // Audio times come from sample positions counted forward from this
-    // channel's clock origin — never from a `Date.now()` taken when the
-    // segment was *detected*, which is always late by the silence-confirmation
-    // window. The origin was anchored by this rig's first frame, and a segment
-    // exists only because frames arrived, so it is a number by the time any
-    // submission happens; the fallback only keeps the arithmetic total.
-    const clockOriginMs = rig.clockOriginMs ?? deps.now();
-    const startedAt = Math.round(clockOriginMs + (startSample / SEGMENT_SAMPLE_RATE) * 1000);
-    const closedAt = Math.round(clockOriginMs + (endSample / SEGMENT_SAMPLE_RATE) * 1000);
 
     const sequence = rig.sequence;
     rig.sequence += 1;
@@ -559,7 +594,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       startSample,
       endSample,
       startedAt,
-      closedAt,
+      closedAt: endedAt,
       emittedAt: deps.now(),
       endReason: segment.endReason,
       sampleRate: SEGMENT_SAMPLE_RATE,
@@ -616,6 +651,57 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     }
   };
 
+  /**
+   * Offers the open segment for a live caption when it is due. Fire and
+   * forget: a refused or failed preview touches nothing — no gap, no capture
+   * state, and never the segment that will be submitted when this one closes.
+   */
+  const offerPreview = (rig: ChannelRig): void => {
+    const session = snapshot.session;
+    if (!liveCaptions || !session) return;
+    if (rig.channel === "mic" && snapshot.micMuted) return;
+    const now = deps.now();
+    if (rig.lastPreviewAt !== null && now - rig.lastPreviewAt < PREVIEW_INTERVAL_MS) return;
+    // `snapshot()` copies the open audio, so it is asked only once one is due.
+    const open = rig.vad.snapshot();
+    if (!open || open.samples.length < PREVIEW_MIN_SAMPLES) return;
+    if (open.endFrameIndex <= rig.lastPreviewEndFrame) return;
+    rig.lastPreviewAt = now;
+    rig.lastPreviewEndFrame = open.endFrameIndex;
+
+    const { startedAt, endedAt } = audioSpan(rig, open.startFrameIndex, open.endFrameIndex);
+    const preview: CaptionPreview = {
+      sessionId: session.sessionId,
+      engineRunId: session.engineRunId,
+      channel: rig.channel,
+      // Not consumed: it is the number this segment's final will carry.
+      sequence: rig.sequence,
+      startedAt,
+      endedAt,
+      pcm16: floatTo16BitPcm(open.samples),
+    };
+    void resolveApi()
+      .transcription.submitPreview(preview)
+      .catch(() => {});
+  };
+
+  /**
+   * What follows every frame the voice detector took, live and replayed alike:
+   * the frame listeners, the speaking state, the closed segment's submission
+   * and the open one's preview.
+   */
+  const afterVadFrame = (rig: ChannelRig, frame: Float32Array, closed: VadSegment | null): void => {
+    teeFrame(rig, frame);
+    // Spec §7's "open audio" is the VAD's own segment state — asked for, not
+    // re-derived here, so the two can never disagree about an unconfirmed
+    // onset or a mid-utterance max-length cut.
+    setSpeaking(rig.channel, rig.vad.isSpeaking());
+    // A submission that fails is main's to report; it must not take the
+    // audio path down with it. `flush()` still observes it via `rig.pending`.
+    if (closed) void submitTracked(rig, closed).catch(() => {});
+    offerPreview(rig);
+  };
+
   const buildRig = async (
     ctx: AudioContext,
     channel: CaptureChannel,
@@ -637,6 +723,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       vad: createVadChannel(channel),
       sequence: startSequence(channel, engineRunId),
       lastSubmitted: null,
+      lastPreviewAt: null,
+      lastPreviewEndFrame: -1,
       pending: new Set(),
       clockOriginMs: null,
       lastFrameAt: null,
@@ -758,15 +846,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       // monotonic clock the other channel is anchored on.
       rig.clockOriginMs ??= contextEpochMs + (contextTime ?? ctx.currentTime) * 1000;
       const fed = muted ? silentFrame(frame.length) : frame;
-      const closed = rig.vad.pushFrame(fed);
-      teeFrame(rig, fed);
-      // Spec §7's "open audio" is the VAD's own segment state — asked for, not
-      // re-derived here, so the two can never disagree about an unconfirmed
-      // onset or a mid-utterance max-length cut.
-      setSpeaking(channel, rig.vad.isSpeaking());
-      // A submission that fails is main's to report; it must not take the
-      // audio path down with it. `flush()` still observes it via `rig.pending`.
-      if (closed) void submitTracked(rig, closed).catch(() => {});
+      afterVadFrame(rig, fed, rig.vad.pushFrame(fed));
     });
     // A rig built while muted (a switch, a re-acquisition, a Resume) comes up muted.
     applyMicMute(rig);
@@ -1074,6 +1154,8 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
     vad: createVadChannel(channel),
     sequence: 0,
     lastSubmitted: null,
+    lastPreviewAt: null,
+    lastPreviewEndFrame: -1,
     pending: new Set(),
     clockOriginMs,
     // Replay paces itself and is never watched: a finite fixture going quiet
@@ -1096,7 +1178,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
    * `getReplayFixtures()` returns `[]` and this is never entered).
    *
    * The fixture stands in for `getUserMedia` and for nothing else: the frames
-   * go through the same VAD, the same `submitTracked`, the same IPC and the
+   * go through the same VAD, the same `afterVadFrame`, the same IPC and the
    * same engine a live channel uses, and the speaking state is derived from
    * the VAD exactly as the live tap derives it. They are paced at the real
    * frame duration rather than pushed in a loop, so the pipeline downstream
@@ -1125,10 +1207,7 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
           clearInterval(timer);
           return;
         }
-        const closed = rig.vad.pushFrame(frame);
-        teeFrame(rig, frame);
-        setSpeaking(rig.channel, rig.vad.isSpeaking());
-        if (closed) void submitTracked(rig, closed).catch(() => {});
+        afterVadFrame(rig, frame, rig.vad.pushFrame(frame));
       }, DEFAULT_VAD_CONFIG.frameDurationMs);
       replayTimers.push(timer);
       rigs[fixture.channel] = rig;
@@ -1595,6 +1674,10 @@ export function createCaptureEngine(overrides: Partial<CaptureEngineDeps> = {}):
       }
       log("info", muted ? "capture.micMuted" : "capture.micUnmuted");
       reportCaptureState();
+    },
+
+    setLiveCaptions: (enabled) => {
+      liveCaptions = enabled;
     },
 
     onFrame: (listener) => {

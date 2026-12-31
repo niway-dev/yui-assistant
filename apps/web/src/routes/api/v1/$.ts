@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api-fetch";
 const proxyToBackend = createProxyHandler({
   backendUrl: env.VITE_SERVER_URL,
   fetchFn: apiFetch,
+  proxySecret: env.PROXY_SECRET,
   logPrefix: "api-proxy",
 });
 
