@@ -1,0 +1,32 @@
+/*
+ * The app shell pins `html, body, #root` to the window height; Remotion owns the
+ * page here, so nothing else is needed on top of the desktop sheet. A transition
+ * would start whenever a frame happens to be rendered, so none may run: motion
+ * that matters is rebuilt from the frame. CSS animations keep running, but
+ * `stage/settle.ts` pins each one to the frame's own time.
+ */
+*,
+*::before,
+*::after {
+  transition: none !important;
+  caret-color: transparent !important;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+/* Settings > General holds more than one card; the video shows only the share one. */
+.share-setting > :not([data-testid="settings-share-visibility"]) {
+  display: none;
+}
+
+/*
+ * The composer's input sets no colour and no font of its own, so the browser's defaults apply:
+ * black text, in whatever system font the rendering machine has. The panel's own are used here.
+ */
+input {
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.5px;
+}

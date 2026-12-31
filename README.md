@@ -97,6 +97,7 @@ A Bun and Turborepo monorepo. The desktop app is the product; the rest supports 
 | `apps/web`           | askyui.app: landing site and signed-in account dashboard (TanStack Start).                                                                |
 | `apps/api`           | The API behind the account and website (Hono + oRPC, Cloudflare Workers).                                                                 |
 | `apps/documentation` | Docs site (Astro Starlight): the desktop app flow and feature docs.                                                                       |
+| `apps/video`         | Remotion project that renders Yui's product videos from the desktop components. Renders are never committed.                              |
 | `packages/`          | Shared packages (domain, overlay-core, i18n, tokens, web-ui, infra-\*).                                                                   |
 | `docs/`              | Living feature docs (`docs/features/`), architecture invariants (`docs/architecture.md`), specs, plans, audits and the provenance ledger. |
 

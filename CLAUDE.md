@@ -19,7 +19,9 @@ two unrelated products:
   chrome or session fetch. Still not wired into the overlay's `verify`/CI gate, since the two
   products remain unrelated.
 
-Plus `apps/documentation` (Astro Starlight, describes the Hono pattern, not the overlay product).
+Plus `apps/documentation` (Astro Starlight, describes the Hono pattern, not the overlay product),
+and `apps/video` (Remotion, renders the overlay's product videos from its own components; renders are
+never committed, see `docs/features/demo-videos.md`).
 
 ## Knowledge lives in the hub, not here
 
