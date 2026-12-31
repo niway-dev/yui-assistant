@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 
 import { httpAction } from "./_generated/server";
 import { authComponent, createAuth } from "./auth";
+import { apiV1 } from "./lib/api/http";
 import { getEnv } from "./lib/env";
 import { jsonNotFound, jsonResponse, proxyForbidden, serverNotConfigured } from "./lib/http";
 import { verifyProxySecret } from "./lib/proxyAuth";
@@ -29,6 +30,7 @@ const notFound = httpAction(async () => jsonNotFound());
 // An exact path wins over a prefix, and the longest prefix wins, so what the auth routes and
 // `/api/v1/health` do not take answers a JSON 404.
 for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const) {
+  http.route({ pathPrefix: "/api/v1/", method, handler: apiV1 });
   for (const path of ["/api", "/api/auth", "/api/v1"]) {
     http.route({ path, method, handler: notFound });
   }

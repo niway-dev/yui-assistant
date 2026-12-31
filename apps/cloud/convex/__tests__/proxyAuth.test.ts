@@ -81,7 +81,7 @@ describe("PROXY_SECRET guard", () => {
     const t = deployment();
     for (const [method, path] of [
       ["GET", "/api/v1/nope"],
-      ["POST", "/api/v1/nope"],
+      ["POST", "/api/nope"],
       ["DELETE", "/api/auth/sign-in/magic-link"],
       ["GET", "/api"],
     ] as const) {

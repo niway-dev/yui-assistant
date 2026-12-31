@@ -16,6 +16,9 @@
     "@invisible-assistant/application": "workspace:*",
     "@invisible-assistant/domain": "workspace:*",
     "@invisible-assistant/infra-email": "workspace:*",
+    "@orpc/contract": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
     "better-auth": "catalog:",
     "convex": "1.52.0",
     "zod": "catalog:"
