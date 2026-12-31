@@ -9,7 +9,20 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", "out/**"]
+      "outputs": ["dist/**", "out/**"],
+      "env": [
+        "DATABASE_URL",
+        "BETTER_AUTH_*",
+        "CORS_ORIGIN",
+        "GOOGLE_CLIENT_*",
+        "GITHUB_CLIENT_*",
+        "APPLE_*",
+        "RESEND_API_KEY",
+        "AUTH_EMAIL_FROM",
+        "EMAIL_PASSWORD_AUTH",
+        "VITE_*",
+        "PROXY_SECRET"
+      ]
     },
     "check-types": {
       "dependsOn": ["transit"]

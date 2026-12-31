@@ -20,7 +20,7 @@ in against `:3001` with no configuration. Setting up its engines is a separate p
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Generated env files (do not edit)        | `apps/web/.env`, `apps/cloud/.env`, `apps/api/.env`, `packages/infra-db/.env`                                 |
 | Which file gets which Infisical tag      | `env.config.json` (root), written by `scripts/env-pull.ts`                                                    |
-| Names of every key, per app              | `apps/web/.env.example`, `apps/cloud/.env.example`, `apps/api/.env.example`                                   |
+| Names and schemas of every key, per app  | `apps/web/.env.schema`, `apps/api/.env.schema`, `apps/cloud/.env.example`                                     |
 | Web port, Cloudflare plugin, desktop env | `apps/web/vite.config.ts`, `apps/web/package.json`, `apps/desktop/.env.example` (`MAIN_VITE_WEB_URL`)         |
 | The proxy to the backend                 | `apps/web/src/routes/api/`, `apps/web/src/lib/api-fetch.ts`, `packages/infra-cloudflare/src/proxy-handler.ts` |
 | Convex backend; legacy Neon rollback     | `apps/cloud/convex/`; root `package.json` (`db:*`), `apps/api/scripts/`                                       |

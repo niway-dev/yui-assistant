@@ -1,7 +1,7 @@
 ---
 title: Release and deploy
 description: Verification gates, three release units, the release-please workflow, desktop signing and auto-update, environment config and advisory PR review.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - .github/workflows
   - .github/wachiman.md
@@ -9,6 +9,7 @@ paths:
   - package.json
   - env.config.json
   - scripts/dependency-release.ts
+  - scripts/env-check.ts
   - scripts/env-pull.ts
   - apps/desktop/electron-builder.yml
   - apps/desktop/e2e/app.spec.ts
@@ -29,8 +30,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 - **Verification scripts.** They run on Bun's own tools (1.5 or later): `bun lint`, `bun fmt`,
   `bun check` for types, `bun test` and `bun build`. `verify:shared` runs lint (plus the
-  native-title/important-cursor scripts), format check, `bun test ./scripts/` and the generated
-  answering-doc check.
+  native-title/important-cursor scripts), format check, `bun run env:check`, `bun test ./scripts/`
+  and the generated answering-doc check.
   `verify:web`, `verify:api` and `verify:desktop` build that app's workspace dependencies then
   type-check/test it and them. `verify` runs everything including tests; pre-push runs
   `verify:changed` (`verify:shared`, package builds, then type-check/test for changed workspaces
@@ -63,11 +64,13 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   launch, window focus after 30 minutes, every 6 hours and the Settings button. Downloads happen in
   the background; installation happens on quit or "Restart to update", refused while a session is
   active. Settings has no off switch.
-- **Env and secrets.** `env.config.json` maps Infisical tags/folders to `apps/api/.env`,
-  `apps/web/.env` and `packages/infra-db/.env`; `bun run env:pull` writes owner-only files, checks
-  required keys and never prints values. Deploys read GitHub `production` secrets/vars, write a
-  temporary JSON with `write-secrets-file.mjs` and run `wrangler deploy --secrets-file`.
-  `wrangler.jsonc` has no `vars`, `[env.*]` or `.dev.vars`.
+- **Env and secrets.** `env.config.json` maps Infisical tags/folders to local `.env` files
+  (`apps/web/.env` and `apps/cloud/.env`); `bun run env:pull` writes owner-only files, checks
+  required keys and never prints values. `apps/api` and `apps/web` use Varlock (`.env.schema` →
+  committed `src/env.generated.ts`, checked by `bun run env:check`) and deploy via
+  `varlock-wrangler deploy` from GitHub `production` secrets/vars. `apps/ops` writes a temporary
+  JSON with `write-secrets-file.mjs` and runs `wrangler deploy --secrets-file`. `wrangler.jsonc`
+  has no `vars`, `[env.*]` or `.dev.vars`.
 - **Advisory PR review.** `.github/workflows/wachiman-review.yml` calls
   `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.6` (pinned to that tag's
   commit SHA) once when a PR opens ready or leaves draft,
@@ -149,4 +152,5 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - With `ledger_url` set, a repository not linked in the spend ledger stops the review before any
   model call (`not_linked`, exit 3, red check); `ledger_unavailable: run` does not cover it.
 - `env:pull` writes only ignored `dev` `.env` files; never commit them or copy values into docs.
-  `deploy-web.yml` creates and removes a temporary `apps/web/.env` only for the prerender.
+  After editing an app's `.env.schema`, run `bun run env:generate` in that app and commit
+  `src/env.generated.ts` or `bun run env:check` fails.

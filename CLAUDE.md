@@ -119,12 +119,17 @@ Rules that keep this honest:
   (e.g. `DOCS_BASE`). If a skill's configured path no longer matches the actual project path, update
   the skill's Configuration table directly so future sessions don't re-discover it.
 - **Env / Wrangler (sharp gotcha):** local values live only in `.env` files generated from Infisical
-  by `bun run env:pull` (`env.config.json`, `scripts/env-pull.ts`); `.env.example` lists names.
-  NEVER add a `vars` / `[vars]` / `[env.*]` block to `wrangler.jsonc` and NEVER create `.dev.vars` —
-  Wrangler auto-loads `.env`, so a second source drifts, and deploy values come from the GitHub
-  `production` environment via a temporary `--secrets-file`. Wrangler is pinned in the root catalog;
-  keep `compatibility_date` current and identical across all `wrangler.jsonc`, and run
-  `wrangler types` after editing one. Full rules in the hub link above and `docs/architecture.md`.
+  by `bun run env:pull` (`env.config.json`, `scripts/env-pull.ts`). `apps/api` and `apps/web`
+  declare their schemas in `.env.schema` (Varlock) and commit `src/env.generated.ts` (checked by
+  `bun run env:check`); `apps/ops`, `apps/cloud`, and `apps/desktop` still list names in
+  `.env.example`. NEVER add a `vars` / `[vars]` / `[env.*]` block to `wrangler.jsonc` and NEVER
+  create `.dev.vars` — Varlock refuses `.dev.vars` and Wrangler auto-loads `.env`, so a second
+  source drifts. `deploy-api.yml` and `deploy-web.yml` deploy via `bun run deploy`
+  (`varlock-wrangler deploy`, which uploads `__VARLOCK_ENV` from the GitHub `production`
+  environment); `deploy-ops.yml` uses a temporary `--secrets-file`. Wrangler is pinned in the root
+  catalog; keep `compatibility_date` current and identical across all `wrangler.jsonc`, and run
+  `wrangler types` (or `varlock-wrangler types`) after editing one. Full rules in the hub link
+  above and `docs/architecture.md`.
 - **Desktop workspace deps are devDependencies, on purpose:** `externalizeDepsPlugin` externalizes
   exactly what `dependencies` lists, and electron-builder packages exactly that. The
   `@invisible-assistant/*` packages export raw TypeScript with no `dist`, so externalizing them would

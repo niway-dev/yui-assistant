@@ -3,7 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
-import { cloudflare } from "@cloudflare/vite-plugin";
+import { varlockCloudflareVitePlugin } from "@varlock/cloudflare-integration";
 
 // The six public routes (Home: "/", "/en", "/es"; Features: "/features",
 // "/en/features", "/es/features") are pure static copy (no server data, no
@@ -36,7 +36,7 @@ export default defineConfig({
         autoStaticPathsDiscovery: false,
       },
     }),
-    cloudflare({ viteEnvironment: { name: "ssr" }, inspectorPort: 9233 }),
+    varlockCloudflareVitePlugin({ viteEnvironment: { name: "ssr" }, inspectorPort: 9233 }),
     viteReact(),
   ],
   server: {

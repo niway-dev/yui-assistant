@@ -81,8 +81,8 @@ break updates but cannot ship an unsigned app.
 | `APPLE_API_KEY_ID`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`                         |
 | `APPLE_API_ISSUER`            | `/signing`    | `yui-desktop-sign`                                        | In a release                        | GitHub secret, `release-desktop.yml`                         |
 
-"Required" follows the schemas in `packages/infra-env/src/` for the apps, and the workflows'
-own checks for releases.
+"Required" follows the Varlock `.env.schema` files in `apps/api/` and `apps/web/`, and the
+workflows' own checks for releases.
 
 ## Gotchas
 
