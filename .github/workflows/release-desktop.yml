@@ -6,8 +6,8 @@ name: Release Desktop
 #
 # Trigger: release-please.yml calls this workflow (`workflow_call`) with the tag it
 # just created (e.g. `desktop-v0.2.0`) when the desktop release PR is merged (ADR
-# 0057). A tag pushed with the default GITHUB_TOKEN cannot trigger a workflow, so
-# there is no `push: tags` trigger. Run it manually from the Actions tab to test the
+# 0057). Do not add a `push: tags` trigger: release-please creates the tag with a
+# personal token, so it would fire and publish the release twice. Run it manually from the Actions tab to test the
 # pipeline: without a tag it builds and signs but publishes nothing (the build is
 # kept as a 3-day workflow artifact); dispatched on a `desktop-v*` tag ref, it
 # publishes that tag.
