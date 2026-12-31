@@ -102,14 +102,16 @@ non-DOM main-process consumer.
 ### `.env`-only configuration without `wrangler.jsonc` `vars`
 
 Local values live in `.env` files generated from Infisical by `scripts/env-pull.ts` and
-`env.config.json`; `.env.example` files document names only. Production values come from the GitHub
-`production` environment and are written as a temporary `--secrets-file` for `wrangler deploy`.
-`wrangler.jsonc` carries no `vars`, `[vars]` or `[env.*]` blocks, and `.dev.vars` is never created:
-Wrangler and the Cloudflare Vite plugin auto-load `.env`, so a second source drifts. _Why:_ one
-source of truth per environment, and the web build's prerender Worker reads `.env` only. _Rejected:_
-`infisical run --`, dotenvx-committed files, stage-named tags, or per-Worker `vars` blocks.
-_Reopen when:_ Infisical is replaced, or its CLI supports recursive tag-filtered export (then
-`folders` can go).
+`env.config.json`. `apps/api` and `apps/web` validate and type their variables with Varlock
+(`.env.schema` → committed `src/env.generated.ts`, checked by `bun run env:check`), and deploy from
+the GitHub `production` environment via `varlock-wrangler deploy` (`__VARLOCK_ENV`). `apps/ops`
+still deploys via a temporary `--secrets-file`, and `apps/ops`, `apps/cloud`, and `apps/desktop`
+document names in `.env.example`. `wrangler.jsonc` carries no `vars`, `[vars]` or `[env.*]`
+blocks, and `.dev.vars` is never created: Varlock refuses `.dev.vars` and Wrangler auto-loads
+`.env`, so a second source drifts. _Why:_ one source of truth per environment, schema-checked at
+build and deploy time without a separate `infra-env` Zod package. _Rejected:_ `infisical run --`,
+dotenvx-committed files, stage-named tags, or per-Worker `vars` blocks. _Reopen when:_ Infisical is
+replaced, or its CLI supports recursive tag-filtered export (then `folders` can go).
 
 ## Doc map
 

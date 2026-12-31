@@ -11,7 +11,9 @@ name: Deploy web
 # web release that needs a new backend endpoint waits for that cloud release.
 #
 # Configuration lives in the GitHub Environment `production`, never in the repo and
-# never in a `vars` block in wrangler.jsonc. The web Worker receives only what it reads:
+# never in a `vars` block in wrangler.jsonc. `bun run build` validates against `apps/web/.env.schema`
+# via `varlockCloudflareVitePlugin`, and `bun run deploy` runs `varlock-wrangler deploy`, which
+# uploads the `__VARLOCK_ENV` secret the Worker reads at runtime.
 #
 #   Web Worker
 #     vars     VITE_SERVER_URL                             required (build and runtime), an absolute
@@ -105,21 +107,6 @@ jobs:
       - name: Build packages
         run: bun run build --filter='web^...'
 
-      # The build prerenders the landing inside a local Worker (workerd), and that Worker reads
-      # its variables from apps/web/.env only, never from this job's environment. Without the
-      # file the prerender sees no VITE_SERVER_URL or PROXY_SECRET and the build fails with a
-      # ZodError.
-      # CLOUDFLARE_INCLUDE_PROCESS_ENV=true would also work, but it copies the whole job
-      # environment, CLOUDFLARE_API_TOKEN included, into dist/server/.dev.vars.
-      - name: Write the web app's .env for the prerender
-        working-directory: apps/web
-        env:
-          VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-          PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
-        run: |
-          printf 'VITE_SERVER_URL=%s\n' "$VITE_SERVER_URL" > .env
-          printf 'PROXY_SECRET=%s\n' "$PROXY_SECRET" >> .env
-
       - name: Build the web app
         working-directory: apps/web
         env:
@@ -127,21 +114,12 @@ jobs:
           PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
         run: bun run build
 
-      - name: Write the web Worker's secrets file
+      - name: Deploy the web Worker
+        working-directory: apps/web
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
           PROXY_SECRET: ${{ secrets.PROXY_SECRET }}
-        run: >-
-          node .github/scripts/write-secrets-file.mjs "$RUNNER_TEMP/web-secrets.json"
-          --required VITE_SERVER_URL,PROXY_SECRET
-
-      - name: Deploy the web Worker
-        working-directory: apps/web
-        run: bunx wrangler deploy --secrets-file "$RUNNER_TEMP/web-secrets.json"
-
-      - name: Remove the secrets file
-        if: always()
-        run: rm -f "$RUNNER_TEMP/web-secrets.json" apps/web/.env
+        run: bun run deploy
 
       - name: Summary
         env:

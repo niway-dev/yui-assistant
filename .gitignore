@@ -18,6 +18,7 @@ build
 .env.pull-*
 .env.before-env-pull
 !.env.example
+!.env.schema
 
 # IDEs and editors
 .vscode/*

@@ -28,6 +28,8 @@
       "vite": "7.3.1",
       "typescript": "5.9.3",
       "wrangler": "4.110.0",
+      "varlock": "1.25.0",
+      "@varlock/cloudflare-integration": "1.6.4",
       "vitest": "^4.1.9",
       "jsdom": "^26.1.0",
       "@testing-library/react": "^16.3.0",
@@ -39,12 +41,13 @@
   "scripts": {
     "prepare": "lefthook install --reset-hooks-path",
     "env:pull": "bun scripts/env-pull.ts",
+    "env:check": "bun scripts/env-check.ts",
     "docs:answering": "bun scripts/answering-registry-doc.ts",
     "lint": "bun scripts/require-bun.ts && bun lint --no-script --max-warnings 0 && bun scripts/check-no-native-title.ts && bun scripts/check-no-cursor-important.ts",
     "format": "bun scripts/require-bun.ts && bun fmt --no-script",
     "check": "bun run lint && bun run format",
     "verify": "bun run verify:shared && turbo run build --filter='@invisible-assistant/*' && turbo run check-types test --concurrency=100%",
-    "verify:shared": "bun run lint && bun fmt --no-script --check && bun test --parallel ./scripts/ && bun run docs:answering --check",
+    "verify:shared": "bun run lint && bun fmt --no-script --check && bun run env:check && bun test --parallel ./scripts/ && bun run docs:answering --check",
     "verify:changed": "bun run verify:shared && turbo run build --filter='@invisible-assistant/*' && turbo run check-types test --concurrency=100% --filter='...[origin/main]'",
     "verify:web": "turbo run build --filter='web^...' && turbo run check-types test --concurrency=100% --filter='web...'",
     "verify:cloud": "turbo run build --filter='@invisible-assistant/cloud^...' && turbo run check-types test --concurrency=100% --filter='@invisible-assistant/cloud...'",
@@ -67,10 +70,10 @@
     "dev:web": "turbo run dev -F web",
     "dev:cloud": "turbo run dev -F @invisible-assistant/cloud",
     "dev:api": "turbo run dev -F api",
-    "db:push": "dotenvx run -f packages/infra-db/.env -- turbo run db:push -F @invisible-assistant/infra-db",
-    "db:studio": "dotenvx run -f packages/infra-db/.env -- turbo run db:studio -F @invisible-assistant/infra-db",
-    "db:generate": "dotenvx run -f packages/infra-db/.env -- turbo run db:generate -F @invisible-assistant/infra-db",
-    "db:migrate": "dotenvx run -f packages/infra-db/.env -- turbo run db:migrate -F @invisible-assistant/infra-db"
+    "db:push": "varlock run --path packages/infra-db/ -- turbo run db:push -F @invisible-assistant/infra-db",
+    "db:studio": "varlock run --path packages/infra-db/ -- turbo run db:studio -F @invisible-assistant/infra-db",
+    "db:generate": "varlock run --path packages/infra-db/ -- turbo run db:generate -F @invisible-assistant/infra-db",
+    "db:migrate": "varlock run --path packages/infra-db/ -- turbo run db:migrate -F @invisible-assistant/infra-db"
   },
   "dependencies": {
     "zod": "catalog:"
@@ -82,7 +85,8 @@
     "jose": "^6.2.3",
     "lefthook": "^2.1.12",
     "turbo": "^2.6.3",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "varlock": "catalog:"
   },
   "packageManager": "bun@1.5.0"
 }
