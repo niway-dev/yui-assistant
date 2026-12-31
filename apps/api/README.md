@@ -6,11 +6,8 @@
 bun install
 ```
 
-We have to create a `.dev.vars` file in the root of the project.
-
-```
-cp .dev.vars-example .dev.vars
-```
+Put local values in a git-ignored `.env` file in this folder. `.env.schema` lists every variable and
+says which are required. Never create a `.dev.vars` file: Varlock refuses it.
 
 `RESEND_API_KEY` and `AUTH_EMAIL_FROM` send the sign-in email (ADR-0056). A deployed Worker (a
 `BETTER_AUTH_URL` that is not localhost) without them refuses to send, so sign-in returns an error.
