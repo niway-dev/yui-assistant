@@ -11,8 +11,8 @@
     "deploy": "wrangler deploy",
     "wrangler:dev": "wrangler dev --port 3001 --inspector-port 9230",
     "wrangler:types": "wrangler types",
-    "check-types": "tsc --noEmit",
-    "test": "vitest run",
+    "check-types": "bun check --no-script",
+    "test": "bun test --parallel --environment=jsdom --globals=vitest --conditions=browser --preload ./src/vitest.setup.ts",
     "og:render": "bun scripts/render-og-images.ts"
   },
   "dependencies": {

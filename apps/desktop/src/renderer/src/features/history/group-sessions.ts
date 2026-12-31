@@ -40,13 +40,11 @@ export function groupSessionsByMeeting(
 
   const threads = [...meetings]
     .sort((a, b) => b.createdAt - a.createdAt)
-    .map(
-      (meeting): ThreadCalls => ({
-        slug: meeting.slug,
-        name: meeting.name,
-        calls: byThread.get(meeting.slug)!.sort((a, b) => a.startedAt - b.startedAt),
-      }),
-    );
+    .map((meeting): ThreadCalls => ({
+      slug: meeting.slug,
+      name: meeting.name,
+      calls: byThread.get(meeting.slug)!.sort((a, b) => a.startedAt - b.startedAt),
+    }));
   unassigned.sort((a, b) => b.startedAt - a.startedAt);
   return { threads, unassigned };
 }

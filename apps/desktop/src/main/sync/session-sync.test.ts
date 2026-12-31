@@ -63,6 +63,9 @@ import {
 } from "./sync-engine";
 import { SyncStateStore } from "./sync-state-store";
 
+// The code under test needs no window; loading its imports must not need Electron.
+vi.mock("electron", () => ({ ipcMain: { handle: vi.fn() } }));
+
 const ORIGIN = "https://askyui.test";
 
 class FakeSessionServer implements SyncTransport {

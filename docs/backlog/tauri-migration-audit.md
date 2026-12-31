@@ -50,7 +50,7 @@ Show the exact call chain.
 Determine whether screen-share invisibility comes ONLY from:
 
 ```ts
-setContentProtection(true)
+setContentProtection(true);
 ```
 
 or whether other behavior contributes.

@@ -397,9 +397,9 @@ interface ProfileSummaryDto {
   model?: string;
   // new
   tags: string[];
-  noteCount: number;        // context/*.md accepted by isValidNoteFilename
-  checklistCount: number;   // non-empty bullets in checklist.md
-  callCount: number;        // §4 rule
+  noteCount: number; // context/*.md accepted by isValidNoteFilename
+  checklistCount: number; // non-empty bullets in checklist.md
+  callCount: number; // §4 rule
   lastCallAt: number | null;
 }
 ```

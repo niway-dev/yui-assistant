@@ -96,12 +96,10 @@ async function failedSession(startedAt = 1000): Promise<string> {
 describe("session IPC — free sessions on History actions", () => {
   it("refuses generate-digest without running the digest, and reports the code", async () => {
     const id = await failedSession(1234);
-    const check = vi.fn(
-      (): ReturnType<FreeSessionsGate["check"]> => ({
-        ok: false,
-        code: "sign-in-required",
-      }),
-    );
+    const check = vi.fn((): ReturnType<FreeSessionsGate["check"]> => ({
+      ok: false,
+      code: "sign-in-required",
+    }));
     const { manager, runDigest } = makeManager();
     registerSessionIpc({
       sessionsRoot,
@@ -181,12 +179,10 @@ describe("session IPC — free sessions on History actions", () => {
   });
 
   it("never checks automatic digests on close, start or continue, even when everything is spent", async () => {
-    const check = vi.fn(
-      (): ReturnType<FreeSessionsGate["check"]> => ({
-        ok: false,
-        code: "trial-exhausted",
-      }),
-    );
+    const check = vi.fn((): ReturnType<FreeSessionsGate["check"]> => ({
+      ok: false,
+      code: "trial-exhausted",
+    }));
     const { manager, runDigest } = makeManager();
     registerSessionIpc({
       sessionsRoot,

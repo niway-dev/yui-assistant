@@ -86,12 +86,10 @@ async function profile(name = "P"): Promise<string> {
 describe("runAsk — free sessions", () => {
   it("refuses at the top of Ask and Explain before any provider or pending-speech wait, carrying the code", async () => {
     const slug = await profile();
-    const check = vi.fn(
-      (): FreeSessionsCheckResult => ({
-        ok: false,
-        code: "sign-in-required",
-      }),
-    );
+    const check = vi.fn((): FreeSessionsCheckResult => ({
+      ok: false,
+      code: "sign-in-required",
+    }));
     const eventLog = fakeEventLog();
     const resolveProvider = vi.fn();
     const prepare = vi.fn();

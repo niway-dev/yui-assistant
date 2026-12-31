@@ -100,7 +100,11 @@ export const syncRouter = impl.router({
     async ({
       input,
       context,
-    }): Promise<{ documents: SyncDocumentDto[]; exclusions: SyncExclusionDto[]; cursor: number }> =>
+    }): Promise<{
+      documents: SyncDocumentDto[];
+      exclusions: SyncExclusionDto[];
+      cursor: number;
+    }> =>
       context.ctx.runQuery(internal.sync.pull, {
         userId: context.userId,
         sinceSeq: input?.sinceSeq ?? 0,
@@ -148,9 +152,8 @@ export const syncRouter = impl.router({
 
   deleteRemote: impl.deleteRemote
     .use(authMiddleware)
-    .handler(
-      async ({ context }): Promise<{ purged: number }> =>
-        context.ctx.runMutation(internal.sync.deleteRemote, { userId: context.userId }),
+    .handler(async ({ context }): Promise<{ purged: number }> =>
+      context.ctx.runMutation(internal.sync.deleteRemote, { userId: context.userId }),
     ),
 });
 

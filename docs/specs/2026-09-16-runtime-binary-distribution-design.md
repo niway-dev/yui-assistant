@@ -182,7 +182,7 @@ the upstream tag, not by the app version.
 - **Trigger:** tag `runtime-whisper-server-v<semver>` (component-prefixed, like
   `desktop-v*`) or `workflow_dispatch` with inputs `runtime` and `version`.
 - **Build:** `macos-latest` (arm64). Runs `scripts/setup-local-runtimes.sh
---binary-only --output <dir>` — the script gains those two flags so it no
+  --binary-only --output <dir>` — the script gains those two flags so it no
   longer needs `--user-data` to build. **One place defines the cmake flags and
   the tag**; a CI binary and a locally built one are the same build.
 - **Smoke gate (Metal):** copy the binary into an empty temp directory, download
@@ -196,7 +196,7 @@ the upstream tag, not by the app version.
   summary and in `provenance.json` (`"signed": false`).
 - **Publish:** `aws s3 cp` to `s3://$R2_RELEASES_BUCKET/runtimes/<name>/<version>/darwin-arm64/`
   the binary, its `.sha256`, and `provenance.json` (`{ name, version,
-platform, upstreamCommit, cmakeFlags, builtAt, signed, sha256, bytes }`).
+  platform, upstreamCommit, cmakeFlags, builtAt, signed, sha256, bytes }`).
   No `latest/` (the app always requests an exact version); no prune (5 MB
   artifacts).
 - **Job summary:** prints the JSON block ready to paste into

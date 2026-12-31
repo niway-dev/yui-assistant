@@ -87,7 +87,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
     const session = await getAuthSession(); // Server function
     return {
       session,
-      isAuthenticated: !!session
+      isAuthenticated: !!session,
     };
   },
 });

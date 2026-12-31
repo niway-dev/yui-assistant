@@ -43,7 +43,6 @@ rule 2 (this project's own decision record, not upstream source expression).
 cd packages/overlay-core
 bun install   # only needed once, from the repo root
 bun run check-types
-bun run lint
 bun run test
 bun run bench
 ```

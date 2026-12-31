@@ -7,9 +7,9 @@
   // caller today: the benchmark imports `transcription-service.ts`, which
   // imports `@shared/types`, and without this Bun cannot resolve it.
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@shared/*": ["src/shared/*"]
+      "@renderer/*": ["./src/renderer/src/*"],
+      "@shared/*": ["./src/shared/*"]
     }
   }
 }

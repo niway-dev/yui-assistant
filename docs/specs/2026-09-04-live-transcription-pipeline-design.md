@@ -366,7 +366,11 @@ the shared activity earns its layer.
 ```ts
 export type RuntimeResolution =
   | { ok: true; binaryPath: string; modelPath: string; modelId: string }
-  | { ok: false; missing: Array<{ what: "binary" | "model"; expectedPath: string }>; instructions: string };
+  | {
+      ok: false;
+      missing: Array<{ what: "binary" | "model"; expectedPath: string }>;
+      instructions: string;
+    };
 ```
 
 `resolveWhisperRuntime(userData, modelId)` — fixed paths in this plan,
@@ -504,7 +508,7 @@ The engine starts **per session, not at app launch**. Measured on 2026-09-06,
   estimate held for a warm start and was roughly 4× optimistic for a cold
   one — which is exactly why the header has to make the startup visible.
 - **Resident memory: 1.63–1.70 GB, not 2–3 GB** (`large-v3-turbo`, `ps -o
-rss=` on the child; `small.en` 0.58–0.67 GB). This is the child alone; the
+  rss=` on the child; `small.en` 0.58–0.67 GB). This is the child alone; the
   Electron processes are on top of it.
 
 The header makes the startup visible so it never looks frozen.

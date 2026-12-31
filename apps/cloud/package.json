@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "convex dev",
     "codegen": "convex codegen",
-    "check-types": "tsc --noEmit",
+    "check-types": "bun check --no-script",
     "test": "vitest run"
   },
   "dependencies": {

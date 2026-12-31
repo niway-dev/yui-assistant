@@ -16,8 +16,7 @@ packages/domain/
 │   └── types/          # Utility and Result types
 ├── dist/               # Built output
 ├── package.json
-├── tsconfig.json
-└── tsdown.config.ts
+└── tsconfig.json
 ```
 
 ## Usage
@@ -33,6 +32,6 @@ import type { ObjectProperties } from "@invisible-assistant/domain/types";
 
 ```bash
 bun run build
-bun run dev:watch
+bun run test
 bun run check-types
 ```

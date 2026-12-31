@@ -50,12 +50,10 @@ describe("call-recap IPC — free sessions", () => {
       startedAt: 4321,
     });
     await closeSession(sessionsRoot, handle.sessionId, 5000);
-    const check = vi.fn(
-      (): ReturnType<FreeSessionsGate["check"]> => ({
-        ok: false,
-        code: "sign-in-required",
-      }),
-    );
+    const check = vi.fn((): ReturnType<FreeSessionsGate["check"]> => ({
+      ok: false,
+      code: "sign-in-required",
+    }));
     const r = runner();
     registerCallRecapIpc({ sessionsRoot, runner: r, freeSessions: { check } });
 

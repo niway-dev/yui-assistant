@@ -208,14 +208,12 @@ describe("runSessionDigest", () => {
   it("calls resolveProvider with the exact sessionId being digested, not just the profile", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port: fakePort("done"),
-        modelId: "fake-model",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port: fakePort("done"),
+      modelId: "fake-model",
+      reasoningMode: "gemini",
+    }));
 
     await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
 
@@ -229,14 +227,12 @@ describe("runSessionDigest", () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
 
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port: fakePort("Scripted digest: Alice will send the deck by Friday."),
-        modelId: "fake-model",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port: fakePort("Scripted digest: Alice will send the deck by Friday."),
+      modelId: "fake-model",
+      reasoningMode: "gemini",
+    }));
 
     const outcome = await runSessionDigest(sessionId, {
       sessionsRoot,
@@ -267,14 +263,12 @@ describe("runSessionDigest", () => {
   it("skips (without a new call) a session whose digest is already complete — never double-charges", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port: fakePort("done"),
-        modelId: "fake-model",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port: fakePort("done"),
+      modelId: "fake-model",
+      reasoningMode: "gemini",
+    }));
 
     await runSessionDigest(sessionId, { sessionsRoot, profilesRoot, resolveProvider });
     expect(resolveProvider).toHaveBeenCalledTimes(1);
@@ -291,14 +285,12 @@ describe("runSessionDigest", () => {
   it("on a provider error: stays pending and keeps attempting up to the cap, then goes terminal (failed) — D24", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const sessionId = await makeClosedSession(profile.slug);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port: erroringPort("network exploded"),
-        modelId: "fake-model",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port: erroringPort("network exploded"),
+      modelId: "fake-model",
+      reasoningMode: "gemini",
+    }));
 
     for (let i = 1; i <= DIGEST_MAX_ATTEMPTS; i += 1) {
       const outcome = await runSessionDigest(sessionId, {

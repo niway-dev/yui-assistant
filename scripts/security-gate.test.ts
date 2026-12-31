@@ -849,22 +849,9 @@ describe("CI wiring", () => {
     expect(validate).toContain("run: bun run verify");
   });
 
-  test("fork pull requests restore caches without saving them; same-repo runs keep the saving cache", () => {
-    const validate = jobBlock("validate");
-    expect(validate.match(/uses: actions\/cache\/restore@[0-9a-f]+/g) ?? []).toHaveLength(2);
-    expect(validate.match(/uses: actions\/cache@[0-9a-f]+/g) ?? []).toHaveLength(2);
-    expect(validate).toMatch(
-      /name: Restore Bun dependency cache \(fork PR, no save\)\n {8}if: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name != github\.repository \}\}\n {8}uses: actions\/cache\/restore@[0-9a-f]+/,
-    );
-    expect(validate).toMatch(
-      /name: Restore turbo outputs \(fork PR, no save\)\n {8}if: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name != github\.repository \}\}\n {8}uses: actions\/cache\/restore@[0-9a-f]+/,
-    );
-    expect(validate).toMatch(
-      /name: Cache bun dependencies\n {8}if: \$\{\{ github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}\n {8}uses: actions\/cache@[0-9a-f]+/,
-    );
-    expect(validate).toMatch(
-      /name: Cache turbo outputs\n {8}if: \$\{\{ github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}\n {8}uses: actions\/cache@[0-9a-f]+/,
-    );
+  test("PR validation uses no cache, so a pull request from a fork can never save one", () => {
+    expect(jobBlock("validate")).not.toContain("actions/cache");
+    expect(jobBlock("security-gate")).not.toContain("actions/cache");
   });
 
   test("active workflows never use privileged fork triggers", () => {

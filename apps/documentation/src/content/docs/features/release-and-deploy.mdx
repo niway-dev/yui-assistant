@@ -49,7 +49,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## How it works
 
-1. **Verification is local first, and scoped per app.** Pre-push runs `verify:changed`; each shipping workflow's first job checks the shipped commit for its own app only, so a desktop test cannot block a web deploy.
+1. **Verification is local first, and scoped per app.** Pre-push runs `verify:changed`; each shipping workflow's first job checks the shipped commit for its own app only, so a desktop test cannot block a web deploy. The checks run on Bun's built-in lint, format, type and test commands (Bun 1.5 or later).
 2. **Release PRs.** On a push to `main` touching an app or `packages/**`, release-please updates each unit's PR
    from conventional commits, by directory, after `scripts/dependency-release.ts` makes a bot commit per package
    commit for each app with no releasable commit of its own (ADR-0078). Then a step commits

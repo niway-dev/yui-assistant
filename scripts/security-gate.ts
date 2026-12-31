@@ -153,7 +153,7 @@ function prevCodePoint(text: string, end: number): { char: string; start: number
 function insideEmojiZwj(text: string, at: number): boolean {
   let pos = at;
   let prev = prevCodePoint(text, pos);
-  while (prev && /[\u{fe0f}\u{1f3fb}-\u{1f3ff}]/u.test(prev.char)) {
+  while (prev && /\u{fe0f}|[\u{1f3fb}-\u{1f3ff}]/u.test(prev.char)) {
     pos = prev.start;
     prev = prevCodePoint(text, pos);
   }

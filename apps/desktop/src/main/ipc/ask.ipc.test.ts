@@ -296,13 +296,11 @@ describe("registerAskIpc", () => {
     // The request only has to get *past validation* — reaching `resolveProvider`
     // at all is the proof. What that provider then answers is another test's
     // subject, so this one refuses in the cheapest valid way.
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "no key",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "no key",
+      reasoningMode: "gemini",
+    }));
     registerAskIpc({
       // No panel window in these fixtures: they exercise the ask itself,
       // not the relay. Required rather than optional so a real caller
@@ -338,13 +336,11 @@ describe("registerAskIpc", () => {
    */
   it("accepts a null question, the same shape the askAboutTheCall shortcut sends", async () => {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "no key",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "no key",
+      reasoningMode: "gemini",
+    }));
     registerAskIpc({
       // No panel window in these fixtures: they exercise the ask itself,
       // not the relay. Required rather than optional so a real caller

@@ -57,7 +57,7 @@ wanted.
 
 Iteration is verified locally: lefthook pre-push runs `bun run verify:changed`, and `bun run verify`
 is the single definition of "verified" (lint, format check, scripts tests, generated-doc checks,
-package builds, type checks, tests). Cloud verification runs on pull requests
+package builds, type checks, tests), run on Bun's built-in tools. Cloud verification runs on pull requests
 (`pr-validation.yml`) and at the release boundary: each release workflow runs
 `verify:shared && verify:<unit>` on the exact SHA it ships, and a red gate stops signing/deploying.
 A pull request from a fork passes the security gate (`scripts/security-gate.ts`, the base commit's

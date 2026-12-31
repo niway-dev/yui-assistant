@@ -50,10 +50,10 @@ rereading the code.
 
 ```mdx
 ---
-title: {Feature Name}
-description: {One line — this is the index card}
+title: { Feature Name }
+description: { One line — this is the index card }
 lastVerified: YYYY-MM-DD
-tags: [{area}, {area}]
+tags: [{ area }, { area }]
 ---
 
 ## What it does
@@ -63,8 +63,8 @@ deployed, or partly built; "Planned, not built" work links its spec or PR.}
 
 ## Where it lives
 
-| Part | Path |
-| ---- | ---- |
+| Part            | Path                        |
+| --------------- | --------------------------- |
 | {layer or role} | `{directory or entry file}` |
 
 ## How it works
@@ -73,8 +73,8 @@ deployed, or partly built; "Planned, not built" work links its spec or PR.}
 
 ## Why it is this way
 
-| Decision | ADR / spec |
-| -------- | ---------- |
+| Decision                   | ADR / spec         |
+| -------------------------- | ------------------ |
 | {decision, in a few words} | [ADR-NNNN]({link}) |
 
 ## Gotchas
