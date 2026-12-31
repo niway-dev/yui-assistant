@@ -136,6 +136,8 @@ async function runAskAndCaptureProviderRequest(
     sessionKindReads?: readonly ("call" | "solo")[];
     /** The session is solo until the provider is resolved, then reports `call` (it ended mid-ask). */
     soloUntilProviderResolved?: boolean;
+    /** The session folder `getSessionDir` reports; defaults to `profilesRoot`. */
+    sessionDir?: string;
   },
 ): Promise<{ messages: string[]; systemPrompt: string; notesTool: boolean | undefined }> {
   const {
@@ -145,6 +147,7 @@ async function runAskAndCaptureProviderRequest(
     sessionKind,
     sessionKindReads,
     soloUntilProviderResolved,
+    sessionDir,
     ...request
   } = overrides;
   // Unique per call: a test that runs the same question through two modes
@@ -188,7 +191,7 @@ async function runAskAndCaptureProviderRequest(
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
-        getSessionDir: () => profilesRoot,
+        getSessionDir: () => sessionDir ?? profilesRoot,
         ...(soloUntilProviderResolved
           ? { getSessionKind: () => (resolveProvider.mock.calls.length > 0 ? "call" : "solo") }
           : sessionKindReads
@@ -990,6 +993,30 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).toContain("turn 59");
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
+  });
+
+  it("labels the bounded transcript with resolved speakers from speakers.json (ADR-0096)", async () => {
+    await writeFile(
+      join(profilesRoot, "speakers.json"),
+      JSON.stringify({
+        version: 1,
+        refined: {},
+        overrides: {},
+        merges: {},
+        labels: { "them:1": { name: "Ana" } },
+        refinement: { status: "not-started", coversParts: [], attempts: 0 },
+      }),
+    );
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events: [
+        { t: 1_000, kind: "speech", speaker: "them", text: "hello", voiceId: "them:1" },
+        { t: 2_000, kind: "speech", speaker: "them", text: "hi", voiceId: "them:2" },
+      ],
+    });
+    expect(messages[0]).toContain("them (Ana): hello");
+    expect(messages[0]).toContain("them (Speaker 2): hi");
   });
 
   it("with a recap in the log, sends the recap plus only the speech after its coverage", async () => {
@@ -2763,6 +2790,7 @@ describe("runAsk — persist before the terminal (spec D6)", () => {
     const controller = new AbortController();
     const { profile, eventLog } = await setup(fakeEventLog(), controller.signal);
     const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    let dirReads = 0;
 
     const events = await drain(
       runAsk(
@@ -2778,9 +2806,11 @@ describe("runAsk — persist before the terminal (spec D6)", () => {
           ),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
-          // Read right before the evidence write: the cancel lands mid-persist.
+          // The first read builds the bounded transcript's speaker labels; the
+          // next is the evidence write, where the cancel must land mid-persist.
           getSessionDir: () => {
-            controller.abort("user");
+            dirReads += 1;
+            if (dirReads > 1) controller.abort("user");
             return sessionDir;
           },
         },

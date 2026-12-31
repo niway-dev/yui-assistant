@@ -46,7 +46,7 @@ RUNTIME_DIR="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
 MODEL_DIR="$USER_DATA/models/parakeet/$MODEL_DIR_NAME"
 mkdir -p "$RUNTIME_DIR" "$MODEL_DIR"
 
-if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" ]]; then
+if [[ ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server" || ! -x "$RUNTIME_DIR/bin/sherpa-onnx-offline-speaker-diarization" ]]; then
   ARCHIVE="sherpa-onnx-$SHERPA_VERSION-osx-arm64-shared-no-tts.tar.bz2"
   WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
   echo "downloading $ARCHIVE"

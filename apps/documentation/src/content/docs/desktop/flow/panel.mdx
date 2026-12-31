@@ -65,19 +65,39 @@ the Thread tab, where the exchange streams.
    the same component History renders a stored session with. Empty: "Nothing
    yet — the thread fills in as the conversation happens." Rows:
 
-| Row              | Source event            | What shows                                                                                                                                                                                                                                                         |
-| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Speech bubble    | `speech`                | "Me" or "Them", the time, the text; "Possible echo — excluded from what the assistant reads." when the echo filter flagged a mic turn that matched the other channel                                                                                               |
-| Screenshot       | `screen`                | "Me", "Screenshot", a thumbnail loaded on demand ("Loading screenshot…" / "Screenshot unavailable")                                                                                                                                                                |
-| Ask bubble       | `ask` (+ `explanation`) | Below                                                                                                                                                                                                                                                              |
-| Checklist notice | `checklist`             | "Checklist item \{itemId\}" and its status                                                                                                                                                                                                                         |
-| Recap card       | `recap`                 | Coverage "\{start\}–\{end\}" and the recap text                                                                                                                                                                                                                    |
-| Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first" |
+| Row              | Source event            | What shows                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speech bubble    | `speech`                | "Me" or "Them", or the resolved speaker label from `speakers.json` (ADR-0096): a person's name, or "Speaker N" with the channel badge and a per-speaker colour dot; the time, the text; "Possible echo — excluded from what the assistant reads." when the echo filter flagged a mic turn that matched the other channel. A multi-voice turn with no valid attribution stays plain "Me"/"Them", never `:1`. Clicking the speaker label opens the inline rename popover |
+| Screenshot       | `screen`                | "Me", "Screenshot", a thumbnail loaded on demand ("Loading screenshot…" / "Screenshot unavailable")                                                                                                                                                                                                                                                                                                                                                                    |
+| Ask bubble       | `ask` (+ `explanation`) | Below                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Checklist notice | `checklist`             | "Checklist item \{itemId\}" and its status                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Recap card       | `recap`                 | Coverage "\{start\}–\{end\}" and the recap text                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first"                                                                                                                                                                                                     |
 
 The thread sticks to the bottom while the person is at the bottom (within
 48 px) and stops following when they scroll up. There are no keyboard
 shortcuts for jumping between answers or scrolling the thread (removed,
 ADR-0049).
+
+### Speaker labels and inline rename
+
+`features/thread/speech-bubble.tsx` resolves each speech row through
+`speakers.json` (ADR-0096): a saved name renders as the bubble's label, an
+unnamed voice on a channel with more than one voice renders `Speaker N` with
+the `Me`/`Them` channel badge, and each gets a colour dot from the six-slot
+palette (`--speaker-dot-0`…`--speaker-dot-5`). One-to-one calls keep plain
+"Me"/"Them" with no dot until a second voice appears or a name is assigned.
+
+With rename available (the live panel, not read-only History), the label is an
+in-DOM button that opens `features/thread/speaker-label-popover.tsx` beside
+the bubble: a `role="dialog"` named "Name this speaker", a text field capped
+at 60 characters, suggestion pills from the same Thread and Profile (one click
+saves and closes), **Save**/Enter, **Reset name** (empty clears the saved name),
+Escape or an outside click. Everything is in-DOM — no native prompt, tooltip or
+popup (ADR-0073) and no `cursor !important` (ADR-0080); the popover saves
+through `session:speakers-patch`, and `session:speakers-changed` repaints every
+window's bubbles. Implemented in the renderer; live macOS capture-invisibility
+of the popover is not yet verified live. See ADR-0096.
 
 ### Live captions
 
@@ -87,8 +107,12 @@ off by default). While someone is speaking, the Thread tab adds one
 **provisional line** per speaking channel under the last row
 (`features/thread/live-caption-bubble.tsx`): on the same side and at the same
 width as that speaker's bubbles, with a dashed edge, dimmer text and the label
-"Me · Live · may change" or "Them · Live · may change". Both speaking at once
-gives two lines, the one that started first on top.
+"Me · Live · may change" or "Them · Live · may change". When a caption carries
+a read-only `voiceId` that resolves to a named or numbered voice (ADR-0096),
+the label uses that speaker's name or `Speaker N` with a colour dot instead
+("Ana · Live · may change"); a caption without a `voiceId` always says plain
+"Me"/"Them" and never falls back to `:1` or a renamed person's name. Both
+speaking at once gives two lines, the one that started first on top.
 
 - The words can change until the segment closes (a 560 ms pause, or 12 s of
   speech, even mid-sentence). When it does, the committed
@@ -105,7 +129,8 @@ gives two lines, the one that started first on top.
 How it is produced:
 [transcription pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment).
 Run once in the built app with replayed speech (2026-12-30); not verified in a real call or a screen
-share.
+share. Speaker-labelled captions and live macOS capture-invisibility of the
+inline rename popover are also not yet verified live.
 
 ### The ask bubble
 
@@ -198,9 +223,11 @@ Decided in main from the action alone; no prompt text can widen it
 
 The **bounded transcript** is the last 15 minutes, at most 40 turns and
 16 000 characters, echo-flagged turns excluded, the last 3 turns marked as the
-focus (`bounded-transcript.ts`, `BOUNDED_TRANSCRIPT_DEFAULTS`). Once a recap
-exists whose coverage ends at or before the cutoff, the request sends that
-recap's text plus only the speech after it.
+focus (`bounded-transcript.ts`, `BOUNDED_TRANSCRIPT_DEFAULTS`). Turns carry the
+call's resolved speaker labels from `speakers.json` when it exists (ADR-0096;
+a read failure falls back to plain `me`/`them`). Once a recap exists whose
+coverage ends at or before the cutoff, the request sends that recap's text plus
+only the speech after it.
 
 The request is assembled as a **stable prefix** (instructions, notes, history,
 checklist — cacheable across asks) and a **volatile suffix** (transcript,
@@ -430,18 +457,20 @@ capture-failed message.
 Reads: `thread:get-events` once, then `thread:event-appended`;
 `session:changed`; `transcription:state-changed`; `transcription:live-caption`;
 `checklist:get` and
-`checklist:changed`; `scripts:list` and `scripts:changed` for the Script tab; `panel:get-moved`; `ask:chunk` for its own run;
+`checklist:changed`; `scripts:list` and `scripts:changed` for the Script tab; `session:speakers-get`, `session:speaker-suggestions` and `session:speakers-changed` for speaker labels and rename pills (ADR-0096); `panel:get-moved`; `ask:chunk` for its own run;
 `thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 
 Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,
 `recap:resolve-pending`, `thread:capture-screenshot`,
 `thread:capture-screenshot-for-ask`, `checklist:toggle`, `checklist:add`,
 `scripts:save`, `scripts:delete`, `scripts:mark-used`,
-`panel:collapse`, `panel:return-to-rail`, `panel:report-tab`.
+`session:speakers-patch` for a rename, `panel:collapse`,
+`panel:return-to-rail`, `panel:report-tab`.
 
 Everything durable lands in `sessions/<id>/`: `events.jsonl` (speech, screen,
 ask, explanation, recap, checklist, gap), `screenshots/`, `evidence/`,
-`checklist.json`.
+`checklist.json`, and `speakers.json` for per-call speaker names, overrides
+and merges (ADR-0096; `events.jsonl` is never rewritten).
 
 ## Planned, not built
 

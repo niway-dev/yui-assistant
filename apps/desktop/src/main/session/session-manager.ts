@@ -8,6 +8,7 @@ import {
 } from "@invisible-assistant/overlay-core/digest";
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import {
   sessionParts,
@@ -29,6 +30,7 @@ import {
   type SessionMetadata,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
+import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
 import {
   continueRefusal,
   digestAwaitsRetry,
@@ -350,6 +352,7 @@ type RunDigestFn = (
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
     signal?: AbortSignal;
+    loadSpeakers?: (sessionId: string) => Promise<SessionSpeakers | null>;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -395,6 +398,15 @@ export interface SessionManagerDeps {
     markPendingAtClose: (sessionId: string) => Promise<void>;
     runAfterDigest: (sessionId: string) => Promise<void>;
     /** Continuing a call stops its recap like its digest (ADR-0083); the next close re-marks it. */
+    cancel?: (sessionId: string) => void;
+  };
+  /**
+   * Stage B offline speaker refinement (ADR-0096): awaited after the digest
+   * and before the recap, so refined labels reach the recap. Absent: no
+   * refinement. Continuing a call cancels its in-flight or queued run.
+   */
+  diarizationRefinement?: {
+    refineBeforeRecap: (sessionId: string) => Promise<void>;
     cancel?: (sessionId: string) => void;
   };
 }
@@ -501,12 +513,16 @@ export class SessionManager {
     if (!this.current) return null;
     const sessionId = this.current.sessionId;
     this.current = null;
+    const speakers = await readSessionSpeakersAtDir(
+      sessionDir(this.deps.sessionsRoot, sessionId),
+    ).catch(() => null);
     await closeSessionOnDisk(
       this.deps.sessionsRoot,
       sessionId,
       this.now(),
       endReason,
       this.deps.getOwnerDeviceId?.(),
+      speakers,
     );
     // Fast local I/O like the close itself; a failure here costs the recap, never the close.
     await this.deps.callRecap?.markPendingAtClose(sessionId).catch(() => {});
@@ -538,6 +554,7 @@ export class SessionManager {
       // stopped (its attempt is refunded) and the next close summarizes all.
       this.digestControllersBySession.get(sessionId)?.abort();
       this.deps.callRecap?.cancel?.(sessionId);
+      this.deps.diarizationRefinement?.cancel?.(sessionId);
       this.current = await continueSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now());
       return { ok: true, sessionId };
     } finally {
@@ -570,21 +587,33 @@ export class SessionManager {
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
         signal: controller.signal,
+        loadSpeakers: (id) =>
+          readSessionSpeakersAtDir(sessionDir(this.deps.sessionsRoot, id)).catch(() => null),
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
+      // Continuing the call (or quitting) during the digest skips both Stage B
+      // refinement and the recap: the reopened call must not get the old
+      // part's refinement or recap.
+      if (controller.signal.aborted || this.quitting) return;
+      // Stage B refinement runs after the digest and before the recap, so the
+      // recap reads the refined labels. The digest stays registered as in
+      // flight through this await, so continuing the call aborts this same
+      // controller and skips the recap below.
+      await this.deps.diarizationRefinement?.refineBeforeRecap(sessionId).catch(() => {});
+      if (controller.signal.aborted || this.quitting) return;
     } finally {
+      // Released only here, after Stage B, right before the recap.
       this.inFlightDigests.delete(sessionId);
       this.digestControllers.delete(controller);
       if (this.digestControllersBySession.get(sessionId) === controller) {
         this.digestControllersBySession.delete(sessionId);
       }
     }
-    // The recap follows its digest on this runner (a sequential re-digest
-    // waits for it too). It only runs when its own mark says `pending`.
-    if (!this.quitting) {
-      await this.deps.callRecap?.runAfterDigest(sessionId);
-      this.deps.onSessionFinalized?.(sessionId);
-    }
+    if (controller.signal.aborted || this.quitting) return;
+    // The recap follows its digest and Stage B on this runner (a sequential
+    // re-digest waits for it too). It only runs when its own mark says `pending`.
+    await this.deps.callRecap?.runAfterDigest(sessionId);
+    this.deps.onSessionFinalized?.(sessionId);
   }
 
   /** Whether this call's digest is running now; the recap's resume scan leaves such a call to `runAfterDigest`. */

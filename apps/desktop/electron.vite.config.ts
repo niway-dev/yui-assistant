@@ -46,6 +46,7 @@ const ESM_ONLY_RUNTIME_DEPS = [
   "@tanstack/ai-anthropic",
   "better-auth",
   "@better-auth/electron",
+  "opus-decoder",
 ];
 const alias = {
   "@shared": resolve("src/shared"),

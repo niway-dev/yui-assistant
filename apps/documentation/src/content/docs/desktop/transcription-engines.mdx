@@ -23,6 +23,7 @@ it is summarised under [History](#history).
 | Language             | Never forced; the transducer decodes whatever it hears among 25       | `sherpa-transcription.ts`                                           |
 | Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter          | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
 | Speaker embeddings   | CAM++ (3D-Speaker) on demand, `onnxruntime-web` WASM in a Node worker | `src/main/diarization/embedding-worker.ts`, `live-diarizer.ts`      |
+| Offline diarization  | `sherpa-onnx-offline-speaker-diarization` (v1.13.8), per `.mka` track | `src/main/diarization/offline-diarizer.ts`, `refinement-runner.ts`  |
 
 Details that are easy to get wrong:
 
@@ -122,8 +123,34 @@ way. See
 [the pipeline](/desktop/transcription-pipeline/#stage-a-live-speaker-separation-adr-0096).
 
 **Not measured live.** No real call has validated the CAM++ thresholds on
-macOS; the values in `speaker-clusterer.ts` are initial calibration targets,
-and the offline Stage B Pyannote refinement is not built yet.
+macOS; the values in `speaker-clusterer.ts` are initial calibration targets.
+
+## Offline speaker diarization (Stage B, ADR-0096)
+
+Stage B uses a second binary from the same sherpa-onnx release,
+`sherpa-onnx-offline-speaker-diarization`, staged beside
+`sherpa-onnx-offline-websocket-server` in `engines/sherpa-onnx/bin/` (or
+`<userData>/runtimes/sherpa-onnx/v1.13.8/bin/` in development).
+`stage-engines.sh` copies it, verifies it is `arm64`, `chmod 755`s it and
+records its hash in the bundle manifest; `setup-local-sherpa.sh` checks both
+binaries in its extraction guard. `diarization:model-status` reports
+`binaryReady` for it.
+
+When a call has saved `.mka` audio and the pinned CAM++ plus Pyannote
+segmentation models are installed, `RefinementRunner` decodes each track to a
+temporary 16 kHz mono WAV (`mediabunny` + `opus-decoder`, no FFmpeg), runs
+`sherpa-onnx-offline-speaker-diarization` per track, aligns spans through
+`packages/overlay-core/src/diarization-align.ts`, and writes only `refined`
+and `refinement` into `speakers.json` (human labels, merges, overrides and
+`events.jsonl` stay untouched). It runs after the digest and before Call
+Recap; missing audio, models or binary skips immediately. See
+[the pipeline](/desktop/transcription-pipeline/#stage-b-offline-refinement-adr-0096)
+for flags, timeouts, orphan reaping and the `diarization:redetect` /
+`continueSession` cancellation flow.
+
+**Not verified live on macOS arm64.** The `.mka` decode, child process flags,
+thresholds (0.65 `me` / 0.55 `them`) and alignment have unit coverage only;
+no real call has run through Stage B.
 
 ## What is not settled
 

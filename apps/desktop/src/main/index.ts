@@ -11,6 +11,7 @@ import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest"
 import {
   app,
   dialog,
+  ipcMain,
   powerMonitor,
   safeStorage,
   screen,
@@ -111,6 +112,8 @@ import {
   diarizationModelsInstalled,
 } from "./diarization/diarization-download";
 import { existingNextVoiceIndex, LiveDiarizer } from "./diarization/live-diarizer";
+import { parseDiarizationRedetectRequest, RefinementRunner } from "./diarization/refinement-runner";
+import { cleanupOrphanedEngine, engineRecordPath } from "./transcription/engine-record";
 import { installLogging } from "./observability/install";
 import { log } from "./observability/log";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
@@ -515,6 +518,13 @@ async function bootstrap(): Promise<void> {
   // it, and the session manager reads a call's recorded audio from it to hold
   // the 8 h limit on continuing a call (ADR-0083).
   const callAudioStore = createCallAudioStore(sessionsRoot);
+  // A crash or quit can leave a Stage B diarization child behind (ADR-0096);
+  // reap it by its identity record before this launch can spawn another.
+  void cleanupOrphanedEngine(engineRecordPath(userData, "sherpa-diarization")).catch((error) => {
+    log("warn", "diarization.orphanCleanupFailed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  });
   // The structured call recap (ADR-0082): resolved like the digest (the
   // session's own recorded answers), run one at a time right after each
   // digest, and resumed below for calls left `pending`.
@@ -532,6 +542,15 @@ async function bootstrap(): Promise<void> {
     onFinished: (sessionId, outcome) =>
       broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
   });
+  // Stage B post-call speaker refinement (ADR-0096): awaited before each
+  // recap, cancelled when a call is continued, and triggered manually from
+  // Call Replay's "Re-detect speakers…".
+  const refinementRunner = new RefinementRunner({
+    sessionsRoot,
+    userData,
+    isEnabled: () => settings.get().speakerDiarizationEnabled,
+    onChanged: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.sessionSpeakersChanged, sessionId),
+  });
   const sessionManager = new SessionManager({
     sessionsRoot,
     profilesRoot,
@@ -540,6 +559,10 @@ async function bootstrap(): Promise<void> {
       markPendingAtClose: (sessionId) => callRecapRunner.markPendingAtClose(sessionId),
       runAfterDigest: (sessionId) => callRecapRunner.runAfterDigest(sessionId),
       cancel: (sessionId) => callRecapRunner.cancel(sessionId),
+    },
+    diarizationRefinement: {
+      refineBeforeRecap: (sessionId) => refinementRunner.refineBeforeRecap(sessionId),
+      cancel: (sessionId) => refinementRunner.cancel(sessionId),
     },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
     getOwnerDeviceId: () => localDeviceId,
@@ -702,6 +725,11 @@ async function bootstrap(): Promise<void> {
   // Per-call speaker state in each stored call's own `speakers.json` sidecar
   // (ADR-0096); the event log stays immutable.
   registerSessionSpeakersIpc({ sessionsRoot, broadcast: broadcastToAllWindows });
+  // Manual Stage B re-detection (`Re-detect speakers…`, ADR-0096). The runner
+  // validates the call id and speaker-count hint; the event log is untouched.
+  ipcMain.handle(IPC_CHANNELS.diarizationRedetect, async (_event, raw: unknown) => {
+    await refinementRunner.redetect(parseDiarizationRedetectRequest(raw));
+  });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.
@@ -1323,6 +1351,7 @@ async function bootstrap(): Promise<void> {
     autoClose.dispose();
     liveDiarizer.dispose();
     callRecapRunner.abortAll();
+    refinementRunner.abortAll();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),

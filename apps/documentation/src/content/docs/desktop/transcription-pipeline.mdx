@@ -249,13 +249,62 @@ belongs to that channel.
   any final is queued or running (`hasWaitingFinal()`).
 - **Not verified live.** The clustering thresholds are initial calibration
   values; no real call, microphone or screen share has been measured on macOS,
-  and Stage A cannot split two speakers inside one segment (ADR-0096). The
-  offline Stage B refinement is not built yet.
+  and Stage A cannot split two speakers inside one segment (ADR-0096).
+
+## Stage B offline refinement (ADR-0096)
+
+When a call part closes after saving its two-track Opus `.mka` audio
+(`manifest.json` under `sessions/<id>/audio/`), Stage B refines the whole call
+after the digest and **before Call Recap**:
+
+- **Gate first, no delay on a skip.** `RefinementRunner`
+  (`src/main/diarization/refinement-runner.ts`) writes
+  `refinement.status = "skipped"` and returns immediately — so Recap starts
+  at once — when `speakerDiarizationEnabled` is off, the pinned diarization
+  ONNX models are not installed, the offline binary is missing, no saved call
+  audio exists, or an audio file is missing.
+- **`.mka` to WAV, zero FFmpeg.** `mka-to-wav.ts` demuxes each audio track
+  through `mediabunny` (`CustomSource` over the file), decodes Opus with
+  `opus-decoder`, mixes to mono, resamples to 16 kHz (3:1 boxcar at 48 kHz,
+  passthrough at 16 kHz, linear interpolation otherwise) and writes a
+  temporary mono 16-bit WAV under `os.tmpdir()`. The temp directory is always
+  removed in `finally`; no FFmpeg binary or renderer window is involved.
+- **One supervised child per track.** `offline-diarizer.ts` spawns
+  `sherpa-onnx-offline-speaker-diarization` (sherpa-onnx `v1.13.8`) with
+  `DYLD_LIBRARY_PATH` pointing at the staged `lib/` directory. The verified
+  flags are `--segmentation.pyannote-model=…`, `--embedding.model=…`, and
+  either `--clustering.num-clusters=N` (when a speaker-count hint is chosen)
+  or `--clustering.cluster-threshold=0.65` for `me` / `0.55` for `them` (the
+  flag is `--clustering.cluster-threshold`, never `--clustering.threshold`).
+  Each track gets `min(120 s, max(30 s, round(hours × 45 s)))`; a timeout,
+  abort or quit sends `SIGTERM`, then `SIGKILL` after 3 s. The child writes an
+  orphan record (`runtimes/sherpa-diarization.json`, port `0`) removed on exit
+  and reaped at the next launch by `cleanupOrphanedEngine`.
+- **Alignment and immutable history.** `parseSherpaDiarizationOutput` and
+  `alignOfflineSpansToEvents` in `packages/overlay-core/src/diarization-align.ts`
+  map offline `speaker_N` spans to `VoiceId`s, matching live `voiceId`s by
+  overlap and allocating fresh channel-scoped numbers for unmatched clusters.
+  The runner writes only `refined` and `refinement` to
+  `sessions/<id>/speakers.json`; `labels`, `merges`, `overrides` and
+  `events.jsonl` are never modified. A timeout or failure writes
+  `refinement.status = "failed"` with `lastError` and resolves, so Recap still
+  runs with the live labels.
+- **Cancellation and manual re-detect.** `RefinementRunner` runs one job at a
+  time (single-flight per call). `SessionManager.continueSession` cancels an
+  in-flight or queued Stage B run beside the recap cancel, and app quit calls
+  `abortAll()`. `diarization:redetect` (`Re-detect speakers…` in Call Replay)
+  validates the session id and an optional integer `numSpeakersHint` in
+  `1..12`, then re-runs refinement with that hint. `speakers-changed` is
+  broadcast after each sidecar write.
+- **Not verified live on macOS arm64.** The real `.mka` decode, child
+  invocation, thresholds and timing have unit coverage only; no real call,
+  microphone or screen share has been run through Stage B yet.
 
 ## What this pipeline does not do yet
 
 - **No word-level speaker split inside a segment.** Stage A gives one voice per
-  VAD segment; two people interleaved in one segment still read as one voice.
+  VAD segment and Stage B assigns one voice per speech event by dominant
+  overlap; two people interleaved in one segment still read as one voice.
   Everyone on a channel is no longer collapsed into one speaker once Stage A
   has an embedding, but a missed budget (see above) leaves plain `Me` / `Them`.
 - **No confidence score shown as a number.** The per-token confidence gates a

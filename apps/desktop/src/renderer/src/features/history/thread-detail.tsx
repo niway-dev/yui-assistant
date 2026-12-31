@@ -116,20 +116,24 @@ export function ThreadDetail({
       recap: t("ask.recap"),
       part: (index: number, at: number) =>
         t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
+      numbered: (number: number) => t("speakers.numbered", { number }),
     };
     try {
       const calls = await Promise.all(
         thread.calls.map(async (call) => {
           const { label, profile } = callText(call);
-          const [summary, events] = await Promise.all([
+          const [summary, events, speakers] = await Promise.all([
             window.api.session.getDigest(call.sessionId),
             withTranscripts ? window.api.session.getEvents(call.sessionId) : Promise.resolve([]),
+            withTranscripts
+              ? window.api.sessionSpeakers.get(call.sessionId).catch(() => null)
+              : Promise.resolve(null),
           ]);
           return {
             startedAt: call.startedAt,
             heading: `${label} · ${profile}`,
             summary,
-            transcript: withTranscripts ? threadToText(events, locale, labels) : null,
+            transcript: withTranscripts ? threadToText(events, locale, labels, speakers) : null,
           };
         }),
       );
