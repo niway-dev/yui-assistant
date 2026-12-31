@@ -49,8 +49,11 @@ not release or deploy them.
   (`https://yui-api.<account>.workers.dev`), restore the `API_SERVICE` service binding in
   `apps/web/wrangler.jsonc` plus `api-fetch.ts`'s binding lookup, and redeploy web. `apps/api`,
   `packages/infra-db` and `packages/infra-auth` are still present for this. It relies on the
-  `yui-api` Worker already deployed: no workflow deploys it, so a changed API needs a manual
-  `bun run deploy` in `apps/api`.
+  `yui-api` Worker already deployed: no workflow deploys it.
+- **Rollback that needs a changed API:** restore `deploy-api.yml` and the `verify:api` script from
+  Git (last present in `b2ff9c02`) in a PR, then run that workflow by hand: it verifies the commit
+  and takes its values from the GitHub `production` environment. Do not run `bun run deploy` in
+  `apps/api` from a machine: it can replace the Worker's production values with a local `.env`.
 
 ## Decisions
 

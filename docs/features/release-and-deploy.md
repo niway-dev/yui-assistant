@@ -46,8 +46,9 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - **Four release units.** `release-please-config.json` gives `apps/desktop`, `apps/web`, `apps/cloud`
   and `apps/ops` separate components, release PRs, versions and tags (`<unit>-v*`), no
   `linked-versions`. `release-please.yml` calls `release-desktop.yml`, `deploy-web.yml`,
-  `release-cloud.yml` or `deploy-ops.yml` itself, because a tag from default `GITHUB_TOKEN` cannot
-  trigger another workflow. Web and ops deploy after cloud when they release together.
+  `release-cloud.yml` or `deploy-ops.yml` itself, so the order is explicit: web and ops deploy after
+  cloud when they release together. The action uses `RELEASE_PLEASE_TOKEN` from the `production`
+  environment.
 - **Shared-package releases.** Before release-please, `scripts/dependency-release.ts` asks Turbo
   which apps a push affects and which packages they bundle. For each affected app without its own
   releasable commit it makes one `github-actions[bot]` commit per package commit
@@ -88,12 +89,17 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   shared cadence or per-unit PRs cost more triage than they save.
 - **The legacy API Worker has no release unit.** _Why:_ Convex replaces it, and a rollback
   redeploys web against the `yui-api` Worker already deployed, so its release PRs were noise. _Rejected:_
-  keeping the unit until the soak ends. _Reopen when:_ a rollback needs a changed API.
+  keeping the unit until the soak ends. _Reopen when:_ a rollback needs a changed API;
+  then restore `deploy-api.yml` from Git (steps in `docs/features/cloud-backend.md`).
 - **Release-please runs in the same job as its deploy/release call; shared-package changes produce
-  bot commits for affected apps before it.** _Why:_ `GITHUB_TOKEN` tags do not trigger workflows and
+  bot commits for affected apps before it.** _Why:_ one run keeps the deploy order explicit and
   package-only changes otherwise miss app releases. _Rejected:_ push-tag triggers, hand-kept
   package-to-app maps, per-package releases. _Reopen when:_ release-please natively attributes
   dependency changes or bot commits on `main` are rejected.
+- **Release-please uses a maintainer's `RELEASE_PLEASE_TOKEN`, as Wachiman and Kaipu Record do.**
+  _Why:_ the niway-dev organization does not let `GITHUB_TOKEN` create pull requests, and one refusal
+  skips the deploy jobs. _Rejected:_ allowing it for the whole organization. _Reopen when:_ a GitHub
+  App can replace a personal token that expires.
 - **Local-first verification with cloud gates on pull requests and at the release boundary.**
   _Why:_ local hooks are free/fast and each shipped SHA gets a clean-environment gate; fork pull
   requests run no local hooks, so they get the gate and `verify` in CI. _Rejected:_ trusting
@@ -133,8 +139,10 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 ## Gotchas
 
-- Do not add `on: push: tags` expecting release-please tags to fire; the same `release-please.yml`
-  run calls the reusable workflows. Merging the release PR is what ships.
+- Do not add `on: push: tags`: `release-please.yml` already calls the release workflows, and tags
+  made with `RELEASE_PLEASE_TOKEN` would deploy twice. Merging the release PR is what ships.
+- If the release-please job fails after creating a tag, its deploy is skipped and a re-run does not
+  recover it. Run that unit's release workflow by hand with the tag as the ref.
 - Calling `bun lint`, `bun fmt` or `bun check` needs `--no-script`: without it, a `package.json`
   script of the same name runs instead. On Bun older than 1.5 `bun lint` always runs the script, so
   root scripts and lefthook run `scripts/require-bun.ts` first.
