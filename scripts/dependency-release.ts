@@ -30,9 +30,18 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-/** The release units: workspace name equals the directory under `apps/`. */
-export const APPS = ["web", "api", "desktop", "ops"] as const;
+/** The release units: directory names under `apps/`. */
+export const APPS = ["web", "cloud", "desktop", "api", "ops"] as const;
 export type App = (typeof APPS)[number];
+
+/** The Turbo workspace package name of each app, from `apps/<app>/package.json`. */
+export const WORKSPACE_NAMES: Record<App, string> = {
+  web: "web",
+  cloud: "@invisible-assistant/cloud",
+  desktop: "desktop",
+  api: "api",
+  ops: "ops",
+};
 
 export const MARKER_FILE = ".dependency-release";
 export const MARKER_HEADER =
@@ -119,7 +128,7 @@ export function affectedApps(dryRun: {
     ...(dryRun.packages ?? []),
     ...(dryRun.tasks ?? []).map((t) => t.package ?? ""),
   ]);
-  return APPS.filter((app) => names.has(app));
+  return APPS.filter((app) => names.has(WORKSPACE_NAMES[app]));
 }
 
 /** Parses turbo's `--dry=json` output; on failure the error carries the start of the output. */
@@ -316,7 +325,10 @@ function main(): void {
     APPS.map((app) => [
       app,
       affected.includes(app)
-        ? dirsForPackages(turboDry(root, version, `${app}^...`).packages ?? [], nameToDir)
+        ? dirsForPackages(
+            turboDry(root, version, `${WORKSPACE_NAMES[app]}^...`).packages ?? [],
+            nameToDir,
+          )
         : [],
     ]),
   ) as Record<App, string[]>;

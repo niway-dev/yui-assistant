@@ -1,17 +1,20 @@
 name: release-please
 
-# Four release units (ADR 0057 and ADR 0077; ops is documented in docs/features/ops-panel.md),
+# Five release units (ADR 0057 and ADR 0077; ops is documented in docs/features/ops-panel.md),
 # each with its own release PR, version and tag:
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,
 #   notarises and uploads to R2.
-# - `api` (apps/api): tag `api-v<version>`; deploy-api.yml deploys the API Worker.
+# - `cloud` (apps/cloud): tag `cloud-v<version>`; release-cloud.yml deploys the Convex
+#   backend that serves Better Auth and `/api/v1/*`.
+# - `api` (apps/api): tag `api-v<version>`; deploy-api.yml deploys the legacy API
+#   Worker, kept as the rollback target until after the Convex soak.
 # - `web` (apps/web): tag `web-v<version>`; deploy-web.yml deploys the web Worker on
-#   askyui.app. The web Worker binds to `yui-api`, so a web release that needs a new
-#   API endpoint is merged after the api release that adds it has deployed.
+#   askyui.app. The web Worker proxies to Convex, so a web release that needs a new
+#   backend endpoint is merged after the cloud release that adds it has deployed.
 # - `ops` (apps/ops): tag `ops-v<version>`; deploy-ops.yml deploys the operator Worker
-#   `yui-ops` on ops.askyui.app. When `deploy-cloud` exists (Step 04), `deploy-ops`
-#   must wait on it like `deploy-web` waits on `deploy-api`.
+#   `yui-ops` on ops.askyui.app. When ops and cloud release in the same run, the ops
+#   deploy waits for the cloud one.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
 # workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
@@ -57,6 +60,7 @@ on:
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
+      - "apps/cloud/**"
       - "apps/api/**"
       - "apps/ops/**"
       - "packages/**"
@@ -89,6 +93,8 @@ jobs:
       deps_outcome: ${{ steps.deps.outcome }}
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
+      cloud_created: ${{ steps.release.outputs['apps/cloud--release_created'] }}
+      cloud_tag: ${{ steps.release.outputs['apps/cloud--tag_name'] }}
       api_created: ${{ steps.release.outputs['apps/api--release_created'] }}
       api_tag: ${{ steps.release.outputs['apps/api--tag_name'] }}
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
@@ -167,6 +173,16 @@ jobs:
     permissions:
       contents: write
 
+  deploy-cloud:
+    needs: [release-please]
+    if: ${{ needs.release-please.outputs.cloud_created == 'true' }}
+    uses: ./.github/workflows/release-cloud.yml
+    with:
+      tag: ${{ needs.release-please.outputs.cloud_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+
   deploy-api:
     needs: [release-please]
     if: ${{ needs.release-please.outputs.api_created == 'true' }}
@@ -177,12 +193,12 @@ jobs:
     permissions:
       contents: read
 
-  # When both units release in the same run, the web deploy waits for the API one,
-  # because the web Worker binds to yui-api. `always()` keeps a web-only release from
-  # being skipped just because deploy-api was.
+  # When both units release in the same run, the web deploy waits for the cloud one,
+  # because the web Worker proxies /api/* to Convex. `always()` keeps a web-only release
+  # from being skipped just because deploy-cloud was.
   deploy-web:
-    needs: [release-please, deploy-api]
-    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    needs: [release-please, deploy-cloud]
+    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
@@ -190,12 +206,11 @@ jobs:
     permissions:
       contents: read
 
-  # Hook point for Step 04: when `deploy-cloud` is added, change this to
-  # `needs: [release-please, deploy-cloud]` with the same `always() && ... != 'failure' &&
-  # ... != 'cancelled'` condition `deploy-web` uses.
+  # The ops Worker calls Convex over HTTPS, so it waits for the cloud deploy the same way
+  # `deploy-web` does.
   deploy-ops:
-    needs: [release-please]
-    if: ${{ needs.release-please.outputs.ops_created == 'true' }}
+    needs: [release-please, deploy-cloud]
+    if: ${{ always() && needs.release-please.outputs.ops_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
     uses: ./.github/workflows/deploy-ops.yml
     with:
       tag: ${{ needs.release-please.outputs.ops_tag }}

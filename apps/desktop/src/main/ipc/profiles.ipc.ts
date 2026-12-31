@@ -55,10 +55,12 @@ import {
 export interface ProfilesIpcDeps {
   profilesRoot: string;
   isSessionActive: () => boolean;
+  /** Called after a profile is deleted, so sync can keep a seed deletion tombstone. */
+  onProfileDeleted?: (slug: string) => void;
 }
 
 export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
-  const { profilesRoot, isSessionActive } = deps;
+  const { profilesRoot, isSessionActive, onProfileDeleted } = deps;
 
   ipcMain.handle(IPC_CHANNELS.profilesList, async (): Promise<ProfileSummaryDto[]> => {
     const summaries = await listProfiles(profilesRoot);
@@ -270,6 +272,7 @@ export function registerProfilesIpc(deps: ProfilesIpcDeps): void {
 
       try {
         await pureDeleteProfile(profilesRoot, slug, { confirmed: true });
+        onProfileDeleted?.(slug);
         return { ok: true, value: undefined };
       } catch (error) {
         return { ok: false, error: { kind: "not-found", message: errorMessage(error) } };

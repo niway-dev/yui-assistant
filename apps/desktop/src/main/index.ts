@@ -1,7 +1,11 @@
 import electronUpdater from "electron-updater";
+import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import { join } from "node:path";
-import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
+import {
+  bootstrapDefaultProfiles,
+  DEFAULT_PROFILE_SEEDS,
+} from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import {
@@ -86,6 +90,10 @@ import { CallRecapRunner } from "./call-recap/call-recap-runner";
 import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
 import { registerScriptsIpc } from "./ipc/scripts.ipc";
+import { registerSyncIpc } from "./ipc/sync.ipc";
+import { createScriptsSyncAdapter } from "./sync/scripts-sync-adapter";
+import { SyncEngine } from "./sync/sync-engine";
+import { SyncStateStore } from "./sync/sync-state-store";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -328,7 +336,18 @@ async function bootstrap(): Promise<void> {
   // here — both default profiles are tiny and only ever written once, so
   // there is no reason for the window to appear before they exist.
   const profilesRoot = join(userData, "profiles");
-  await bootstrapDefaultProfiles(profilesRoot);
+  const scriptsRoot = join(userData, "scripts");
+  const meetingsRoot = join(userData, "meetings");
+  const syncStateStore = new SyncStateStore(join(userData, "sync-state.json"));
+  // Stable per-Mac id, even while Cloud Sync is off: stamped on every session
+  // so another Mac never resumes its pending digest or recap.
+  const localDeviceId = syncStateStore.ensureDeviceId(() => randomUUID());
+  let syncEngine: SyncEngine | null = null;
+  // Deleted default seeds stay deleted: sync tombstones recorded earlier are
+  // passed to bootstrap so a removed `interview` or `meeting` never returns.
+  await bootstrapDefaultProfiles(profilesRoot, {
+    excludedSlugs: syncStateStore.read().deletedSeedSlugs,
+  });
 
   // Spec 2026-09-11 §8: profiles still carrying the old seed verbatim get the
   // new one; edited profiles are never touched. Comparison-based, so it needs
@@ -501,6 +520,7 @@ async function bootstrap(): Promise<void> {
       resolveProviderWithAnswers,
     }),
     isDigestRunning: (sessionId) => sessionManager.isDigestInFlight(sessionId),
+    getLocalDeviceId: () => localDeviceId,
     onStarted: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.callRecapStarted, sessionId),
     onFinished: (sessionId, outcome) =>
       broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
@@ -515,6 +535,10 @@ async function bootstrap(): Promise<void> {
       cancel: (sessionId) => callRecapRunner.cancel(sessionId),
     },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
+    getOwnerDeviceId: () => localDeviceId,
+    onSessionFinalized: () => {
+      void syncEngine?.syncNow();
+    },
     getCallAudioMs: async (sessionId) =>
       callAudioMs(await callAudioStore.readManifest(sessionId).catch(() => null)),
     onDigestStarted: (sessionId) => {
@@ -554,6 +578,11 @@ async function bootstrap(): Promise<void> {
   registerProfilesIpc({
     profilesRoot,
     isSessionActive: () => sessionManager.isSessionActive(),
+    onProfileDeleted: (slug) => {
+      if (DEFAULT_PROFILE_SEEDS.some((seed) => seed.slug === slug)) {
+        syncStateStore.recordDeletedSeedSlug(slug);
+      }
+    },
   });
 
   // The Yui account (ADR-0051, ADR-0059): sign-in in the browser through Better
@@ -600,7 +629,36 @@ async function bootstrap(): Promise<void> {
   registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner, freeSessions });
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
-  void account.refresh();
+
+  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first sync for profiles,
+  // scripts, meetings and finalized sessions (Slice 2). Binary media stays local.
+  const engine = new SyncEngine({
+    profilesRoot,
+    scriptsRoot,
+    sessionsRoot,
+    meetingsRoot,
+    conflictsRoot: join(userData, "sync-conflicts"),
+    stateStore: syncStateStore,
+    transport: {
+      binding: () => account.syncBinding(),
+      post: (path, body) => account.syncPost(path, body),
+      uploadBlob: (docId, bytes, profileSlug) => account.syncUploadBlob(docId, bytes, profileSlug),
+      downloadBlob: (storageId) => account.syncDownloadBlob(storageId),
+    },
+    scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
+    getActiveProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? null,
+    onScriptsChanged: () => broadcastToAllWindows(IPC_CHANNELS.scriptsChanged, undefined),
+    onSessionsChanged: () => broadcastToAllWindows(IPC_CHANNELS.sessionHistoryChanged, undefined),
+    onMeetingsChanged: () => broadcastToAllWindows(IPC_CHANNELS.meetingsChanged, undefined),
+  });
+  syncEngine = engine;
+  account.onChange(() => {
+    void engine.handleAccountChange();
+  });
+  registerSyncIpc({ service: engine, broadcast: broadcastToAllWindows });
+  void account.refresh().finally(() => {
+    void engine.handleAccountChange();
+  });
 
   // Auto-update (ADR-0061): inert unless packaged; never installs during a session.
   const updates = createAutoUpdater({
@@ -618,7 +676,7 @@ async function bootstrap(): Promise<void> {
   // Threads (meetings) and the History actions on stored calls: assign to a
   // thread, delete. Lives under <userData>/meetings next to sessions/.
   registerMeetingsIpc({
-    meetingsRoot: join(userData, "meetings"),
+    meetingsRoot,
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
   });
@@ -626,7 +684,7 @@ async function bootstrap(): Promise<void> {
   // App-wide scripts (ADR-0090): Markdown the person reads during a session,
   // never sent to the model. A sibling of profiles/, owned by no profile.
   registerScriptsIpc({
-    scriptsRoot: join(userData, "scripts"),
+    scriptsRoot,
     broadcast: broadcastToAllWindows,
   });
 

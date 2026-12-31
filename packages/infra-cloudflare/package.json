@@ -11,10 +11,12 @@
   "scripts": {
     "build": "bun build --library --outdir dist",
     "check-types": "bun check --no-script",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test": "bun test --parallel"
   },
   "devDependencies": {
     "@invisible-assistant/config": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

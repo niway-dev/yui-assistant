@@ -4,6 +4,7 @@ import type { AnswerVendor, PermissionStatus } from "@shared/types";
 import {
   AudioLines,
   CircleUser,
+  Cloud,
   Command,
   HardDrive,
   Mic,
@@ -17,6 +18,7 @@ import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import { useSettings } from "@renderer/app/settings-store";
 import { AnswersSection, type AnswersFocus, type KeyedProvider } from "./answers-section";
 import { AudioSection } from "./audio-section";
+import { CloudSyncSettings } from "./cloud-sync-settings";
 import { DataSection } from "./data-section";
 import { GeneralSection } from "./general-section";
 import { NoticesSection } from "./notices-section";
@@ -38,6 +40,7 @@ const SETTINGS_SECTIONS = [
   "transcript",
   "shortcuts",
   "data",
+  "cloudSync",
   "licenses",
 ] as const;
 type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];
@@ -80,6 +83,11 @@ const SECTION_META: Record<SettingsSectionId, SectionMeta> = {
     label: "settings.sectionData",
     subtitle: "settings.sectionDataSubtitle",
     icon: HardDrive,
+  },
+  cloudSync: {
+    label: "settings.sectionCloudSync",
+    subtitle: "settings.sectionCloudSyncSubtitle",
+    icon: Cloud,
   },
   licenses: {
     label: "settings.sectionLicenses",
@@ -213,6 +221,7 @@ export function SettingsPage({ onReplayOnboarding, focusSection = null }: Settin
           {section === "transcript" && <TranscriptionSection />}
           {section === "shortcuts" && <ShortcutsSection />}
           {section === "data" && <DataSection />}
+          {section === "cloudSync" && <CloudSyncSettings />}
           {section === "licenses" && <NoticesSection />}
         </div>
       </div>

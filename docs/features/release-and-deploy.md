@@ -94,8 +94,9 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   outside pull requests stop being accepted, or `verify` becomes too slow.
 - **Bun's built-in tools run the checks; Vite and Vitest stay only where Bun cannot replace them.**
   _Why:_ `verify` took about six minutes of a pull request run, mostly Vitest and `tsc` start-up on
-  a two-core runner. _Kept:_ the ops suite (Vitest inside the Workers runtime), the API integration
-  suite (aliases `cloudflare:workers`), and the Vite builds of web, ops, web-ui and desktop; the
+  a two-core runner. _Kept:_ the ops suite (Vitest inside the Workers runtime), the cloud suite (loads
+  Convex modules with Vite's `import.meta.glob`), the API integration suite (aliases
+  `cloudflare:workers`), and the Vite builds of web, ops, web-ui and desktop; the
   `vitest` package also types the test files. _Trade-off:_ desktop main-process unit tests run on
   Bun, not Node, so Electron's own runtime is covered only by the E2E specs. _Rejected:_ sharding
   the old suite across jobs, or skipping suites on pull requests. _Reopen when:_ a bug reaches the

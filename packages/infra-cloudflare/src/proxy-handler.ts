@@ -1,7 +1,13 @@
+export const PROXY_SECRET_HEADER = "x-yui-proxy-secret";
+export const CLIENT_IP_HEADER = "x-yui-client-ip";
+export const CF_CONNECTING_IP_HEADER = "cf-connecting-ip";
+
 export interface ProxyOptions {
   backendUrl: string;
   fetchFn: (request: Request) => Promise<Response>;
   forwardedHeaders?: boolean;
+  /** Shared secret sent to the Convex backend as `X-Yui-Proxy-Secret`. */
+  proxySecret?: string;
   logPrefix?: string;
 }
 
@@ -10,10 +16,18 @@ export interface ProxyOptions {
  *
  * This ensures the browser always talks to the web Worker domain,
  * so auth cookies (set on this domain) are included automatically.
- * The Service Binding routes requests directly to the API Worker.
+ * The backend may be a Service Binding or the Convex HTTP site; when it is
+ * Convex, the Worker also authenticates itself with the shared proxy secret
+ * and forwards the trusted client IP.
  */
 export function createProxyHandler(options: ProxyOptions): (request: Request) => Promise<Response> {
-  const { backendUrl, fetchFn, forwardedHeaders = false, logPrefix = "proxy" } = options;
+  const {
+    backendUrl,
+    fetchFn,
+    forwardedHeaders = false,
+    proxySecret,
+    logPrefix = "proxy",
+  } = options;
 
   return async (request: Request): Promise<Response> => {
     try {
@@ -25,6 +39,13 @@ export function createProxyHandler(options: ProxyOptions): (request: Request) =>
         proxiedRequest.headers.set("x-forwarded-host", url.host);
         proxiedRequest.headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
       }
+
+      // Only this Worker may set the trusted proxy headers: drop anything the caller sent.
+      proxiedRequest.headers.delete(CLIENT_IP_HEADER);
+      proxiedRequest.headers.delete(PROXY_SECRET_HEADER);
+      const clientIp = request.headers.get(CF_CONNECTING_IP_HEADER);
+      if (clientIp) proxiedRequest.headers.set(CLIENT_IP_HEADER, clientIp);
+      if (proxySecret) proxiedRequest.headers.set(PROXY_SECRET_HEADER, proxySecret);
 
       const response = await fetchFn(proxiedRequest);
       const responseHeaders = new Headers(response.headers);

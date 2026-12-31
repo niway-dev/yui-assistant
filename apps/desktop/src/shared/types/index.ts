@@ -59,6 +59,7 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
+export type { SyncConflictChoice, SyncConflictDto, SyncStatusDto } from "./sync";
 export {
   CALL_AUDIO_BITRATES,
   CALL_AUDIO_CODEC,

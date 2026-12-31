@@ -7,6 +7,7 @@ const proxyToBackend = createProxyHandler({
   backendUrl: env.VITE_SERVER_URL,
   fetchFn: apiFetch,
   forwardedHeaders: true,
+  proxySecret: env.PROXY_SECRET,
   logPrefix: "auth-proxy",
 });
 

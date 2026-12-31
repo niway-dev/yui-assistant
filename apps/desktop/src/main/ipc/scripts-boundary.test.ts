@@ -21,7 +21,12 @@ describe("scripts never reach the model (ADR-0090)", () => {
         importers.push(relative(DESKTOP_SRC, join(DESKTOP_SRC, name)));
       }
     }
-    expect(importers).toEqual([join("main", "ipc", "scripts.ipc.ts")]);
+    expect(importers.sort()).toEqual(
+      [
+        join("main", "ipc", "scripts.ipc.ts"),
+        join("main", "sync", "scripts-sync-adapter.ts"),
+      ].sort(),
+    );
   });
 
   it("the main process reaches scripts only by registering the handler", async () => {

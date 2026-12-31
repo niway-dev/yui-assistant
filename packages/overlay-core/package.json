@@ -44,6 +44,7 @@
     "./session-store": "./src/session-store.ts",
     "./session-kind": "./src/session-kind.ts",
     "./scripts": "./src/scripts.ts",
+    "./sync-protocol": "./src/sync-protocol.ts",
     "./meetings": "./src/meetings.ts",
     "./transcript-md": "./src/transcript-md.ts",
     "./digest": "./src/digest.ts",
@@ -55,7 +56,9 @@
     "./wer": "./src/wer.ts",
     "./package.json": "./package.json",
     "./transcription-health": "./src/transcription-health.ts",
-    "./free-sessions": "./src/free-sessions.ts"
+    "./free-sessions": "./src/free-sessions.ts",
+    "./history-rebuild": "./src/history-rebuild.ts",
+    "./session-sync": "./src/session-sync.ts"
   },
   "scripts": {
     "build": "bun build --library --outdir dist",
