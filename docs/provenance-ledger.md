@@ -3,7 +3,7 @@
 Opened Phase 0 (2026-09-03), per `docs/execution-plan.md` §9 and
 `docs/adr/0002-clean-room-policy.md` rule 6. One row per initial package and per
 third-party dependency of consequence to the desktop overlay product. Completed
-before the first external binary release — see the attestation at the bottom.
+before the first external binary release — see the [attestation](#attestation).
 
 | Package / component                                                          | Source                                                                                                                                                      | Licence                                                          | Independently implemented or copied under licence                                                                                                                                                                                                                           | Reviewer | Date               |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------ |
@@ -136,13 +136,20 @@ relicensing; versions already published under PolyForm Noncommercial keep that l
 
 ## Attestation
 
-**Not yet recorded.** Required before the first external binary release
-(Phase 10): a statement that no code from `cheating-daddy-cris` or
-`sohzm/cheating-daddy` is included in this application, reviewed against
-`docs/adr/0002-clean-room-policy.md`.
+**Attested by:** Cristian Sotomayor, copyright holder. **Date:** 2026-12-31.
+**Scope:** the whole application. The policy it answers to is the
+[clean-room decision](architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
-<!-- TODO(owner): sign here after your own review. This attestation is not made on your behalf.
-Attested by: ____________________  Date: __________  Scope: ____________________ -->
+Yui was written from scratch. The owner first forked `sohzm/cheating-daddy` and worked on that fork
+(`cheating-daddy-cris`), found it old and hard to maintain, and started a new application instead.
+No code from either repository is included in this one. The only thing the new application needed
+from that experience was how to keep a window out of screen capture, which came from
+documentation.
+
+Supporting check, not part of the statement: on 2026-12-31 an automated comparison of 1,321 files of
+this repository with 995 file versions from the history of both repositories found 7 files sharing
+one four-line block and 4 files sharing a long line. The matches inspected were generic CSS,
+standard API calls, a clock formatter and this project's own provenance text.
 
 - **Qwen3.5 Instruct Q4_K_M tiers (2B, 4B, 9B):** Alibaba Qwen models, Apache-2.0,
   Bartowski quantizations. Each file was downloaded by `setup:local` and matched
