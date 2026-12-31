@@ -15,14 +15,17 @@ name: release-please
 #   deploy waits for the cloud one.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
-# workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
-# another workflow (GitHub's rule against recursive runs). An `on: push: tags` trigger
-# would therefore never fire for release-please's tags.
+# workflow itself, so the order between units is explicit. Do not also add an
+# `on: push: tags` trigger: these tags are created with a personal token, so it would fire
+# and deploy the same release twice.
 #
-# Requires the repository setting Settings -> Actions -> General -> Workflow
-# permissions -> "Allow GitHub Actions to create and approve pull requests". Without
-# it the job computes the release and is refused on `POST /pulls`; that is why this
-# workflow was paused from 2026-09-19 to 2026-10-19.
+# release-please runs with RELEASE_PLEASE_TOKEN, stored in the GitHub Environment `production`
+# as in Wachiman and Kaipu Record. It must be a maintainer's fine-grained personal access token
+# with access to this repository, Contents and Pull requests: read and write. The organization does
+# not let GITHUB_TOKEN create pull requests: with it, one refused `POST /pulls` fails this job and
+# skips every deploy job that needs it, which left cloud 1.0.0 released but not deployed
+# (2026-12-31). If the token expires, the job fails before it creates a tag: renew it and re-run.
+# If the job ever fails after creating a tag, run that unit's release workflow by hand on the tag.
 #
 # Cost: one short Linux job per matching push to main. The `paths:` filter skips pushes
 # that cannot produce a release. Skipping is safe: release-please reads the whole
@@ -86,6 +89,7 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    environment: production # RELEASE_PLEASE_TOKEN lives here; do not add required reviewers
     outputs:
       deps_outcome: ${{ steps.deps.outcome }}
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
@@ -118,6 +122,7 @@ jobs:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
         with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
