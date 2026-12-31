@@ -43,6 +43,18 @@ export interface LiveDiarizerPort {
   ): Promise<Float32Array | null>;
   assign(channel: Speaker, embedding: Float32Array, durationMs: number): VoiceId | undefined;
   hasWaitingFinal(): boolean;
+  /**
+   * Read-only speaker attribution for a live caption (ADR-0096). Returns null
+   * when disabled, too short, a final is waiting, the worker is busy, or the
+   * channel has no cluster yet; never spawns or mutates clusters.
+   */
+  previewVoiceId(
+    channel: "mic" | "system",
+    pcm16: Uint8Array,
+    sampleRate: number,
+    durationMs: number,
+    signal?: AbortSignal,
+  ): Promise<VoiceId | null>;
 }
 
 export interface LiveDiarizerOptions {
@@ -63,6 +75,10 @@ export interface ManagedEmbeddingPort extends SpeakerEmbeddingPort {
 }
 
 const DEFAULT_MAX_FINAL_AUDIO_BYTES = 128_000;
+/** Live-caption previews crop to the last 3 s at 16 kHz PCM16LE (~30-50 ms WASM). */
+const PREVIEW_CROP_AUDIO_BYTES = 96_000;
+/** Shortest caption `previewAssign` may attribute (matches the clusterer config). */
+const PREVIEW_MIN_DURATION_MS = 1_200;
 const DEFAULT_FINAL_WAIT_BUDGET_MS = 250;
 const DEFAULT_WORKER_REQUEST_TIMEOUT_MS = 5_000;
 const SAMPLE_RATE = 16_000;
@@ -314,11 +330,45 @@ export class LiveDiarizer implements LiveDiarizerPort {
     sampleRate: number,
     durationMs: number,
     signal?: AbortSignal,
+    maxAudioBytes = this.maxFinalAudioBytes,
   ): Promise<Float32Array | null> {
     if (this.pendingFinals > 0 || this.inFlight !== null || !this.canExtract() || signal?.aborted) {
       return Promise.resolve(null);
     }
-    return this.startJob("preview", pcm16, sampleRate, durationMs, signal);
+    return this.startJob("preview", pcm16, sampleRate, durationMs, signal, maxAudioBytes);
+  }
+
+  /**
+   * Read-only live-caption speaker attribution (ADR-0096). Refuses immediately
+   * while a final owns the worker or the channel has no cluster yet, crops the
+   * audio to the last 3 s, and never mutates the clusterer.
+   */
+  previewVoiceId(
+    channel: "mic" | "system",
+    pcm16: Uint8Array,
+    sampleRate: number,
+    durationMs: number,
+    signal?: AbortSignal,
+  ): Promise<VoiceId | null> {
+    if (!this.canExtract() || signal?.aborted) return Promise.resolve(null);
+    if (!Number.isFinite(durationMs) || durationMs < PREVIEW_MIN_DURATION_MS) {
+      return Promise.resolve(null);
+    }
+    if (this.hasWaitingFinal() || this.inFlight !== null) return Promise.resolve(null);
+    const speaker: Speaker = channel === "mic" ? "me" : "them";
+    if (this.clusterers[speaker].clusterCount() === 0) return Promise.resolve(null);
+    if (sampleRate !== SAMPLE_RATE) return Promise.resolve(null);
+    const sessionAtStart = this.sessionId;
+    return this.extractForPreview(
+      pcm16,
+      sampleRate,
+      durationMs,
+      signal,
+      PREVIEW_CROP_AUDIO_BYTES,
+    ).then((embedding) => {
+      if (!embedding || this.sessionId !== sessionAtStart) return null;
+      return this.previewAssign(speaker, embedding, durationMs);
+    });
   }
 
   dispose(): void {
@@ -426,12 +476,13 @@ export class LiveDiarizer implements LiveDiarizerPort {
     sampleRate: number,
     durationMs: number,
     signal?: AbortSignal,
+    maxAudioBytes = this.maxFinalAudioBytes,
   ): Promise<Float32Array | null> {
     if (!this.canExtract() || signal?.aborted) return Promise.resolve(null);
     if (sampleRate !== SAMPLE_RATE || !Number.isFinite(durationMs) || durationMs <= 0) {
       return Promise.resolve(null);
     }
-    const bytes = this.cropAudio(pcm16);
+    const bytes = this.cropAudio(pcm16, maxAudioBytes);
     if (bytes.byteLength < 2) return Promise.resolve(null);
     const job: InFlightJob = { priority };
     this.inFlight = job;
@@ -468,11 +519,11 @@ export class LiveDiarizer implements LiveDiarizerPort {
    * bytes never alias `pcm16`'s buffer, so Parakeet's WAV encoding can still
    * read the original segment while the worker holds the crop.
    */
-  private cropAudio(pcm16: Uint8Array): Uint8Array {
+  private cropAudio(pcm16: Uint8Array, maxBytes = this.maxFinalAudioBytes): Uint8Array {
     // Drop a trailing odd byte first so every slice boundary stays 16-bit aligned.
     const evenLength = pcm16.byteLength & ~1;
-    const maxBytes = this.maxFinalAudioBytes & ~1;
-    const start = Math.max(0, evenLength - maxBytes);
+    const limit = maxBytes & ~1;
+    const start = Math.max(0, evenLength - limit);
     const copy = new Uint8Array(evenLength - start);
     copy.set(pcm16.subarray(start, evenLength));
     return copy;

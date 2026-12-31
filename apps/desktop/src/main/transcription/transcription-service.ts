@@ -301,6 +301,23 @@ export class TranscriptionService {
         this.speakingChannels.includes(channel) || (this.run?.outstanding[channel].size ?? 0) > 0,
       broadcast: (update) => deps.onCaption?.(update),
       now: () => this.now(),
+      ...(deps.liveDiarizer
+        ? {
+            previewVoice: (
+              channel: CaptureChannel,
+              pcm16: Uint8Array,
+              durationMs: number,
+              signal: AbortSignal,
+            ) =>
+              deps.liveDiarizer!.previewVoiceId(
+                channel,
+                pcm16,
+                SEGMENT_SAMPLE_RATE,
+                durationMs,
+                signal,
+              ),
+          }
+        : {}),
     });
   }
 
