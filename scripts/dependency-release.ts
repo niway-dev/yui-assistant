@@ -8,8 +8,8 @@
  * `base` input of a manual dispatch), GITHUB_ACTOR.
  *
  * Why: release-please assigns a commit to an app only by the directory it touches
- * (ADR 0077). A push that changes only `packages/infra-db` therefore never reaches the API
- * release, and the live Worker keeps running old code. Turbo knows the dependency graph, so
+ * (ADR 0077). A push that changes only `packages/domain` therefore never reaches the cloud
+ * release, and the live backend keeps running old code. Turbo knows the dependency graph, so
  * it decides which apps a push affects and which packages each app bundles.
  *
  * For every app that a push affects but that has no releasable commit of its own in the

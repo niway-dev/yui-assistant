@@ -65,7 +65,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    an empty optional one is skipped, so it never erases a value on the Worker or Convex deployment.
    `PROXY_SECRET` is required on both ends, and `CONVEX_DEPLOY_KEY` must start with `prod:`.
 5. **Schemas.** `deploy-ops.yml` applies the ops D1 migrations. The legacy API's Postgres is outside
-   CI: before a manual `apps/api` deploy that changes it, run
+   CI: before any `apps/api` deploy that changes it, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
    The free-sessions claims table (`yui_trial_session`) must exist before that deploy, or `GET /account` fails.
 
