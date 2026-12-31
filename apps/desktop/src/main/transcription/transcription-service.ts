@@ -31,6 +31,7 @@ import { LOCAL_TRANSCRIPTION_MODES, transcriptionEngineFor } from "./engines";
 import { type RuntimeResolution } from "./runtime-locator";
 import { type EngineProcessHandle } from "./engine-process";
 import { LiveCaptions, type PreviewEngine } from "./live-captions";
+import type { LiveDiarizerPort, VoiceNextIndex } from "../diarization/live-diarizer";
 
 export interface TranscriptionServiceDeps {
   userData: string;
@@ -109,6 +110,16 @@ export interface TranscriptionServiceDeps {
    * back, not a dropped segment. Default 500 ms; `0` does not wait.
    */
   exitGraceMs?: number;
+  /**
+   * Stage A live speaker clustering (ADR-0096). Absent means speech events
+   * carry no `voiceId` and final latency is untouched.
+   */
+  liveDiarizer?: LiveDiarizerPort;
+  /**
+   * Highest already-used voice numbers plus one for a stored session, so a
+   * continued call never reuses a saved `VoiceId`.
+   */
+  existingVoiceIndex?: (sessionId: string) => VoiceNextIndex | undefined;
 }
 
 /**
@@ -120,6 +131,18 @@ export const STOP_DRAIN_MS = 3_000;
 
 /** Two gaps on a channel this close in audio time are one hole (ADR-0037). */
 const GAP_ADJACENCY_MS = 2_000;
+
+/**
+ * Stage A embedding wait after Parakeet returns (ADR-0096). Bounded so a
+ * slow WASM pass never pushes a final past the latency budget: when it
+ * elapses the event is appended without a `voiceId`.
+ */
+export const DIARIZATION_POST_PARAKEET_CAP_MS = 150;
+/**
+ * Total soft budget from the start of a pump, matching the ADR-0094 250 ms p95
+ * ceiling: a slow Parakeet decode can shrink the post-Parakeet wait to zero.
+ */
+export const DIARIZATION_TOTAL_SOFT_CAP_MS = 250;
 
 /**
  * The per-decode deadline (ADR-0036): 4 s plus half the audio's length,
@@ -483,6 +506,14 @@ export class TranscriptionService {
       consecutiveTimeouts: 0,
     };
     this.run = run;
+    const liveDiarizer = this.deps.liveDiarizer;
+    if (liveDiarizer) {
+      const switchingSession = liveDiarizer.currentSessionId() !== sessionId;
+      liveDiarizer.onSessionStarted(
+        sessionId,
+        switchingSession ? this.deps.existingVoiceIndex?.(sessionId) : undefined,
+      );
+    }
     this.droppedCount = 0;
     this.detail = null;
     this.speakingChannels = [];
@@ -1106,10 +1137,20 @@ export class TranscriptionService {
       this.decodeDeadline(segment.closedAt - segment.startedAt),
     );
     const decodeStartedAt = this.now();
+    const durationMs = Math.max(0, segment.closedAt - segment.startedAt);
     const queueWaitMs = Math.max(
       0,
       decodeStartedAt - (this.receivedAt.get(segment) ?? decodeStartedAt),
     );
+    const liveDiarizer = this.deps.liveDiarizer;
+    // Stage A embedding runs beside the Parakeet decode (ADR-0096). The catch
+    // is attached immediately: if Parakeet fails first, the abandoned
+    // embedding must never surface as an unhandled rejection.
+    const extractPromise = liveDiarizer
+      ? liveDiarizer
+          .extractForFinal(segment.pcm16, SEGMENT_SAMPLE_RATE, durationMs, abort.signal)
+          .catch(() => null)
+      : null;
     try {
       const response = await run.port.transcribe(
         encodeWav16(segment.pcm16, SEGMENT_SAMPLE_RATE),
@@ -1177,6 +1218,38 @@ export class TranscriptionService {
         },
       );
       if (event) {
+        // Only a kept, non-echo turn gets a voice (ADR-0096): echo-flagged mic
+        // turns never create or renumber a speaker. The embedding gets one
+        // bounded post-Parakeet window; missing it appends without `voiceId`.
+        if (!event.echo && liveDiarizer && extractPromise) {
+          const elapsedMs = Math.max(0, this.now() - decodeStartedAt);
+          const waitBudgetMs = Math.min(
+            DIARIZATION_POST_PARAKEET_CAP_MS,
+            Math.max(0, DIARIZATION_TOTAL_SOFT_CAP_MS - elapsedMs),
+          );
+          const embedding = await raceWithTimeout(extractPromise, waitBudgetMs);
+          // Currency was checked before `speechFromTranscription`; the await
+          // above is a new suspension point, so re-check both the engine
+          // generation and the session/run before assigning or appending.
+          if (run.invalidated || run.generation !== generation) return;
+          const stillCurrentAfterEmbedding =
+            this.run === run &&
+            segment.sessionId === this.deps.getCurrentSessionId() &&
+            segment.engineRunId === run.id &&
+            !run.down;
+          if (!stillCurrentAfterEmbedding) {
+            this.settle(run, segment, true);
+            return;
+          }
+          if (embedding) {
+            const voiceId = liveDiarizer.assign(
+              segment.channel === "mic" ? "me" : "them",
+              embedding,
+              durationMs,
+            );
+            if (voiceId) event.voiceId = voiceId;
+          }
+        }
         await this.deps.appendAndBroadcast(event);
         this.lastSpeechAt = Math.max(this.lastSpeechAt ?? event.t, event.t);
         if (event.speaker === "them")
@@ -1257,6 +1330,17 @@ export class TranscriptionService {
   private emit(): void {
     this.deps.onStateChanged(this.getState());
   }
+}
+
+/** Resolves `null` when `promise` has not settled within `timeoutMs`. */
+function raceWithTimeout<T>(promise: Promise<T | null>, timeoutMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 }
 
 /**

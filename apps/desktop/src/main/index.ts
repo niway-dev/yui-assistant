@@ -106,6 +106,11 @@ import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
 import { registerDiarizationModelIpc } from "./ipc/diarization-model.ipc";
+import {
+  diarizationModelPath,
+  diarizationModelsInstalled,
+} from "./diarization/diarization-download";
+import { existingNextVoiceIndex, LiveDiarizer } from "./diarization/live-diarizer";
 import { installLogging } from "./observability/install";
 import { log } from "./observability/log";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
@@ -765,6 +770,14 @@ async function bootstrap(): Promise<void> {
   // through the IPC surface constructed right after it. Referencing
   // `transcriptionIpc` from `onStateChanged` before its declaration is safe:
   // the callback only ever runs later, once `start()` has been called.
+  // Stage A live speaker clustering (ADR-0096): CAM++ runs in a Node worker
+  // over onnxruntime-web WASM. Enabled live from the setting and the
+  // downloaded model bundle; a missing model simply yields no `voiceId`.
+  // Centroids stay in memory for this session only and are never persisted.
+  const liveDiarizer = new LiveDiarizer({
+    enabled: () => settings.get().speakerDiarizationEnabled && diarizationModelsInstalled(userData),
+    modelPath: () => diarizationModelPath(userData, "embedding"),
+  });
   const transcriptionService = new TranscriptionService({
     userData,
     // Read at every `start()`, not fixed here at construction: this is what
@@ -785,6 +798,8 @@ async function bootstrap(): Promise<void> {
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
     getLiveCaptions: () => settings.get().liveCaptions,
     onCaption: (update) => transcriptionIpc.broadcastCaption(update),
+    liveDiarizer,
+    existingVoiceIndex: (sessionId) => existingNextVoiceIndex(sessionsRoot, sessionId),
   });
   // Sleep and wake reach the capture owner, which closes open audio before
   // the lid shuts and rebuilds its inputs after (spec 2026-10-13 §4.3).
@@ -1306,6 +1321,7 @@ async function bootstrap(): Promise<void> {
     recapIpc.abortAll();
     sessionManager.abortDigests();
     autoClose.dispose();
+    liveDiarizer.dispose();
     callRecapRunner.abortAll();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),

@@ -24,8 +24,8 @@ were captured.
 **Why two channels matter:** the transcript's `me` / `them` labels are a fact
 about which device the audio came from, not a guess about who was speaking. That
 is decision **D6 / N5** in `docs/execution-plan.md`, "channel labelling, not
-diarisation". It is cheap, it is always right, and it cannot tell two people on
-the far end apart.
+diarisation", amended by ADR-0096: channels stay physical, and Stage A now adds
+a `voiceId` inside each channel without changing `me` / `them`.
 
 ## 2. Segmentation — a state machine over loudness
 
@@ -206,10 +206,58 @@ app. Each final's `transcription.latency` record carries numbers only: queue wai
 time, and how many previews ran and for how long. Preview text is never logged
 or stored, and reaches no Ask, recap or digest.
 
+## Stage A live speaker separation (ADR-0096)
+
+Speech events may also carry a channel-scoped `voiceId` (`"them:1"`,
+`"them:2"`, `"me:1"`, …) assigned by Stage A live clustering
+([ADR-0096](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0096-local-speaker-diarization-and-per-call-labels.md)).
+Channels remain physical: `speaker` stays `me` or `them`, and the `voiceId`
+belongs to that channel.
+
+- **Off unless enabled and installed.** Stage A runs only when
+  `speakerDiarizationEnabled` is on and both pinned ONNX files are on disk
+  (`diarizationModelsInstalled`). A missing model never blocks session start,
+  transcription or Ask: events simply carry no `voiceId`.
+- **Worker, not main.** `LiveDiarizer`
+  (`src/main/diarization/live-diarizer.ts`) owns one Node `worker_threads`
+  worker (`src/main/diarization/embedding-worker.ts`) running CAM++ on
+  `onnxruntime-web` WASM with `ort.env.wasm.numThreads = 1`. The worker builds
+  an 80-bin Kaldi Fbank matrix with
+  `@invisible-assistant/overlay-core/kaldi-fbank` and returns an L2-normalized
+  embedding.
+- **Crop before Fbank.** Final audio longer than four seconds
+  (`128_000` bytes at 16 kHz PCM16LE) is cropped to its last four seconds on a
+  fresh copy; the segment's original buffer is never detached while Parakeet
+  still encodes it.
+- **Bounded wait after Parakeet.** Embedding extraction starts beside the
+  Parakeet decode. For a kept, non-echo event the service waits the smaller of
+  **150 ms** after Parakeet returns and the **250 ms total soft cap** from
+  decode start — `min(150 ms, max(0, 250 ms - elapsedMs))`. When that misses,
+  the event is appended without a `voiceId`. The embedding is only passed to
+  the in-memory `OnlineSpeakerClusterer` and appended after re-checking run,
+  generation and session currency. Echo-flagged mic turns never get a voice or
+  create one.
+- **Memory only.** Centroids and embeddings live for one session in the main
+  process and are never written to disk or matched across calls.
+- **Continued calls keep numbering.** A new part scans `events.jsonl` and
+  `speakers.json` for the highest `VoiceId` number per channel and starts at
+  max + 1, so a resumed call cannot reuse an earlier named voice. The same
+  session id in one process keeps its live clusterers. A worker crash is
+  restarted at most once per session.
+- **Preview slot reserved for step-11.** Finals take priority: a final waits in
+  a one-slot waiter behind a lower-priority request, and previews yield while
+  any final is queued or running (`hasWaitingFinal()`).
+- **Not verified live.** The clustering thresholds are initial calibration
+  values; no real call, microphone or screen share has been measured on macOS,
+  and Stage A cannot split two speakers inside one segment (ADR-0096). The
+  offline Stage B refinement is not built yet.
+
 ## What this pipeline does not do yet
 
-- **No speaker separation inside `them`.** Everyone on the far end is one
-  speaker (D6).
+- **No word-level speaker split inside a segment.** Stage A gives one voice per
+  VAD segment; two people interleaved in one segment still read as one voice.
+  Everyone on a channel is no longer collapsed into one speaker once Stage A
+  has an embedding, but a missed budget (see above) leaves plain `Me` / `Them`.
 - **No confidence score shown as a number.** The per-token confidence gates a
   segment, is logged on every drop, and is stored on the speech event; the
   only place it reaches the person is the Call replay's Review, as a "Low

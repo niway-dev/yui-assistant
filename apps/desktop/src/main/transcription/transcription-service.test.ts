@@ -19,6 +19,7 @@ import {
   type TranscriptionServiceDeps,
 } from "./transcription-service";
 import type { EngineProcessHandle } from "./engine-process";
+import type { LiveDiarizerPort } from "../diarization/live-diarizer";
 
 /** A port whose every call is a deferred the test resolves or rejects by hand, in order. */
 function controlledPort() {
@@ -1960,5 +1961,326 @@ describe("TranscriptionService live captions", () => {
         previewDecodeMs: 80,
       }),
     ]);
+  });
+});
+
+describe("TranscriptionService Stage A live diarization (ADR-0096)", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function fakeDiarizer(over: Partial<LiveDiarizerPort> = {}) {
+    const starts: Array<{ sessionId: string; existingNextIndex: unknown }> = [];
+    const assigned: Array<{ channel: string; embedding: Float32Array; durationMs: number }> = [];
+    let currentSession: string | null = null;
+    const diarizer: LiveDiarizerPort = {
+      currentSessionId: () => currentSession,
+      onSessionStarted: (sessionId, existingNextIndex) => {
+        starts.push({ sessionId, existingNextIndex });
+        currentSession = sessionId;
+      },
+      extractForFinal: async () => new Float32Array([1, 0, 0, 0]),
+      assign: (channel, embedding, durationMs) => {
+        assigned.push({ channel, embedding, durationMs });
+        return channel === "me" ? "me:1" : "them:1";
+      },
+      hasWaitingFinal: () => false,
+      ...over,
+    };
+    return { diarizer, starts, assigned };
+  }
+
+  async function ready(over: Partial<TranscriptionServiceDeps> = {}, port?: TranscriptionPort) {
+    const controlled = controlledPort();
+    const s = service({ ...over }, port ?? controlled.port);
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+    expect(s.getState().status).toBe("ready");
+    return { s, run, c: controlled };
+  }
+
+  it("passes the continued session's existing voice indices and assigns the returned voiceId", async () => {
+    const { diarizer, starts, assigned } = fakeDiarizer();
+    const existingVoiceIndex = vi.fn(() => ({ them: 3 }));
+    const { s, run, c } = await ready({ liveDiarizer: diarizer, existingVoiceIndex });
+
+    expect(starts).toEqual([{ sessionId: "s1", existingNextIndex: { them: 3 } }]);
+    expect(existingVoiceIndex).toHaveBeenCalledWith("s1");
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+
+    expect(appended[0]).toMatchObject({
+      kind: "speech",
+      speaker: "them",
+      text: "hello there",
+      voiceId: "them:1",
+    });
+    expect(assigned).toHaveLength(1);
+    expect(assigned[0]).toMatchObject({ channel: "them", durationMs: 1_000 });
+  });
+
+  it("appends without a voiceId when the embedding misses the 150 ms post-Parakeet cap", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("slow voice");
+    const resolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    const addedWaitMs = performance.now() - resolvedAt;
+
+    expect(addedWaitMs).toBeLessThanOrEqual(250);
+    expect(appended[0]).toMatchObject({ kind: "speech", text: "slow voice" });
+    expect(appended.filter((event) => event.kind === "speech")[0]!.voiceId).toBeUndefined();
+    expect(assigned).toEqual([]);
+
+    // A late embedding is ignored: no second append, no late voiceId mutation.
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+    expect(appended).toHaveLength(1);
+    expect(appended.filter((event) => event.kind === "speech")[0]!.voiceId).toBeUndefined();
+  });
+
+  it("re-checks the session after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    // The session changes while the final is still awaiting its embedding.
+    currentSession = "s2";
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(assigned).toEqual([]);
+    expect(appended).toEqual([]);
+  });
+
+  it("re-checks run invalidation after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    await s.stop();
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+
+    expect(assigned).toEqual([]);
+    expect(appended.filter((event) => event.kind === "speech")).toEqual([]);
+  });
+
+  it("re-checks the engine generation after awaiting the embedding and drops a stale final", async () => {
+    const embedding = deferred<Float32Array | null>();
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => embedding.promise,
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer, maxRestarts: 0 });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext("hello there");
+    await flush();
+    handle.resolveExited(1);
+    await vi.waitFor(() => expect(s.getState().status).toBe("error"), { interval: 1 });
+    embedding.resolve(new Float32Array([1, 0, 0, 0]));
+    await flush();
+
+    expect(assigned).toEqual([]);
+    expect(appended.filter((event) => event.kind === "speech")).toEqual([]);
+  });
+
+  it("leaves echo-flagged mic turns without a voiceId and never calls assign", async () => {
+    const sentence = "we should ship the report before friday";
+    const { diarizer, assigned } = fakeDiarizer();
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    c.resolveNext(sentence);
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    await flush();
+    await flush();
+
+    s.submit(
+      segment({
+        engineRunId: run,
+        channel: "mic",
+        sequence: 0,
+        startedAt: 10_500,
+        closedAt: 11_300,
+        pcm16: new Uint8Array(25_600),
+      }),
+    );
+    await flush();
+    c.resolveNext(sentence);
+    await vi.waitFor(() => expect(appended).toHaveLength(2), { interval: 1 });
+
+    expect(appended[1]).toMatchObject({ kind: "speech", speaker: "me", echo: true });
+    expect(appended.filter((event) => event.kind === "speech")[1]!.voiceId).toBeUndefined();
+    // Only the system turn was assigned; the echo-flagged mic turn never called assign.
+    expect(assigned.filter((entry) => entry.channel === "me")).toEqual([]);
+    expect(assigned).toHaveLength(1);
+  });
+
+  it("shrinks the post-Parakeet wait to zero once 250 ms elapsed from decode start", async () => {
+    const pendingEmbedding = deferred<Float32Array | null>();
+    let extraction = 0;
+    const { diarizer, assigned } = fakeDiarizer({
+      extractForFinal: () => {
+        extraction += 1;
+        return extraction === 1
+          ? Promise.resolve(new Float32Array([1, 0, 0, 0]))
+          : pendingEmbedding.promise;
+      },
+    });
+    const { s, run, c } = await ready({ liveDiarizer: diarizer });
+
+    // An already-resolved embedding still lands immediately at the zero wait.
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 0 }));
+    await flush();
+    clock += 250;
+    c.resolveNext("first turn");
+    const firstResolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(1), { interval: 1 });
+    expect(performance.now() - firstResolvedAt).toBeLessThan(100);
+    expect(appended[0]).toMatchObject({
+      kind: "speech",
+      text: "first turn",
+      voiceId: "them:1",
+    });
+    expect(assigned).toHaveLength(1);
+    await flush();
+    await flush();
+
+    // A pending embedding is dropped immediately rather than waited on.
+    s.submit(segment({ engineRunId: run, channel: "system", sequence: 1 }));
+    await flush();
+    clock += 400;
+    c.resolveNext("second turn");
+    const secondResolvedAt = performance.now();
+    await vi.waitFor(() => expect(appended).toHaveLength(2), { interval: 1 });
+    expect(performance.now() - secondResolvedAt).toBeLessThan(100);
+    expect(appended[1]).toMatchObject({ kind: "speech", text: "second turn" });
+    expect(appended.filter((event) => event.kind === "speech")[1]!.voiceId).toBeUndefined();
+    expect(assigned).toHaveLength(1);
+    pendingEmbedding.resolve(null);
+    await flush();
+  });
+
+  it("calls existingVoiceIndex only when switching to a new session", async () => {
+    const { diarizer, starts } = fakeDiarizer();
+    const existingVoiceIndex = vi.fn((_sessionId: string) => ({ them: 2 }));
+    const { s } = await ready({ liveDiarizer: diarizer, existingVoiceIndex });
+
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(1);
+    expect(starts).toEqual([{ sessionId: "s1", existingNextIndex: { them: 2 } }]);
+
+    await s.stop();
+    s.start("s1");
+    await flush();
+    await flush();
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(1);
+    expect(starts.at(-1)).toEqual({ sessionId: "s1", existingNextIndex: undefined });
+
+    await s.stop();
+    s.start("s2");
+    await flush();
+    await flush();
+    expect(existingVoiceIndex).toHaveBeenCalledTimes(2);
+    expect(existingVoiceIndex).toHaveBeenLastCalledWith("s2");
+    expect(starts.at(-1)).toEqual({ sessionId: "s2", existingNextIndex: { them: 2 } });
+  });
+
+  it("keeps added wait p95 <= 250 ms across 20 simulated finals with mixed embeddings", async () => {
+    // Same distribution the brief asks for: mostly instant, some within the
+    // cap, two slower than the 150 ms post-Parakeet window.
+    const delays = Array.from({ length: 20 }, (_, index) =>
+      index < 14 ? 0 : index < 18 ? 40 : 400,
+    );
+    let extraction = 0;
+    const { diarizer } = fakeDiarizer({
+      extractForFinal: () =>
+        new Promise((resolve) => {
+          const delay = delays[extraction] ?? 0;
+          extraction += 1;
+          setTimeout(() => resolve(new Float32Array([1, 0, 0, 0])), delay);
+        }),
+    });
+    const port: TranscriptionPort = {
+      transcribe: async () => ({
+        text: "hello",
+        language: "en",
+        segments: [{ text: "hello", meanTokenLogProb: undefined }],
+      }),
+    };
+    const events: SessionEvent[] = [];
+    const appendedTimes: number[] = [];
+    const s = service(
+      {
+        liveDiarizer: diarizer,
+        appendAndBroadcast: async (event) => {
+          events.push(event);
+          appendedTimes.push(performance.now());
+        },
+      },
+      port,
+    );
+    const run = s.start("s1").engineRunId;
+    await flush();
+    await flush();
+
+    const waits: number[] = [];
+    const speechCount = () => events.filter((event) => event.kind === "speech").length;
+    for (let index = 0; index < 20; index += 1) {
+      const before = speechCount();
+      const startedAt = performance.now();
+      s.submit(
+        segment({
+          engineRunId: run,
+          channel: "system",
+          sequence: index,
+          startedAt: 10_000 + index * 2_000,
+          closedAt: 11_000 + index * 2_000,
+        }),
+      );
+      await vi.waitFor(() => expect(speechCount()).toBe(before + 1), { interval: 1 });
+      waits.push(performance.now() - startedAt);
+    }
+
+    const sorted = [...waits].sort((a, b) => a - b);
+    const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!;
+    const voiced = events.filter((event) => event.kind === "speech" && event.voiceId);
+    // The last two finals exceeded the cap: they appended promptly without a voice.
+    expect(voiced).toHaveLength(18);
+    expect(speechCount()).toBe(20);
+    expect(appendedTimes).toHaveLength(20);
+    console.log(`Stage A added-wait p95 across 20 finals: ${p95.toFixed(1)} ms`);
+    expect(p95).toBeLessThanOrEqual(250);
   });
 });
