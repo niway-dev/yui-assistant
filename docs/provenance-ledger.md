@@ -140,16 +140,22 @@ relicensing; versions already published under PolyForm Noncommercial keep that l
 **Scope:** the whole application. The policy it answers to is the
 [clean-room decision](architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
-Yui was written from scratch. The owner first forked `sohzm/cheating-daddy` and worked on that fork
-(`cheating-daddy-cris`), found it old and hard to maintain, and started a new application instead.
-No code from either repository is included in this one. The only thing the new application needed
-from that experience was how to keep a window out of screen capture, which came from
-documentation.
+Yui is not a clone or a fork of `sohzm/cheating-daddy`. The owner first forked it and worked on that
+fork (`cheating-daddy-cris`), found it old and hard to maintain, and started a new application from
+scratch instead. No code from either repository is included in this one. The only thing the new
+application needed from that experience was how to keep a window out of screen capture, which came
+from documentation. The owner's own code reused from Kaipu Record and `monorepo-template` is listed
+in the rows above.
 
-Supporting check, not part of the statement: on 2026-12-31 an automated comparison of 1,321 files of
-this repository with 995 file versions from the history of both repositories found 7 files sharing
-one four-line block and 4 files sharing a long line. The matches inspected were generic CSS,
-standard API calls, a clock formatter and this project's own provenance text.
+### Supporting check (run by an agent, not part of the attestation)
+
+On 2026-12-31 an agent ran an automated comparison of 1,321 files of this repository with 995 file
+versions from the history of both repositories. The script is not kept in this repository. It found
+7 files sharing one four-line block and 4 files sharing a long line. The agent inspected some of
+those matches, not all: they were generic CSS, standard API calls, a clock formatter and this
+project's own provenance text.
+
+### Later entries
 
 - **Qwen3.5 Instruct Q4_K_M tiers (2B, 4B, 9B):** Alibaba Qwen models, Apache-2.0,
   Bartowski quantizations. Each file was downloaded by `setup:local` and matched
