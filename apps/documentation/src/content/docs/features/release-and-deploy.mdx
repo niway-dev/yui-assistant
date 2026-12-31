@@ -105,6 +105,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
 - **The dependency commits are pushed by `GITHUB_TOKEN`,** so release-please runs in the same job
   after them. A dispatch needs the `base` input (the push's `before` SHA) to plan a missed range.
+- **Keep `always-update` on in `release-please-config.json`.** Every release PR edits the manifest, so
+  without it merging one leaves the others in conflict until their own changelog changes.
 - **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
   `desktop-v0.3.1` run failed the upload with `NoSuchBucket`: the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
@@ -114,5 +116,5 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 - Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
-- Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
+- Release PRs rebuilt by `always-update` after another release merges (no run yet).
 - Ops: `deploy-ops.yml` has not run against Cloudflare yet (blocked by the placeholder D1 id until owner setup).
