@@ -97,8 +97,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   package-to-app maps, per-package releases. _Reopen when:_ release-please natively attributes
   dependency changes or bot commits on `main` are rejected. It runs with a maintainer's
   `RELEASE_PLEASE_TOKEN`, as in Wachiman and Kaipu Record: niway-dev does not let `GITHUB_TOKEN`
-  create pull requests, and that failure skips the desktop and cloud deploys. _Rejected:_ allowing that organization-wide. _Reopen when:_ a GitHub App can
-  replace a token that expires.
+  create pull requests, and that failure skips deploys (see Gotchas). _Rejected:_ allowing that
+  organization-wide. _Reopen when:_ a GitHub App can replace a token that expires.
 - **Local-first verification with cloud gates on pull requests and at the release boundary.**
   _Why:_ local hooks are free/fast and each shipped SHA gets a clean-environment gate; fork pull
   requests run no local hooks, so they get the gate and `verify` in CI. _Rejected:_ trusting

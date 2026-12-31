@@ -23,9 +23,10 @@ name: release-please
 # as in Wachiman and Kaipu Record. It must be a maintainer's fine-grained personal access token
 # with access to this repository, Contents and Pull requests: read and write. The organization does
 # not let GITHUB_TOKEN create pull requests: with it, one refused `POST /pulls` fails this job and
-# skips the desktop and cloud deploys, which left cloud 1.0.0 released but not deployed
-# (2026-12-31). If the token expires, the job fails before it creates a tag: renew it and re-run.
-# If the job ever fails after creating a tag, run that unit's release workflow by hand on the tag.
+# skips the desktop and cloud deploys, and web and ops when cloud was released with them. That left
+# cloud 1.0.0 released but not deployed (2026-12-31). If the token expires, the job fails before it
+# creates a tag: renew it and re-run. If the job ever fails after creating a tag, run each skipped
+# unit's release workflow by hand on its tag, cloud first.
 #
 # Cost: one short Linux job per matching push to main. The `paths:` filter skips pushes
 # that cannot produce a release. Skipping is safe: release-please reads the whole

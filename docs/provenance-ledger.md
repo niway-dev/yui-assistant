@@ -141,7 +141,8 @@ relicensing; versions already published under PolyForm Noncommercial keep that l
 
 **Attested by:** Cristian Sotomayor, copyright holder. **Date:** 2026-12-31.
 **Scope:** whether the application includes code from `cheating-daddy-cris` or
-`sohzm/cheating-daddy`, under the
+`sohzm/cheating-daddy`. It also says when the owner read that code, but does not certify the rule
+against reading it in the
 [clean-room policy](architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
 Yui is not a clone or a fork of `sohzm/cheating-daddy`. The owner first forked it and worked on that

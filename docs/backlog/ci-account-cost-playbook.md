@@ -133,11 +133,9 @@ minutes. At the September rate of roughly 25 closes a month that is ~25 units ag
 
 These are account- or repository-level settings. Listed for the owner to do by hand:
 
-1. **Settings → Actions → General → Workflow permissions:** turn on _Allow GitHub Actions to create
-   and approve pull requests_. Without it `release-please` completes all its work and then fails on
-   `POST /pulls` — that is what produced 36 failed runs in September. Alternatively, supply a
-   `RELEASE_PLEASE_TOKEN` fine-grained PAT (Contents + Pull requests, read/write) in an environment,
-   which is how kaipu-record-monorepo does it.
+1. ~~**Let release-please open pull requests.**~~ **Done 2026-12-31** with `RELEASE_PLEASE_TOKEN` in
+   the `production` environment. The organization setting was rejected; see
+   [release and deploy](../features/release-and-deploy.md). Renew the token before it expires.
 2. **Settings → Billing:** confirm the spending limit is non-zero, and that the 90 % / 100 % usage
    notifications are on. The REST API cannot read either.
 3. ~~**The ruleset on `main`.**~~ **Done 2026-09-24**, applied with `gh` once
