@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/niway-dev/yui-assistant/compare/cloud-v1.0.1...cloud-v1.0.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **cloud:** release cloud 1.0.1 ([#416](https://github.com/niway-dev/yui-assistant/issues/416)) (root, b0bd4fd3) ([bde70bb](https://github.com/niway-dev/yui-assistant/commit/bde70bbef469a3d6515c02bc6211aaaa668534d0))
+
 ## [1.0.1](https://github.com/niway-dev/yui-assistant/compare/cloud-v1.0.0...cloud-v1.0.1) (2026-12-31)
 
 
