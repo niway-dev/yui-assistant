@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/csdev19/invisible-assistant/compare/api-v0.5.2...api-v0.6.0) (2026-12-31)
+
+
+### Features
+
+* **api:** add Convex backend foundation and Better Auth ([#371](https://github.com/csdev19/invisible-assistant/issues/371)) (root, 607485f2) ([d314ae8](https://github.com/csdev19/invisible-assistant/commit/d314ae8a19457b28f8701a9ac1627cc732dfb6ef))
+* **api:** add yui-ops worker core, shared contracts, and ops-panel feature doc ([#363](https://github.com/csdev19/invisible-assistant/issues/363)) (packages/domain, root, 25a16676) ([5b2c268](https://github.com/csdev19/invisible-assistant/commit/5b2c2681a52c91afcbd37b8692717dfae963791f))
+* **api:** claim account trial sessions ([53eeaa4](https://github.com/csdev19/invisible-assistant/commit/53eeaa4700676bfaf9baf133265d48f1bebdcf6e))
+* **api:** claim account trial sessions ([ec8d032](https://github.com/csdev19/invisible-assistant/commit/ec8d032e60b364e3d708c3e962bb9a0adc92204a))
+* **api:** cut over web proxy, release pipeline, and privacy policy to Convex ([#378](https://github.com/csdev19/invisible-assistant/issues/378)) (packages/infra-env, root, eb321490) ([aedb60c](https://github.com/csdev19/invisible-assistant/commit/aedb60cb91e2f0fd5e994fd16de7d422c92e4cd7))
+
+
+### Bug Fixes
+
+* **api:** migrate legacy ADRs into living feature docs and docs/architecture.md ([#388](https://github.com/csdev19/invisible-assistant/issues/388)) (root, d5ef347e) ([b74bbd9](https://github.com/csdev19/invisible-assistant/commit/b74bbd93d79647bd9bfd943265e978d318fc56eb))
+* **api:** open-source under AGPL-3.0-only with CLA and confirmed legal facts ([#367](https://github.com/csdev19/invisible-assistant/issues/367)) (packages/application, packages/config, packages/domain, packages/infra-auth, packages/infra-db, packages/infra-email, packages/infra-env, root, ae292c8e) ([f52779b](https://github.com/csdev19/invisible-assistant/commit/f52779b84d2ad6f438f7aaf78f5efc05802589ed))
+* **api:** remove template Todo CRUD example and update root metadata ([#365](https://github.com/csdev19/invisible-assistant/issues/365)) (packages/application, packages/domain, packages/infra-db, root, 4c9f2d2f) ([157a0f7](https://github.com/csdev19/invisible-assistant/commit/157a0f75d42fd7c3b0d6ba6b154abe45880b8084))
+* **api:** run the checks on Bun 1.5's built-in tools ([#404](https://github.com/csdev19/invisible-assistant/issues/404)) (packages/application, packages/domain, packages/infra-auth, packages/infra-db, packages/infra-email, packages/infra-env, root, 6313db1f) ([4f2639d](https://github.com/csdev19/invisible-assistant/commit/4f2639da28b199ae9b227006445c5e7a3db29eac))
+* **api:** treat one claim id the same in any letter case ([ff06f3a](https://github.com/csdev19/invisible-assistant/commit/ff06f3abb6a4c59f9b4888a61fbb4755c2a9babf))
+* **api:** upgrade better-auth to 1.7.32 ([#366](https://github.com/csdev19/invisible-assistant/issues/366)) (packages/infra-auth, root, d6d31da1) ([c7d6bd7](https://github.com/csdev19/invisible-assistant/commit/c7d6bd7e5296cd65a98dc2aa0db9e2f74db68899))
+
 ## [0.5.2](https://github.com/csdev19/invisible-assistant/compare/api-v0.5.1...api-v0.5.2) (2026-11-05)
 
 
