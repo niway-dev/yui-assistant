@@ -6,15 +6,15 @@ its author and lead maintainer, and published by **Niway S.A.C.** under
 response-time promise, payment or roadmap commitment. The roadmap is the maintainer's.
 
 Pull requests from outside contributors are welcome. A bug report, crash report, feature request
-or question starts in [issues](https://github.com/csdev19/invisible-assistant/issues); report a
+or question starts in [issues](https://github.com/niway-dev/yui-assistant/issues); report a
 security vulnerability privately, never in a public issue, as [SECURITY.md](SECURITY.md)
 explains.
 
 ## Before you write code
 
 - **Pick an issue and comment to claim it.** Start from the
-  [good first issue](https://github.com/csdev19/invisible-assistant/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
-  or [help wanted](https://github.com/csdev19/invisible-assistant/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)
+  [good first issue](https://github.com/niway-dev/yui-assistant/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+  or [help wanted](https://github.com/niway-dev/yui-assistant/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)
   list, and say on the issue that you are working on it so two people do not write the same
   change.
 - **Open an issue first for anything beyond a typo.** A bug report, feature request or
@@ -44,9 +44,9 @@ explains.
    message asking for `bun upgrade`.
 
    ```sh
-   git clone https://github.com/<you>/invisible-assistant.git
-   cd invisible-assistant
-   git remote add upstream https://github.com/csdev19/invisible-assistant.git
+   git clone https://github.com/<you>/yui-assistant.git
+   cd yui-assistant
+   git remote add upstream https://github.com/niway-dev/yui-assistant.git
    git fetch upstream
    git switch -c fix/short-name upstream/main
    ```
@@ -115,7 +115,7 @@ explains.
    git push -u origin fix/short-name
    ```
 
-   Then open a pull request against `main` of `csdev19/invisible-assistant` from GitHub's
+   Then open a pull request against `main` of `niway-dev/yui-assistant` from GitHub's
    compare page for your fork. Fill in the template: describe the change, and answer the
    required **Docs** section (which page, feature doc or spec it updates, or why N/A). The repository's
    `CLAUDE.md` explains the documentation rules. Say whether an AI tool wrote part of the change
