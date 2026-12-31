@@ -18,7 +18,7 @@ import {
   callAudioPartDirName,
   type CallAudioManifest,
 } from "@shared/types";
-import { readSessionSpeakers } from "../ipc/session-speakers.ipc";
+import { readSessionSpeakers } from "../session/session-speakers-store";
 import {
   parseDiarizationRedetectRequest,
   RefinementRunner,

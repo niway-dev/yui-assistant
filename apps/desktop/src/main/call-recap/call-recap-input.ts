@@ -8,7 +8,7 @@ import {
   sanitizeChecklistFile,
 } from "../checklist/session-checklist-store";
 import { readSessionReview } from "../ipc/session-review.ipc";
-import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
+import { readSessionSpeakersAtDir } from "../session/session-speakers-store";
 
 /**
  * What the recap reads besides the event log: the person's corrections

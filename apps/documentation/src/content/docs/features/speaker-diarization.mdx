@@ -20,7 +20,7 @@ Yui separates voices inside each capture channel and lets a person name them per
 | Pinned model catalog and in-app download         | `shared/models/diarization-catalog.ts`, `main/diarization/diarization-download.ts`, `main/ipc/diarization-model.ipc.ts`                                    |
 | Stage A live clustering and WASM worker          | `main/diarization/{live-diarizer,embedding-worker}.ts`                                                                                                     |
 | Stage B `.mka` decode, offline child, re-detect  | `main/diarization/{mka-to-wav,offline-diarizer,refinement-runner}.ts`, `main/index.ts`                                                                     |
-| Sidecar store, patches and suggestions           | `main/ipc/session-speakers.ipc.ts`, `shared/types/{speakers,ipc,electron-api}.ts`                                                                          |
+| Sidecar store, patches and suggestions           | `main/session/session-speakers-store.ts`, `main/ipc/session-speakers.ipc.ts`, `shared/types/{speakers,ipc,electron-api}.ts`                                |
 | Setting, Settings entry and model download row   | `main/infrastructure/settings-store.ts`, `shared/types/settings.ts`, `renderer/src/features/settings/transcription-engine-section.tsx`                     |
 | Panel labels, inline rename, speaker hook        | `renderer/src/features/thread/{speech-bubble,row-meta,speaker-label-popover}.tsx`, `use-session-speakers.ts`, `renderer/src/features/panel/thread-tab.tsx` |
 | Live-caption speaker attribution                 | `main/transcription/transcription-service.ts`, `renderer/src/features/thread/live-caption-bubble.tsx`                                                      |

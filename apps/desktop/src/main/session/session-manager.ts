@@ -30,7 +30,7 @@ import {
   type SessionMetadata,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
-import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
+import { readSessionSpeakersAtDir } from "./session-speakers-store";
 import {
   continueRefusal,
   digestAwaitsRetry,

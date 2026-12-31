@@ -73,9 +73,8 @@ export function registerDiarizationModelIpc(
     };
   }
 
-  ipcMain.handle(
-    IPC_CHANNELS.diarizationModelStatus,
-    async (): Promise<DiarizationModelState> => modelState(),
+  ipcMain.handle(IPC_CHANNELS.diarizationModelStatus, async (): Promise<DiarizationModelState> =>
+    modelState(),
   );
 
   ipcMain.handle(IPC_CHANNELS.diarizationModelDownload, async (): Promise<DownloadOutcome> => {
