@@ -1,6 +1,6 @@
 {
   "apps/desktop": "0.7.2",
-  "apps/web": "0.11.1",
+  "apps/web": "0.12.0",
   "apps/cloud": "1.0.1",
   "apps/ops": "0.1.0"
 }
