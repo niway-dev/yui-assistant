@@ -1772,14 +1772,12 @@ describe("TranscriptionService live captions", () => {
       pcm16: Int16Array;
       resolve: (embedding: Float32Array | null) => void;
     }> = [];
-    const createPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: (pcm16) =>
-          new Promise((resolve) => {
-            extractionCalls.push({ pcm16, resolve });
-          }),
-      }),
-    );
+    const createPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: (pcm16) =>
+        new Promise((resolve) => {
+          extractionCalls.push({ pcm16, resolve });
+        }),
+    }));
     const diarizer = new LiveDiarizer({
       modelPath: "/tmp/campplus.onnx",
       enabled: () => true,

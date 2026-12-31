@@ -38,7 +38,10 @@ import {
   type CallAudioManifest,
   type DiarizationRedetectRequest,
 } from "@shared/types";
-import { readSessionSpeakers, writeSessionSpeakersRefinement } from "../ipc/session-speakers.ipc";
+import {
+  readSessionSpeakers,
+  writeSessionSpeakersRefinement,
+} from "../session/session-speakers-store";
 import { createCallAudioStore } from "../call-audio/call-audio-store";
 import { log } from "../observability/log";
 import { diarizationModelsInstalled } from "./diarization-download";

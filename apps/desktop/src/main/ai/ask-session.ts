@@ -74,7 +74,7 @@ import type {
   FreeSessionsGate,
   FreeSessionsSession,
 } from "../free-sessions/free-sessions-service";
-import { readSessionSpeakersAtDir } from "../ipc/session-speakers.ipc";
+import { readSessionSpeakersAtDir } from "../session/session-speakers-store";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
 import {

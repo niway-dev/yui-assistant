@@ -1,0 +1,60 @@
+---
+title: Speaker diarization and labels
+description: How Yui separates voices inside each capture channel, names them per call, refines saved calls, and attributes live captions.
+lastVerified: 2026-12-30
+tags: [desktop, transcription]
+---
+
+## What it does
+
+Yui separates voices inside each capture channel and lets a person name them per call. Capture channels stay physical: `speaker` is still `me` (mic) or `them` (system), and a speech event may carry a channel-scoped `voiceId` (`them:1`, `them:2`, `me:1`, …). Every surface resolves that voice through the call's `sessions/<id>/speakers.json` sidecar to a saved name or `Speaker N` with a colour dot. One-to-one calls keep plain "Me"/"Them" until a second voice appears or a name is assigned; names are per call and embeddings never leave memory for that session.
+
+**Status:** built and covered by unit and component tests; **not yet verified in a real call on macOS.**
+
+## Where it lives
+
+| Part                                             | Path (under `apps/desktop/src/` unless it starts with `apps/`, `packages/` or `tools/`)                                                                    |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speaker domain, resolution, sidecar schema       | `packages/overlay-core/src/{speakers,session-context}.ts`                                                                                                  |
+| Online clusterer, embedding port, span alignment | `packages/overlay-core/src/{speaker-clusterer,speaker-embedding-port,diarization-align}.ts`                                                                |
+| Pinned model catalog and in-app download         | `shared/models/diarization-catalog.ts`, `main/diarization/diarization-download.ts`, `main/ipc/diarization-model.ipc.ts`                                    |
+| Stage A live clustering and WASM worker          | `main/diarization/{live-diarizer,embedding-worker}.ts`                                                                                                     |
+| Stage B `.mka` decode, offline child, re-detect  | `main/diarization/{mka-to-wav,offline-diarizer,refinement-runner}.ts`, `main/index.ts`                                                                     |
+| Sidecar store, patches and suggestions           | `main/session/session-speakers-store.ts`, `main/ipc/session-speakers.ipc.ts`, `shared/types/{speakers,ipc,electron-api}.ts`                                |
+| Setting, Settings entry and model download row   | `main/infrastructure/settings-store.ts`, `shared/types/settings.ts`, `renderer/src/features/settings/transcription-engine-section.tsx`                     |
+| Panel labels, inline rename, speaker hook        | `renderer/src/features/thread/{speech-bubble,row-meta,speaker-label-popover}.tsx`, `use-session-speakers.ts`, `renderer/src/features/panel/thread-tab.tsx` |
+| Live-caption speaker attribution                 | `main/transcription/transcription-service.ts`, `renderer/src/features/thread/live-caption-bubble.tsx`                                                      |
+| History transcript, copy and benchmark           | `renderer/src/features/history/{call-record,thread-detail}.tsx`, `tools/stt-bench/diar-bench.ts`, `packages/i18n/messages/{en,es}.json`                    |
+
+Entrypoints: **Settings › Transcription › Speaker separation** (models and switch), **Panel › Thread** (labels, inline rename, live-caption labels), **History** (read-only transcript labels and copy) and **Call Replay** (main exposes `diarization:redetect` with an optional 1–12 speaker hint; Replay transcript-panel speaker controls are not wired yet). What the screens show: [Settings](/desktop/flow/settings), [Panel](/desktop/flow/panel/#speaker-labels-and-inline-rename), [live session](/desktop/flow/live-session), [Call Replay](/desktop/flow/call-replay). Pipeline rules: [transcription pipeline](/desktop/transcription-pipeline/#stage-a-live-speaker-separation-adr-0096).
+
+## How it works
+
+1. **Stage A runs live per segment.** With `speakerDiarizationEnabled` on (default `true`) and both pinned ONNX files on disk, `LiveDiarizer` sends cropped audio (last four seconds max) to one `worker_threads` worker running CAM++ on `onnxruntime-web` WASM. For a kept, non-echo event the service waits at most 150 ms after Parakeet and 250 ms total from decode start; a miss appends the event without `voiceId`. An in-memory per-channel online clusterer assigns the voice; echo turns never get one, and a continued call numbers above its highest stored voice.
+2. **Live captions attribute read-only.** A caption of at least 1.2 s asks for a background preview voice match only when no final owns the worker and the channel already has a cluster. It never delays text, restarts expiry or mutates clusters; a caption without `voiceId` renders plain "Me"/"Them".
+3. **Stage B refines after the call when audio was saved.** `RefinementRunner` decodes each `.mka` track to a temporary 16 kHz mono WAV, spawns `sherpa-onnx-offline-speaker-diarization` per track, aligns spans to speech events, and writes only `refined` and `refinement` into `speakers.json`. `labels`, `merges`, `overrides` and `events.jsonl` are untouched; a skipped or failed run records why and never blocks Call Recap.
+4. **One sidecar resolves every surface.** `speakers.json` holds `refined`, `overrides`, `merges`, `labels` and `refinement`; effective voice precedence is `overrides` then `refined` then `event.voiceId` then channel default, followed by transitive cycle-safe `merges`. Writes are atomic and broadcast through `session:speakers-changed`.
+5. **Unknown voices stay safe.** On a multi-voice channel an unattributed segment resolves to `voiceId: null` and renders plain "Me"/"Them", never `:1`. Unnamed voices get call-wide `Speaker 1..N` first-appearance numbers with a channel badge and six-slot colour dot; renaming opens an in-DOM popover and suggests names from the same Thread and Profile only.
+6. **Calibration is repeatable.** `bun tools/stt-bench/diar-bench.ts <manifest.json>` scores each call per channel for permutation-invariant accuracy, single-speaker false-split rate and nearest-rank p50/p95 Stage A latency.
+
+## Why it is this way
+
+| Decision                                                       | ADR                                                                                                                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Channels stay physical; voices live inside them, per-call only | [ADR-0096](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0096-local-speaker-diarization-and-per-call-labels.md) |
+| Two-stage local pipeline with unknown-voice safety             | ADR-0096                                                                                                                            |
+| In-DOM controls, local-only audio, no cross-call voiceprints   | ADR-0073, ADR-0081, ADR-0096                                                                                                        |
+
+## Gotchas
+
+- **One segment, one voice.** Stage A gives one voice per VAD segment and Stage B one voice per speech event by dominant overlap; interleaved speakers inside one segment still read as one.
+- **Missing pieces never block a call.** A missing model, offline binary, audio track or failed Stage B run falls back to channel-only "Me"/"Them" and records the reason in `refinement`.
+- **Echo is excluded.** Echo-flagged mic turns neither receive a voice nor create or renumber one.
+- **Renaming keeps slots.** A named voice keeps its number, so removing a name does not renumber other speakers.
+- **Thresholds are initial values.** Default clustering thresholds await real EN/ES single- and multi-speaker call fixtures scored with `diar-bench.ts`.
+
+## Not verified live
+
+- **No real call, microphone or screen share on macOS.** Stage A latency/accuracy, Stage B `.mka` decoding and child invocation, and end-to-end speaker labels have unit and component coverage only.
+- Live macOS capture invisibility of the rename popover and cursor rules (ADR-0073, ADR-0080), and speaker-labelled live captions in a real call.
+- Real-call tuning of default thresholds, mic false-split rate and Stage A latency percentiles; `diar-bench.ts` has not been run on real recordings and no audio is committed.

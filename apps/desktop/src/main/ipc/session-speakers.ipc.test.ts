@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applySpeakerPatch, IPC_CHANNELS, type SpeakerSuggestionsRequest } from "@shared/types";
 import {
   collectSpeakerSuggestions,
-  registerSessionSpeakersIpc,
   SESSION_SPEAKERS_FILENAME,
   writeSessionSpeakersRefinement,
-} from "./session-speakers.ipc";
+} from "../session/session-speakers-store";
+import { registerSessionSpeakersIpc } from "./session-speakers.ipc";
 
 vi.mock("electron", () => ({
   ipcMain: { handle: vi.fn() },

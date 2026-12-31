@@ -33,14 +33,12 @@ function modelPath(): string {
 describe("LiveDiarizer audio cropping", () => {
   it("copies the last four seconds for a final, never aliasing or detaching the original buffer", async () => {
     const received: Int16Array[] = [];
-    const createPort = vi.fn(
-      (_modelPath: string): SpeakerEmbeddingPort => ({
-        extract: async (pcm16) => {
-          received.push(pcm16);
-          return new Float32Array([1, 0, 0, 0]);
-        },
-      }),
-    );
+    const createPort = vi.fn((_modelPath: string): SpeakerEmbeddingPort => ({
+      extract: async (pcm16) => {
+        received.push(pcm16);
+        return new Float32Array([1, 0, 0, 0]);
+      },
+    }));
     const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
     const twelveSeconds = pcm(12 * 16_000, 0x11);
     // Mark the last four seconds so the slice source is unambiguous.
@@ -162,11 +160,9 @@ describe("LiveDiarizer final priority", () => {
   });
 
   it("returns null for a pre-aborted final and for disabled extraction without creating a port", async () => {
-    const createPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: async () => embeddingA,
-      }),
-    );
+    const createPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: async () => embeddingA,
+    }));
     const disabler = new LiveDiarizer({ modelPath: modelPath(), createPort, enabled: () => false });
     await expect(disabler.extractForFinal(pcm(16_000, 0x01), 16_000, 1_000)).resolves.toBeNull();
     expect(createPort).not.toHaveBeenCalled();
@@ -186,14 +182,12 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
 
   it("crops a preview to the last 3 s and attributes read-only without mutating clusters", async () => {
     const received: Int16Array[] = [];
-    const createPort = vi.fn(
-      (_modelPath: string): SpeakerEmbeddingPort => ({
-        extract: async (pcm16) => {
-          received.push(pcm16);
-          return embeddingA;
-        },
-      }),
-    );
+    const createPort = vi.fn((_modelPath: string): SpeakerEmbeddingPort => ({
+      extract: async (pcm16) => {
+        received.push(pcm16);
+        return embeddingA;
+      },
+    }));
     const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
     diarizer.onSessionStarted("s1");
     expect(diarizer.assign("them", embeddingA, 2_000)).toBe("them:1");
@@ -214,11 +208,9 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
 
     // An unrelated preview embedding matches nothing and never spawns a cluster:
     // the next real assignment still gets the next number.
-    const unrelatedPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: async () => new Float32Array([0, 1, 0, 0]),
-      }),
-    );
+    const unrelatedPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: async () => new Float32Array([0, 1, 0, 0]),
+    }));
     const readOnly = new LiveDiarizer({ modelPath: modelPath(), createPort: unrelatedPort });
     readOnly.onSessionStarted("s1");
     expect(readOnly.assign("them", embeddingA, 2_000)).toBe("them:1");
@@ -229,11 +221,9 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
   });
 
   it("returns null immediately when disabled, model-less, short, cluster-less, aborted or busy", async () => {
-    const createPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: async () => embeddingA,
-      }),
-    );
+    const createPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: async () => embeddingA,
+    }));
     const audio = pcm(16_000, 0x01);
 
     const disabled = new LiveDiarizer({
@@ -270,14 +260,12 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
     expect(createPort).not.toHaveBeenCalled();
 
     let releasePreview!: (value: Float32Array | null) => void;
-    const busyPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: async () =>
-          new Promise((resolve) => {
-            releasePreview = resolve;
-          }),
-      }),
-    );
+    const busyPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: async () =>
+        new Promise((resolve) => {
+          releasePreview = resolve;
+        }),
+    }));
     const busy = new LiveDiarizer({ modelPath: modelPath(), createPort: busyPort });
     busy.onSessionStarted("s1");
     expect(busy.assign("them", embeddingA, 2_000)).toBe("them:1");
@@ -295,14 +283,12 @@ describe("LiveDiarizer previewVoiceId (ADR-0096)", () => {
 
   it("returns null when the session changes while preview audio is extracting", async () => {
     let resolveExtraction!: (value: Float32Array | null) => void;
-    const createPort = vi.fn(
-      (): SpeakerEmbeddingPort => ({
-        extract: () =>
-          new Promise((resolve) => {
-            resolveExtraction = resolve;
-          }),
-      }),
-    );
+    const createPort = vi.fn((): SpeakerEmbeddingPort => ({
+      extract: () =>
+        new Promise((resolve) => {
+          resolveExtraction = resolve;
+        }),
+    }));
     const diarizer = new LiveDiarizer({ modelPath: modelPath(), createPort });
     diarizer.onSessionStarted("s1");
     expect(diarizer.assign("them", embeddingA, 2_000)).toBe("them:1");
