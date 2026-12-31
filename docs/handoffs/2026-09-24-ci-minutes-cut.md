@@ -79,8 +79,8 @@ What is in effect on `main` now:
    not run with `--reset-hooks-path`, so check the root `package.json`.
 
 2. **GitHub account.** The remote is `github-csdev`, so use `csdev19` (`~/GITHUB_ACCOUNTS.md`). On
-   the old machine another session kept switching the active `gh` account to
-   `cristian-sotomayor-pento`. The robust form is per command:
+   the old machine another session kept switching the active `gh` account. The robust form is per
+   command:
    `GH_TOKEN=$(gh auth token --hostname github.com --user csdev19) gh …`.
 
 3. **Pending work.** None of it blocks anything; it is in order of value.

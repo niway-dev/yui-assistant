@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.12.0](https://github.com/niway-dev/yui-assistant/compare/web-v0.11.1...web-v0.12.0) (2026-12-31)
+
+
+### Features
+
+* **cloud:** cut over web proxy, release pipeline, and privacy policy to Convex ([#378](https://github.com/niway-dev/yui-assistant/issues/378)) ([eb32149](https://github.com/niway-dev/yui-assistant/commit/eb3214909ef650531f3ff717ce66784979c54bc1))
+* **desktop:** open Yui without signing in ([#359](https://github.com/niway-dev/yui-assistant/issues/359)) ([65fda8f](https://github.com/niway-dev/yui-assistant/commit/65fda8f5c9587193baa82751fbd901cd5ad778be))
+* **env:** adopt Varlock for api, web, and infra-db ([#410](https://github.com/niway-dev/yui-assistant/issues/410)) ([63e824e](https://github.com/niway-dev/yui-assistant/commit/63e824efc3b8962d81515f343141475464978d2f))
+* **sync:** add Cloud Sync Slice 2 (meetings, finalized sessions, recaps, local history rebuild) ([#396](https://github.com/niway-dev/yui-assistant/issues/396)) ([801dbcb](https://github.com/niway-dev/yui-assistant/commit/801dbcb139145b8d5db0c525d5e28ce83f6a5ad4))
+* **sync:** add Convex Cloud Sync ADR and Slice 1 (profiles, notes, checklists, scripts) ([#390](https://github.com/niway-dev/yui-assistant/issues/390)) ([428888c](https://github.com/niway-dev/yui-assistant/commit/428888cda91ccbba2c38b998a707202b5de14ee6))
+* **video:** add the Remotion project and Yui's product demo ([#407](https://github.com/niway-dev/yui-assistant/issues/407)) ([c5abed6](https://github.com/niway-dev/yui-assistant/commit/c5abed6231d1d35102e54f6ec6b8d8600355d40c))
+* **web:** add Call Replay speaker labels, filters and controls ([#406](https://github.com/niway-dev/yui-assistant/issues/406)) (packages/i18n, 119ea8c8) ([17e1e09](https://github.com/niway-dev/yui-assistant/commit/17e1e0904388338c0953166853607bb3bbd20e4b))
+* **web:** add speaker labels i18n and diarization catalog ([#384](https://github.com/niway-dev/yui-assistant/issues/384)) (packages/i18n, c468ec0f) ([a8ac0cc](https://github.com/niway-dev/yui-assistant/commit/a8ac0ccaebceedde919c1b51e2095640c8f7c707))
+* **web:** add Stage A live speaker clustering via CAM++ WASM worker ([#397](https://github.com/niway-dev/yui-assistant/issues/397)) (root, e5a81207) ([ab386c2](https://github.com/niway-dev/yui-assistant/commit/ab386c2a766dffae779045b21d55f1950f838f75))
+* **web:** add Stage B post-call offline diarization refinement & redetect IPC ([#401](https://github.com/niway-dev/yui-assistant/issues/401)) (root, 0576f42f) ([fa14795](https://github.com/niway-dev/yui-assistant/commit/fa14795d191b4a021d997408978b8d0e5f083980))
+* **web:** add yui-ops worker core, shared contracts, and ops-panel feature doc ([#363](https://github.com/niway-dev/yui-assistant/issues/363)) (root, 25a16676) ([2094861](https://github.com/niway-dev/yui-assistant/commit/2094861c709f9ee86bf20e7f6124e30030b50210))
+* **web:** every answer through TanStack AI 1.x — local Qwen gains usage, Claude keeps its effort ([#316](https://github.com/niway-dev/yui-assistant/issues/316)) (root, c735ff33) ([80e9df0](https://github.com/niway-dev/yui-assistant/commit/80e9df0ac6f3a1c2ae39e64367a2f9b812f0d568))
+* **web:** explain free sessions on landing and plan tab ([89fc6cb](https://github.com/niway-dev/yui-assistant/commit/89fc6cbd4fae8f5780ba3fb1a0bcd14a44ae2a76))
+* **web:** explain free sessions on the landing and plan tab ([eeef265](https://github.com/niway-dev/yui-assistant/commit/eeef2650fcda987a0f35c00c130944f9c8360e99))
+* **web:** show a provisional live caption under the thread (packages/i18n, 047644b2) ([617484b](https://github.com/niway-dev/yui-assistant/commit/617484bf0383ea37647e472212cd75893102ca15))
+* **web:** show counts, gate, refusals and notice in the desktop screens (packages/i18n, e3d65198) ([4d412b1](https://github.com/niway-dev/yui-assistant/commit/4d412b1c121389737af5eab3eee10dc8a81869dd))
+
+
+### Bug Fixes
+
+* **web:** leave the lockfile as main has it (root, bd7bece2) ([5fed4d8](https://github.com/niway-dev/yui-assistant/commit/5fed4d80d9178f5e981949ed9e3defb0d0b50a2d))
+* **web:** migrate legacy ADRs into living feature docs and docs/architecture.md ([#388](https://github.com/niway-dev/yui-assistant/issues/388)) (root, d5ef347e) ([92ebeab](https://github.com/niway-dev/yui-assistant/commit/92ebeab8a70407cbc582f8891f771a6c65cf78ca))
+* **web:** open-source under AGPL-3.0-only with CLA and confirmed legal facts ([#367](https://github.com/niway-dev/yui-assistant/issues/367)) (packages/config, packages/i18n, packages/infra-cloudflare, packages/infra-env, packages/web-ui, root, ae292c8e) ([03750db](https://github.com/niway-dev/yui-assistant/commit/03750dbaa7182f21800be490d90fbeb8edff0e3e))
+* **web:** remove template Todo CRUD example and update root metadata ([#365](https://github.com/niway-dev/yui-assistant/issues/365)) (root, 4c9f2d2f) ([0f3cee1](https://github.com/niway-dev/yui-assistant/commit/0f3cee1d1fee4eb7416949bc6b56bd8eb344215a))
+* **web:** remove the api release unit ([#412](https://github.com/niway-dev/yui-assistant/issues/412)) (root, afe1ddbe) ([477b50f](https://github.com/niway-dev/yui-assistant/commit/477b50f940649b371c7245817cc0ee1100e55391))
+* **web:** renumber the live captions ADR to 0094 (root, 47fba314) ([be83442](https://github.com/niway-dev/yui-assistant/commit/be834425fadfff943238f1c0e9375c95ad626d9e))
+* **web:** run the checks on Bun 1.5's built-in tools ([#404](https://github.com/niway-dev/yui-assistant/issues/404)) (packages/i18n, packages/infra-cloudflare, packages/infra-env, packages/web-ui, root, 6313db1f) ([633cba8](https://github.com/niway-dev/yui-assistant/commit/633cba815a8c4157e54c9435055f143dcdf0fa48))
+* **web:** say when a live caption stops changing and what delays a final (packages/i18n, bc57d8d2) ([382ec82](https://github.com/niway-dev/yui-assistant/commit/382ec8287d8e49906ed1842192de8a381727ab89))
+* **web:** upgrade better-auth to 1.7.32 ([#366](https://github.com/niway-dev/yui-assistant/issues/366)) (root, d6d31da1) ([ae10a93](https://github.com/niway-dev/yui-assistant/commit/ae10a933d3c6b8f04cd9296094fe2f706438d9f6))
+
 ## [0.11.1](https://github.com/csdev19/invisible-assistant/compare/web-v0.11.0...web-v0.11.1) (2026-11-05)
 
 

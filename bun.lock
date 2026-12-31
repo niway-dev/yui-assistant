@@ -46,7 +46,7 @@
     },
     "apps/cloud": {
       "name": "@invisible-assistant/cloud",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "dependencies": {
         "@better-auth/electron": "1.7.32",
         "@convex-dev/better-auth": "0.13.1",
@@ -183,7 +183,7 @@
     },
     "apps/web": {
       "name": "web",
-      "version": "0.11.1",
+      "version": "0.12.0",
       "dependencies": {
         "@base-ui/react": "^1.0.0",
         "@better-auth/electron": "1.7.32",

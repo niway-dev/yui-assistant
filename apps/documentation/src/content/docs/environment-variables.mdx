@@ -71,7 +71,7 @@ break updates but cannot ship an unsigned app.
 | `GITHUB_CLIENT_SECRET`        | `/auth`       | `yui-api`, `yui-cloud`                                    | No                                  | GitHub secret `GH_OAUTH_CLIENT_SECRET`, `release-cloud.yml`  |
 | `APPLE_CLIENT_SECRET`         | `/auth`       | `yui-api`, `yui-cloud`                                    | No                                  | GitHub secret, `release-cloud.yml`                           |
 | `RESEND_API_KEY`              | `/email`      | `yui-api`, `yui-cloud`                                    | No (the link prints to the console) | GitHub secret, `release-cloud.yml`                           |
-| `CLOUDFLARE_API_TOKEN`        | `/cloudflare` | `yui-api-deploy`, `yui-web-deploy`                        | In a release                        | GitHub secret, `deploy-web.yml`                              |
+| `CLOUDFLARE_API_TOKEN`        | `/cloudflare` | `yui-api-deploy`, `yui-web-deploy`                        | In a release                        | GitHub secret, `deploy-web.yml`, `deploy-ops.yml`            |
 | `CONVEX_DEPLOY_KEY`           | `/cloudflare` | `yui-cloud-deploy`                                        | In a release                        | GitHub secret, `release-cloud.yml` (must start with `prod:`) |
 | `R2_ACCESS_KEY_ID`            | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`                         |
 | `R2_SECRET_ACCESS_KEY`        | `/updates`    | `yui-desktop-publish`                                     | In a release                        | GitHub secret, `release-desktop.yml`                         |
