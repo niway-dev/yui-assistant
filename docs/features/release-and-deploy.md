@@ -53,8 +53,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   which apps a push affects and which packages they bundle. For each affected app without its own
   releasable commit it makes one `github-actions[bot]` commit per package commit
   (`<type>(<app>): <subject> (<packages>, <short sha>)`), with a `Dependency-Release` trailer and a
-  line in `apps/<app>/.dependency-release`; release-please runs in the same job. The script is
-  non-fatal; a separate `dependency-release-failed` job turns failure red.
+  line in `apps/<app>/.dependency-release`; release-please runs in the same job. Merged release PRs
+  are skipped: their `bun.lock` change is only the app's version. The script is non-fatal; a separate
+  `dependency-release-failed` job turns failure red.
+- **Release PRs stay mergeable.** `always-update` rebuilds every open release PR on each run. They all
+  edit `.release-please-manifest.json`, so without it merging one leaves the others in conflict.
 - **Desktop release.** `release-desktop.yml` verifies, builds engines (`setup-local-llama.sh`,
   `setup-local-sherpa.sh --runtime-only`, `stage-engines.sh`), builds, runs `e2e/app.spec.ts`, then
   signs/notarises with `production` secrets, packages arm64 DMG/zip/blockmap/`latest-mac.yml`,

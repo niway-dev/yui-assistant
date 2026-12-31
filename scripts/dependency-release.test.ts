@@ -265,6 +265,21 @@ describe("dependency-release", () => {
     expect(plan.indirect[0].commits[0].packages).toEqual(["root"]);
   });
 
+  test("a merged release PR never produces another release", () => {
+    const release = commit("b0bd4fd3", "chore(main): release cloud 1.0.1 (#416)", [
+      ".release-please-manifest.json",
+      "apps/cloud/package.json",
+      "bun.lock",
+    ]);
+    expect(buildPlan(["cloud"], [release], closures).indirect).toEqual([
+      { app: "cloud", commits: [] },
+    ]);
+
+    const domain = commit("1a2b3c4d", "fix(domain): a", ["packages/domain/a.ts"]);
+    const plan = buildPlan(["cloud"], [release, domain], closures);
+    expect(plan.indirect[0].commits.map((c) => c.source.subject)).toEqual(["fix(domain): a"]);
+  });
+
   test("chore(ops) plus a root bun.lock commit: ops gets the bun.lock commit only", () => {
     const commits = [
       commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),

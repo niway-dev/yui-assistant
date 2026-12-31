@@ -102,6 +102,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
 - **The dependency commits are pushed by `GITHUB_TOKEN`,** so release-please runs in the same job
   after them. A dispatch needs the `base` input (the push's `before` SHA) to plan a missed range.
+- **Keep `always-update` on in `release-please-config.json`.** Every release PR edits the manifest, so
+  without it merging one leaves the others in conflict until their own changelog changes.
 - **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
   `desktop-v0.3.1` run failed the upload with `NoSuchBucket`: the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`

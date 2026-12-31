@@ -58,6 +58,10 @@ const OWN_TRAILER = new RegExp(`^${TRAILER}: [0-9a-f]{7,40}\\s*$`, "m");
 const TRAILER_SHA = new RegExp(`^${TRAILER}: ([0-9a-f]{7,40})\\s*$`, "m");
 const CONVENTIONAL = /^([a-z]+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE: .+$/m;
+/** A merged release PR. It changes `bun.lock` only to record the app's own new version. */
+const RELEASE_COMMIT = new RegExp(
+  `^chore\\([^)]*\\): release (?:${APPS.join("|")}) \\d+\\.\\d+\\.\\d+`,
+);
 /** Root files that turbo treats as global: a change marks every app affected. */
 const ROOT_FILES = new Set(["package.json", "bun.lock", "turbo.json"]);
 const ROOT_LABEL = "root";
@@ -223,6 +227,8 @@ export function buildPlan(
     // Oldest first, so the bot commits keep the order of the originals.
     for (const source of [...commits].reverse()) {
       if (OWN_TRAILER.test(source.body)) continue;
+      // Counting it would open an empty release after every release.
+      if (RELEASE_COMMIT.test(source.subject)) continue;
       if ([...covered].some((sha) => source.sha.startsWith(sha) || sha.startsWith(source.sha))) {
         continue;
       }
