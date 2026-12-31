@@ -89,7 +89,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   shared cadence or per-unit PRs cost more triage than they save.
 - **The legacy API Worker has no release unit.** _Why:_ Convex replaces it, and a rollback
   redeploys web against the `yui-api` Worker already deployed, so its release PRs were noise. _Rejected:_
-  keeping the unit until the soak ends. _Reopen when:_ a rollback needs a changed API.
+  keeping the unit until the soak ends. _Reopen when:_ a rollback needs a changed API;
+  then restore `deploy-api.yml` from Git (steps in `docs/features/cloud-backend.md`).
 - **Release-please runs in the same job as its deploy/release call; shared-package changes produce
   bot commits for affected apps before it.** _Why:_ one run keeps the deploy order explicit and
   package-only changes otherwise miss app releases. _Rejected:_ push-tag triggers, hand-kept
