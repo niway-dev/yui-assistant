@@ -12,6 +12,7 @@ import {
   type SessionEvent,
   type SessionSummary,
   type SpeakerTextCopy,
+  type SessionSpeakers,
   type VoiceId,
 } from "@shared/types";
 import { sessionMinutes } from "@renderer/features/home/session-meta";
@@ -48,7 +49,7 @@ import {
 import { ReplayPageContext, type ReplayPageControls } from "./replay-page-context";
 import styles from "./replay.module.css";
 import { SubtitleCard } from "./subtitle-card";
-import { TranscriptPanel, type TranscriptFilter } from "./transcript-panel";
+import { TranscriptPanel, unknownVoiceFilter, type TranscriptFilter } from "./transcript-panel";
 import { Transport, type TransportHint } from "./transport";
 import {
   combinedPart,
@@ -153,6 +154,7 @@ export function ReplayPage({
     suggestions: speakerSuggestions,
     patch: patchSpeakers,
     redetect: redetectSpeakers,
+    redetecting,
   } = useReplaySpeakers(sessionId, call.profileSlug, call.meetingSlug ?? null);
   const speakerCopy = useMemo<Partial<SpeakerTextCopy>>(
     () => ({
@@ -219,6 +221,8 @@ export function ReplayPage({
       const voices = resolvedSpeakers.voicesByChannel[track];
       if (voices.length > 0) {
         for (const voiceId of voices) ids.add(voiceId);
+        if (segments.some((segment) => segment.track === track && segment.voiceId === null))
+          ids.add(unknownVoiceFilter(track));
       } else if (segments.some((segment) => segment.track === track)) {
         ids.add(track);
       }
@@ -253,15 +257,32 @@ export function ReplayPage({
   );
 
   // Stage B refinement status arrives on the sidecar: announce the outcome.
-  const previousRefinement = useRef(speakers.refinement.status);
+  // A cancelled or superseded run restores the previous refinement, so a
+  // "complete" only counts when its completedAt moved since the run started.
+  const previousRefinement = useRef(speakers.refinement);
   useEffect(() => {
     const previous = previousRefinement.current;
-    const current = speakers.refinement.status;
+    const current = speakers.refinement;
+    if (current.status === "running" && previous.status === "running") return;
+    if (current.status === "running") {
+      previousRefinement.current = {
+        ...current,
+        completedAt: current.completedAt ?? previous.completedAt,
+      };
+      return;
+    }
     previousRefinement.current = current;
-    if (previous !== "running") return;
-    if (current === "complete") showToast(t("speakers.redetectDone"));
-    else if (current === "failed") showToast(t("speakers.redetectFailed"));
-  }, [speakers.refinement.status, showToast, t]);
+    if (previous.status !== "running") return;
+    if (current.status === "complete") {
+      if (current.completedAt !== previous.completedAt) showToast(t("speakers.redetectDone"));
+    } else if (current.status === "failed") showToast(t("speakers.redetectFailed"));
+    else if (current.status === "skipped")
+      showToast(
+        current.lastError
+          ? t("speakers.redetectSkipped", { reason: current.lastError })
+          : t("speakers.redetectFailed"),
+      );
+  }, [speakers.refinement, showToast, t]);
 
   // When the pill set changes (a voice merged away, or multi-voice mode flips),
   // a filter that is no longer a pill returns to every speaker.
@@ -447,13 +468,13 @@ export function ReplayPage({
     );
   };
 
-  const speakerLabelOf = useCallback(
-    (voiceId: VoiceId): string =>
+  const speakerLabelAfter = useCallback(
+    (next: SessionSpeakers, voiceId: VoiceId): string =>
       formatSpeakerTextLabel(
-        resolvedSpeakers.resolveVoice(voiceChannel(voiceId), voiceId),
+        resolveSessionSpeakers(events, next).resolveVoice(voiceChannel(voiceId), voiceId),
         speakerCopy,
       ),
-    [resolvedSpeakers, speakerCopy],
+    [events, speakerCopy],
   );
   const renameSpeaker = (voiceId: VoiceId, name: string | null): void => {
     void patchSpeakers({ op: "rename", voiceId, name }).then(
@@ -465,10 +486,11 @@ export function ReplayPage({
     );
   };
   const mergeSpeaker = (from: VoiceId, into: VoiceId): void => {
-    const intoLabel = speakerLabelOf(into);
     void patchSpeakers({ op: "merge", from, into }).then(
-      () =>
-        showToast(t("speakers.toastMerged", { name: intoLabel }), {
+      (next) =>
+        // Name the target as it reads after the merge: a channel left with one
+        // voice drops its number ("Speaker 2" becomes "Them").
+        showToast(t("speakers.toastMerged", { name: speakerLabelAfter(next, into) }), {
           label: t("speakers.undoMerge"),
           onClick: () => {
             void patchSpeakers({ op: "unmerge", voiceId: from }).then(
@@ -487,8 +509,11 @@ export function ReplayPage({
     );
   };
   const requestRedetect = (numSpeakersHint: number | null): void => {
+    // The invoke resolves only when the run is over, and the sidecar's status
+    // change announces the outcome: say "running" now, and only a failed request after.
+    showToast(t("speakers.redetectRunning"));
     void redetectSpeakers(numSpeakersHint).then((ok) => {
-      showToast(ok ? t("speakers.redetectRunning") : t("speakers.redetectFailed"));
+      if (!ok) showToast(t("speakers.redetectFailed"));
     });
   };
 
@@ -743,7 +768,8 @@ export function ReplayPage({
             resolved={resolvedSpeakers}
             speakers={speakers}
             speakerSuggestions={speakerSuggestions}
-            refining={speakers.refinement.status === "running"}
+            refining={redetecting || speakers.refinement.status === "running"}
+            redetecting={redetecting}
             onRenameSpeaker={renameSpeaker}
             onMergeSpeaker={mergeSpeaker}
             onReassignSpeaker={reassignSpeaker}

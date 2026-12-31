@@ -18,9 +18,10 @@ export) are unit-tested only; that real Parakeet replies fill `confidence`
 and `words` on a live call, and that the exported `.opus` files play in other
 players, is not verified live. The speaker-label controls (ADR-0096: voice
 turn grouping, rename/merge/reassign popovers, speaker filters, `Re-detect
-speakers…` and the `speakers.json` store) are built and unit-tested against
-the IPC contract only; Stage A/B diarization that writes `voiceId` and
-`refined` is not wired into a live call yet, and the popovers have not been
+speakers…` and the `speakers.json` store) are built and unit-tested only.
+Stage A (live captions attach `voiceId`) and Stage B (offline refinement
+before every recap, and the `diarization:redetect` handler) are on `main`,
+but nobody has run them on a real call, and the popovers have not been
 verified live in a screen share.
 
 ## Entry
@@ -127,19 +128,32 @@ capture. Filters change the panel only, never the lanes or the audio.
 - **Speaker filter pills.** When either channel has more than one voice, the
   filter row becomes **All speakers**, one pill per resolved voice (color dot,
   label, count) and **Flagged**; single-voice calls keep **All / Me / Them /
-  Flagged**. A track the audio did not capture still hides that channel's
+  Flagged**. Rows with no voice on a channel that has voices get a **Me ·
+  unknown** / **Them · unknown** pill, so the pills add up to the channel
+  total, and their turn header shows no color dot (Speaker 1's color would
+  attribute them to a person). A track the audio did not capture still hides that channel's
   pills. Filters change the panel only, never the lanes or the audio.
 - **Change speaker.** Each row's actions include **Change speaker**, an
-  in-DOM dialog listing the channel's voices plus **+ New speaker** (the next
-  unused `VoiceId` on that channel). It writes a per-segment `override` in
+  in-DOM dialog listing the channel's voices, plus the channel default
+  (`them:1`) while rows without a voice still play as it, and **+ New
+  speaker** (the next unused `VoiceId` on that channel). A channel with no
+  detected voice (diarization off, or an older call) offers no **+ New
+  speaker**: the new voice would still read as plain "Them". The dialogs are
+  at most 240 px tall and scroll. Scrolling the list by hand closes an open
+  dialog; the list's own follow-the-playhead scroll does not. It writes a per-segment `override` in
   `speakers.json` (overrides win over `refined` and the event's `voiceId`).
   An override-reassigned row is marked `data-speaker-overridden`.
 - **Re-detect speakers…** (only with audio) opens an in-DOM menu with **Auto**
-  and **2–8 speakers**; it calls `diarization.redetect`. While Stage B is
-  running the panel shows a **Refining speakers…** badge; a `running` →
-  `complete` transition toasts **Speakers updated**, a failure toasts **Could
-  not re-detect speakers**, and a not-yet-registered handler shows the same
-  failure toast without throwing. Speaker rewrites save through
+  and **2–8 speakers**; it calls `diarization.redetect`. Choosing one toasts
+  **Re-detecting speakers…** at once. While Stage B is running the panel
+  shows a **Refining speakers…** badge. The sidecar's next status says how it
+  ended: a new `complete` toasts **Speakers updated**, `failed` (or a failed
+  IPC call) toasts **Could not re-detect speakers**, and `skipped` toasts
+  **Speakers were not re-detected:** with the reason (diarization off, models
+  missing, no saved audio). A cancelled run restores the previous refinement
+  and toasts nothing. The control is disabled only while this page's own
+  request is in flight, never by a `running` read from disk, which a crash
+  mid-run can leave behind. Speaker rewrites save through
   `sessionSpeakers.patch`; failures toast "That did not save: …".
 - **The active row** has a left border and a tint in its lane's colour. The
   word being spoken is highlighted: the one whose stored time (the speech
@@ -380,6 +394,5 @@ not in this change: pitch-preserving 1.5× and 2×, "skip silences", the
 device name on a lane, a
 "Keep" mark that excludes a call from retention, and the "Remind me to say I'm
 recording" reminder. Phase 1 also defers the reference-tone alignment test.
-Live Stage A/B diarization (ADR-0096) that populates `voiceId` and `refined`
-is built in later steps; until then the replay shows plain `Me`/`Them` turns
-while all speaker controls work off `speakers.json`.
+A startup reset of a stale `running` refinement status that a crash left in
+`speakers.json` is not built; the badge can stay until the next re-detect.

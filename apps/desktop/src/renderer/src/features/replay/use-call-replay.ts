@@ -180,11 +180,17 @@ export interface ReplaySpeakersState {
   /** Applies one rename/override/merge/unmerge patch and adopts the sidecar main stored. */
   patch: (change: SessionSpeakersPatchBody) => Promise<SessionSpeakers>;
   /**
-   * Asks main for a Stage B re-detection. Resolves `false` without throwing
-   * when the `diarization:redetect` handler is not registered yet (ADR-0096
-   * builds the handler in a later step).
+   * Asks main for a Stage B re-detection and resolves when that run is over.
+   * Resolves `false` without throwing when the IPC call or its payload
+   * validation fails; the run's own outcome arrives on the sidecar's status.
    */
   redetect: (numSpeakersHint?: number | null) => Promise<boolean>;
+  /**
+   * True while a re-detect this page asked for is in flight. A `running`
+   * status read from disk alone may be stale (the app quit mid-run), so it
+   * never disables the re-detect control.
+   */
+  redetecting: boolean;
 }
 
 /** The call's `speakers.json` sidecar, live: loads, follows main's broadcasts, and patches it. */
@@ -196,6 +202,7 @@ export function useReplaySpeakers(
   const [speakers, setSpeakers] = useState<SessionSpeakers>(emptySessionSpeakers);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [generation, setGeneration] = useState(0);
+  const [redetecting, setRedetecting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,6 +259,7 @@ export function useReplaySpeakers(
         ...current,
         refinement: { ...current.refinement, status: "running" },
       }));
+      setRedetecting(true);
       try {
         await window.api.diarization.redetect({
           sessionId,
@@ -265,12 +273,14 @@ export function useReplaySpeakers(
             : current,
         );
         return false;
+      } finally {
+        setRedetecting(false);
       }
     },
     [sessionId],
   );
 
-  return { speakers, suggestions, patch, redetect };
+  return { speakers, suggestions, patch, redetect, redetecting };
 }
 
 function partsKey(parts: readonly CallAudioPart[]): string {

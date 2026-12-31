@@ -297,8 +297,16 @@ function ReassignBody({
 }: ReassignPopoverProps & { copy: Partial<SpeakerTextCopy> }) {
   const t = useTranslations();
   const voices = resolved.voicesByChannel[track];
-  // Legacy one-voice calls discover no explicit voice: still offer the channel default.
-  const options: readonly VoiceId[] = voices.length === 0 ? [`${track}:1` as VoiceId] : voices;
+  // Rows with no voiceId still play as the implicit channel default
+  // (`${track}:1`), so it stays an option: a reassigned row can move back.
+  const channelDefault = `${track}:1` as VoiceId;
+  const options: readonly VoiceId[] =
+    voices.length === 0 || (hasUnattributed && !voices.includes(channelDefault))
+      ? [channelDefault, ...voices]
+      : voices;
+  // With no detected voice on the channel (diarization off, or an older call),
+  // a new voice would still render as the plain channel name: nothing to split.
+  const canCreate = voices.length > 0;
 
   return (
     <div className={styles.options}>
@@ -325,16 +333,18 @@ function ReassignBody({
           </button>
         );
       })}
-      <button
-        type="button"
-        className={styles.option}
-        onClick={() => {
-          onReassign(segmentKey, nextVoiceId(track, options, speakers, hasUnattributed));
-          onClose();
-        }}
-      >
-        {t("speakers.newSpeaker")}
-      </button>
+      {canCreate && (
+        <button
+          type="button"
+          className={styles.option}
+          onClick={() => {
+            onReassign(segmentKey, nextVoiceId(track, options, speakers, hasUnattributed));
+            onClose();
+          }}
+        >
+          {t("speakers.newSpeaker")}
+        </button>
+      )}
     </div>
   );
 }

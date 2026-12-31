@@ -40,7 +40,13 @@ import {
 import styles from "./replay.module.css";
 import { SpeakerPopover } from "./speaker-popover";
 
-export type TranscriptFilter = "all" | "me" | "them" | "flagged" | VoiceId;
+/** `${track}:unknown` isolates a multi-voice channel's rows that carry no voice. */
+export type UnknownVoiceFilter = `${CallAudioTrack}:unknown`;
+export type TranscriptFilter = "all" | "me" | "them" | "flagged" | VoiceId | UnknownVoiceFilter;
+
+export function unknownVoiceFilter(track: CallAudioTrack): UnknownVoiceFilter {
+  return `${track}:unknown`;
+}
 
 /** Above this many rows the list renders only what is on screen. */
 export const VIRTUALIZE_ABOVE_ROWS = 300;
@@ -95,6 +101,8 @@ export interface TranscriptPanelProps {
   speakerSuggestions?: readonly string[];
   /** Stage B speaker refinement is running. */
   refining?: boolean;
+  /** A re-detect this page asked for is in flight: only this disables the control. */
+  redetecting?: boolean;
   onRenameSpeaker: (voiceId: VoiceId, name: string | null) => void;
   onMergeSpeaker: (from: VoiceId, into: VoiceId) => void;
   onReassignSpeaker: (key: string, voiceId: VoiceId) => void;
@@ -111,6 +119,9 @@ function matches(segment: ReplaySegment, filter: TranscriptFilter): boolean {
     case "me":
     case "them":
       return segment.track === filter;
+    case "me:unknown":
+    case "them:unknown":
+      return segment.voiceId === null && unknownVoiceFilter(segment.track) === filter;
     default:
       return segment.voiceId === filter;
   }
@@ -169,6 +180,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
     onFilterChange,
     resolved,
     refining = false,
+    redetecting = false,
     canPlay,
     onRedetect,
   } = props;
@@ -228,7 +240,12 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
                     ]
                   : [];
               }
-              return voiceIds.map((voiceId) => {
+              const pills: {
+                id: TranscriptFilter;
+                label: string;
+                count: number;
+                colorIndex?: number;
+              }[] = voiceIds.map((voiceId) => {
                 const voice = resolved.resolveVoice(track, voiceId);
                 return {
                   id: voiceId as TranscriptFilter,
@@ -237,6 +254,21 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
                   colorIndex: voice.colorIndex % 6,
                 };
               });
+              // Rows with no voice on this channel get their own pill, so the
+              // pills still add up and those rows can be found to reassign.
+              const unknownCount = segments.filter(
+                (segment) => segment.track === track && segment.voiceId === null,
+              ).length;
+              if (unknownCount > 0) {
+                pills.push({
+                  id: unknownVoiceFilter(track),
+                  label: t("speakers.filterUnknown", {
+                    channel: track === "me" ? t("replay.filterMe") : t("replay.filterThem"),
+                  }),
+                  count: unknownCount,
+                });
+              }
+              return pills;
             }),
           { id: "flagged", label: t("replay.filterFlagged"), count: counts.flagged },
         ]
@@ -297,7 +329,9 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
         {(refining || (canPlay && onRedetect)) && (
           <div className={styles.panelTools}>
             {refining && <span className={styles.refining}>{t("speakers.refining")}</span>}
-            {canPlay && onRedetect && <RedetectMenu onRedetect={onRedetect} disabled={refining} />}
+            {canPlay && onRedetect && (
+              <RedetectMenu onRedetect={onRedetect} disabled={redetecting} />
+            )}
           </div>
         )}
       </div>
@@ -426,6 +460,8 @@ function TranscriptList({
     | null
   >(null);
   const closePopover = useCallback(() => setPopover(null), []);
+  /** The scrollTop the list last set itself, so its own scroll event keeps a popover open. */
+  const autoScrollTop = useRef<number | null>(null);
 
   const openRename = (
     event: ReactMouseEvent<HTMLButtonElement>,
@@ -498,9 +534,10 @@ function TranscriptList({
   );
 
   const onScroll = (): void => {
-    // A fixed popover would detach from its trigger as the list moves.
-    closePopover();
     const element = scrollerRef.current;
+    // A fixed popover would detach from its trigger as the list moves, but the
+    // list's own follow or highlight scroll must not close what the person is typing in.
+    if (!element || element.scrollTop !== autoScrollTop.current) closePopover();
     if (element && virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
   };
 
@@ -517,6 +554,7 @@ function TranscriptList({
         top = row ? row.offsetTop : 0;
       }
       element.scrollTop = Math.max(0, top - (element.clientHeight || FALLBACK_VIEWPORT_PX) * 0.35);
+      autoScrollTop.current = element.scrollTop;
       if (virtual) setViewport({ top: element.scrollTop, height: element.clientHeight });
     },
     [items, offsets, virtual],
@@ -581,6 +619,8 @@ function TranscriptList({
                   className={styles.turnHeader}
                   data-track={item.track}
                   data-speaker-color={
+                    // An unknown voice gets no dot: slot 0 is Speaker 1's color.
+                    item.voiceId !== null &&
                     rowProps.resolved.voicesByChannel[item.track].length > 1
                       ? item.speakerColorIndex % 6
                       : undefined
