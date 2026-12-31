@@ -71,9 +71,10 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 
 ## Gotchas
 
-- Two renders of one frame show the same content but are not always the same bytes. Edges can differ
-  by antialiasing: at most 137 of 2 million pixels in any frame, across four full renders of
-  the desktop's rail and panel on 2026-12-30. A larger difference means a component had not settled.
+- Two renders of one frame show the same content but are not always the same bytes. Across four full
+  renders of `YuiInvisible` on 2026-12-30, edges differed by antialiasing in at most 253 of 2 million
+  pixels per frame, and in up to 18,490 while the whole picture fades out. If the content itself
+  differs, a component had not settled.
 - The thread follows its last line only when a row changes. The panel's footer can change height
   after that, so `settle.ts` puts the thread back at its end whenever the page changes.
 - Providers read their first value once. `YuiRuntime` gives the tree a new key when visibility or
