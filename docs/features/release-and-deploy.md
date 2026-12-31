@@ -95,11 +95,10 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   bot commits for affected apps before it.** _Why:_ one run keeps the deploy order explicit and
   package-only changes otherwise miss app releases. _Rejected:_ push-tag triggers, hand-kept
   package-to-app maps, per-package releases. _Reopen when:_ release-please natively attributes
-  dependency changes or bot commits on `main` are rejected.
-- **Release-please uses a maintainer's `RELEASE_PLEASE_TOKEN`, as Wachiman and Kaipu Record do.**
-  _Why:_ the niway-dev organization does not let `GITHUB_TOKEN` create pull requests, and one refusal
-  skips the deploy jobs. _Rejected:_ allowing it for the whole organization. _Reopen when:_ a GitHub
-  App can replace a personal token that expires.
+  dependency changes or bot commits on `main` are rejected. It runs with a maintainer's
+  `RELEASE_PLEASE_TOKEN`, as in Wachiman and Kaipu Record: niway-dev does not let `GITHUB_TOKEN`
+  create pull requests. _Rejected:_ allowing that organization-wide. _Reopen when:_ a GitHub App can
+  replace a token that expires.
 - **Local-first verification with cloud gates on pull requests and at the release boundary.**
   _Why:_ local hooks are free/fast and each shipped SHA gets a clean-environment gate; fork pull
   requests run no local hooks, so they get the gate and `verify` in CI. _Rejected:_ trusting

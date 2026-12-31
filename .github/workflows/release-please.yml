@@ -185,10 +185,11 @@ jobs:
 
   # When both units release in the same run, the web deploy waits for the cloud one,
   # because the web Worker proxies /api/* to Convex. `always()` keeps a web-only release
-  # from being skipped just because deploy-cloud was.
+  # from being skipped just because deploy-cloud was. If this run released cloud, its deploy must
+  # have succeeded: a cloud deploy skipped by a failed release-please job also holds web back.
   deploy-web:
     needs: [release-please, deploy-cloud]
-    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
+    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && (needs.deploy-cloud.result == 'success' || needs.release-please.outputs.cloud_created != 'true') }}
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
@@ -200,7 +201,7 @@ jobs:
   # `deploy-web` does.
   deploy-ops:
     needs: [release-please, deploy-cloud]
-    if: ${{ always() && needs.release-please.outputs.ops_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
+    if: ${{ always() && needs.release-please.outputs.ops_created == 'true' && (needs.deploy-cloud.result == 'success' || needs.release-please.outputs.cloud_created != 'true') }}
     uses: ./.github/workflows/deploy-ops.yml
     with:
       tag: ${{ needs.release-please.outputs.ops_tag }}
