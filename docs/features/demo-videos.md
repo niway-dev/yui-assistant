@@ -1,6 +1,6 @@
 ---
 title: Demo videos
-description: The Remotion project that renders Yui's product videos from the desktop app's own components and an invented call.
+description: The Remotion project that renders Yui's product videos from the landing's and the desktop app's own components.
 lastVerified: 2026-12-30
 paths:
   - apps/video
@@ -9,25 +9,29 @@ paths:
   - apps/desktop/src/renderer/src/features/panel/panel.tsx
   - apps/desktop/src/renderer/src/features/thread/thread-view.tsx
   - apps/desktop/src/renderer/src/features/ask/ask-panel.tsx
-  - apps/desktop/src/renderer/src/features/settings/general-section.tsx
+  - apps/web/src/components/landing/call-screen.tsx
+  - apps/web/src/styles/landing.css
 ---
 
 ## What it does
 
-`apps/video` renders short product videos for X. The rail, the panel and the Settings card in them
-are the desktop app's components; the call, the people and the shared document are invented, and
-every video says "Illustrative example" while it runs. One video exists: `YuiInvisible` (27.6 s,
-silent) shows that Yui stays out of a screen share until "Visible in screen share" is turned on.
+`apps/video` renders short product videos for X from components the product already has. The calls
+and the people in them are invented, and every video says "Illustrative example" while it runs. One
+video exists: `YuiInvisible` (19.4 s, silent) uses the landing's comparison slider to show that Yui
+stays out of a screen share until you make it visible.
 
 Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 ([spec](../specs/2026-12-30-yui-videos-design.md)).
 
 ## How it works
 
-- `remotion.config.ts` gives webpack the desktop renderer's two aliases (`@renderer`, `@shared`) and
-  an empty module for `node:*` imports, which is what Vite gives the renderer. The desktop app is
+- `stage/share-slider.tsx` draws the landing's `CallScreen` twice and clips the top copy at the
+  divider, as `share-compare.tsx` does with a pointer. The video passes `text` to it so that words
+  arrive over time and the title names no call provider.
+- `remotion.config.ts` gives webpack the desktop renderer's two aliases (`@renderer`, `@shared`),
+  one for the web app (`@web`) and an empty module for `node:*` imports, which is what Vite gives the renderer. The desktop app is
   not changed for the videos.
-- `stage/yui-runtime.tsx` installs the desktop's own test double as `window.api`, replaces what the
+- For the next videos, which show the app itself, `stage/yui-runtime.tsx` installs the desktop's own test double as `window.api`, replaces what the
   capture engine reports, and wraps the scene in the app's provider tree. Nothing records,
   transcribes or calls a model.
 - `stage/surfaces.tsx` renders the real `Widget` and `Panel` from props. Each frame computes those
@@ -35,8 +39,6 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 - `stage/settle.ts` holds each frame until the fonts are loaded, the components have stopped
   changing the page and the result is painted. CSS transitions are off, and each CSS animation is
   set to the frame's own time.
-- `stage/shared-screen.tsx` draws the shared screen, and `stage/pane.tsx` frames it with a camera.
-  "Your Mac" and "What they see" are the same screen; only one of them has Yui on it.
 - `check-types` runs in `verify`. Rendering does not run in CI. `apps/video` is not a release-please
   package, so it has no version, tag or changelog.
 
@@ -46,6 +48,9 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
   change and its video move in one PR. Rejected: a separate repository, which would need copies that
   go stale or a published package. Reopen when: video work slows other apps' installs or CI, or the
   project must be private or shared.
+- **One screen with a divider for "what you see" and "what they see".** Why: the owner chose the
+  landing's slider; Yui vanishing at the line reads at once. Rejected: two framed views side by
+  side, which had to crop Yui to keep it readable. Reopen when: the landing changes its comparison.
 - **Real components, invented data.** Why: recording a real session exposes private history, and
   code renders sharp at any size. Rejected: editing real recordings. Reopen when: a video must prove
   something instead of illustrating it.
@@ -53,7 +58,7 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
   a Spanish channel wants them.
 - **1920x1080 at 30 fps, readable with the sound off.** Why: the app is a landscape desktop, and one
   file works on X, the site and YouTube. Rejected: a vertical version. Reopen when: text is hard to
-  read on a phone even after the camera moves in.
+  read on a phone.
 - **Only sources, fonts and the chosen music are committed; renders never are.** Why: any commit can
   render them again, and git keeps binaries forever. Rejected: committing the final MP4. Reopen
   when: the hub's
@@ -67,12 +72,14 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 ## Gotchas
 
 - Two renders of one frame show the same content but are not always the same bytes. Edges can differ
-  by antialiasing: at most 137 of 2 million pixels in any frame, across four full renders on
-  2026-12-30. A larger difference means a component had not settled.
+  by antialiasing: at most 137 of 2 million pixels in any frame, across four full renders of
+  the desktop's rail and panel on 2026-12-30. A larger difference means a component had not settled.
 - The thread follows its last line only when a row changes. The panel's footer can change height
   after that, so `settle.ts` puts the thread back at its end whenever the page changes.
 - Providers read their first value once. `YuiRuntime` gives the tree a new key when visibility or
   the question's phase changes; a new kind of state needs the same.
+- The landing gets `margin: 0` on paragraphs from Tailwind, which the desktop's sheet does not load,
+  so `video.css` repeats it. `video.css` also enlarges the slider's text for phones.
 - Captions and typed text are sent when they change. A panel that mounts while one is already on
   screen, without a new key, does not get it.
 - The composer keeps its text to itself, so the video types into the real input with an `input`

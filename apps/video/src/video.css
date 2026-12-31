@@ -16,11 +16,6 @@
   display: none;
 }
 
-/* Settings > General holds more than one card; the video shows only the share one. */
-.share-setting > :not([data-testid="settings-share-visibility"]) {
-  display: none;
-}
-
 /*
  * The composer's input sets no colour and no font of its own, so the browser's defaults apply:
  * black text, in whatever system font the rendering machine has. The panel's own are used here.
@@ -29,4 +24,37 @@ input {
   color: inherit;
   font-family: inherit;
   font-size: 12.5px;
+}
+
+/* The landing gets this reset from Tailwind, which the desktop's sheet does not load. */
+:where(.compare p) {
+  margin: 0;
+}
+
+/* The landing's slider, resized for a phone: larger text in a wider Yui card. */
+.compare .y-call-yui {
+  top: 14%;
+  width: 46%;
+}
+
+.compare .y-call-yui-body {
+  font-size: 15px;
+}
+
+.compare .y-call-yui-body .y-scene-label {
+  font-size: 11px;
+}
+
+.compare .y-call-yui-ask {
+  font-size: 12.5px;
+}
+
+/* Room for both lines, so the card does not grow while the words arrive. */
+.compare .y-call-yui-heard,
+.compare .y-call-yui-answer > p:last-child {
+  min-height: 2.9em;
+}
+
+.compare[data-answer="waiting"] .y-call-yui-answer {
+  display: none;
 }

@@ -1,12 +1,13 @@
 # video
 
-Remotion project that renders Yui's product videos from the desktop app's own components. The code
+Remotion project that renders Yui's product videos from the landing's and the desktop app's own
+components. The code
 is the source of truth: rendered files go to `out/`, which git ignores, because any commit can
 render them again.
 
 | Composition    | Length | What it shows                                                                |
 | -------------- | ------ | ---------------------------------------------------------------------------- |
-| `YuiInvisible` | 27.6 s | Yui is on your screen and not in what the others receive, until you allow it |
+| `YuiInvisible` | 19.4 s | Yui is on your screen and not in what the others receive, until you allow it |
 
 1920x1080, 30 fps, English, no sound yet.
 
@@ -25,8 +26,9 @@ The first render downloads Remotion's own headless Chrome.
 
 ## Where things are
 
-- `src/call.ts`: the invented call. Every word on screen that is not the app's own copy is here.
-- `src/stage/`: what every video shares, from the stand-in for `window.api` to the camera.
+- `src/stage/`: what the videos share. `share-slider.tsx` is the landing's comparison slider;
+  `yui-runtime.tsx` and `surfaces.tsx` run the desktop's rail and panel for the next videos.
+- `src/call.ts`: the invented call for those next videos.
 - `src/invisible/`: the first video. Its timeline is the `T` object at the top of the file.
 
 How it works, the decisions and the traps are in

@@ -13,7 +13,8 @@
     "types": ["node", "vite/client"],
     "paths": {
       "@renderer/*": ["../desktop/src/renderer/src/*"],
-      "@shared/*": ["../desktop/src/shared/*"]
+      "@shared/*": ["../desktop/src/shared/*"],
+      "@web/*": ["../web/src/*"]
     }
   },
   "include": ["src", "remotion.config.ts", "../desktop/src/preload/*.d.ts"]

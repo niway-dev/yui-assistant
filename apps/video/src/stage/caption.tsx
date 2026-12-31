@@ -12,7 +12,7 @@ export function Caption({ text, from, to }: { text: string; from: number; to: nu
         position: "absolute",
         left: 0,
         right: 0,
-        top: 898,
+        top: 908,
         textAlign: "center",
         fontSize: 70,
         fontWeight: 600,

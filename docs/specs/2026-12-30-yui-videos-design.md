@@ -2,7 +2,8 @@
 
 > **Status: approved by the owner, in progress (2026-12-30).** Video 1, `YuiInvisible`, is built in
 > `apps/video`; videos 2 to 5 are not. What is built is described in
-> [demo-videos](../features/demo-videos.md). "The same image" below holds for content, not bytes:
+> [demo-videos](../features/demo-videos.md). After seeing the split view below, the owner chose the
+> landing's comparison slider for video 1 instead. "The same image" below holds for content, not bytes:
 > antialiasing can differ in a few pixels between two renders.
 
 **Summary.** A new `apps/video` Remotion project renders short product videos for X from the real

@@ -2,7 +2,7 @@
   "name": "video",
   "version": "0.0.0",
   "private": true,
-  "description": "Remotion project that renders Yui's product videos from the desktop app's own components. Rendered files are never committed.",
+  "description": "Remotion project that renders Yui's product videos from the landing's and the desktop app's own components. Rendered files are never committed.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
@@ -20,7 +20,8 @@
     "lucide-react": "^1.43.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "remotion": "4.0.545"
+    "remotion": "4.0.545",
+    "web": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.14.1",

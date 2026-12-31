@@ -170,6 +170,7 @@
         "react": "catalog:",
         "react-dom": "catalog:",
         "remotion": "4.0.545",
+        "web": "workspace:*",
       },
       "devDependencies": {
         "@types/node": "^22.14.1",
