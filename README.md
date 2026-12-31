@@ -39,7 +39,7 @@ Signed and notarized macOS builds are produced by
 tagged. The workflow attaches the DMG to the GitHub Release and publishes the installer and the
 auto-update feed to `updates.askyui.app`. The download is also linked from <https://askyui.app>.
 Whether a given release exists yet is not something this README can promise: check the
-[Releases page](https://github.com/csdev19/invisible-assistant/releases) or the website.
+[Releases page](https://github.com/niway-dev/yui-assistant/releases) or the website.
 
 ## Run it from source
 
@@ -109,7 +109,7 @@ Common commands: `bun run dev`, `bun run build`, `bun run check-types`, `bun run
 
 Pull requests from outside contributors are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md)
 and sign the [Contributor License Agreement](CLA.md) before your first pull request. Issues
-start in the [issue tracker](https://github.com/csdev19/invisible-assistant/issues); report
+start in the [issue tracker](https://github.com/niway-dev/yui-assistant/issues); report
 vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
