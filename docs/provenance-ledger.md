@@ -141,12 +141,13 @@ relicensing; versions already published under PolyForm Noncommercial keep that l
 
 **Attested by:** Cristian Sotomayor, copyright holder. **Date:** 2026-12-31.
 **Scope:** whether the application includes code from `cheating-daddy-cris` or
-`sohzm/cheating-daddy`. It does not address the separate rule in the
-[clean-room policy](architecture.md#clean-room-policy-and-kaipu-reuse-approval) about reading them.
+`sohzm/cheating-daddy`, under the
+[clean-room policy](architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
 Yui is not a clone or a fork of `sohzm/cheating-daddy`. The owner first forked it and worked on that
 fork (`cheating-daddy-cris`), found it old and hard to maintain, and started a new application from
-scratch instead. No code from either repository is included in this one. The only thing the new
+scratch instead. The owner read that code when making the fork, before Yui, and did not use it here:
+no code from either repository is included in this one. The only thing the new
 application needed from that experience was how to keep a window out of screen capture, which came
 from documentation. The owner's own material reused from Kaipu Record, `monorepo-template` and
 the planning document is listed in the rows above.
