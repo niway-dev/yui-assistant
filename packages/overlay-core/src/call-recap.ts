@@ -26,6 +26,7 @@
  */
 import { z } from "zod";
 import type { AskEvent, SessionEvent, SpeechEvent } from "./session-context";
+import { resolveSessionSpeakers, type ResolvedVoice, type SessionSpeakers } from "./speakers";
 
 // ---------------------------------------------------------------- state on session.json
 
@@ -89,6 +90,7 @@ export const RecapBodySchema = z.object({
       z.object({
         text: z.string(),
         owner: ownerSchema.nullish(),
+        owner_label: optionalText,
         evidence: replyEvidenceSchema.default([]),
       }),
     )
@@ -98,6 +100,7 @@ export const RecapBodySchema = z.object({
       z.object({
         text: z.string(),
         owner: ownerSchema.nullish(),
+        owner_label: optionalText,
         due: optionalText,
         evidence: replyEvidenceSchema.default([]),
       }),
@@ -130,11 +133,13 @@ export interface RecapDecision {
 export interface RecapOpenItem {
   text: string;
   owner?: RecapOwner;
+  ownerLabel?: string;
   evidence: number[];
 }
 export interface RecapActionItem {
   text: string;
   owner?: RecapOwner;
+  ownerLabel?: string;
   due?: string;
   evidence: number[];
 }
@@ -196,12 +201,18 @@ const recapBodyFileSchema = z.object({
   summary: z.string(),
   decisions: z.array(z.object({ text: z.string(), evidence: evidenceSchema })),
   open_items: z.array(
-    z.object({ text: z.string(), owner: ownerSchema.optional(), evidence: evidenceSchema }),
+    z.object({
+      text: z.string(),
+      owner: ownerSchema.optional(),
+      ownerLabel: z.string().optional(),
+      evidence: evidenceSchema,
+    }),
   ),
   action_items: z.array(
     z.object({
       text: z.string(),
       owner: ownerSchema.optional(),
+      ownerLabel: z.string().optional(),
       due: z.string().optional(),
       evidence: evidenceSchema,
     }),
@@ -237,6 +248,8 @@ export interface RecapSegment {
   /** `speechSegmentKey`: `<t>:<speaker>`. */
   key: string;
   speaker: "me" | "them";
+  /** Resolved speaker label for the prompt: custom name, `THEM · Speaker N`, or `ME`/`THEM`. */
+  speakerLabel?: string;
   /** The person's correction (`review.json`) when there is one. */
   text: string;
   /** Epoch ms (the event's `t`). */
@@ -259,6 +272,13 @@ export function recapSegmentKey(event: { t: number; speaker: "me" | "them" }): s
   return `${event.t}:${event.speaker}`;
 }
 
+function formatRecapSpeakerLabel(voice: ResolvedVoice): string {
+  if (voice.customName !== null) return voice.customName;
+  const channel = voice.channel === "me" ? "ME" : "THEM";
+  if (voice.speakerNumber !== null) return `${channel} · Speaker ${voice.speakerNumber}`;
+  return channel;
+}
+
 /**
  * Speech in time order, echo-flagged turns left out (D23: they are the other
  * side's voice heard through the mic), each with the person's edit applied.
@@ -268,7 +288,9 @@ export function recapSegmentKey(event: { t: number; speaker: "me" | "them" }): s
 export function buildRecapSegments(
   events: readonly SessionEvent[],
   edits: Readonly<Record<string, string>> = {},
+  speakers?: SessionSpeakers | null,
 ): RecapSegment[] {
+  const resolved = resolveSessionSpeakers(events, speakers);
   const speech = events
     .filter((event): event is SpeechEvent => event.kind === "speech" && !event.echo)
     .sort((a, b) => a.t - b.t || a.speaker.localeCompare(b.speaker));
@@ -277,7 +299,15 @@ export function buildRecapSegments(
     const key = recapSegmentKey(event);
     const text = (edits[key] ?? event.text).trim();
     if (text.length === 0) continue;
-    segments.push({ id: segments.length + 1, key, speaker: event.speaker, text, t: event.t });
+    const speakerLabel = formatRecapSpeakerLabel(resolved.voiceOf(event));
+    segments.push({
+      id: segments.length + 1,
+      key,
+      speaker: event.speaker,
+      speakerLabel,
+      text,
+      t: event.t,
+    });
   }
   return segments;
 }
@@ -299,7 +329,8 @@ export function buildRecapMarkers(events: readonly SessionEvent[]): RecapMarker[
 }
 
 export function formatRecapLine(segment: RecapSegment): string {
-  return `[${segment.id}] ${segment.speaker === "me" ? "ME" : "THEM"}: ${segment.text}`;
+  const label = segment.speakerLabel ?? (segment.speaker === "me" ? "ME" : "THEM");
+  return `[${segment.id}] ${label}: ${segment.text}`;
 }
 
 /** The spec's estimate: characters / 4. */
@@ -361,8 +392,8 @@ export function renderRecapContext(context: RecapContext, withNotes: boolean): s
 const RECAP_JSON_SHAPE = `{
   "summary": "3 to 5 sentences",
   "decisions": [{ "text": "...", "evidence": [12, 14] }],
-  "open_items": [{ "text": "...", "owner": "me" or "them" (leave out when unclear), "evidence": [20] }],
-  "action_items": [{ "text": "...", "owner": "me" or "them" (optional), "due": "as said, e.g. Friday" (optional), "evidence": [31] }],
+  "open_items": [{ "text": "...", "owner": "me" or "them" (leave out when unclear), "owner_label": "speaker label from the transcript" (optional), "evidence": [20] }],
+  "action_items": [{ "text": "...", "owner": "me" or "them" (optional), "owner_label": "speaker label from the transcript" (optional), "due": "as said, e.g. Friday" (optional), "evidence": [31] }],
   "questions_asked_to_yui": [{ "marker_id": 1, "question": "...", "answered": true }],
   "checklist": [{ "item": "...", "status": "done" or "open" or "skipped", "evidence": [8] }]
 }`;
@@ -370,7 +401,8 @@ const RECAP_JSON_SHAPE = `{
 const RECAP_RULES = `Rules:
 - Reply with one JSON object and nothing else: no prose, no code fences.
 - "evidence" lists the bracketed numbers of the transcript lines a point is based on. Cite only numbers that appear in the input. Every decision needs at least one.
-- ME is the person using the app; THEM is everyone else on the call. Never invent participant names; say "Speaker 1" when the transcript names nobody.
+- Transcript lines are labelled ME or THEM (the microphone channels: the person using the app and everyone else on the call), or with a resolved speaker label naming a voice on either channel, such as a participant's name or a numbered label like THEM · Speaker N. Use those labels as written; never invent participant names, and say "Speaker 1" when the transcript names nobody.
+- When a transcript line labels a named speaker, also set "owner_label" on an open or action item owned by them to that exact label; leave it out otherwise. Keep "owner" as "me" or "them".
 - Write only what was actually said. Do not infer or invent.
 - Use [] for a section with nothing to report.
 - Write in the language of the conversation.`;
@@ -612,6 +644,10 @@ export function parseRecapReply(raw: string, segmentCount: number): ParsedRecap 
   };
   const owner = (value: RecapOwner | null | undefined) =>
     value === null || value === undefined ? {} : { owner: value };
+  const ownerLabel = (value: string | null | undefined) =>
+    value === null || value === undefined || value.trim().length === 0
+      ? {}
+      : { ownerLabel: value.trim() };
   const due = (value: string | null | undefined) =>
     value === null || value === undefined || value.trim().length === 0 ? {} : { due: value.trim() };
 
@@ -622,11 +658,13 @@ export function parseRecapReply(raw: string, segmentCount: number): ParsedRecap 
     open_items: data.open_items.map((o) => ({
       text: o.text,
       ...owner(o.owner),
+      ...ownerLabel(o.owner_label),
       evidence: keep(o.evidence),
     })),
     action_items: data.action_items.map((a) => ({
       text: a.text,
       ...owner(a.owner),
+      ...ownerLabel(a.owner_label),
       ...due(a.due),
       evidence: keep(a.evidence),
     })),

@@ -443,4 +443,31 @@ describe("generateCallRecapBody: validation, retry and fallback", () => {
     expect(prompts[prompts.length - 1]).toContain('"evidence":[300]');
     expect(result.body).toMatchObject({ decisions: [{ evidence: [300] }] });
   });
+
+  it("map-reduces a long call without dropping owner_label from partial recaps", async () => {
+    const long = buildRecapSegments(
+      Array.from({ length: 360 }, (_, i) => ({
+        t: T0 + i * 10_000,
+        kind: "speech" as const,
+        speaker: i % 2 === 0 ? ("me" as const) : ("them" as const),
+        text: "a sentence of about twelve words that keeps the call going on",
+      })),
+    );
+    const prompts: string[] = [];
+    const call: RecapModelCall = async (_system, messages) => {
+      prompts.push(String(messages[0]!.content));
+      return JSON.stringify({
+        summary: "s",
+        open_items: [{ text: "Send deck", owner: "them", owner_label: "Ana", evidence: [1] }],
+        action_items: [{ text: "Follow up", owner_label: "Bob", evidence: [1] }],
+      });
+    };
+    const result = await generateCallRecapBody(call, long, context, { local: false });
+    expect(prompts[prompts.length - 1]).toContain('"owner_label":"Ana"');
+    expect(prompts[prompts.length - 1]).toContain('"owner_label":"Bob"');
+    expect(result.body).toMatchObject({
+      open_items: [{ text: "Send deck", owner: "them", ownerLabel: "Ana", evidence: [1] }],
+      action_items: [{ text: "Follow up", ownerLabel: "Bob", evidence: [1] }],
+    });
+  });
 });
