@@ -61,7 +61,7 @@ export default defineSchema({
     lastSeq: v.number(),
   }).index("by_user", ["userId"]),
 
-  /** Synced user documents (profiles, checklists, notes, scripts) with optimistic concurrency. */
+  /** Synced user documents (profiles, scripts, meetings, finalized session bundles) with optimistic concurrency. */
   syncDocuments: defineTable({
     userId: v.string(),
     docId: v.string(),
@@ -70,10 +70,14 @@ export default defineSchema({
       v.literal("checklist"),
       v.literal("note"),
       v.literal("script"),
+      v.literal("meeting"),
+      v.literal("session"),
     ),
     path: v.string(),
     content: v.string(),
     contentHash: v.string(),
+    /** Large `events.jsonl` blobs (sessions) live in Convex file storage, never inline. */
+    storageId: v.optional(v.id("_storage")),
     serverSeq: v.number(),
     deletedAt: v.union(v.number(), v.null()),
     updatedAt: v.number(),
@@ -91,10 +95,24 @@ export default defineSchema({
    */
   syncExclusions: defineTable({
     userId: v.string(),
-    scope: v.union(v.literal("profile"), v.literal("script")),
+    scope: v.union(v.literal("profile"), v.literal("script"), v.literal("meeting")),
     key: v.string(),
     excludedAt: v.number(),
   })
     .index("by_user", ["userId"])
     .index("by_user_scope_key", ["userId", "scope", "key"]),
+
+  /** Ownership ledger for uploaded sync blobs, so another account can never attach or read one. */
+  syncBlobs: defineTable({
+    userId: v.string(),
+    docId: v.string(),
+    /** Profile the session belongs to, so a profile purge also removes unattached uploads. */
+    profileSlug: v.optional(v.string()),
+    storageId: v.id("_storage"),
+    size: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_storage", ["userId", "storageId"])
+    .index("by_user_doc", ["userId", "docId"]),
 });

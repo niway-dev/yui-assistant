@@ -69,11 +69,16 @@ scripts, and was not re-run end to end while writing it.
 
 What is checked against the project's own docs and ADRs:
 
-- **Stays on your machine:** transcription, the session thread, settings and profiles, local
-  answers, and optional call audio recordings (opt-in, stored locally).
+- **Stays on your machine by default:** transcription, the session thread, settings, profiles,
+  local answers, screenshots, optional call audio recordings (opt-in, stored locally) and
+  `history.md`.
 - **Leaves your machine only when you choose it:** with "Own key", the text (and, for actions that
   use it, a screenshot) of your request is sent to the vendor you selected, under your own account
-  and key. Those vendors' terms apply.
+  and key. Those vendors' terms apply. Optional Cloud Sync is off by default; when you turn it on,
+  it copies profiles, notes, scripts, meetings and finalized calls (metadata, transcript events,
+  summary, checklist and recaps) to your Yui account on Convex. Call audio, screenshots,
+  `history.md`, API keys and active calls are never synced, and confidential profiles or calls
+  recorded while confidential stay local.
 - **Account:** signing in to the Yui website account uses the Yui API.
 - **Telemetry** is opt-in and off by default (ADR-0013); it is only active when a build includes
   a project key and you turn it on.

@@ -35,7 +35,7 @@ export function PrivacyPolicy() {
           your Mac’s system audio, the transcripts, your sessions, notes, profiles and the
           screenshots you take are stored on your Mac. They are not sent to Yui’s servers. The one
           exception is Cloud Sync, which is off by default and only copies profiles, checklists,
-          profile notes and scripts when you turn it on (below).
+          profile notes, scripts, meetings and finalized calls when you turn it on (below).
         </p>
         <p>
           Microphone and screen-recording access are permissions you grant and manage in macOS. The
@@ -88,15 +88,25 @@ export function PrivacyPolicy() {
       <LegalSection id="cloud-sync" title="Cloud Sync (optional)">
         <p>
           Cloud Sync is off by default. When you turn it on in Settings, Yui copies your profiles
-          (instructions and checklist), profile reference notes and app-wide scripts to your Yui
-          account on Convex so another Mac signed in to the same account can use them. Sessions,
-          transcripts, recaps, call audio, screenshots, history and API keys are never synced.
+          (instructions and checklist), profile reference notes, app-wide scripts, meetings and
+          finalized calls to your Yui account on Convex so another Mac signed in to the same account
+          can use them. A finalized call includes its session metadata, transcript event log,
+          summary (digest), session checklist and structured recaps. Active or in-progress calls
+          stay on your Mac until they close. Call audio, screenshots, <code>history.md</code>, API
+          keys, credentials and settings are never synced.
         </p>
         <p>
-          Profiles marked confidential are never uploaded. If you mark a synced profile
-          confidential, Yui deletes its synced copies from the server and refuses further uploads
-          for that profile; your local copy stays on your Mac. Turning Cloud Sync off stops future
-          syncing and keeps any copies already on the server. Deleting the copies on the server is a
+          A synced transcript may contain the speech of third parties on the call, not only your
+          own. It is uploaded only after you opt in and the call has closed and finished its
+          summary/recap. Do not enable Cloud Sync for calls you cannot share with Yui’s servers.
+        </p>
+        <p>
+          Profiles marked confidential are never uploaded. Calls recorded while their profile is
+          confidential are also never uploaded, even if you later remove the confidential mark. If
+          you mark a synced profile confidential, Yui deletes all its synced copies on the server,
+          including its synced calls and stored event logs, and refuses further uploads for that
+          profile; your local copy stays on your Mac. Turning Cloud Sync off stops future syncing
+          and keeps any copies already on the server. Deleting the copies on the server is a
           separate control in Settings. Synced copies travel over HTTPS and are encrypted at rest by
           Convex. Cloud Sync does not use end-to-end encryption, so Yui’s servers can read the
           synced copies while they are stored.
@@ -214,7 +224,8 @@ export function PrivacyPolicy() {
       <LegalSection id="retention" title="Keeping and deleting data">
         <p>
           We keep account data while your account exists. Sessions expire after 30 days and sign-in
-          links after 15 minutes. Synced copies created by Cloud Sync stay until you delete them in
+          links after 15 minutes. Synced copies created by Cloud Sync (profiles, notes, scripts,
+          meetings and finalized calls, including stored event logs) stay until you delete them in
           Settings or delete your account. To delete your account, write to{" "}
           <Fact name="contactEmail" /> from the address on the account. Deleting it removes your
           account together with its sessions, linked sign-in methods, plan, Macs and synced copies.

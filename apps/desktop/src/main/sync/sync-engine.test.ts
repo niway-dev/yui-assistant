@@ -45,12 +45,25 @@ class FakeSyncServer implements SyncTransport {
   };
   docs = new Map<string, SyncRemoteDocument>();
   exclusions: SyncExclusionState[] = [];
+  blobs = new Map<string, { docId: string; bytes: Uint8Array }>();
   seq = 0;
+  blobSeq = 0;
   calls: Array<{ path: string; body: unknown }> = [];
   private now = 1_700_000_000_000;
 
   binding() {
     return this.bindingValue;
+  }
+
+  async uploadBlob(docId: string, bytes: Uint8Array) {
+    const storageId = `blob-${++this.blobSeq}`;
+    this.blobs.set(storageId, { docId, bytes });
+    return { kind: "ok" as const, storageId };
+  }
+
+  async downloadBlob(storageId: string) {
+    const blob = this.blobs.get(storageId);
+    return blob ? { kind: "ok" as const, bytes: blob.bytes } : { kind: "missing" as const };
   }
 
   async post(path: string, body: unknown): Promise<SyncTransportReply> {
@@ -253,6 +266,8 @@ async function machine(
   roots.push(root);
   const profilesRoot = join(root, "profiles");
   const scriptsRoot = join(root, "scripts");
+  const sessionsRoot = join(root, "sessions");
+  const meetingsRoot = join(root, "meetings");
   const conflictsRoot = join(root, "sync-conflicts");
   const stateStore = new SyncStateStore(join(root, "sync-state.json"));
   let activeProfile: string | null = null;
@@ -261,6 +276,8 @@ async function machine(
   const engine = new SyncEngine({
     profilesRoot,
     scriptsRoot,
+    sessionsRoot,
+    meetingsRoot,
     conflictsRoot,
     stateStore,
     transport: server,
@@ -783,5 +800,38 @@ describe("SyncEngine (Slice 1)", () => {
     server.remoteDelete(tracked.docId);
     await mac.engine.syncNow();
     expect(changes).toBeGreaterThan(beforeDelete);
+  });
+
+  it("coalesces syncNow calls made during an in-flight pass into one follow-up pass", async () => {
+    const server = new FakeSyncServer();
+    const mac = await machine(server);
+    await createProfile(mac.profilesRoot, { name: "Interview" });
+    await mac.engine.setEnabled(true);
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let pullCalls = 0;
+    let paused = false;
+    const online = server.post.bind(server);
+    server.post = async (path, body) => {
+      if (path === "/api/v1/sync/pull") {
+        pullCalls += 1;
+        if (!paused) {
+          paused = true;
+          await gate;
+        }
+      }
+      return online(path, body);
+    };
+
+    const first = mac.engine.syncNow();
+    await vi.waitFor(() => expect(paused).toBe(true));
+    const second = mac.engine.syncNow();
+    const third = mac.engine.syncNow();
+    release();
+    await Promise.all([first, second, third]);
+    expect(pullCalls).toBe(2);
   });
 });

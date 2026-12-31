@@ -83,8 +83,10 @@ export function TermsOfService() {
         <p>
           You keep all rights to your conversations, notes, profiles and other content. Yui stores
           them on your Mac by default. If you turn on the optional Cloud Sync feature, the profiles,
-          notes and scripts you choose to sync are copied to your account’s storage on Convex so
-          your other signed-in Macs can reach them. These terms give us no right to sell your
+          notes, scripts, meetings and finalized calls you choose to sync (including their
+          transcript event logs, summaries and recaps) are copied to your account’s storage on
+          Convex so your other signed-in Macs can reach them. Call audio, screenshots and
+          confidential profiles or calls stay on your Mac. These terms give us no right to sell your
           content or to train AI models on it.
         </p>
       </LegalSection>
