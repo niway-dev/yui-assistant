@@ -60,7 +60,7 @@ export const ROADMAP = {
 } as const;
 
 export const PEOPLE = [
-  { initials: "MO", name: "Maya", tone: "#0f766e" },
-  { initials: "TK", name: "Tom", tone: "#b45309" },
+  { initials: "MO", name: "Maya Ortiz", tone: "#0f766e" },
+  { initials: "TK", name: "Tom Keller", tone: "#b45309" },
   { initials: "You", name: "You", tone: "#4338ca" },
 ] as const;

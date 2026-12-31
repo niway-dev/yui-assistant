@@ -68,13 +68,18 @@ const painted = (): Promise<void> =>
   });
 
 /** Resolves once the page has gone a few turns of the event loop without changing. */
-async function quiet(): Promise<void> {
+async function quiet(isOpen: () => boolean): Promise<void> {
   let changed = false;
   const watcher = new MutationObserver(() => {
     changed = true;
   });
-  watcher.observe(document.body, { subtree: true, childList: true, characterData: true });
-  for (let still = 0; still < 4; still += 1) {
+  watcher.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  });
+  for (let still = 0; still < 4 && isOpen(); still += 1) {
     await macrotask();
     if (changed) still = 0;
     changed = false;
@@ -109,7 +114,7 @@ export function useSettledFrame(): boolean {
         if (open) setReady(true);
         return;
       }
-      await quiet();
+      await quiet(() => open);
       if (!open) return;
       pinAnimations(frame);
       pinThreads();

@@ -73,6 +73,8 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
   after that, so `settle.ts` puts the thread back at its end whenever the page changes.
 - Providers read their first value once. `YuiRuntime` gives the tree a new key when visibility or
   the question's phase changes; a new kind of state needs the same.
+- Captions and typed text are sent when they change. A panel that mounts while one is already on
+  screen, without a new key, does not get it.
 - The composer keeps its text to itself, so the video types into the real input with an `input`
   event. That input sets no colour or font, and `video.css` gives it the panel's.
 - Remotion warns that it wants another `zod` version. It concerns `@remotion/zod-types`, which this

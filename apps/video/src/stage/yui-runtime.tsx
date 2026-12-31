@@ -9,7 +9,7 @@ import {
   captureEngine,
   type CaptureEngineSnapshot,
 } from "@renderer/features/capture/capture-engine";
-import { SessionProvider } from "@renderer/features/session/session-context";
+import { SessionProvider, useSession } from "@renderer/features/session/session-context";
 import { installFakeApi } from "@renderer/test/fake-api";
 import {
   SHORTCUT_DEFINITIONS,
@@ -156,7 +156,13 @@ function Signals({
   children,
 }: Omit<YuiRuntimeProps, "visible">) {
   useLayoutEffect(() => setLevels(micLevel, systemLevel), [micLevel, systemLevel]);
-  useEffect(() => announceAsk(ask), [ask]);
+  // The session arrives a moment after the tree mounts, and the rail forgets its
+  // status when it does, so the question is announced once the session is there.
+  const { currentSession } = useSession();
+  const sessionId = currentSession?.sessionId;
+  useEffect(() => {
+    if (sessionId) announceAsk(ask);
+  }, [ask, sessionId]);
   useEffect(() => typeInComposers(typed), [typed]);
   const captionKey = JSON.stringify(captions);
   const current = useMemo(() => captions, [captionKey]);
