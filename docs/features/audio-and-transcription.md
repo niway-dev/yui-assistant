@@ -58,9 +58,10 @@ cloud provider; only the local Parakeet engine exists.
   duration and a closed-set reason; adjacent gaps on one channel within 2 s coalesce. Filter drops
   are not gaps. Gaps render in the live thread, `transcript.md` and the digest transcript.
 - Live captions (`main/transcription/live-captions.ts`) re-decode the open segment about every
-  600 ms on the same engine and show a provisional line the final replaces. The setting is off by
-  default; previews never enter the transcript/prompts, wait only when no final/Ask is waiting, are
-  dropped when stale, and two consecutive failures disable them for that generation.
+  600 ms on the same engine and show a provisional line the final replaces. The setting is on by
+  default (opt-out in Settings); previews never enter the transcript/prompts, wait only when no
+  final/Ask is waiting, are dropped when stale, and two consecutive failures disable them for that
+  generation.
 - Call audio (`main/call-audio/call-audio-store.ts`, shared contract `src/shared/types/call-audio.ts`)
   writes two mono Opus tracks (0 = me/mic, 1 = them/system) into
   `sessions/<id>/audio/part-N/audio.mka` with `peaks.bin` and `manifest.json`; it is off by default,
@@ -93,11 +94,14 @@ cloud provider; only the local Parakeet engine exists.
   show the same truth, and silence from lost audio must not read as "nobody spoke". _Rejected:_
   failing the session on child exit, per-surface health derivation, or silently dropping loss.
   _Reopen when:_ supervision limits cut off real conversations, or a new health state is needed.
-- **Live captions re-decode the open segment and stay off by default.** _Why:_ the engine decodes
-  far faster than speech, so the same engine can show text before the 560 ms pause; previews must
-  never delay a final or enter saved text. _Rejected:_ shorter silence cuts (hurts accuracy), a
-  streaming-native model, or a second engine process. _Reopen when:_ the added final wait exceeds
-  250 ms at p95 in the app or slower Macs, or revised words distract more than they help.
+- **Live captions re-decode the open segment and ship on by default.** _Why:_ the engine decodes
+  far faster than speech, so the same engine can show text before the 560 ms pause; the M5
+  contention bench (PR #358) measured previews on minus off adding -13 ms at p95 (under the 250 ms
+  limit), so live listening ships enabled out of the box while keeping the Settings toggle for
+  opt-out; previews must never delay a final or enter saved text. _Rejected:_ shorter silence cuts
+  (hurts accuracy), a streaming-native model, a second engine process, or keeping the setting off by
+  default. _Reopen when:_ the added final wait exceeds 250 ms at p95 in the app or slower Macs, or
+  revised words distract more than they help.
 - **Call audio is two separate Opus tracks, opt-in, local, and never model input.** _Why:_ separate
   channels preserve speaker attribution and enable mute/solo; consent and local storage protect
   privacy; transcripts stay the source for answers. _Rejected:_ a mixed file, cloud audio storage,
@@ -106,9 +110,9 @@ cloud provider; only the local Parakeet engine exists.
 
 ## Gotchas
 
-- Live captions are off by default and were only checked with synthetic speech on a Mac mini, not
-  in a real call, with a real microphone or in a screen share. Previews can add about 25 ms to a
-  colliding final's p95 in the engine-only bench; the app was not measured.
+- Live captions are on by default (opt-out in Settings) and were only checked with synthetic speech
+  on a Mac mini, not in a real call, with a real microphone or in a screen share. Previews can add
+  about 25 ms to a colliding final's p95 in the engine-only bench; the app was not measured.
 - Engines are macOS arm64 only; `stage-engines.sh` fails on missing/non-arm64 files. The
   sherpa-onnx prebuilt archive has no pinned checksum (the weights are pinned).
 - Windows/Linux capture and local models are unverified; macOS system audio needs Screen Recording

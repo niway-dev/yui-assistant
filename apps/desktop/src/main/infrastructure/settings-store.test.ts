@@ -57,7 +57,7 @@ describe("SettingsStore", () => {
     },
     microphoneDeviceId: null,
     saveCallAudio: false,
-    liveCaptions: false,
+    liveCaptions: true,
     speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
@@ -442,11 +442,19 @@ describe("SettingsStore", () => {
   });
 
   describe("live captions", () => {
-    it("persists the choice and reads anything but an explicit true as off", () => {
-      store().update({ liveCaptions: true });
+    it("is on by default and persists an explicit opt-out", () => {
       expect(store().get().liveCaptions).toBe(true);
 
+      store().update({ liveCaptions: false });
+      expect(store().get().liveCaptions).toBe(false);
+      expect(store().get()).toEqual({ ...DEFAULTS, liveCaptions: false });
+    });
+
+    it("reads a non-boolean value as the on default and an explicit false as off", () => {
       writeFileSync(filePath, JSON.stringify({ liveCaptions: "yes" }));
+      expect(store().get().liveCaptions).toBe(true);
+
+      writeFileSync(filePath, JSON.stringify({ liveCaptions: false }));
       expect(store().get().liveCaptions).toBe(false);
     });
   });

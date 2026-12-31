@@ -204,7 +204,7 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
           }
         />
 
-        {/* Off by default. Global and read live, so it also applies to the call
+        {/* On by default. Global and read live, so it also applies to the call
           in progress. */}
         <SettingsRow
           data-testid="settings-audio-captions"

@@ -55,7 +55,7 @@ export class SettingsStore {
       answers: defaultAnswerPreferences(DEFAULT_LLM_MODEL_ID),
       microphoneDeviceId: null,
       saveCallAudio: false,
-      liveCaptions: false,
+      liveCaptions: true,
       speakerDiarizationEnabled: true,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: DEFAULT_CALL_AUDIO_RETENTION_DAYS,
@@ -137,7 +137,8 @@ function sanitize(raw: unknown, defaults: AppSettings): AppSettings {
         : defaults.microphoneDeviceId,
     // Recording is opt-in (spec D4): anything but an explicit `true` reads as off.
     saveCallAudio: value.saveCallAudio === true,
-    liveCaptions: value.liveCaptions === true,
+    // On by default (ADR-0094): only an explicit `false` turns it off.
+    liveCaptions: value.liveCaptions !== false,
     speakerDiarizationEnabled: value.speakerDiarizationEnabled !== false,
     callAudioConsentAcknowledged: value.callAudioConsentAcknowledged === true,
     callAudioRetentionDays: isCallAudioRetentionDays(value.callAudioRetentionDays)
