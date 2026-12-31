@@ -68,9 +68,9 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - **Env and secrets.** `env.config.json` maps Infisical tags/folders to local `.env` files
   (`apps/web/.env` and `apps/cloud/.env`); `bun run env:pull` writes owner-only files, checks
   required keys and never prints values. `apps/api` and `apps/web` use Varlock (`.env.schema` →
-  committed `src/env.generated.ts`, checked by `bun run env:check`) and deploy via
-  `varlock-wrangler deploy` from GitHub `production` secrets/vars. `apps/ops` writes a temporary
-  JSON with `write-secrets-file.mjs` and runs `wrangler deploy --secrets-file`. `wrangler.jsonc`
+  committed `src/env.generated.ts`, checked by `bun run env:check`); CI deploys only
+  `apps/web` that way, with `varlock-wrangler deploy` and GitHub `production` secrets/vars.
+  `apps/ops` writes a temporary JSON with `write-secrets-file.mjs` and runs `wrangler deploy --secrets-file`. `wrangler.jsonc`
   has no `vars`, `[env.*]` or `.dev.vars`.
 - **Advisory PR review.** `.github/workflows/wachiman-review.yml` calls
   `niway-dev/wachiman/.github/workflows/wachiman-platform.yml@v2.0.0-beta.6` (pinned to that tag's
