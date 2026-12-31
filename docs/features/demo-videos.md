@@ -17,8 +17,9 @@ paths:
 
 `apps/video` renders short product videos for X from components the product already has. The calls
 and the people in them are invented, and every video says "Illustrative example" while it runs. One
-video exists: `YuiInvisible` (19.4 s, silent) uses the landing's comparison slider to show that Yui
-stays out of a screen share until you make it visible.
+video exists: `YuiDemo` (31.4 s, silent). It uses the landing's comparison slider to show that Yui
+stays out of a screen share until you make it visible, then three short calls: a fact answered by
+OpenAI, code by Anthropic, and a chart on screen sent to Gemini together with what was said.
 
 Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 ([spec](../specs/2026-12-30-yui-videos-design.md)).
@@ -28,6 +29,8 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 - `stage/share-slider.tsx` draws the landing's `CallScreen` twice and clips the top copy at the
   divider, as `share-compare.tsx` does with a pointer. The video passes `text` to it so that words
   arrive over time and the title names no call provider.
+- `demo/features-scene.tsx` draws the three calls from its `BEATS` list, with the landing's styles.
+  Its AI selector is an illustration, not an app screen.
 - `remotion.config.ts` gives webpack the desktop renderer's two aliases (`@renderer`, `@shared`),
   one for the web app (`@web`) and an empty module for `node:*` imports, which is what Vite gives
   the renderer. The desktop app is not changed for the videos.
@@ -51,6 +54,9 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 - **One screen with a divider for "what you see" and "what they see".** Why: the owner chose the
   landing's slider; Yui vanishing at the line reads at once. Rejected: two framed views side by
   side, which had to crop Yui to keep it readable. Reopen when: the landing changes its comparison.
+- **One AI per invented call.** Why: the app fixes the model for a session, so switching inside one
+  call would show something it cannot do. Rejected: one call answered by three AIs. Reopen when: the
+  model can change during a session.
 - **Real components, invented data.** Why: recording a real session exposes private history, and
   code renders sharp at any size. Rejected: editing real recordings. Reopen when: a video must prove
   something instead of illustrating it.
@@ -72,7 +78,7 @@ Planned, not built: `YuiTranscribes`, `YuiAnswers`, `YuiReplay` and `YuiIntro`
 ## Gotchas
 
 - Two renders of one frame show the same content but are not always the same bytes. Across four full
-  renders of `YuiInvisible` on 2026-12-30, edges differed by antialiasing in at most 253 of 2 million
+  renders of the slider scene on 2026-12-30, edges differed by antialiasing in at most 253 of 2 million
   pixels per frame, and in up to 18,490 while the whole picture fades out. If the content itself
   differs, a component had not settled.
 - The thread follows its last line only when a row changes. The panel's footer can change height

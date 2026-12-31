@@ -26,7 +26,10 @@ export function EndCard({ from }: { from: number }) {
       >
         Yui for Mac
       </div>
-      <div style={{ marginTop: 16, fontSize: 68, color: "var(--ring)", opacity: words }}>
+      <div style={{ marginTop: 14, fontSize: 52, opacity: words }}>
+        Live speech to text. The AI you choose.
+      </div>
+      <div style={{ marginTop: 30, fontSize: 68, color: "var(--ring)", opacity: words }}>
         askyui.app
       </div>
     </AbsoluteFill>

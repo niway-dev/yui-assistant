@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render:invisible": "remotion render src/index.ts YuiInvisible out/yui-invisible.mp4",
-    "still:invisible": "remotion still src/index.ts YuiInvisible out/yui-invisible.png",
+    "render:demo": "remotion render src/index.ts YuiDemo out/yui-demo.mp4",
+    "still:demo": "remotion still src/index.ts YuiDemo out/yui-demo.png",
     "check-types": "bun check --no-script"
   },
   "dependencies": {

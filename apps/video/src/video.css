@@ -56,3 +56,143 @@ input {
 .compare[data-answer="waiting"] .y-call-yui-answer {
   display: none;
 }
+
+/* The features scene: the landing's call window with other screens on it. */
+.demo-vendors {
+  position: absolute;
+  left: 50%;
+  top: -40px;
+  gap: 0;
+  padding: 3px;
+  transform: translateX(-50%);
+}
+
+.demo-vendors .y-segment {
+  position: relative;
+  justify-content: center;
+  width: 96px;
+  height: 28px;
+  padding: 0;
+  color: #fff;
+}
+
+.demo-vendors-pick {
+  position: absolute;
+  top: 3px;
+  width: 96px;
+  height: 28px;
+  border-radius: 999px;
+  background: #7a00ff;
+}
+
+.compare .demo-yui {
+  left: 254px;
+  top: 44px;
+  width: 308px;
+  transform: none;
+}
+
+.compare .demo-yui .y-call-yui-body {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.compare .demo-yui p {
+  min-height: 0;
+}
+
+.demo-question > p:last-child {
+  font-weight: 600;
+  color: var(--y-violet-text);
+}
+
+.demo-code {
+  margin: 7px 0 0;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  font-family: var(--y-font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #d5c6ff;
+}
+
+.demo-editor {
+  position: absolute;
+  inset: 0;
+  padding: 14px 10px;
+  background: #1b1c23;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre;
+}
+
+.y-call-doc:has(.demo-editor) {
+  position: relative;
+}
+
+.demo-editor i {
+  display: inline-block;
+  width: 24px;
+  font-style: normal;
+  color: #5a5e6c;
+}
+
+.demo-chart {
+  width: 190px;
+  font-size: 11px;
+}
+
+.demo-chart > p {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.demo-chart-bars {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 142px;
+  padding: 0 4px;
+  color: #55565e;
+  text-align: center;
+}
+
+.demo-chart-bars > div > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.demo-chart-bars i {
+  position: relative;
+  width: 23px;
+  border-radius: 4px 4px 0 0;
+}
+
+.demo-chart-bars b {
+  position: absolute;
+  left: 50%;
+  top: -15px;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 600;
+  color: #111;
+}
+
+.demo-chart-key {
+  margin-top: 6px;
+  font-size: 10px;
+  color: #55565e;
+}
+
+.demo-chart-key span {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 0 4px;
+  border-radius: 2px;
+}

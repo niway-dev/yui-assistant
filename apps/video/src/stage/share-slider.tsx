@@ -5,7 +5,7 @@ import { LandingProvider, landingCopy } from "@web/components/landing/copy";
 const copy = landingCopy("en").compare;
 
 /** The landing's stage at its own size; the frame shows it at twice that. */
-const STAGE = { left: 256, top: 92, width: 704, scale: 2 } as const;
+export const STAGE = { left: 256, top: 92, width: 704, scale: 2 } as const;
 
 /** The side the divider leaves almost no room for steps back. */
 const labelOpacity = (share: number): number => Math.min(1, 0.3 + Math.max(0, share - 10) / 30);

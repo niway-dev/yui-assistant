@@ -1,8 +1,6 @@
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { landingCopy } from "@web/components/landing/copy";
-import { Caption, IllustrativeLabel } from "../stage/caption";
-import { EndCard } from "../stage/end-card";
-import { useSettledFrame } from "../stage/settle";
+import { Caption } from "../stage/caption";
 import { ShareSlider } from "../stage/share-slider";
 import { enter, linear, mix, ramp, sec, wordsUpTo } from "../theme";
 
@@ -23,7 +21,8 @@ const T = {
   end: sec(16.4),
 } as const;
 
-export const INVISIBLE_FRAMES = sec(19.4);
+/** Where this scene hands over to the next one. */
+export const SLIDER_END = T.end;
 
 /** Each move of the divider: when it starts, how long it takes, where it stops. */
 const MOVES = [
@@ -77,21 +76,11 @@ function Pointer({ frame }: { frame: number }) {
  * Yui is on your screen and not on the one you share, until you decide it
  * should be. The divider does the telling: it crosses Yui, and Yui is gone.
  */
-export function YuiInvisible() {
+export function SliderScene() {
   const frame = useCurrentFrame();
-  const ready = useSettledFrame();
-  if (!ready) return null;
-
   return (
-    <AbsoluteFill
-      style={{
-        background:
-          "radial-gradient(900px 620px at 6% 0%, rgba(255, 30, 140, 0.2), transparent), radial-gradient(1000px 700px at 92% 4%, rgba(108, 43, 255, 0.3), transparent), #0e1013",
-        color: "#f2f2f4",
-        fontFamily: "var(--font-sans)",
-      }}
-    >
-      <AbsoluteFill style={{ opacity: 1 - ramp(frame, T.end - 10, T.end + 4) }}>
+    <AbsoluteFill>
+      <AbsoluteFill style={{ opacity: 1 - ramp(frame, T.end - 10, T.end) }}>
         <ShareSlider
           split={splitAt(frame)}
           mode={frame >= T.click ? "visible" : "hidden"}
@@ -113,8 +102,6 @@ export function YuiInvisible() {
       />
       <Caption text="This is what they see." from={T.toTheirs + 10} to={T.mode - 6} />
       <Caption text="Hidden by default. Visible when you want." from={T.mode} to={T.end} />
-      <EndCard from={T.end} />
-      <IllustrativeLabel />
     </AbsoluteFill>
   );
 }
