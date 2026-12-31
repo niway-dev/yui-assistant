@@ -95,6 +95,7 @@ import { createScriptsSyncAdapter } from "./sync/scripts-sync-adapter";
 import { SyncEngine } from "./sync/sync-engine";
 import { SyncStateStore } from "./sync/sync-state-store";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
+import { registerSessionSpeakersIpc } from "./ipc/session-speakers.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
@@ -691,6 +692,10 @@ async function bootstrap(): Promise<void> {
   // Call replay's transcript corrections (flags and edits) in each stored
   // call's own `review.json`; the event log is never rewritten.
   registerSessionReviewIpc({ sessionsRoot });
+
+  // Per-call speaker state in each stored call's own `speakers.json` sidecar
+  // (ADR-0096); the event log stays immutable.
+  registerSessionSpeakersIpc({ sessionsRoot, broadcast: broadcastToAllWindows });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.

@@ -84,6 +84,13 @@ import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent } from "./thread";
 import type {
+  DiarizationModelState,
+  DiarizationRedetectRequest,
+  SessionSpeakersPatch,
+  SpeakerSuggestionsRequest,
+} from "./speakers";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
+import type {
   CaptionPreview,
   CaptureCutoff,
   CaptureStateReport,
@@ -585,6 +592,26 @@ export interface DesktopApi {
   sessionReview: {
     get(sessionId: string): Promise<SessionReview>;
     patch(input: SessionReviewPatch): Promise<SessionReview>;
+  };
+  /** Per-call speaker labels, overrides and merges (`speakers.json`, ADR-0096). */
+  sessionSpeakers: {
+    get(sessionId: string): Promise<SessionSpeakers>;
+    /** Applies one rename/override/merge/unmerge patch and returns the whole sidecar. */
+    patch(input: SessionSpeakersPatch): Promise<SessionSpeakers>;
+    /** Recent speaker names from the same Thread/Profile for quick rename pills. */
+    suggestions(request: SpeakerSuggestionsRequest): Promise<string[]>;
+    /** main -> all windows: a call's speaker sidecar changed (payload: session id). */
+    onChanged(listener: (sessionId: string) => void): () => void;
+  };
+  /** Local speaker diarization (ADR-0096): pinned models and Stage B re-detection. */
+  diarization: {
+    modelStatus(): Promise<DiarizationModelState>;
+    /** Downloads both pinned model files; the same outcome shape as `transcription.downloadModel`. */
+    downloadModel(): Promise<DownloadOutcome>;
+    cancelModelDownload(): Promise<void>;
+    onModelProgress(listener: (progress: DownloadProgress) => void): () => void;
+    /** Asks main to re-run offline speaker detection for a stored call. */
+    redetect(request: DiarizationRedetectRequest): Promise<void>;
   };
   /** The structured recap of a closed call (ADR-0082), beside the digest. */
   callRecap: {

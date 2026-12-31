@@ -16,6 +16,8 @@ import {
   type CallAudioWriteInput,
   type SaveExportInput,
   type SessionReviewPatch,
+  type SessionSpeakersPatch,
+  type SpeakerSuggestionsRequest,
   type CallRecapFinishedPayload,
   type CaptureStateReport,
   type CaptureVisibilityStatus,
@@ -24,6 +26,8 @@ import {
   type DeleteProfileInput,
   type DeleteProfileNoteInput,
   type DesktopApi,
+  type DiarizationModelState,
+  type DiarizationRedetectRequest,
   type DownloadOutcome,
   type DownloadProgress,
   type FlushComplete,
@@ -505,6 +509,33 @@ const api: DesktopApi = {
     get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionReviewGet, sessionId),
     patch: (input: SessionReviewPatch) =>
       ipcRenderer.invoke(IPC_CHANNELS.sessionReviewPatch, input),
+  },
+  sessionSpeakers: {
+    get: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakersGet, sessionId),
+    patch: (input: SessionSpeakersPatch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakersPatch, input),
+    suggestions: (request: SpeakerSuggestionsRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.sessionSpeakerSuggestions, request),
+    onChanged: (listener: (sessionId: string) => void) => {
+      const handler = (_event: unknown, sessionId: string): void => listener(sessionId);
+      ipcRenderer.on(IPC_CHANNELS.sessionSpeakersChanged, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.sessionSpeakersChanged, handler);
+    },
+  },
+  diarization: {
+    modelStatus: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationModelStatus) as Promise<DiarizationModelState>,
+    downloadModel: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationModelDownload) as Promise<DownloadOutcome>,
+    cancelModelDownload: () => ipcRenderer.invoke(IPC_CHANNELS.diarizationModelCancel),
+    onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+      const handler = (_event: unknown, progress: DownloadProgress): void => listener(progress);
+      ipcRenderer.on(IPC_CHANNELS.diarizationModelProgressChanged, handler);
+      return () =>
+        ipcRenderer.removeListener(IPC_CHANNELS.diarizationModelProgressChanged, handler);
+    },
+    redetect: (request: DiarizationRedetectRequest) =>
+      ipcRenderer.invoke(IPC_CHANNELS.diarizationRedetect, request),
   },
   callRecap: {
     get: (sessionId: string, version?: number) =>

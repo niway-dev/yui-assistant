@@ -456,6 +456,30 @@ export const IPC_CHANNELS = {
   /** renderer -> main: flag/unflag or edit one segment; returns the whole review after the change. */
   sessionReviewPatch: "session:review-patch",
   /**
+   * Per-call speaker state (`sessions/<id>/speakers.json`, ADR-0096). Main
+   * validates every id and patch; `events.jsonl` is never rewritten.
+   */
+  /** renderer -> main: the call's speaker sidecar, or an empty one when it has none. */
+  sessionSpeakersGet: "session:speakers-get",
+  /** renderer -> main: apply one rename/override/merge/unmerge patch; answers the whole sidecar. */
+  sessionSpeakersPatch: "session:speakers-patch",
+  /** main -> all windows: a call's speaker sidecar changed (payload: session id). */
+  sessionSpeakersChanged: "session:speakers-changed",
+  /** renderer -> main: recent speaker names from the same Thread and Profile, for rename suggestions. */
+  sessionSpeakerSuggestions: "session:speaker-suggestions",
+  /**
+   * Local diarization models and Stage B re-detection (ADR-0096). The model
+   * downloader and the offline re-detection runner register their handlers in
+   * later steps; the channels live here from the start so renderer, preload
+   * and main share one contract.
+   */
+  diarizationModelStatus: "diarization:model-status",
+  diarizationModelDownload: "diarization:model-download",
+  diarizationModelCancel: "diarization:model-cancel",
+  /** main -> all windows, on every progress tick of the diarization model download. */
+  diarizationModelProgressChanged: "diarization:model-progress-changed",
+  diarizationRedetect: "diarization:redetect",
+  /**
    * Call recaps (`call-recap.ts`, ADR-0082): the structured recap of a closed
    * call, one file per version under `sessions/<id>/recaps/`. Main validates
    * every id; the renderer never sees a path.
