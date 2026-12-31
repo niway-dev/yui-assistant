@@ -47,6 +47,10 @@ function segment(startMs: number, key = String(startMs)): ReplaySegment {
     suspect: false,
     suspectReason: null,
     echo: false,
+    voiceId: "them:1",
+    speakerLabel: "Them",
+    speakerColorIndex: 0,
+    isSpeakerOverridden: false,
   };
 }
 

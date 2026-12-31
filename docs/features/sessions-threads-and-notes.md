@@ -58,8 +58,10 @@ replayed and recapped later.
   `digest.md` plus a trimmed entry in profile `history.md`. History exposes Retry / Retry-all;
   `refused` is terminal.
 - **Replay and recap.** `review.json` stores per-segment flags/edits without rewriting
-  `events.jsonl`; the replay page seeks audio/transcript by `sessionMs` and plays two Opus tracks in
-  sync. After the digest closes, the recap runner writes structured `recaps/v<N>.json` citing
+  `events.jsonl`, and `speakers.json` stores speaker names, merges, per-row reassignments and Stage B
+  status (rename, merge, reassign and Re-detect live on the replay page; owned by the speaker
+  diarization feature doc). The replay page seeks audio/transcript by `sessionMs` and plays two
+  Opus tracks in sync. After the digest closes, the recap runner writes structured `recaps/v<N>.json` citing
   numbered segments (`segmentKeys`) and asks (`markerKeys`), using the same reasoned engine, 3
   attempts and the confidential gate.
 - **Scripts.** `<userData>/scripts/<title>.md` is app-wide, atomic/revisioned, ordered by

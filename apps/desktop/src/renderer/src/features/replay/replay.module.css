@@ -13,6 +13,12 @@
   --replay-amber: #ffc24d;
   --replay-violet: #7a00ff;
   --replay-label-col: 164px;
+  --speaker-dot-0: #38bdf8;
+  --speaker-dot-1: #a78bfa;
+  --speaker-dot-2: #34d399;
+  --speaker-dot-3: #fbbf24;
+  --speaker-dot-4: #fb7185;
+  --speaker-dot-5: #fb923c;
 
   position: relative;
   display: flex;
@@ -26,6 +32,30 @@
 
 .replay [data-track="them"] {
   --lane-color: var(--replay-them);
+}
+
+.replay [data-speaker-color="0"] {
+  --speaker-dot-color: var(--speaker-dot-0);
+}
+
+.replay [data-speaker-color="1"] {
+  --speaker-dot-color: var(--speaker-dot-1);
+}
+
+.replay [data-speaker-color="2"] {
+  --speaker-dot-color: var(--speaker-dot-2);
+}
+
+.replay [data-speaker-color="3"] {
+  --speaker-dot-color: var(--speaker-dot-3);
+}
+
+.replay [data-speaker-color="4"] {
+  --speaker-dot-color: var(--speaker-dot-4);
+}
+
+.replay [data-speaker-color="5"] {
+  --speaker-dot-color: var(--speaker-dot-5);
 }
 
 .spacer {
@@ -835,11 +865,133 @@
   text-transform: uppercase;
 }
 
+.turnButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.turnButton:disabled {
+  cursor: default;
+}
+
+.turnButton:focus-visible {
+  outline: 2px solid var(--speaker-dot-color, var(--lane-color));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.turnLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .turnDot {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--lane-color);
+  background: var(--speaker-dot-color, var(--lane-color));
+}
+
+.speakerFilters {
+  flex-wrap: wrap;
+}
+
+.filterDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--speaker-dot-color, var(--muted-foreground));
+}
+
+.panelTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.refining {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--replay-amber) 16%, transparent);
+  color: var(--replay-amber);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.redetectRoot {
+  position: relative;
+}
+
+.redetectButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--ov-hover);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.71875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.redetectButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.redetectMenu {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: var(--z-popover, 20);
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ov-shadow);
+}
+
+.redetectItem {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.redetectItem:hover,
+.redetectItem:focus-visible {
+  background: var(--ov-hover);
 }
 
 .row {
@@ -1071,6 +1223,9 @@ button.rowMain {
   bottom: 16px;
   left: 50%;
   z-index: var(--z-popover, 20);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface-inverse, var(--foreground));
@@ -1079,6 +1234,18 @@ button.rowMain {
   white-space: nowrap;
   transform: translateX(-50%);
   box-shadow: var(--ov-shadow);
+}
+
+.toastAction {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* ---------------------------------------------------------------- parts (ADR-0083) */

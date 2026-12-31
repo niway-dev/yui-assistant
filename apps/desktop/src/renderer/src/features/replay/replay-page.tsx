@@ -3,11 +3,17 @@ import { useLocale, useTranslations } from "@invisible-assistant/i18n";
 import { AudioLines, Captions, Lock, X } from "lucide-react";
 import {
   callDurationMs,
+  formatSpeakerTextLabel,
+  resolveSessionSpeakers,
+  voiceChannel,
   type CallAudioExportKind,
   type CallAudioManifest,
   type ReplayRate,
   type SessionEvent,
   type SessionSummary,
+  type SpeakerTextCopy,
+  type SessionSpeakers,
+  type VoiceId,
 } from "@shared/types";
 import { sessionMinutes } from "@renderer/features/home/session-meta";
 import { ConfirmDialog } from "@renderer/features/profiles/confirm-dialog";
@@ -43,7 +49,7 @@ import {
 import { ReplayPageContext, type ReplayPageControls } from "./replay-page-context";
 import styles from "./replay.module.css";
 import { SubtitleCard } from "./subtitle-card";
-import { TranscriptPanel, type TranscriptFilter } from "./transcript-panel";
+import { TranscriptPanel, unknownVoiceFilter, type TranscriptFilter } from "./transcript-panel";
 import { Transport, type TransportHint } from "./transport";
 import {
   combinedPart,
@@ -60,6 +66,7 @@ import {
   useCallAudioManifest,
   useCallEngine,
   usePartsPeaks,
+  useReplaySpeakers,
   useSessionReview,
 } from "./use-call-replay";
 import { useReplaySnapshot } from "./use-replay-engine";
@@ -142,6 +149,25 @@ export function ReplayPage({
   const snapshot = useReplaySnapshot(engine);
   const { peaks, loading: peaksLoading } = usePartsPeaks(sessionId, parts);
   const { review: reviewData, patch } = useSessionReview(sessionId);
+  const {
+    speakers,
+    suggestions: speakerSuggestions,
+    patch: patchSpeakers,
+    redetect: redetectSpeakers,
+    redetecting,
+  } = useReplaySpeakers(sessionId, call.profileSlug, call.meetingSlug ?? null);
+  const speakerCopy = useMemo<Partial<SpeakerTextCopy>>(
+    () => ({
+      me: t("replay.speakerMe"),
+      them: t("replay.speakerThem"),
+      numbered: (number: number) => t("speakers.numbered", { number }),
+    }),
+    [t],
+  );
+  const resolvedSpeakers = useMemo(
+    () => resolveSessionSpeakers(events, speakers),
+    [events, speakers],
+  );
   const timeline = useMemo(
     () => (parts.length > 0 ? timelineFromAudio(parts) : timelineFromCall(call)),
     [parts, call],
@@ -170,11 +196,11 @@ export function ReplayPage({
   const segments = useMemo(
     () =>
       remapSegments(
-        segmentsFromEvents(events, call.startedAt, reviewData),
+        segmentsFromEvents(events, call.startedAt, reviewData, speakers, speakerCopy),
         call.startedAt,
         timeline,
       ),
-    [events, call.startedAt, reviewData, timeline],
+    [events, call.startedAt, reviewData, speakers, speakerCopy, timeline],
   );
   const markers = useMemo(
     () => remapMarkers(askMarkersFromEvents(events, call.startedAt), call.startedAt, timeline),
@@ -184,26 +210,85 @@ export function ReplayPage({
   const missingTracks = hasAudio
     ? (["me", "them"] as const).filter((track) => !capturedTracks.includes(track))
     : [];
+  const multiVoice =
+    resolvedSpeakers.voicesByChannel.me.length > 1 ||
+    resolvedSpeakers.voicesByChannel.them.length > 1;
+  const validFilters = useMemo(() => {
+    if (!multiVoice) return new Set<TranscriptFilter>(["all", "me", "them", "flagged"]);
+    const ids = new Set<TranscriptFilter>(["all", "flagged"]);
+    for (const track of ["me", "them"] as const) {
+      if (missingTracks.includes(track)) continue;
+      const voices = resolvedSpeakers.voicesByChannel[track];
+      if (voices.length > 0) {
+        for (const voiceId of voices) ids.add(voiceId);
+        if (segments.some((segment) => segment.track === track && segment.voiceId === null))
+          ids.add(unknownVoiceFilter(track));
+      } else if (segments.some((segment) => segment.track === track)) {
+        ids.add(track);
+      }
+    }
+    return ids;
+  }, [multiVoice, missingTracks, resolvedSpeakers, segments]);
 
   const [reviewOn, setReviewOn] = useState(false);
   const [filter, setFilter] = useState<TranscriptFilter>("all");
   const [subtitles, setSubtitles] = useState(false);
   const [answer, setAnswer] = useState<AskMarker | null>(null);
   const [confirmingDeleteAudio, setConfirmingDeleteAudio] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    action?: { label: string; onClick: () => void };
+  } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToast(action ? { message, action } : { message });
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+    },
+    [],
+  );
   useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     },
     [],
   );
+
+  // Stage B refinement status arrives on the sidecar: announce the outcome.
+  // A cancelled or superseded run restores the previous refinement, so a
+  // "complete" only counts when its completedAt moved since the run started.
+  const previousRefinement = useRef(speakers.refinement);
+  useEffect(() => {
+    const previous = previousRefinement.current;
+    const current = speakers.refinement;
+    if (current.status === "running" && previous.status === "running") return;
+    if (current.status === "running") {
+      previousRefinement.current = {
+        ...current,
+        completedAt: current.completedAt ?? previous.completedAt,
+      };
+      return;
+    }
+    previousRefinement.current = current;
+    if (previous.status !== "running") return;
+    if (current.status === "complete") {
+      if (current.completedAt !== previous.completedAt) showToast(t("speakers.redetectDone"));
+    } else if (current.status === "failed") showToast(t("speakers.redetectFailed"));
+    else if (current.status === "skipped")
+      showToast(
+        current.lastError
+          ? t("speakers.redetectSkipped", { reason: current.lastError })
+          : t("speakers.redetectFailed"),
+      );
+  }, [speakers.refinement, showToast, t]);
+
+  // When the pill set changes (a voice merged away, or multi-voice mode flips),
+  // a filter that is no longer a pill returns to every speaker.
+  useEffect(() => {
+    if (!validFilters.has(filter)) setFilter("all");
+  }, [filter, validFilters]);
 
   // ---------------------------------------------------------------- position, scrub, view
 
@@ -383,9 +468,57 @@ export function ReplayPage({
     );
   };
 
+  const speakerLabelAfter = useCallback(
+    (next: SessionSpeakers, voiceId: VoiceId): string =>
+      formatSpeakerTextLabel(
+        resolveSessionSpeakers(events, next).resolveVoice(voiceChannel(voiceId), voiceId),
+        speakerCopy,
+      ),
+    [events, speakerCopy],
+  );
+  const renameSpeaker = (voiceId: VoiceId, name: string | null): void => {
+    void patchSpeakers({ op: "rename", voiceId, name }).then(
+      () =>
+        showToast(
+          name !== null ? t("speakers.toastRenamed", { name }) : t("speakers.toastReassigned"),
+        ),
+      (error: unknown) => showToast(t("replay.saveFailed", { message: messageOf(error) })),
+    );
+  };
+  const mergeSpeaker = (from: VoiceId, into: VoiceId): void => {
+    void patchSpeakers({ op: "merge", from, into }).then(
+      (next) =>
+        // Name the target as it reads after the merge: a channel left with one
+        // voice drops its number ("Speaker 2" becomes "Them").
+        showToast(t("speakers.toastMerged", { name: speakerLabelAfter(next, into) }), {
+          label: t("speakers.undoMerge"),
+          onClick: () => {
+            void patchSpeakers({ op: "unmerge", voiceId: from }).then(
+              () => setToast(null),
+              (error: unknown) => showToast(t("replay.saveFailed", { message: messageOf(error) })),
+            );
+          },
+        }),
+      (error: unknown) => showToast(t("replay.saveFailed", { message: messageOf(error) })),
+    );
+  };
+  const reassignSpeaker = (key: string, voiceId: VoiceId): void => {
+    void patchSpeakers({ op: "override", key, voiceId }).then(
+      () => showToast(t("speakers.toastReassigned")),
+      (error: unknown) => showToast(t("replay.saveFailed", { message: messageOf(error) })),
+    );
+  };
+  const requestRedetect = (numSpeakersHint: number | null): void => {
+    // The invoke resolves only when the run is over, and the sidecar's status
+    // change announces the outcome: say "running" now, and only a failed request after.
+    showToast(t("speakers.redetectRunning"));
+    void redetectSpeakers(numSpeakersHint).then((ok) => {
+      if (!ok) showToast(t("speakers.redetectFailed"));
+    });
+  };
+
   // ---------------------------------------------------------------- export, delete audio
 
-  const labels = { me: t("replay.speakerMe"), them: t("replay.speakerThem") };
   const baseName = exportBaseName(call.startedAt);
 
   const saveFile = async (
@@ -411,11 +544,7 @@ export function ReplayPage({
       if (choice.kind === "transcript") {
         const format = choice.format;
         const text =
-          format === "txt"
-            ? toTxt(segments, labels)
-            : format === "srt"
-              ? toSrt(segments, labels)
-              : toVtt(segments, labels);
+          format === "txt" ? toTxt(segments) : format === "srt" ? toSrt(segments) : toVtt(segments);
         await saveFile(
           "transcript",
           `${baseName}.${format}`,
@@ -603,7 +732,7 @@ export function ReplayPage({
                 <p className={styles.answerSource}>
                   {t("replay.answerBasedOn")} ·{" "}
                   <span data-track={answerFollowed.track} className={styles.answerSpeaker}>
-                    {labels[answerFollowed.track]}
+                    {answerFollowed.speakerLabel}
                   </span>{" "}
                   “{displayText(answerFollowed)}” · {formatClock(answerFollowed.startMs)}
                 </p>
@@ -636,6 +765,15 @@ export function ReplayPage({
             separators={separators}
             highlightKey={highlight?.key ?? null}
             highlightNonce={highlight?.nonce ?? 0}
+            resolved={resolvedSpeakers}
+            speakers={speakers}
+            speakerSuggestions={speakerSuggestions}
+            refining={redetecting || speakers.refinement.status === "running"}
+            redetecting={redetecting}
+            onRenameSpeaker={renameSpeaker}
+            onMergeSpeaker={mergeSpeaker}
+            onReassignSpeaker={reassignSpeaker}
+            onRedetect={requestRedetect}
           />
         )}
       </div>
@@ -658,7 +796,12 @@ export function ReplayPage({
 
       {toast && (
         <div className={styles.toast} role="status">
-          {toast}
+          {toast.message}
+          {toast.action && (
+            <button type="button" className={styles.toastAction} onClick={toast.action.onClick}>
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>
