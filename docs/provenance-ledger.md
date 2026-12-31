@@ -1,9 +1,9 @@
 # Provenance ledger
 
 Opened Phase 0 (2026-09-03), per `docs/execution-plan.md` §9 and
-`docs/adr/0002-clean-room-policy.md` rule 6. One row per initial package and per
+the [clean-room policy](architecture.md#clean-room-policy-and-kaipu-reuse-approval). One row per initial package and per
 third-party dependency of consequence to the desktop overlay product. Completed
-before the first external binary release — see the attestation at the bottom.
+before the first external binary release — see the [attestation](#attestation).
 
 | Package / component                                                          | Source                                                                                                                                                      | Licence                                                          | Independently implemented or copied under licence                                                                                                                                                                                                                           | Reviewer | Date               |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------ |
@@ -12,6 +12,9 @@ before the first external binary release — see the attestation at the bottom.
 | Overlay core domain package (Phase 5)                                        | Specification `09` §3–§7, `03-decisions.md`                                                                                                                 | AGPL-3.0-only                                                    | Independently implemented                                                                                                                                                                                                                                                   | —        | Phase 5            |
 | Kaipu permission subsystem                                                   | `niway-dev/kaipu-record` (named `kaipu-record-monorepo` in ADR-0005) `src/main/permissions.ts`                                                              | MIT when copied (2026-09-03); AGPL-3.0 now                       | Copied under MIT; the owner's own copyright, so no third-party notice obligation applies here (ADR-0005, ADR 0086)                                                                                                                                                          | —        | Phase 4            |
 | Kaipu global-shortcut subsystem                                              | `niway-dev/kaipu-record` (named `kaipu-record-monorepo` in ADR-0005) `src/main/shortcuts/global-shortcuts.ts`                                               | MIT when copied (2026-09-03); AGPL-3.0 now                       | Copied under MIT; the owner's own copyright, so no third-party notice obligation applies here (ADR-0005, ADR 0086)                                                                                                                                                          | —        | Phase 3            |
+| Kaipu auto-updater                                                           | `niway-dev/kaipu-record` `main/updater/auto-updater.ts` and `shared/updater-state.ts`                                                                       | AGPL-3.0-only here                                               | Adapted (ADR-0061); the owner's own copyright, so no third-party notice obligation applies here                                                                                                                                                                             | —        | 2026-10-19         |
+| Monorepo scaffold                                                            | The owner's `monorepo-template`                                                                                                                             | AGPL-3.0-only here                                               | Scaffolded from it; the owner's own copyright, see the relicensing note below                                                                                                                                                                                               | —        | Phase 0            |
+| `docs/execution-plan.md`                                                     | `cheating-daddy-cris` `documentation/10-execution-plan.md`, committed there by the owner on 2026-09-03; not in `sohzm/cheating-daddy`                       | AGPL-3.0-only here                                               | Copied and then edited: the owner's own planning document, not application code                                                                                                                                                                                             | —        | 2026-09-03         |
 | `@invisible-assistant/i18n`                                                  | This repository (already existed for `apps/desktop`'s Todo example)                                                                                         | AGPL-3.0-only                                                    | Independently implemented, pre-existing                                                                                                                                                                                                                                     | —        | Phase 1 (ADR-0004) |
 | `@invisible-assistant/tokens`                                                | This repository (already existed)                                                                                                                           | AGPL-3.0-only                                                    | Independently implemented, pre-existing                                                                                                                                                                                                                                     | —        | Phase 1            |
 | Electron `44.1.1`                                                            | electronjs.org                                                                                                                                              | MIT                                                              | Vendor dependency, unmodified                                                                                                                                                                                                                                               | —        | Phase 0            |
@@ -136,13 +139,38 @@ relicensing; versions already published under PolyForm Noncommercial keep that l
 
 ## Attestation
 
-**Not yet recorded.** Required before the first external binary release
-(Phase 10): a statement that no code from `cheating-daddy-cris` or
-`sohzm/cheating-daddy` is included in this application, reviewed against
-`docs/adr/0002-clean-room-policy.md`.
+**Attested by:** Cristian Sotomayor, copyright holder. **Date:** 2026-12-31.
+**Scope:** whether the application includes code from `cheating-daddy-cris` or
+`sohzm/cheating-daddy`. It also says when the owner read that code, but does not certify the rule
+against reading it in the
+[clean-room policy](architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
-<!-- TODO(owner): sign here after your own review. This attestation is not made on your behalf.
-Attested by: ____________________  Date: __________  Scope: ____________________ -->
+Yui is not a clone or a fork of `sohzm/cheating-daddy`. The owner first forked it and worked on that
+fork (`cheating-daddy-cris`), found it old and hard to maintain, and started a new application from
+scratch instead. The owner read that code when making the fork, before Yui, and did not use it here:
+no code from either repository is included in this one. The only thing the new
+application needed from that experience was how to keep a window out of screen capture, which came
+from documentation. The owner's own material reused from Kaipu Record, `monorepo-template` and
+the planning document is listed in the rows above.
+
+### Supporting check (run by an agent, not part of the attestation)
+
+On 2026-12-31 an agent compared 1,442 text files of this repository (commit `96a03776`) with 995 file
+versions from the history of both repositories, looking for four equal consecutive lines or one equal
+line of 45 characters or more, ignoring whitespace and imports. The script is not kept here. It
+matched 12 files, and the agent read every match except in the first, where it read a sample:
+
+- `docs/execution-plan.md`: the owner's planning document, listed above.
+- `apps/desktop/README.md` and this ledger: provenance text and a table header.
+- `dashboard.css`, `account.css`, `profiles.module.css`, `practice-call.module.css`,
+  `effort-fields.module.css`, `base.css`: one short run each of common flexbox or scrollbar rules.
+- `bounded-transcript.ts`, `capture-devices.ts`, `verify-gemini-key.ts`: one line each, an `HH:MM`
+  formatter and standard Electron and Gemini SDK calls.
+
+This does not detect code that was rewritten or translated. The application hides its windows with
+Electron's documented `setContentProtection`.
+
+### Later entries
 
 - **Qwen3.5 Instruct Q4_K_M tiers (2B, 4B, 9B):** Alibaba Qwen models, Apache-2.0,
   Bartowski quantizations. Each file was downloaded by `setup:local` and matched

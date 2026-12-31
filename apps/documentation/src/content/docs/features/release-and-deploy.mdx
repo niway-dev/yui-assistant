@@ -65,7 +65,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    an empty optional one is skipped, so it never erases a value on the Worker or Convex deployment.
    `PROXY_SECRET` is required on both ends, and `CONVEX_DEPLOY_KEY` must start with `prod:`.
 5. **Schemas.** `deploy-ops.yml` applies the ops D1 migrations. The legacy API's Postgres is outside
-   CI: before a manual `apps/api` deploy that changes it, run
+   CI: before any `apps/api` deploy that changes it, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
    The free-sessions claims table (`yui_trial_session`) must exist before that deploy, or `GET /account` fails.
 
@@ -85,9 +85,12 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 ## Gotchas
 
-- **release-please needs the repository setting "Allow GitHub Actions to create and approve pull
-  requests".** Without it the run pushes the branch, then is refused at `POST /pulls`.
-- **A tag pushed by `GITHUB_TOKEN` starts no other workflow.** That is why shipping is a `workflow_call` from the same run, never a `push: tags` trigger (#192).
+- **release-please needs `RELEASE_PLEASE_TOKEN` in the `production` environment.** The niway-dev
+  organization refuses `POST /pulls` from `GITHUB_TOKEN`, and that failure skips the desktop and
+  cloud deploys, and web and ops when cloud was released with them. If it happens after a tag was
+  created, run each skipped unit's release workflow by hand on its tag, cloud first.
+- **Never add a `push: tags` trigger.** Shipping is a `workflow_call` from the release-please run, and
+  its tags are made with a personal token, so a tag trigger would deploy the release twice.
 - **Actions refuses secret names that start with `GITHUB_`.** The GitHub sign-in client is stored
   as `GH_OAUTH_CLIENT_ID` and `GH_OAUTH_CLIENT_SECRET`, and `release-cloud.yml` sets them on Convex
   as `GITHUB_CLIENT_*` (#192). It reads `APPLE_CLIENT_ID` as a `production` secret too.
@@ -102,6 +105,8 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - **`CSC_LINK` and `APPLE_API_KEY` hold the base64 of the files,** not paths from `.env.signing`.
 - **The dependency commits are pushed by `GITHUB_TOKEN`,** so release-please runs in the same job
   after them. A dispatch needs the `base` input (the push's `before` SHA) to plan a missed range.
+- **Keep `always-update` on in `release-please-config.json`.** Every release PR edits the manifest, so
+  without it merging one leaves the others in conflict until their own changelog changes.
 - **`R2_UPDATES_BUCKET` is the bucket's real name, `invisible-assistant-bucket`.** The first
   `desktop-v0.3.1` run failed the upload with `NoSuchBucket`: the variable said `invisible-assistant`.
 - **electron-builder must be 26.16.1 or newer.** Older 26.x gives `security set-key-partition-list`
@@ -111,5 +116,5 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 - Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
-- Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
+- Release PRs rebuilt by `always-update` after another release merges (no run yet).
 - Ops: `deploy-ops.yml` has not run against Cloudflare yet (blocked by the placeholder D1 id until owner setup).

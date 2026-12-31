@@ -15,14 +15,18 @@ name: release-please
 #   deploy waits for the cloud one.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
-# workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
-# another workflow (GitHub's rule against recursive runs). An `on: push: tags` trigger
-# would therefore never fire for release-please's tags.
+# workflow itself, so the order between units is explicit. Do not also add an
+# `on: push: tags` trigger: these tags are created with a personal token, so it would fire
+# and deploy the same release twice.
 #
-# Requires the repository setting Settings -> Actions -> General -> Workflow
-# permissions -> "Allow GitHub Actions to create and approve pull requests". Without
-# it the job computes the release and is refused on `POST /pulls`; that is why this
-# workflow was paused from 2026-09-19 to 2026-10-19.
+# release-please runs with RELEASE_PLEASE_TOKEN, stored in the GitHub Environment `production`
+# as in Wachiman and Kaipu Record. It must be a maintainer's fine-grained personal access token
+# with access to this repository, Contents and Pull requests: read and write. The organization does
+# not let GITHUB_TOKEN create pull requests: with it, one refused `POST /pulls` fails this job and
+# skips the desktop and cloud deploys, and web and ops when cloud was released with them. That left
+# cloud 1.0.0 released but not deployed (2026-12-31). If the token expires, the job fails before it
+# creates a tag: renew it and re-run. If the job ever fails after creating a tag, run each skipped
+# unit's release workflow by hand on its tag, cloud first.
 #
 # Cost: one short Linux job per matching push to main. The `paths:` filter skips pushes
 # that cannot produce a release. Skipping is safe: release-please reads the whole
@@ -86,6 +90,7 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    environment: production # RELEASE_PLEASE_TOKEN lives here; do not add required reviewers
     outputs:
       deps_outcome: ${{ steps.deps.outcome }}
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
@@ -118,6 +123,7 @@ jobs:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
         with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
@@ -179,11 +185,12 @@ jobs:
       contents: read
 
   # When both units release in the same run, the web deploy waits for the cloud one,
-  # because the web Worker proxies /api/* to Convex. `always()` keeps a web-only release
-  # from being skipped just because deploy-cloud was.
+  # because the web Worker proxies /api/* to Convex. `!cancelled()` keeps a web-only release
+  # from being skipped just because deploy-cloud was. If this run released cloud, its deploy must
+  # have succeeded: a cloud deploy skipped by a failed release-please job also holds web back.
   deploy-web:
     needs: [release-please, deploy-cloud]
-    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.release-please.outputs.web_created == 'true' && (needs.deploy-cloud.result == 'success' || needs.release-please.outputs.cloud_created != 'true') }}
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
@@ -195,7 +202,7 @@ jobs:
   # `deploy-web` does.
   deploy-ops:
     needs: [release-please, deploy-cloud]
-    if: ${{ always() && needs.release-please.outputs.ops_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.release-please.outputs.ops_created == 'true' && (needs.deploy-cloud.result == 'success' || needs.release-please.outputs.cloud_created != 'true') }}
     uses: ./.github/workflows/deploy-ops.yml
     with:
       tag: ${{ needs.release-please.outputs.ops_tag }}

@@ -10,6 +10,7 @@ import {
   dirsForPackages,
   eventLine,
   isReleasable,
+  isReleaseCommit,
   MARKER_HEADER,
   nextMarker,
   parseDryRun,
@@ -263,6 +264,33 @@ describe("dependency-release", () => {
       ["fix(web): bump zod to 4.3.7 (root, 1a2b3c4d)"],
     ]);
     expect(plan.indirect[0].commits[0].packages).toEqual(["root"]);
+  });
+
+  test("a merged release PR never produces another release", () => {
+    const release = commit("b0bd4fd3", "chore(main): release cloud 1.0.1 (#416)", [
+      ".release-please-manifest.json",
+      "apps/cloud/package.json",
+      "bun.lock",
+    ]);
+    expect(buildPlan(["cloud"], [release], closures).indirect).toEqual([
+      { app: "cloud", commits: [] },
+    ]);
+
+    const domain = commit("1a2b3c4d", "fix(domain): a", ["packages/domain/a.ts"]);
+    const plan = buildPlan(["cloud"], [release, domain], closures);
+    expect(plan.indirect[0].commits.map((c) => c.source.subject)).toEqual(["fix(domain): a"]);
+  });
+
+  test("isReleaseCommit needs both the release subject and only release files", () => {
+    const title = "chore(main): release cloud 1.0.1 (#416)";
+    const sync = "chore: sync bun.lock with the release versions";
+    expect(isReleaseCommit(commit("1", title, ["apps/cloud/CHANGELOG.md", "bun.lock"]))).toBe(true);
+    // Merged without squash, the lockfile sync arrives as its own commit.
+    expect(isReleaseCommit(commit("2", sync, ["bun.lock"]))).toBe(true);
+    // A real dependency change is never skipped, whatever its title or files.
+    expect(isReleaseCommit(commit("3", title, ["bun.lock", "packages/domain/a.ts"]))).toBe(false);
+    expect(isReleaseCommit(commit("4", title, ["bun.lock", "package.json"]))).toBe(false);
+    expect(isReleaseCommit(commit("5", "chore(deps): bump", ["bun.lock"]))).toBe(false);
   });
 
   test("chore(ops) plus a root bun.lock commit: ops gets the bun.lock commit only", () => {

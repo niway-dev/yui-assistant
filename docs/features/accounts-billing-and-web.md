@@ -110,7 +110,7 @@ one. Billing and credits are not built; the server trial/claim endpoint is in co
   origin is never gated because it cannot sign in.
 - `yui-api` is not reachable at `workers.dev`; `VITE_SERVER_URL` must still be an absolute URL for
   the proxy Request, but its host is not publicly routed.
-- No workflow deploys `apps/api` or migrates its database: run `bun run db:push` before a manual
+- No workflow deploys `apps/api` or migrates its database: run `bun run db:push` before any
   deploy that changes the schema. Dev databases may keep orphan `monorepo_template_*` tables.
 - The deployed Worker refuses `EMAIL_PASSWORD_AUTH=enabled` unless `BETTER_AUTH_URL` is local. Local
   `.env` files come from `bun run env:pull` (Infisical), never `wrangler.jsonc` or `.dev.vars`.
