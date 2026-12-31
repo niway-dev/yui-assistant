@@ -1,8 +1,8 @@
 ---
 title: Release and deploy
 description: How the desktop app, askyui.app, Yui Cloud and the ops panel are versioned and shipped from release-please, and what Actions minutes are spent on.
-lastVerified: 2026-12-30
-tags: [ci, desktop, web, api, cloud, ops]
+lastVerified: 2026-12-31
+tags: [ci, desktop, web, cloud, ops]
 ---
 
 ## What it does
@@ -23,29 +23,30 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 - **`cloud`** (`apps/cloud`, tag `cloud-v*`) deploys the Convex backend through
   `release-cloud.yml`, which writes the deployment's variables from the `production` environment
   before `convex deploy`.
-- **`api`** (`apps/api`, tag `api-v*`) deploys the legacy rollback API Worker `yui-api`;
-  **`web`** (`apps/web`, tag `web-v*`) deploys the web Worker `yui-web` on `askyui.app`; **`ops`**
-  (`apps/ops`, tag `ops-v*`) deploys `yui-ops` on `ops.askyui.app` via `deploy-ops.yml`. Web, API
-  and desktop are separate since ADR-0077; ops is documented in the
+- **`web`** (`apps/web`, tag `web-v*`) deploys the web Worker `yui-web` on `askyui.app`; **`ops`**
+  (`apps/ops`, tag `ops-v*`) deploys `yui-ops` on `ops.askyui.app` via `deploy-ops.yml`. Each
+  app is its own unit since ADR-0077; ops is documented in the
   [ops panel feature doc](https://github.com/csdev19/invisible-assistant/blob/main/docs/features/ops-panel.md);
   the last linked release was `web-api-v0.4.0`. The web Worker proxies `/api/auth/*` and
   `/api/v1/*` to Convex using `VITE_SERVER_URL` and `PROXY_SECRET`, so a web release, like an ops
   release, waits for the cloud deploy in the same run.
+- **Not a unit:** the legacy rollback API Worker `yui-api` (`apps/api`). No workflow releases or
+  deploys it; the deployed Worker stays as it is.
 
 **Status:** `desktop-v0.3.1` is the first public installer; the Download buttons point at its `download/latest/` DMG (`DOWNLOAD_URL`, `apps/web/src/config.ts`). `askyui.app` is live.
 
 ## Where it lives
 
-| Part                                      | Path                                                                                                                                                                                         |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`                                                                                        |
-| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                                                                                                            |
-| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                                                                                                                 |
-| Web, API, cloud and ops deploys           | `.github/workflows/deploy-web.yml`, `deploy-api.yml`, `release-cloud.yml`, `deploy-ops.yml`; `.github/scripts/write-secrets-file.mjs`, `write-convex-env.mjs`, `check-ops-deploy-config.mjs` |
-| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                                                                                                         |
-| PR validation and manual workflows        | `pr-validation.yml` (`pull_request` with fork security gate, and `workflow_dispatch`), `ci-desktop.yml`; `pr-integration.yml` and `pullfrog.yml` removed                                     |
-| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/wachiman.md`; every action is pinned to a commit SHA                                                                                       |
-| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                                                                                                            |
+| Part                                      | Path                                                                                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release PRs, and the dispatch to shipping | `.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`                                                                      |
+| Shared-package changes into app releases  | `scripts/dependency-release.ts`, `apps/<app>/.dependency-release`                                                                                                          |
+| Desktop build, sign, notarize, publish    | `.github/workflows/release-desktop.yml`, `apps/desktop/electron-builder.yml`                                                                                               |
+| Web, cloud and ops deploys                | `.github/workflows/deploy-web.yml`, `release-cloud.yml`, `deploy-ops.yml`; `.github/scripts/write-secrets-file.mjs`, `write-convex-env.mjs`, `check-ops-deploy-config.mjs` |
+| The askyui.app custom domain              | `apps/web/wrangler.jsonc` (`routes`)                                                                                                                                       |
+| PR validation and manual workflows        | `pr-validation.yml` (`pull_request` with fork security gate, and `workflow_dispatch`), `ci-desktop.yml`; `pr-integration.yml` and `pullfrog.yml` removed                   |
+| PR review, and the public-repo pinning    | `.github/workflows/wachiman-review.yml`, `.github/wachiman.md`; every action is pinned to a commit SHA                                                                     |
+| The local gate                            | `bun run verify:changed` (root `package.json`), run by the lefthook pre-push hook                                                                                          |
 
 ## How it works
 
@@ -55,19 +56,18 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
    commit for each app with no releasable commit of its own (ADR-0078). Then a step commits
    `bun install --lockfile-only` to each PR, because release-please bumps `package.json` but not `bun.lock`.
 3. **Shipping.** Merging a release PR creates the tag, and the same `release-please.yml` run calls
-   `release-desktop.yml`, `release-cloud.yml`, `deploy-api.yml`, `deploy-web.yml` or
-   `deploy-ops.yml` with it through `workflow_call`.
-4. **Secrets per deploy.** `deploy-api.yml` and `deploy-web.yml` run `bun run deploy`
-   (`varlock-wrangler deploy`), which validates the GitHub `production` Environment against each
+   `release-desktop.yml`, `release-cloud.yml`, `deploy-web.yml` or `deploy-ops.yml` with it through `workflow_call`.
+4. **Secrets per deploy.** `deploy-web.yml` runs `bun run deploy`
+   (`varlock-wrangler deploy`), which validates the GitHub `production` Environment against the
    app's `.env.schema` and uploads `__VARLOCK_ENV`. `deploy-ops.yml` uses `write-secrets-file.mjs`
    with `wrangler deploy --secrets-file`; `release-cloud.yml` uses `write-convex-env.mjs` and
    `convex env set --from-file` before `convex deploy`. A missing required value stops the deploy;
    an empty optional one is skipped, so it never erases a value on the Worker or Convex deployment.
    `PROXY_SECRET` is required on both ends, and `CONVEX_DEPLOY_KEY` must start with `prod:`.
-5. **API Postgres schema is not migrated by the deploy** (unlike `ops`, whose `deploy-ops.yml`
-   applies D1 migrations automatically). Before an API release that changes Postgres, run
+5. **Schemas.** `deploy-ops.yml` applies the ops D1 migrations. The legacy API's Postgres is outside
+   CI: before a manual `apps/api` deploy that changes it, run
    `DATABASE_URL_DIRECT='<prod direct URL>' bun run db:push` in `packages/infra-db` (inline, no `&&`).
-   The free-sessions claims table (`yui_trial_session`) must exist before the API release, or `GET /account` fails.
+   The free-sessions claims table (`yui_trial_session`) must exist before that deploy, or `GET /account` fails.
 
 ## Why it is this way
 

@@ -1,6 +1,6 @@
 ---
 title: Release and deploy
-description: Verification gates, three release units, the release-please workflow, desktop signing and auto-update, environment config and advisory PR review.
+description: Verification gates, four release units, the release-please workflow, desktop signing and auto-update, environment config and advisory PR review.
 lastVerified: 2026-12-31
 paths:
   - .github/workflows
@@ -19,10 +19,11 @@ paths:
 
 ## What it does
 
-Changes are verified locally, then shipped through three independently versioned release units:
-`desktop` (signed macOS arm64 DMG plus auto-update feed), `web` (`yui-web` on `askyui.app`) and
-`api` (`yui-api`). Merging a release-please PR is the only way to release; each unit's workflow
-verifies the exact tagged SHA before signing, uploading or deploying. Configuration comes from
+Changes are verified locally, then shipped through four independently versioned release units:
+`desktop` (signed macOS arm64 DMG plus auto-update feed), `web` (`yui-web` on `askyui.app`), `cloud`
+(the Convex backend) and `ops` (`yui-ops`). Merging a release-please PR is the only way to release;
+each unit's workflow verifies the exact tagged SHA before signing, uploading or deploying. The
+legacy `apps/api` Worker is not a release unit: nothing in CI deploys it. Configuration comes from
 Infisical locally and GitHub's `production` environment for deploys, never from `wrangler.jsonc`
 `vars`.
 
@@ -32,8 +33,8 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   `bun check` for types, `bun test` and `bun build`. `verify:shared` runs lint (plus the
   native-title/important-cursor scripts), format check, `bun run env:check`, `bun test ./scripts/`
   and the generated answering-doc check.
-  `verify:web`, `verify:api` and `verify:desktop` build that app's workspace dependencies then
-  type-check/test it and them. `verify` runs everything including tests; pre-push runs
+  `verify:web`, `verify:cloud`, `verify:ops` and `verify:desktop` build that app's workspace
+  dependencies then type-check/test it and them. `verify` runs everything including tests; pre-push runs
   `verify:changed` (`verify:shared`, package builds, then type-check/test for changed workspaces
   and dependents). `pr-validation.yml` (full `verify`) runs on every `pull_request` and on
   `workflow_dispatch`, with no dependency or Turbo cache; `ci-desktop.yml` (desktop tests + E2E smoke) is `workflow_dispatch` only.
@@ -42,11 +43,11 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 - **Fork security gate.** For a fork pull request, the base commit's `scripts/security-gate.ts`
   checks the tree before anything is installed (hidden or lookalike characters, symlinks,
   submodules, privileged triggers); those runs use no secrets and save no caches.
-- **Three release units.** `release-please-config.json` gives `apps/desktop`, `apps/web` and
-  `apps/api` separate components, release PRs, versions and tags (`desktop-v*`, `web-v*`, `api-v*`),
-  no `linked-versions`. `release-please.yml` calls `release-desktop.yml`, `deploy-api.yml` or
-  `deploy-web.yml` itself, because a tag from default `GITHUB_TOKEN` cannot trigger another workflow.
-  When api and web release together, web deploys after api.
+- **Four release units.** `release-please-config.json` gives `apps/desktop`, `apps/web`, `apps/cloud`
+  and `apps/ops` separate components, release PRs, versions and tags (`<unit>-v*`), no
+  `linked-versions`. `release-please.yml` calls `release-desktop.yml`, `deploy-web.yml`,
+  `release-cloud.yml` or `deploy-ops.yml` itself, because a tag from default `GITHUB_TOKEN` cannot
+  trigger another workflow. Web and ops deploy after cloud when they release together.
 - **Shared-package releases.** Before release-please, `scripts/dependency-release.ts` asks Turbo
   which apps a push affects and which packages they bundle. For each affected app without its own
   releasable commit it makes one `github-actions[bot]` commit per package commit
@@ -81,10 +82,13 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 ## Decisions
 
-- **Three release units with separate PRs, tags and per-unit release gates.** _Why:_ a web change
+- **Four release units with separate PRs, tags and per-unit release gates.** _Why:_ a web change
   should not rebuild/test desktop; each unit deploys on its own cadence. _Rejected:_ the earlier
   two-unit `web-api` linked release or one cross-app verify per release. _Reopen when:_ apps need a
   shared cadence or per-unit PRs cost more triage than they save.
+- **The legacy API Worker has no release unit.** _Why:_ Convex replaces it, and a rollback
+  redeploys web against the `yui-api` Worker already deployed, so its release PRs were noise. _Rejected:_
+  keeping the unit until the soak ends. _Reopen when:_ a rollback needs a changed API.
 - **Release-please runs in the same job as its deploy/release call; shared-package changes produce
   bot commits for affected apps before it.** _Why:_ `GITHUB_TOKEN` tags do not trigger workflows and
   package-only changes otherwise miss app releases. _Rejected:_ push-tag triggers, hand-kept
@@ -141,8 +145,6 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   `MAIN_VITE_WEB_URL` variable; it publishes only when `RELEASE_TAG` is set.
 - A release gate verifies only `verify:shared` plus its own app scope; it does not run other apps'
   suites. `verify` remains the all-workspace check on demand.
-- `db:push` is not part of `deploy-api.yml`; push schema changes to production before the API deploy
-  that relies on them.
 - Artifact stems are pinned (`desktop-<version>-arm64-mac.zip`, DMG `desktop-…-arm64.dmg`) because
   the bundle display name has spaces; changing `productName` or artifact names without updating the
   R2 feed breaks updates.

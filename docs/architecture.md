@@ -72,7 +72,7 @@ accepted, or `verify` grows slow enough that agents bypass it.
 Directories and packages state their role (`apps/web`, `apps/api`, `apps/desktop`,
 `apps/documentation`). Cloudflare Workers carry the product name (`yui-web` serves `askyui.app`,
 `yui-api` is reached through the service binding). Release-please components keep their historical
-names (`web`, `api`, `desktop`). _Why:_ the repository already belongs to one product, while
+names (`web`, `desktop`). _Why:_ the repository already belongs to one product, while
 Workers sit next to other projects in the Cloudflare dashboard. _Rejected:_ a `yui-` prefix on every
 directory, renaming only Workers, or renaming release components and breaking tag history.
 _Reopen when:_ the repository hosts a second product's web or API app.

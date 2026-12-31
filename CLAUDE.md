@@ -124,7 +124,7 @@ Rules that keep this honest:
   `bun run env:check`); `apps/ops`, `apps/cloud`, and `apps/desktop` still list names in
   `.env.example`. NEVER add a `vars` / `[vars]` / `[env.*]` block to `wrangler.jsonc` and NEVER
   create `.dev.vars` — Varlock refuses `.dev.vars` and Wrangler auto-loads `.env`, so a second
-  source drifts. `deploy-api.yml` and `deploy-web.yml` deploy via `bun run deploy`
+  source drifts. `deploy-web.yml` deploys via `bun run deploy`
   (`varlock-wrangler deploy`, which uploads `__VARLOCK_ENV` from the GitHub `production`
   environment); `deploy-ops.yml` uses a temporary `--secrets-file`. Wrangler is pinned in the root
   catalog; keep `compatibility_date` current and identical across all `wrangler.jsonc`, and run

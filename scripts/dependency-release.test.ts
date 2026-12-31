@@ -29,11 +29,10 @@ const commit = (sha: string, subject: string, files: string[], body = ""): Commi
 });
 
 const closures: Record<App, string[]> = {
-  api: ["packages/infra-db", "packages/domain"],
   web: ["packages/web-ui", "packages/domain"],
   cloud: ["packages/domain", "packages/application", "packages/infra-email"],
   desktop: ["packages/overlay-core"],
-  ops: ["packages/domain"],
+  ops: ["packages/infra-db", "packages/domain"],
 };
 
 describe("dependency-release", () => {
@@ -50,12 +49,13 @@ describe("dependency-release", () => {
         "//",
         "@invisible-assistant/infra-db",
         "api",
+        "ops",
         "@invisible-assistant/cloud",
         "documentation",
       ],
       tasks: [{ package: "documentation" }, { package: "web" }],
     };
-    expect(affectedApps(json)).toEqual(["web", "cloud", "api"]);
+    expect(affectedApps(json)).toEqual(["web", "cloud", "ops"]);
     expect(affectedApps({ packages: ["cloud"] })).toEqual([]);
     expect(affectedApps({})).toEqual([]);
   });
@@ -76,8 +76,8 @@ describe("dependency-release", () => {
   });
 
   test("parseDryRun skips log noise and reports unparsable output", () => {
-    expect(parseDryRun('log line\n{"packages":["api"]}', "")).toEqual({
-      packages: ["api"],
+    expect(parseDryRun('log line\n{"packages":["ops"]}', "")).toEqual({
+      packages: ["ops"],
     });
     expect(() => parseDryRun("", `${"e".repeat(500)}`)).toThrow(/^turbo printed no JSON/);
     try {
@@ -105,7 +105,7 @@ describe("dependency-release", () => {
       }),
     ).toContain("no previous commit");
     expect(skipReason({ ...base, actor: "github-actions[bot]" })).toContain("bot");
-    const bot = plannedCommit("api", commit("7054f5dd", "fix(db): x", []), ["packages/infra-db"]);
+    const bot = plannedCommit("ops", commit("7054f5dd", "fix(db): x", []), ["packages/infra-db"]);
     expect(skipReason({ ...base, headMessage: `${bot.subject}\n\n${bot.body}` })).toContain(
       "dependency-release",
     );
@@ -125,7 +125,7 @@ describe("dependency-release", () => {
     expect(parseSubject("Update stuff")).toBeNull();
     for (const s of ["feat: a", "fix(x): a", "perf: a", "revert: a", "chore(x)!: a"])
       expect(isReleasable({ subject: s, body: "" })).toBe(true);
-    for (const s of ["chore(api): a", "docs: a", "refactor: a", "test: a", "Update stuff"])
+    for (const s of ["chore(ops): a", "docs: a", "refactor: a", "test: a", "Update stuff"])
       expect(isReleasable({ subject: s, body: "" })).toBe(false);
     expect(isReleasable({ subject: "chore: a", body: "BREAKING CHANGE: gone" })).toBe(true);
   });
@@ -136,9 +136,9 @@ describe("dependency-release", () => {
       "refactor(db): prefix every table yui_ instead of monorepo_template_",
       ["packages/infra-db/x.ts"],
     );
-    const planned = plannedCommit("api", source, ["packages/infra-db"]);
+    const planned = plannedCommit("ops", source, ["packages/infra-db"]);
     expect(planned.subject).toBe(
-      "fix(api): prefix every table yui_ instead of monorepo_template_ (packages/infra-db, 7054f5dd)",
+      "fix(ops): prefix every table yui_ instead of monorepo_template_ (packages/infra-db, 7054f5dd)",
     );
     expect(planned.body).toContain(`Dependency-Release: ${source.sha}`);
     expect(planned.body).toContain("ADR 0078");
@@ -156,47 +156,47 @@ describe("dependency-release", () => {
   });
 
   test("plannedCommit marks breaking changes by bang or footer and copies the footer", () => {
-    const bang = plannedCommit("api", commit("cccccccc", "feat(db)!: drop a column", []), [
+    const bang = plannedCommit("ops", commit("cccccccc", "feat(db)!: drop a column", []), [
       "packages/infra-db",
     ]);
-    expect(bang.subject).toStartWith("feat(api)!: drop a column (");
+    expect(bang.subject).toStartWith("feat(ops)!: drop a column (");
     const footer = plannedCommit(
-      "api",
+      "ops",
       commit("dddddddd", "refactor(db): rename", [], "why\n\nBREAKING CHANGE: table renamed"),
       ["packages/infra-db"],
     );
-    expect(footer.subject).toStartWith("fix(api)!: rename (");
+    expect(footer.subject).toStartWith("fix(ops)!: rename (");
     expect(footer.body).toContain("BREAKING CHANGE: table renamed");
     expect(footer.body.endsWith(`Dependency-Release: ${"d".repeat(8).padEnd(40, "0")}`)).toBe(true);
   });
 
   test("plannedCommit falls back for a non-conventional subject", () => {
-    const p = plannedCommit("api", commit("eeeeeeee", "Update the schema", []), [
+    const p = plannedCommit("ops", commit("eeeeeeee", "Update the schema", []), [
       "packages/infra-db",
     ]);
-    expect(p.subject).toBe("fix(api): Update the schema (packages/infra-db, eeeeeeee)");
+    expect(p.subject).toBe("fix(ops): Update the schema (packages/infra-db, eeeeeeee)");
   });
 
   test("a direct releasable commit means the app is already counted", () => {
     const commits = [
-      commit("1", "feat(api): endpoint", ["apps/api/src/a.ts"]),
+      commit("1", "feat(ops): endpoint", ["apps/ops/src/a.ts"]),
       commit("2", "refactor(db): x", ["packages/infra-db/a.ts"]),
     ];
-    const plan = buildPlan(["api"], commits, closures);
-    expect(plan.direct).toEqual(["api"]);
+    const plan = buildPlan(["ops"], commits, closures);
+    expect(plan.direct).toEqual(["ops"]);
     expect(plan.indirect).toEqual([]);
   });
 
   test("a direct non-releasable commit does not hide a package change", () => {
     const commits = [
       commit("1", "feat(infra-db): new column", ["packages/infra-db/a.ts"]),
-      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
     ];
-    const plan = buildPlan(["api"], commits, closures);
+    const plan = buildPlan(["ops"], commits, closures);
     expect(plan.direct).toEqual([]);
     expect(plan.indirect).toHaveLength(1);
     expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
-      "feat(api): new column (packages/infra-db, 10000000)",
+      "feat(ops): new column (packages/infra-db, 10000000)",
     ]);
   });
 
@@ -227,11 +227,11 @@ describe("dependency-release", () => {
       commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
       commit("2", "fix(core): b", ["packages/overlay-core/b.ts"]),
     ];
-    const plan = buildPlan(["api", "desktop"], commits, closures);
+    const plan = buildPlan(["ops", "desktop"], commits, closures);
     const byApp = Object.fromEntries(
       plan.indirect.map((i) => [i.app, i.commits.map((c) => c.source.subject)]),
     );
-    expect(byApp.api).toEqual(["fix(db): a"]);
+    expect(byApp.ops).toEqual(["fix(db): a"]);
     expect(byApp.desktop).toEqual(["fix(core): b"]);
   });
 
@@ -240,54 +240,54 @@ describe("dependency-release", () => {
       commit("2", "fix(domain): newer", ["packages/domain/a.ts", "packages/overlay-core/b.ts"]),
       commit("1", "fix(db): older", ["packages/infra-db/a.ts"]),
     ];
-    const [api] = buildPlan(["api"], commits, closures).indirect;
-    expect(api.commits.map((c) => c.source.subject)).toEqual([
+    const [ops] = buildPlan(["ops"], commits, closures).indirect;
+    expect(ops.commits.map((c) => c.source.subject)).toEqual([
       "fix(db): older",
       "fix(domain): newer",
     ]);
-    expect(api.commits[1].packages).toEqual(["packages/domain"]);
+    expect(ops.commits[1].packages).toEqual(["packages/domain"]);
   });
 
   test("a direct non-releasable commit alone produces no bot commit", () => {
-    const commits = [commit("1", "chore(api): tidy a comment", ["apps/api/src/a.ts"])];
-    const plan = buildPlan(["api"], commits, closures);
+    const commits = [commit("1", "chore(ops): tidy a comment", ["apps/ops/src/a.ts"])];
+    const plan = buildPlan(["ops"], commits, closures);
     expect(plan.direct).toEqual([]);
-    expect(plan.indirect).toEqual([{ app: "api", commits: [] }]);
+    expect(plan.indirect).toEqual([{ app: "ops", commits: [] }]);
   });
 
   test("a root bun.lock commit yields one bot commit per affected app, labelled root", () => {
     const commits = [commit("1a2b3c4d", "fix(deps): bump zod to 4.3.7", ["bun.lock"])];
-    const plan = buildPlan(["api", "web"], commits, closures);
+    const plan = buildPlan(["ops", "web"], commits, closures);
     expect(plan.indirect.map((i) => i.commits.map((c) => c.subject))).toEqual([
-      ["fix(api): bump zod to 4.3.7 (root, 1a2b3c4d)"],
+      ["fix(ops): bump zod to 4.3.7 (root, 1a2b3c4d)"],
       ["fix(web): bump zod to 4.3.7 (root, 1a2b3c4d)"],
     ]);
     expect(plan.indirect[0].commits[0].packages).toEqual(["root"]);
   });
 
-  test("chore(api) plus a root bun.lock commit: api gets the bun.lock commit only", () => {
+  test("chore(ops) plus a root bun.lock commit: ops gets the bun.lock commit only", () => {
     const commits = [
-      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
       commit("1", "chore(deps): bump", ["bun.lock"]),
     ];
-    const [api] = buildPlan(["api"], commits, closures).indirect;
-    expect(api.commits.map((c) => c.source.subject)).toEqual(["chore(deps): bump"]);
+    const [ops] = buildPlan(["ops"], commits, closures).indirect;
+    expect(ops.commits.map((c) => c.source.subject)).toEqual(["chore(deps): bump"]);
   });
 
-  test("chore(api) plus an infra-db commit: api gets the infra-db commit only", () => {
+  test("chore(ops) plus an infra-db commit: ops gets the infra-db commit only", () => {
     const commits = [
-      commit("2", "chore(api): tidy", ["apps/api/src/a.ts"]),
+      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
       commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
     ];
-    const [api] = buildPlan(["api"], commits, closures).indirect;
-    expect(api.commits.map((c) => c.source.subject)).toEqual(["fix(db): a"]);
+    const [ops] = buildPlan(["ops"], commits, closures).indirect;
+    expect(ops.commits.map((c) => c.source.subject)).toEqual(["fix(db): a"]);
   });
 
   test("a re-run over a range with the bot commit does not duplicate it", () => {
     const source = commit("7054f5dd", "fix(db): a", ["packages/infra-db/a.ts"]);
-    const bot = plannedCommit("api", source, ["packages/infra-db"]);
-    const botCommit = commit("9", bot.subject, ["apps/api/.dependency-release"], bot.body);
-    const plan = buildPlan(["api"], [botCommit, source], closures);
+    const bot = plannedCommit("ops", source, ["packages/infra-db"]);
+    const botCommit = commit("9", bot.subject, ["apps/ops/.dependency-release"], bot.body);
+    const plan = buildPlan(["ops"], [botCommit, source], closures);
     expect(plan.direct).toEqual([]);
     expect(plan.indirect[0].commits).toEqual([]);
   });

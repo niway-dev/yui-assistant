@@ -20,11 +20,6 @@
       "tag-separator": "-",
       "changelog-path": "CHANGELOG.md"
     },
-    "apps/api": {
-      "component": "api",
-      "tag-separator": "-",
-      "changelog-path": "CHANGELOG.md"
-    },
     "apps/ops": {
       "component": "ops",
       "tag-separator": "-",
