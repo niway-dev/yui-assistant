@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.8.0](https://github.com/niway-dev/yui-assistant/compare/desktop-v0.7.2...desktop-v0.8.0) (2026-12-31)
+
+
+### Features
+
+* **bench,docs:** add diarization benchmark harness & living speaker-diarization feature doc ([#402](https://github.com/niway-dev/yui-assistant/issues/402)) ([d02dd45](https://github.com/niway-dev/yui-assistant/commit/d02dd45a37424363c236ebe74dacb03ac2dd3c27))
+* **desktop:** add Call Replay speaker labels, filters and controls ([#406](https://github.com/niway-dev/yui-assistant/issues/406)) ([119ea8c](https://github.com/niway-dev/yui-assistant/commit/119ea8c823d8a63d85edd45fa58163889bbafbd5))
+* **desktop:** add diarization model download and Settings row ([#394](https://github.com/niway-dev/yui-assistant/issues/394)) ([0178d0d](https://github.com/niway-dev/yui-assistant/commit/0178d0da858913aa8d7d3cf602e01863273d2162))
+* **desktop:** add non-blocking background speaker attribution to live captions ([#398](https://github.com/niway-dev/yui-assistant/issues/398)) ([d256f23](https://github.com/niway-dev/yui-assistant/commit/d256f2341015ad451301e43e2c1c5e8f8f602797))
+* **desktop:** add speaker labels i18n and diarization catalog ([#384](https://github.com/niway-dev/yui-assistant/issues/384)) ([c468ec0](https://github.com/niway-dev/yui-assistant/commit/c468ec0f0fd3296ffc8e04b0b5ce3c4727399037))
+* **desktop:** add speakers.json atomic store, IPC, preload & speakerDiarizationEnabled schema ([#392](https://github.com/niway-dev/yui-assistant/issues/392)) ([e000379](https://github.com/niway-dev/yui-assistant/commit/e00037982ab406f07804fc60a7965104cb4cd7c6))
+* **desktop:** add Stage A live speaker clustering via CAM++ WASM worker ([#397](https://github.com/niway-dev/yui-assistant/issues/397)) ([e5a8120](https://github.com/niway-dev/yui-assistant/commit/e5a812079b387aacf8b56693a164fa771d8d64b7))
+* **desktop:** add Stage B post-call offline diarization refinement & redetect IPC ([#401](https://github.com/niway-dev/yui-assistant/issues/401)) ([0576f42](https://github.com/niway-dev/yui-assistant/commit/0576f42fc1bb3e58f450ca0cfa27f2f7bdd31017))
+* **desktop:** add the Remotion project and Yui's product demo ([#407](https://github.com/niway-dev/yui-assistant/issues/407)) (root, c5abed62) ([9f89dc9](https://github.com/niway-dev/yui-assistant/commit/9f89dc94a7617084325065280e9db5c81efac764))
+* **desktop:** add yui-ops worker core, shared contracts, and ops-panel feature doc ([#363](https://github.com/niway-dev/yui-assistant/issues/363)) (packages/domain, root, 25a16676) ([2a8d052](https://github.com/niway-dev/yui-assistant/commit/2a8d052a758f1ff2cd58cc07c1155af7a1465c28))
+* **desktop:** adopt Varlock for api, web, and infra-db ([#410](https://github.com/niway-dev/yui-assistant/issues/410)) (root, 63e824ef) ([dcdd6da](https://github.com/niway-dev/yui-assistant/commit/dcdd6da8b4a39877684298629e6fc407fa0e2ef4))
+* **desktop:** check and charge free sessions in main (step 2 of 3, desktop stack) ([74dace0](https://github.com/niway-dev/yui-assistant/commit/74dace050d53da8426b5a9452ac55d08f88e57d2))
+* **desktop:** claim account trial sessions (packages/domain, ec8d032e) ([3862f6c](https://github.com/niway-dev/yui-assistant/commit/3862f6cdafaf6291e4c025b7e848a6c2581383d2))
+* **desktop:** cut over web proxy, release pipeline, and privacy policy to Convex ([#378](https://github.com/niway-dev/yui-assistant/issues/378)) (root, eb321490) ([bd51717](https://github.com/niway-dev/yui-assistant/commit/bd517178788dd76d32f95e17ddd7297660fde745))
+* **desktop:** decode the open segment for a provisional live caption ([a4db9fe](https://github.com/niway-dev/yui-assistant/commit/a4db9feef6e28396664bc06bd2778eec45e58f50))
+* **desktop:** decode the open segment for a provisional live caption ([8b79dea](https://github.com/niway-dev/yui-assistant/commit/8b79dea8bfcd10becb81e08b4b9cbe6774899c11))
+* **desktop:** enable live captions by default ([#382](https://github.com/niway-dev/yui-assistant/issues/382)) ([7273f76](https://github.com/niway-dev/yui-assistant/commit/7273f764b28df358a1614d24cd13d625813fce32))
+* **desktop:** every answer through TanStack AI 1.x — local Qwen gains usage, Claude keeps its effort ([#316](https://github.com/niway-dev/yui-assistant/issues/316)) ([c735ff3](https://github.com/niway-dev/yui-assistant/commit/c735ff33fc00f3adedb7a718c24221cecef72207))
+* **desktop:** explain free sessions on landing and plan tab (packages/i18n, 89fc6cbd) ([2118f9d](https://github.com/niway-dev/yui-assistant/commit/2118f9d8a9949a9480f2a7046b09d63e3fbc274a))
+* **desktop:** free sessions policy and local ledger (step 1 of 3, desktop stack) ([fe81bfc](https://github.com/niway-dev/yui-assistant/commit/fe81bfc1a5d9d104bd8ea40ffe06a6b322a2cc41))
+* **desktop:** open Yui without signing in ([#359](https://github.com/niway-dev/yui-assistant/issues/359)) ([65fda8f](https://github.com/niway-dev/yui-assistant/commit/65fda8f5c9587193baa82751fbd901cd5ad778be))
+* **desktop:** show a provisional live caption under the thread ([047644b](https://github.com/niway-dev/yui-assistant/commit/047644b243fc41b0026971b3b38569ecf4a2e0ee))
+* **desktop:** show free sessions in the app screens ([95591db](https://github.com/niway-dev/yui-assistant/commit/95591db892d621ba1de67dfc51ad57b30bd52273))
+* **desktop:** show live captions in the Thread tab ([87886d5](https://github.com/niway-dev/yui-assistant/commit/87886d5b7e0f80c4ca057132d2e9fa07298eeec5))
+* **free-sessions:** add access policy and local ledger store ([5e89cf4](https://github.com/niway-dev/yui-assistant/commit/5e89cf4f5e34931f4c30fe115f3b40f3627508c4))
+* **free-sessions:** gate Ask, Explain, Recap and manual History actions ([ad53757](https://github.com/niway-dev/yui-assistant/commit/ad537576ac3eb457631e0ce49965e90683651080))
+* **free-sessions:** keep account trial and claims in desktop main ([03093c5](https://github.com/niway-dev/yui-assistant/commit/03093c55983192d2f9e4f2d7a1e381ccb5975942))
+* **free-sessions:** show counts, gate, refusals and notice in the desktop screens ([e3d6519](https://github.com/niway-dev/yui-assistant/commit/e3d651983ab2744fc224b6c3610510f40c63edbb))
+* **sync:** add Cloud Sync Slice 2 (meetings, finalized sessions, recaps, local history rebuild) ([#396](https://github.com/niway-dev/yui-assistant/issues/396)) ([801dbcb](https://github.com/niway-dev/yui-assistant/commit/801dbcb139145b8d5db0c525d5e28ce83f6a5ad4))
+* **sync:** add Convex Cloud Sync ADR and Slice 1 (profiles, notes, checklists, scripts) ([#390](https://github.com/niway-dev/yui-assistant/issues/390)) ([428888c](https://github.com/niway-dev/yui-assistant/commit/428888cda91ccbba2c38b998a707202b5de14ee6))
+
+
+### Bug Fixes
+
+* **desktop:** build sherpa-onnx from source so its server listens on loopback only ([#322](https://github.com/niway-dev/yui-assistant/issues/322)) ([e210c41](https://github.com/niway-dev/yui-assistant/commit/e210c4132bc26d1cf3807d43a683bd3ecf5be1ff))
+* **desktop:** hold a caption for its final and refuse previews while paused ([b4bc029](https://github.com/niway-dev/yui-assistant/commit/b4bc029256aabdb7ac2e4d144d190016e2216b3b))
+* **desktop:** migrate legacy ADRs into living feature docs and docs/architecture.md ([#388](https://github.com/niway-dev/yui-assistant/issues/388)) (packages/overlay-core, root, d5ef347e) ([94c9971](https://github.com/niway-dev/yui-assistant/commit/94c997123d98a612f9ef05fba3471597e2ff808d))
+* **desktop:** open-source under AGPL-3.0-only with CLA and confirmed legal facts ([#367](https://github.com/niway-dev/yui-assistant/issues/367)) (packages/domain, packages/i18n, packages/overlay-core, packages/tokens, root, ae292c8e) ([819bbeb](https://github.com/niway-dev/yui-assistant/commit/819bbeb49fd8a73490e41a459715e2a6d85f5147))
+* **desktop:** remove template Todo CRUD example and update root metadata ([#365](https://github.com/niway-dev/yui-assistant/issues/365)) (packages/domain, root, 4c9f2d2f) ([f5e2a10](https://github.com/niway-dev/yui-assistant/commit/f5e2a10f0e3277f129fa71d5852ddba9002a9468))
+* **desktop:** remove the api release unit ([#412](https://github.com/niway-dev/yui-assistant/issues/412)) (root, afe1ddbe) ([bc7b216](https://github.com/niway-dev/yui-assistant/commit/bc7b216ae7ce7d07701027cc9f13c43a4a2e688f))
+* **desktop:** run the checks on Bun 1.5's built-in tools ([#404](https://github.com/niway-dev/yui-assistant/issues/404)) (packages/domain, packages/i18n, packages/overlay-core, packages/tokens, root, 6313db1f) ([c0299ee](https://github.com/niway-dev/yui-assistant/commit/c0299ee985fc3508e4712c95878cf8aa798d73ff))
+* **desktop:** upgrade better-auth to 1.7.32 ([#366](https://github.com/niway-dev/yui-assistant/issues/366)) (root, d6d31da1) ([5b6ece7](https://github.com/niway-dev/yui-assistant/commit/5b6ece770d0c796e1845f8c2ed9ac91daf98a8d9))
+* **free-sessions:** deliver refusals after the run id and close the no-session path ([2e407ac](https://github.com/niway-dev/yui-assistant/commit/2e407acdfe029b5373393ffe526f0981c1f75879))
+* **free-sessions:** keep an unreadable ledger file and tighten the record ([1e08680](https://github.com/niway-dev/yui-assistant/commit/1e08680f212f917881249f0e0a805b1e20584e8e))
+* **free-sessions:** keep the sign-in card while the browser waits and fix stale refusals ([d316969](https://github.com/niway-dev/yui-assistant/commit/d3169690a9ccf958fcee5467198feafdf10ea98c))
+* **free-sessions:** wait for the account before drawing the spent Home line ([d06c191](https://github.com/niway-dev/yui-assistant/commit/d06c191c2285823afd2c1109698c465c1261ce3a))
+
 ## [0.7.2](https://github.com/csdev19/invisible-assistant/compare/desktop-v0.7.1...desktop-v0.7.2) (2026-11-05)
 
 
