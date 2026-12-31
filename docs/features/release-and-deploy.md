@@ -97,7 +97,7 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
   package-to-app maps, per-package releases. _Reopen when:_ release-please natively attributes
   dependency changes or bot commits on `main` are rejected. It runs with a maintainer's
   `RELEASE_PLEASE_TOKEN`, as in Wachiman and Kaipu Record: niway-dev does not let `GITHUB_TOKEN`
-  create pull requests. _Rejected:_ allowing that organization-wide. _Reopen when:_ a GitHub App can
+  create pull requests, and that failure skips the desktop and cloud deploys. _Rejected:_ allowing that organization-wide. _Reopen when:_ a GitHub App can
   replace a token that expires.
 - **Local-first verification with cloud gates on pull requests and at the release boundary.**
   _Why:_ local hooks are free/fast and each shipped SHA gets a clean-environment gate; fork pull
@@ -140,8 +140,9 @@ Infisical locally and GitHub's `production` environment for deploys, never from 
 
 - Do not add `on: push: tags`: `release-please.yml` already calls the release workflows, and tags
   made with `RELEASE_PLEASE_TOKEN` would deploy twice. Merging the release PR is what ships.
-- If the release-please job fails after creating a tag, its deploy is skipped and a re-run does not
-  recover it. Run that unit's release workflow by hand with the tag as the ref.
+- If the release-please job fails after creating a tag, the desktop and cloud deploys are skipped, and
+  web and ops too when cloud was released with them. A re-run does not recover them: run each skipped
+  unit's release workflow by hand with the tag as the ref, cloud first.
 - Calling `bun lint`, `bun fmt` or `bun check` needs `--no-script`: without it, a `package.json`
   script of the same name runs instead. On Bun older than 1.5 `bun lint` always runs the script, so
   root scripts and lefthook run `scripts/require-bun.ts` first.

@@ -86,7 +86,7 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 ## Gotchas
 
 - **release-please needs `RELEASE_PLEASE_TOKEN` in the `production` environment.** The niway-dev
-  organization refuses `POST /pulls` from `GITHUB_TOKEN`, and that failure skips the deploys.
+  organization refuses `POST /pulls` from `GITHUB_TOKEN`, and that failure skips the desktop and cloud deploys.
 - **Never add a `push: tags` trigger.** Shipping is a `workflow_call` from the release-please run, and
   its tags are made with a personal token, so a tag trigger would deploy the release twice.
 - **Actions refuses secret names that start with `GITHUB_`.** The GitHub sign-in client is stored
