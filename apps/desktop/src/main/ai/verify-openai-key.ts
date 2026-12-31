@@ -41,7 +41,7 @@ export async function verifyOpenaiKey(
       },
       [],
       controller.signal,
-      { reasoning: { effort: "low" } },
+      undefined,
       // `runChat` reports a completion with no visible text as an `empty`
       // error, saying whether a length stop caused it (ADR-0034 D3).
       (_message, code, endedBy) => {

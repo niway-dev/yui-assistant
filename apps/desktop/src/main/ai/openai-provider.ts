@@ -7,10 +7,7 @@
  */
 
 import { openaiModelChain } from "@invisible-assistant/overlay-core/reasoning-selection";
-import type {
-  ProviderPort,
-  ProviderRequest,
-} from "@invisible-assistant/overlay-core/provider-port";
+import type { ProviderPort } from "@invisible-assistant/overlay-core/provider-port";
 import type { AnyTextAdapter } from "@tanstack/ai";
 import { createOpenaiChat } from "@tanstack/ai-openai";
 import { logError } from "../observability/log";
@@ -107,16 +104,6 @@ export function friendlyOpenaiError(
   }
 }
 
-/**
- * GPT-6 models take a reasoning effort directly, so `low` and `medium` pass
- * through unchanged; absent, OpenAI's own default applies.
- */
-function modelOptionsFor(
-  effort: ProviderRequest["reasoningEffort"],
-): Record<string, unknown> | undefined {
-  return effort ? { reasoning: { effort } } : undefined;
-}
-
 export function createOpenaiProvider(config: OpenaiProviderConfig): ProviderPort {
   const tools = config.withProfileNotesTool
     ? [buildSearchProfileNotesTool(config.profilesRoot, config.profileSlug)]
@@ -143,7 +130,9 @@ export function createOpenaiProvider(config: OpenaiProviderConfig): ProviderPort
             request,
             tools,
             attemptSignal,
-            modelOptionsFor(request.reasoningEffort),
+            // Effort travels as `chat({ reasoning })` (`runChat`); GPT-6 takes it
+            // directly, and absent, OpenAI's own default applies.
+            undefined,
             (message, code) => {
               // `empty`/`blocked` come from `runChat` with a product sentence
               // already; only a provider's own failure is raw (ADR-0027).

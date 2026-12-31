@@ -14,8 +14,9 @@ import type {
   ProviderStreamEvent,
   ProviderUsage,
 } from "@invisible-assistant/overlay-core/provider-port";
+import { randomUUID } from "node:crypto";
 import { chat, fromSpecTokenUsage, toolDefinition } from "@tanstack/ai";
-import type { AnyTextAdapter, ModelMessage } from "@tanstack/ai";
+import type { AnyTextAdapter, ChatMiddleware, ModelMessage } from "@tanstack/ai";
 import { z } from "zod";
 import { log } from "../observability/log";
 import { BLOCKED_ANSWER_MESSAGE, EMPTY_ANSWER_MESSAGE } from "./answer-messages";
@@ -271,6 +272,8 @@ function finishReasonOf(event: object): unknown {
  * `systemPromptMetadata`, when given, travels with the
  * system prompt (the stable prefix) for an adapter that reads per-prompt
  * metadata — Anthropic's marks it with `cache_control` (ADR-0031).
+ * `middleware` runs inside `chat()`, so what it drops or rewrites never reaches
+ * the text this function accumulates (the local `<think>` guard).
  */
 export async function* runChat(
   adapter: AnyTextAdapter,
@@ -285,10 +288,21 @@ export async function* runChat(
   ) => string | undefined,
   systemPromptMetadata?: Record<string, unknown>,
   usageMapper: UsageMapper = toProviderUsage,
+  middleware: ChatMiddleware[] = [],
 ): AsyncGenerator<ProviderStreamEvent> {
   const stream = chat({
     adapter,
+    // 1.0 requires a thread id. An Ask is one run, so its trace id names the
+    // thread and TanStack's own logs line up with ours.
+    threadId: request.traceId ?? randomUUID(),
     ...(modelOptions ? { modelOptions } : {}),
+    // 1.0 takes effort as `reasoning` and maps it per provider: OpenAI's
+    // `reasoning.effort`, Claude's `output_config.effort` (it drops a raw
+    // `output_config` in `modelOptions`). `summary: false` keeps the thinking
+    // text off the wire, as before: the app streams answers only.
+    ...(request.reasoningEffort
+      ? { reasoning: { level: request.reasoningEffort, summary: false } }
+      : {}),
     systemPrompts: [
       systemPromptMetadata
         ? { content: request.systemPrompt, metadata: systemPromptMetadata }
@@ -296,6 +310,7 @@ export async function* runChat(
     ],
     messages: request.messages.map(toModelMessage),
     tools,
+    ...(middleware.length > 0 ? { middleware } : {}),
     ...(signal ? { abortController: abortControllerFromSignal(signal) } : {}),
   });
 

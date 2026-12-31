@@ -231,9 +231,11 @@ only the speech after it.
 
 The request is assembled as a **stable prefix** (instructions, notes, history,
 checklist — cacheable across asks) and a **volatile suffix** (transcript,
-image, question) (`payload.ts`). A context ask also registers a
+image, question) (`payload.ts`). A context ask on a cloud model also registers a
 `searchProfileNotes` tool so the model can look up notes; a request the policy
-excludes material from gets no tool.
+excludes material from gets no tool. The local model gets no tool yet: every
+answer, local or cloud, runs through TanStack AI's `chat()`, and tools on the
+local tiers wait for a measurement.
 
 In a solo session the `assist-me` row is unchanged except for its question
 slot: the instruction is `SOLO_ASSIST_INSTRUCTION` (the person's own last
