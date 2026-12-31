@@ -183,6 +183,15 @@ function withLock<T>(root: string, run: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * Runs `run` under the same per-folder serialization lock every mutating
+ * scripts call uses. Exported for coordinated writers (the sync adapter),
+ * never for the model path (ADR-0090).
+ */
+export function withScriptsLock<T>(root: string, run: () => Promise<T>): Promise<T> {
+  return withLock(root, run);
+}
+
 // ---- reads -----------------------------------------------------------------
 
 async function readWithRecency(

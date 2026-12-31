@@ -18,6 +18,7 @@ import type * as lib_api_account from "../lib/api/account.js";
 import type * as lib_api_context from "../lib/api/context.js";
 import type * as lib_api_devices from "../lib/api/devices.js";
 import type * as lib_api_http from "../lib/api/http.js";
+import type * as lib_api_sync from "../lib/api/sync.js";
 import type * as lib_authRateLimit from "../lib/authRateLimit.js";
 import type * as lib_bearer from "../lib/bearer.js";
 import type * as lib_csrf from "../lib/csrf.js";
@@ -26,8 +27,10 @@ import type * as lib_env from "../lib/env.js";
 import type * as lib_http from "../lib/http.js";
 import type * as lib_magicLink from "../lib/magicLink.js";
 import type * as lib_proxyAuth from "../lib/proxyAuth.js";
+import type * as lib_syncValidation from "../lib/syncValidation.js";
 import type * as lib_trialSessionRepository from "../lib/trialSessionRepository.js";
 import type * as rateLimits from "../rateLimits.js";
+import type * as sync from "../sync.js";
 import type * as trialSessions from "../trialSessions.js";
 import type * as users from "../users.js";
 
@@ -48,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   "lib/api/context": typeof lib_api_context;
   "lib/api/devices": typeof lib_api_devices;
   "lib/api/http": typeof lib_api_http;
+  "lib/api/sync": typeof lib_api_sync;
   "lib/authRateLimit": typeof lib_authRateLimit;
   "lib/bearer": typeof lib_bearer;
   "lib/csrf": typeof lib_csrf;
@@ -56,8 +60,10 @@ declare const fullApi: ApiFromModules<{
   "lib/http": typeof lib_http;
   "lib/magicLink": typeof lib_magicLink;
   "lib/proxyAuth": typeof lib_proxyAuth;
+  "lib/syncValidation": typeof lib_syncValidation;
   "lib/trialSessionRepository": typeof lib_trialSessionRepository;
   rateLimits: typeof rateLimits;
+  sync: typeof sync;
   trialSessions: typeof trialSessions;
   users: typeof users;
 }>;

@@ -58,6 +58,8 @@ import {
   type MeetingDto,
   type SaveScriptInput,
   type ScriptDto,
+  type SyncConflictChoice,
+  type SyncStatusDto,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
@@ -340,6 +342,8 @@ export function installFakeApi(
     resummarizeRefused?: RefusedSession[];
     /** What `callRecap.regenerate()` reports as refused by free sessions. */
     callRecapRegenerateRefusal?: FreeSessionsRefusal;
+    /** Seeds `sync.getStatus()`. Defaults to signed out/unavailable and off. */
+    syncStatus?: Partial<SyncStatusDto>;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
@@ -653,6 +657,12 @@ export function installFakeApi(
   emitCallRecapStarted: (sessionId: string) => void;
   /** Publishes a `call-recap:finished` event. */
   emitCallRecapFinished: (payload: CallRecapFinishedPayload) => void;
+  /** The Cloud Sync status `sync.getStatus()` answers. */
+  syncStatus: SyncStatusDto;
+  /** Every `sync.*` call, in order. */
+  syncCalls: string[];
+  /** Publishes a `sync:changed` event after merging into `syncStatus`. */
+  emitSyncChanged: (next: Partial<SyncStatusDto>) => void;
 } {
   const state = {
     callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
@@ -795,6 +805,19 @@ export function installFakeApi(
       state.freeSessions = view;
       for (const listener of freeSessionsListeners) listener(view);
     },
+    syncStatus: {
+      available: false,
+      enabled: false,
+      bound: false,
+      syncing: false,
+      lastSyncedAt: null,
+      lastError: null,
+      cursor: 0,
+      conflicts: [],
+      excludedProfiles: [],
+      ...initial.syncStatus,
+    } as SyncStatusDto,
+    syncCalls: [] as string[],
     renameMeetingCalls: [] as { slug: string; name: string }[],
     deleteMeetingCalls: [] as string[],
     submittedSegments: [] as SubmittedSegment[],
@@ -870,6 +893,10 @@ export function installFakeApi(
     emitAccountChanged: (snapshot: AccountSnapshot): void => {
       state.account = snapshot;
       for (const listener of accountChangedListeners) listener(snapshot);
+    },
+    emitSyncChanged: (next: Partial<SyncStatusDto>): void => {
+      state.syncStatus = { ...state.syncStatus, ...next };
+      for (const listener of syncChangedListeners) listener(state.syncStatus);
     },
     emitMeetingsChanged: (): void => {
       for (const listener of meetingsChangedListeners) listener();
@@ -1014,6 +1041,7 @@ export function installFakeApi(
   };
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
   const freeSessionsListeners = new Set<(view: FreeSessionsView) => void>();
+  const syncChangedListeners = new Set<(status: SyncStatusDto) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
@@ -2162,6 +2190,34 @@ export function installFakeApi(
       onFinished: (listener: (payload: CallRecapFinishedPayload) => void) => {
         callRecapFinishedListeners.add(listener);
         return () => callRecapFinishedListeners.delete(listener);
+      },
+    },
+    sync: {
+      getStatus: async () => state.syncStatus,
+      setEnabled: async (enabled: boolean) => {
+        state.syncCalls = [...state.syncCalls, `setEnabled:${enabled}`];
+        state.emitSyncChanged({ enabled: enabled && state.syncStatus.available });
+        return state.syncStatus;
+      },
+      syncNow: async () => {
+        state.syncCalls = [...state.syncCalls, "syncNow"];
+        return state.syncStatus;
+      },
+      resolveConflict: async (conflictId: string, choice: SyncConflictChoice) => {
+        state.syncCalls = [...state.syncCalls, `resolveConflict:${conflictId}:${choice}`];
+        state.emitSyncChanged({
+          conflicts: state.syncStatus.conflicts.filter((conflict) => conflict.id !== conflictId),
+        });
+        return state.syncStatus;
+      },
+      deleteRemote: async () => {
+        state.syncCalls = [...state.syncCalls, "deleteRemote"];
+        state.emitSyncChanged({ enabled: false, conflicts: [] });
+        return state.syncStatus;
+      },
+      onChanged: (listener: (status: SyncStatusDto) => void) => {
+        syncChangedListeners.add(listener);
+        return () => syncChangedListeners.delete(listener);
       },
     },
   };

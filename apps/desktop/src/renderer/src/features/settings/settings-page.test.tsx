@@ -96,6 +96,7 @@ describe("SettingsPage", () => {
       "Transcription",
       "Shortcuts",
       "Privacy and data",
+      "Cloud Sync",
       "Licenses",
     ];
 
@@ -103,7 +104,7 @@ describe("SettingsPage", () => {
       return within(sectionNav()).getByRole("button", { name: new RegExp(`^${label}`) });
     }
 
-    it("lists the eight sections in order and opens General with its header", async () => {
+    it("lists the nine sections in order and opens General with its header", async () => {
       installFakeApi({ geminiHasKey: true });
       renderWithProviders(<SettingsPage onReplayOnboarding={vi.fn()} />, settings());
 

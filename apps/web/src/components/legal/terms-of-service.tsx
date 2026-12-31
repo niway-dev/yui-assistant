@@ -82,8 +82,10 @@ export function TermsOfService() {
       <LegalSection id="content" title="Your content stays yours">
         <p>
           You keep all rights to your conversations, notes, profiles and other content. Yui stores
-          them on your Mac; in the modes available today they are not sent to Yui’s servers. These
-          terms give us no right to sell your content or to train AI models on it.
+          them on your Mac by default. If you turn on the optional Cloud Sync feature, the profiles,
+          notes and scripts you choose to sync are copied to your account’s storage on Convex so
+          your other signed-in Macs can reach them. These terms give us no right to sell your
+          content or to train AI models on it.
         </p>
       </LegalSection>
 

@@ -1,6 +1,6 @@
 ---
 title: Settings, shortcuts and permissions
-description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data, Licenses — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
+description: Every Settings control by section — General, Account, Answers, Audio and screen, Transcription, Shortcuts, Privacy and data, Cloud Sync, Licenses — the global shortcut set with its defaults, and how permissions are read, requested and shown throughout the app.
 ---
 
 Settings is where the **defaults for new calls** live and where credentials,
@@ -25,7 +25,7 @@ model.
 `features/settings/settings-page.tsx`, `SettingsPage`: a 208px left section nav
 ("Settings sections") and one section at a time, each in its own file
 (`general-section.tsx`, `answers-section.tsx`, `audio-section.tsx`,
-`transcription-section.tsx`, `data-section.tsx`, `notices-section.tsx`; Account and Shortcuts reuse
+`transcription-section.tsx`, `data-section.tsx`, `cloud-sync-settings.tsx`, `notices-section.tsx`; Account and Shortcuts reuse
 `AccountSettings` and `ShortcutsSection`). The page fills the main column; the
 section column scrolls on its own and is at most 660px wide. Each nav item has an
 icon, its label and, when something needs attention, a pill:
@@ -39,6 +39,7 @@ icon, its label and, when something needs attention, a pill:
 | "Transcription"    | "How speech becomes text."                                                 | —                                                                                                                         |
 | "Shortcuts"        | "Global keys for the moments you can’t click."                             | —                                                                                                                         |
 | "Privacy and data" | "Everything Yui keeps, and where."                                         | —                                                                                                                         |
+| "Cloud Sync"       | "Optional opt-in sync of profiles, notes and scripts across your Macs."    | —                                                                                                                         |
 | "Licenses"         | "Third-party software and models Yui includes."                            | —                                                                                                                         |
 
 Inside a section, each row is still a label, a hint and a control, in the cards
@@ -389,6 +390,17 @@ the job does nothing. Not verified live.
 
 Not built, because nothing backs them: the folder path and size with "Show in Finder", and a "Keep calls
 for" retention select for transcripts (transcripts have no retention setting). Profiles are not touched by the delete. Not verified in the running app.
+
+### Cloud Sync
+
+`cloud-sync-settings.tsx` (docs/features/cloud-sync.md): opt-in sync of profiles, checklists, profile notes and
+scripts, off by default and bound to `(userId, deploymentOrigin)` in `sync-state.json`. A switch
+turns sync on or off; status shows off, syncing, last-synced time or the sign-in requirement;
+"Sync now" runs one pull/merge/push pass; conflicts list both previews with "Keep this Mac" and
+"Use remote" (copies live in `sync-conflicts/`, never `context/`); "Delete synced data on server"
+is a separate confirmed action from turning the switch off. The card states that confidential
+profiles and API keys stay local and that traffic is encrypted in transit and at rest on Convex
+but is not end-to-end encrypted. Not verified live across two Macs.
 
 ### Licenses
 

@@ -60,7 +60,7 @@ export interface YuiAccountOptions {
 }
 
 /** The three ways a call to askyui.app can end, besides success. */
-type Reply =
+export type AccountApiReply =
   | { kind: "ok"; json: unknown }
   /** 401: the server no longer accepts this session. */
   | { kind: "rejected" }
@@ -293,8 +293,9 @@ export class YuiAccountAdapter implements AccountService {
       (accountOk ? userIdOf(account.json) : null) ?? sessionUser.id ?? this.accountId;
     const trial = accountOk ? (trialOf(account.json) ?? this.trial) : this.trial;
 
+    const accountIdChanged = accountId !== this.accountId;
     const identityChanged =
-      accountId !== this.accountId || JSON.stringify(trial) !== JSON.stringify(this.trial);
+      accountIdChanged || JSON.stringify(trial) !== JSON.stringify(this.trial);
     this.accountId = accountId;
     this.trial = trial;
 
@@ -304,7 +305,8 @@ export class YuiAccountAdapter implements AccountService {
       entitlements: entitlementsOf(plan),
     };
     const snapshotChanged = JSON.stringify(next) !== JSON.stringify(this.state);
-    if (snapshotChanged) {
+    // A new account id alone is published too: Cloud Sync binds to it.
+    if (snapshotChanged || accountIdChanged) {
       this.set(next);
     }
     if (identityChanged) this.notifyTrialChange();
@@ -378,12 +380,35 @@ export class YuiAccountAdapter implements AccountService {
     this.notifyTrialChange();
   }
 
+  /**
+   * Cloud Sync's binding: the signed-in account id plus the deployment origin,
+   * or `null` when signed out or the id has not been read yet. The token stays
+   * private; `syncPost` is the only authenticated call sync can make.
+   */
+  syncBinding(): { userId: string; deploymentOrigin: string } | null {
+    if (
+      this.token === null ||
+      this.accountId === null ||
+      this.options.webOrigin === null ||
+      this.state.status !== "signed-in"
+    ) {
+      return null;
+    }
+    return { userId: this.accountId, deploymentOrigin: this.options.webOrigin };
+  }
+
+  /** Makes one authenticated POST to the web origin's `/api/v1/*` proxy for sync. */
+  async syncPost(path: string, body: unknown): Promise<AccountApiReply> {
+    if (this.token === null) return { kind: "rejected" };
+    return this.request("POST", path, this.token, JSON.stringify(body));
+  }
+
   private async request(
     method: "GET" | "POST",
     path: string,
     token: string,
     body?: string,
-  ): Promise<Reply> {
+  ): Promise<AccountApiReply> {
     if (this.options.webOrigin === null) return { kind: "unavailable" };
     try {
       const response = await this.fetchFn(`${this.options.webOrigin}${path}`, {

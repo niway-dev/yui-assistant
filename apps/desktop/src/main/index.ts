@@ -1,7 +1,10 @@
 import electronUpdater from "electron-updater";
 import { release } from "node:os";
 import { join } from "node:path";
-import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
+import {
+  bootstrapDefaultProfiles,
+  DEFAULT_PROFILE_SEEDS,
+} from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
 import {
@@ -86,6 +89,10 @@ import { CallRecapRunner } from "./call-recap/call-recap-runner";
 import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
 import { registerScriptsIpc } from "./ipc/scripts.ipc";
+import { registerSyncIpc } from "./ipc/sync.ipc";
+import { createScriptsSyncAdapter } from "./sync/scripts-sync-adapter";
+import { SyncEngine } from "./sync/sync-engine";
+import { SyncStateStore } from "./sync/sync-state-store";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
@@ -328,7 +335,13 @@ async function bootstrap(): Promise<void> {
   // here — both default profiles are tiny and only ever written once, so
   // there is no reason for the window to appear before they exist.
   const profilesRoot = join(userData, "profiles");
-  await bootstrapDefaultProfiles(profilesRoot);
+  const scriptsRoot = join(userData, "scripts");
+  const syncStateStore = new SyncStateStore(join(userData, "sync-state.json"));
+  // Deleted default seeds stay deleted: sync tombstones recorded earlier are
+  // passed to bootstrap so a removed `interview` or `meeting` never returns.
+  await bootstrapDefaultProfiles(profilesRoot, {
+    excludedSlugs: syncStateStore.read().deletedSeedSlugs,
+  });
 
   // Spec 2026-09-11 §8: profiles still carrying the old seed verbatim get the
   // new one; edited profiles are never touched. Comparison-based, so it needs
@@ -554,6 +567,11 @@ async function bootstrap(): Promise<void> {
   registerProfilesIpc({
     profilesRoot,
     isSessionActive: () => sessionManager.isSessionActive(),
+    onProfileDeleted: (slug) => {
+      if (DEFAULT_PROFILE_SEEDS.some((seed) => seed.slug === slug)) {
+        syncStateStore.recordDeletedSeedSlug(slug);
+      }
+    },
   });
 
   // The Yui account (ADR-0051, ADR-0059): sign-in in the browser through Better
@@ -600,7 +618,28 @@ async function bootstrap(): Promise<void> {
   registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner, freeSessions });
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
-  void account.refresh();
+
+  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first profiles/scripts sync.
+  const syncEngine = new SyncEngine({
+    profilesRoot,
+    scriptsRoot,
+    conflictsRoot: join(userData, "sync-conflicts"),
+    stateStore: syncStateStore,
+    transport: {
+      binding: () => account.syncBinding(),
+      post: (path, body) => account.syncPost(path, body),
+    },
+    scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
+    getActiveProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? null,
+    onScriptsChanged: () => broadcastToAllWindows(IPC_CHANNELS.scriptsChanged, undefined),
+  });
+  account.onChange(() => {
+    void syncEngine.handleAccountChange();
+  });
+  registerSyncIpc({ service: syncEngine, broadcast: broadcastToAllWindows });
+  void account.refresh().finally(() => {
+    void syncEngine.handleAccountChange();
+  });
 
   // Auto-update (ADR-0061): inert unless packaged; never installs during a session.
   const updates = createAutoUpdater({
@@ -626,7 +665,7 @@ async function bootstrap(): Promise<void> {
   // App-wide scripts (ADR-0090): Markdown the person reads during a session,
   // never sent to the model. A sibling of profiles/, owned by no profile.
   registerScriptsIpc({
-    scriptsRoot: join(userData, "scripts"),
+    scriptsRoot,
     broadcast: broadcastToAllWindows,
   });
 
