@@ -1,4 +1,4 @@
-import { Disc, Mic, Monitor, Volume2 } from "lucide-react";
+import { Captions, Disc, Mic, Monitor, Volume2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
 import {
@@ -89,7 +89,8 @@ function RowTitle({ children, state }: { children: ReactNode; state?: Permission
 /** Settings › Audio and screen: what Yui hears and sees, with macOS's real permission status on each row. */
 export function AudioSection({ permissionStatus }: AudioSectionProps) {
   const t = useTranslations();
-  const { settings, setAudioMode, setCaptureDisplayId, setSaveCallAudio } = useSettings();
+  const { settings, setAudioMode, setCaptureDisplayId, setSaveCallAudio, setLiveCaptions } =
+    useSettings();
   const [consenting, setConsenting] = useState(false);
   const retention = useRetentionLabel(settings.callAudioRetentionDays);
   const [displays, setDisplays] = useState<CaptureDisplayOption[]>([]);
@@ -199,6 +200,26 @@ export function AudioSection({ permissionStatus }: AudioSectionProps) {
                 }
                 void setSaveCallAudio(next);
               }}
+            />
+          }
+        />
+
+        {/* On by default. Global and read live, so it also applies to the call
+          in progress. */}
+        <SettingsRow
+          data-testid="settings-audio-captions"
+          leading={
+            <Tile>
+              <Captions size={15} />
+            </Tile>
+          }
+          title={t("settings.liveCaptionsTitle")}
+          description={t("settings.liveCaptionsDescription")}
+          control={
+            <Switch
+              checked={settings.liveCaptions}
+              label={t("settings.liveCaptionsTitle")}
+              onCheckedChange={(next) => void setLiveCaptions(next)}
             />
           }
         />

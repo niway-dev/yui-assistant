@@ -151,6 +151,8 @@ export function WidgetSurface() {
         // The row lights up only while the panel is actually showing that tab.
         checklistActive={panelVisible && panelTab === "checklist"}
         onShowChecklist={() => void window.api.panel.showTab("checklist")}
+        scriptActive={panelVisible && panelTab === "script"}
+        onShowScript={() => void window.api.panel.showTab("script")}
         // Click-through, which the main window shows as a banner. The rail has
         // no strip to spare, so it says it in a chip. Share visibility is read
         // by the rail's own indicator from `useCaptureVisibility` (ADR-0066).

@@ -1,0 +1,9 @@
+# Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
+# release-please counts commits by directory, so a line here carries that change into the
+# next release. Safe to truncate to the last ~20 lines. See ADR 0078.
+4c9f2d2f 2026-12-30T23:02:26.379Z packages/domain root
+ae292c8e 2026-12-30T23:05:43.587Z packages/domain root
+d6d31da1 2026-12-30T23:46:31.018Z root
+eb321490 2026-12-31T00:04:58.089Z root
+6313db1f 2026-12-31T00:28:52.338Z packages/domain root
+63e824ef 2026-12-31T06:46:21.091Z root

@@ -3,7 +3,8 @@
 The desktop overlay: a memory assistant for live conversations (meetings, interviews) that
 listens, watches and accumulates context quietly, and answers only when asked. See
 [`docs/execution-plan.md`](../../docs/execution-plan.md) for the full product plan and phase
-history, and [`docs/adr/`](../../docs/adr) for the decisions behind this app's shape.
+history, and [`docs/features/`](../../docs/features) and [`docs/architecture.md`](../../docs/architecture.md)
+for the decisions behind this app's shape.
 
 Built with [electron-vite](https://electron-vite.org) 5, Electron **44.1.1 exact** (ADR-0003),
 React 19 and CSS Modules, packaged by electron-builder 26.
@@ -17,12 +18,13 @@ This application was independently implemented after research into
 That research informed behaviour-level requirements including a protected Electron overlay,
 dual-channel audio labelling, an append-only session thread and explicit capture controls. No
 source code from those repositories is included in this application. See
-[`docs/adr/0002-clean-room-policy.md`](../../docs/adr/0002-clean-room-policy.md).
+[`docs/architecture.md`](../../docs/architecture.md#clean-room-policy-and-kaipu-reuse-approval).
 
 ## License
 
-Source-available under the [PolyForm Noncommercial License 1.0.0](../../LICENSE) (ADR 0086). The
-name, logo and app id are not licensed; see [`TRADEMARKS.md`](../../TRADEMARKS.md).
+Open source under [AGPL-3.0-only](../../LICENSE) ([why](../../docs/architecture.md#open-source-under-agpl-30-only-with-a-contributor-license-agreement)); contributions are accepted under
+the [Contributor License Agreement](../../CLA.md). The name, logo and app id are not licensed;
+see [`TRADEMARKS.md`](../../TRADEMARKS.md).
 
 ## Commands
 
@@ -31,7 +33,7 @@ bun run dev              # start with HMR (from the repo root: bun run dev:deskt
 bun run test             # unit tests (main process) + component tests (renderer)
 bun run test:e2e         # build, then run the Phase 1 Playwright smoke test against the BUILT app
 bun run test:e2e:overlay # build, then run the Phase 2 protected-overlay acceptance suite
-bun run check-types      # tsc for the node and web projects
+bun run check-types      # `bun check` for the node and web projects
 bun run build            # type-check, then electron-vite build -> out/
 
 bun run package:dev      # unpacked build, for a quick local smoke test
@@ -154,7 +156,8 @@ The language engine is started lazily for each request and stopped afterwards;
 Ask, Recap and digest share a queue. Reloading the model adds latency. Context is
 bounded to 8192 tokens on this developer setup; an oversized request reports an
 error. Local requests have a 90-second first-token budget and a 120-second total
-budget, including queueing and loading. See [ADR-0014](../../docs/adr/0014-request-owned-local-reasoning.md).
+budget, including queueing and loading. See
+[`docs/features/answering-and-reasoning.md`](../../docs/features/answering-and-reasoning.md).
 Gemini remains configurable in Settings for cloud/vision requests.
 
 `bun run --cwd apps/desktop test:e2e:local` verifies a real local Ask through the
@@ -176,8 +179,8 @@ which nothing in a real build can fake) — see `src/main/overlay/content-protec
 `bun run dev:capture-visible` runs the same dev server with that flag set, for the everyday case of
 just wanting to screenshot or screen-record the overlay itself (a demo, a bug report) without going
 through Settings' "Show overlay in screen captures" checkbox first — see
-`docs/adr/0008-debug-capture-visibility-toggle.md` for the runtime toggle this flag is a dev-only
-shortcut for.
+[`docs/features/desktop-overlay-and-windowing.md`](../../docs/features/desktop-overlay-and-windowing.md)
+for the runtime toggle this flag is a dev-only shortcut for.
 
 **Permissions in dev are your terminal's, not Electron's.** When `bun run dev` launches Electron
 from a terminal or IDE, macOS attributes every TCC request (Microphone, Screen Recording) to that
@@ -185,7 +188,7 @@ parent app — so "Electron" never appears in System Settings, and what the app'
 report is whatever cmux/Cursor/Terminal has been granted. Grant those two to your terminal to test
 capture in dev; the packaged app (`bun run package:dev` → `dist/mac-arm64/Yui.app`)
 has its own identity and icon in those lists. System audio deliberately stays under the Screen
-Recording permission (`docs/adr/0011-macos-system-audio-under-screen-recording.md`), so those two
+Recording permission ([`docs/features/audio-and-transcription.md`](../../docs/features/audio-and-transcription.md)), so those two
 grants are all capture needs. `bun run test:e2e:capture` proves it end to end on a machine where
 they are granted, and self-skips elsewhere. The reusable version of all this (TCC model, backend
 decision, probe method) is `general-knowledge/desktop/permissions-and-onboarding.md`.
@@ -256,14 +259,15 @@ stored preference, Electron makes the renderer's `prefers-color-scheme` follow i
 
 ## Testing
 
-- **Unit / component** (`bun run test`) — `vitest`. Main-process code runs under Node; renderer
-  components render against a jsdom + a fake `window.api` (`src/renderer/src/test/fake-api.ts`),
-  so no real Electron or IPC is needed for these.
+- **Unit / component** (`bun run test`) — `bun test`, in two suites. `test:main` runs main-process
+  code on Bun, with `electron` mocked; `test:renderer` renders components against jsdom and a fake
+  `window.api` (`src/renderer/src/test/fake-api.ts`). Neither needs a real Electron or IPC. For one
+  file: `bun test <path>` for main, `bun run test:dom <path>` for the renderer.
 - **E2E** (`bun run test:e2e`) — `@playwright/test` drives the real packaged app
   (`out/main/index.js`) via Electron's CDP bridge, not the dev server. `e2e/app.spec.ts` asserts
   the window exists and that the renderer cannot reach Node (`require`/`process` are both
   `undefined`) — the Phase 1 exit criterion. CI runs it per OS in `.github/workflows/
-ci-desktop.yml`; Linux needs a virtual display (`xvfb-run`) and `--no-sandbox` — see
+  ci-desktop.yml`; Linux needs a virtual display (`xvfb-run`) and `--no-sandbox` — see
   `general-knowledge/monorepos/pr-checks.md`.
 
 ## Signing and release

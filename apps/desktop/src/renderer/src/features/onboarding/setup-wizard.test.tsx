@@ -46,9 +46,9 @@ function answersFor(
 type User = ReturnType<typeof userEvent.setup>;
 
 /**
- * The wizard only ever opens for a signed-in person (the welcome screen comes
- * first, ADR-0054), so every test here starts signed in. The real account's Cloud
- * trial is "untracked": no server counts the free questions yet (ADR-0053).
+ * The wizard does not read the account (ADR-0093); these tests start signed in
+ * so an account in the snapshot is covered too. The real account's Cloud trial is
+ * "untracked": no server counts the free questions yet (ADR-0053).
  */
 const SIGNED_IN_TRIAL: AccountSnapshot = {
   canKeepSignIn: true,

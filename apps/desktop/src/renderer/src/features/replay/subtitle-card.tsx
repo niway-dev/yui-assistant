@@ -26,9 +26,7 @@ export function SubtitleCard({
       aria-label={t("replay.subtitleCard")}
       aria-live="polite"
     >
-      <p className={styles.subtitleWho}>
-        {segment.track === "me" ? t("replay.speakerMe") : t("replay.speakerThem")}
-      </p>
+      <p className={styles.subtitleWho}>{segment.speakerLabel}</p>
       <p className={styles.subtitleLine}>
         {parts.before}
         {parts.word && <mark className={styles.word}>{parts.word}</mark>}

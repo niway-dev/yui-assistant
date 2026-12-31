@@ -1,4 +1,5 @@
 import type { TranscriptionMode } from "@invisible-assistant/overlay-core/reasoning-selection";
+import type { VoiceId } from "@invisible-assistant/overlay-core/session-context";
 import { CAPTURE_CHANNELS, type CaptureChannel } from "./capture";
 import type { DiskSpaceCheck, DownloadProgress } from "./models";
 import type {
@@ -76,6 +77,41 @@ export interface SubmittedSegment {
 export interface SubmitSegmentResult {
   accepted: boolean;
   reason?: string;
+}
+
+/**
+ * The segment a channel still has open, renderer → main, decoded for a
+ * provisional caption. Never part of the transcript.
+ */
+export interface CaptionPreview {
+  sessionId: string;
+  engineRunId: string;
+  channel: CaptureChannel;
+  /** The sequence this channel's next {@link SubmittedSegment} will carry. */
+  sequence: number;
+  /** Epoch ms of the audio onset. */
+  startedAt: number;
+  /** Epoch ms of the last audio included (trailing silence excluded). */
+  endedAt: number;
+  /** Little-endian 16-bit mono PCM at {@link SEGMENT_SAMPLE_RATE}. */
+  pcm16: Uint8Array;
+}
+
+/** The words so far of a sentence still being spoken, or still being transcribed. */
+export interface LiveCaption {
+  /** The sequence of the final that replaces it. */
+  sequence: number;
+  startedAt: number;
+  text: string;
+  /** Background read-only speaker attribution (ADR-0096); absent until matched. */
+  voiceId?: VoiceId;
+}
+
+/** main → all windows: what a channel's provisional caption is now; `null` removes it. */
+export interface LiveCaptionUpdate {
+  sessionId: string;
+  channel: CaptureChannel;
+  caption: LiveCaption | null;
 }
 
 export interface TranscriptionEngineState {

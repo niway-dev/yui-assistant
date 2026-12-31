@@ -14,6 +14,7 @@ export type Account = Awaited<ReturnType<AccountRouter["get"]>>;
 export type AccountUser = Account["user"];
 export type AccountPlan = Awaited<ReturnType<AccountRouter["selectPlan"]>>;
 export type AccountSeats = Account["seats"];
+export type AccountTrial = Account["trial"];
 export type PlanKind = AccountPlan["kind"];
 export type PlanStatus = AccountPlan["status"];
 

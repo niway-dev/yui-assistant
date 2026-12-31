@@ -305,6 +305,35 @@ describe("createEventLogWriter / readEventLog", () => {
   });
 });
 
+describe("speech voiceId validation (ADR-0096)", () => {
+  it("accepts a voiceId belonging to the event's speaker channel", () => {
+    expect(
+      isValidSessionEvent({
+        t: 1,
+        kind: "speech",
+        speaker: "them",
+        text: "hi",
+        voiceId: "them:1",
+      }),
+    ).toBe(true);
+    expect(
+      isValidSessionEvent({ t: 1, kind: "speech", speaker: "me", text: "hi", voiceId: "me:12" }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["a zero voice number", "them:0"],
+    ["a malformed voice id", "S1"],
+    ["a numeric voice id", 123],
+    ["a null voice id", null],
+    ["a cross-channel voice id", "me:1"],
+  ])("rejects %s on a them speech event", (_label, voiceId) => {
+    expect(
+      isValidSessionEvent({ t: 1, kind: "speech", speaker: "them", text: "hi", voiceId }),
+    ).toBe(false);
+  });
+});
+
 describe("durationMs validation", () => {
   it("accepts an optional finite durationMs on speech and rejects a non-numeric one", () => {
     expect(

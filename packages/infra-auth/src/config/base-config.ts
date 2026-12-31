@@ -19,7 +19,12 @@ export const SESSION_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 30;
  * and since 1.7 every auth request fails the adapter's schema check. Exported so the contract
  * test checks this exact map against the models Better Auth expects.
  */
-export const authSchema = {
+export const authSchema: {
+  user: typeof userTable;
+  account: typeof accountTable;
+  session: typeof sessionTable;
+  verification: typeof verificationTable;
+} = {
   user: userTable,
   account: accountTable,
   session: sessionTable,

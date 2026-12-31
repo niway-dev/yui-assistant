@@ -21,6 +21,7 @@
  *    its terminal (ADR-0032): kept and labelled, never a completed answer.
  */
 
+import { afterStartReply } from "./after-start-reply";
 import {
   readChecklist,
   readHistory,
@@ -44,10 +45,12 @@ import type {
   SessionEvent,
 } from "@invisible-assistant/overlay-core/session-context";
 import { isAskEvent, isExplanationEvent } from "@invisible-assistant/overlay-core/session-context";
+import type { SessionKind } from "@invisible-assistant/overlay-core/session-kind";
 import {
   ANALYZE_SCREEN_INSTRUCTION,
   ASSIST_ME_INSTRUCTION,
   EXPLAIN_INSTRUCTION,
+  SOLO_ASSIST_INSTRUCTION,
   actionQuestion,
   composeInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
@@ -56,6 +59,7 @@ import {
   buildBoundedTranscript,
 } from "@invisible-assistant/overlay-core/bounded-transcript";
 import { latestRecapAt } from "@invisible-assistant/overlay-core/recap";
+import { emptySessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import { effectiveAction, resolveSourcePolicy } from "@shared/source-policy";
 import {
   ASK_SAVE_FAILED_MESSAGE,
@@ -63,7 +67,14 @@ import {
   type AskRequest,
   type AskStreamEvent,
 } from "@shared/types/ask";
+import { FREE_SESSIONS_REFUSAL_MESSAGES } from "@shared/types";
 import type { CaptureCutoff } from "@shared/types/transcription";
+import type {
+  FreeSessionsCheckResult,
+  FreeSessionsGate,
+  FreeSessionsSession,
+} from "../free-sessions/free-sessions-service";
+import { readSessionSpeakersAtDir } from "../session/session-speakers-store";
 import { log, logError, startTimer } from "../observability/log";
 import type { AskProviderResolver } from "../session/session-manager";
 import {
@@ -138,6 +149,12 @@ export interface AskSessionDeps {
   deadlines?: { firstChunkMs: number; overallMs: number };
   /** The current session's folder, or `null` with no session — `SessionManager.getSessionDir()`. The evidence snapshot is written here; a `null` session dir means no snapshot and no `evidenceRef`. */
   getSessionDir: () => string | null;
+  /** The running session's kind (ADR-0088); absent = `call`. Read at ask time. */
+  getSessionKind?: () => SessionKind;
+  /** The session this run belongs to, bound when it starts; absent in tests not about sessions. */
+  session?: FreeSessionsSession | null;
+  /** Free-sessions policy and ledger (ADR-0095); absent in tests that do not exercise it. */
+  freeSessions?: Pick<FreeSessionsGate, "check">;
 }
 
 const DATA_URL_PATTERN = /^data:([^;]+);base64,(.+)$/;
@@ -164,6 +181,8 @@ function cancelCause(signal: AbortSignal): "user" | "session-closed" {
   return signal.reason === "user" ? "user" : "session-closed";
 }
 
+const ASK_NO_SESSION_MESSAGE = "Start a session before asking Yui.";
+
 /**
  * Runs one Ask end to end, yielding `AskStreamEvent`s as they occur. The
  * caller (`ask.ipc.ts`) is responsible for broadcasting each yielded event
@@ -177,10 +196,33 @@ export async function* runAsk(
   askId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
+  // Top of every Ask, before the explain branch and before the pending-speech
+  // wait: a refused session starts nothing and charges nothing.
+  // With no session there is nothing to check or charge against, so nothing is asked either.
+  if (deps.freeSessions && !deps.session) {
+    await afterStartReply();
+    yield { type: "error", message: ASK_NO_SESSION_MESSAGE };
+    return;
+  }
+  const access = deps.freeSessions && deps.session ? deps.freeSessions.check(deps.session) : null;
+  if (access && !access.ok) {
+    log("warn", "ask.refused", { askId, reason: access.code });
+    await afterStartReply();
+    yield {
+      type: "refused",
+      reason: FREE_SESSIONS_REFUSAL_MESSAGES[access.code],
+      code: access.code,
+    };
+    return;
+  }
+
   const action = effectiveAction(request);
+  // Read once, before the first await: a session that ends mid-ask must not
+  // flip the instruction choice or the system prompt half way through.
+  const sessionKind = deps.getSessionKind?.() ?? "call";
 
   if (action === "explain") {
-    yield* runExplain(request, deps, askId, signal);
+    yield* runExplain(request, deps, askId, signal, access);
     return;
   }
 
@@ -301,6 +343,7 @@ export async function* runAsk(
     instructions: composeInstructions({
       locale: deps.getLocale(),
       profileInstructions: policy.profileInstructions ? profileDoc.instructions : null,
+      sessionKind,
     }),
     notes: [
       ...notes.map((note) => ({ title: note.filename, content: note.content })),
@@ -327,19 +370,32 @@ export async function* runAsk(
   // rather than dropping the checkpoint whenever the newest is too new.
   const recap =
     policy.transcript === "bounded" ? latestRecapAt(events, cutoff?.atEpochMs ?? null) : null;
+  // Per-call speaker labels and merges (ADR-0096) live in the session's own
+  // `speakers.json`; a read failure leaves the prompt with plain channel
+  // labels instead of failing the ask.
+  const dir = deps.getSessionDir();
+  const speakers =
+    policy.transcript === "bounded" && dir !== null
+      ? await readSessionSpeakersAtDir(dir).catch(() => emptySessionSpeakers())
+      : null;
   const boundedTranscript =
     policy.transcript === "bounded"
       ? buildBoundedTranscript(events, {
           ...BOUNDED_TRANSCRIPT_DEFAULTS,
           cutoffMs: cutoff?.atEpochMs ?? null,
           checkpoint: recap ? { text: recap.text, coverageEndMs: recap.coverageEndMs } : null,
+          speakers,
         })
       : null;
   const transcript = boundedTranscript ? boundedTranscript.text : "(not included for this request)";
 
+  // ADR-0088 decision 4: alone, Assist answers the person's own words.
   const question =
     action === "assist-me"
-      ? actionQuestion(ASSIST_ME_INSTRUCTION, request.question)
+      ? actionQuestion(
+          sessionKind === "solo" ? SOLO_ASSIST_INSTRUCTION : ASSIST_ME_INSTRUCTION,
+          request.question,
+        )
       : action === "analyze-screen"
         ? actionQuestion(ANALYZE_SCREEN_INSTRUCTION, request.question)
         : (request.question ?? "");
@@ -587,6 +643,14 @@ export async function* runAsk(
       yield { type: "error", message: ASK_SAVE_FAILED_MESSAGE };
       return;
     }
+    // After the answer is saved, before `done`: only a delivered answer counts.
+    if (access?.ok) {
+      try {
+        access.charge();
+      } catch (error) {
+        logError("ask-session:free_sessions_charge", error, { askId });
+      }
+    }
     yield providerDone;
   }
 }
@@ -617,6 +681,7 @@ async function* runExplain(
   deps: AskSessionDeps,
   explanationId: string,
   signal: AbortSignal,
+  access: FreeSessionsCheckResult | null,
 ): AsyncGenerator<AskStreamEvent, void, unknown> {
   const elapsed = startTimer();
   const sessionDir = deps.getSessionDir();
@@ -778,6 +843,15 @@ async function* runExplain(
       // moment the timer actually fired rather than after the loop drains.
     },
   })) {
+    // Explain yields `done` before it persists; a delivered explanation with
+    // text counts before the person sees it.
+    if (event.type === "done" && event.text.trim().length > 0 && access?.ok) {
+      try {
+        access.charge();
+      } catch (error) {
+        logError("ask-session:free_sessions_charge", error, { explanationId });
+      }
+    }
     yield event;
     if (event.type === "done") {
       finalText = event.text;

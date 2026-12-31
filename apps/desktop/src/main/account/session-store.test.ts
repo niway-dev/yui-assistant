@@ -61,6 +61,20 @@ describe("KeychainSessionStore", () => {
     expect(new KeychainSessionStore(file, fakeSafeStorage(true), PROD).load()).toEqual(SESSION);
   });
 
+  it("round-trips the optional main-only onboarding fields and keeps a legacy session loadable", () => {
+    const store = new KeychainSessionStore(file, fakeSafeStorage(true), PROD);
+    const withTrial: StoredSession = {
+      ...SESSION,
+      userId: "u1",
+      trial: { included: 5, claimIds: ["claim-1"], enforcement: "soft" },
+    };
+    store.save(withTrial);
+    expect(new KeychainSessionStore(file, fakeSafeStorage(true), PROD).load()).toEqual(withTrial);
+
+    store.save(SESSION);
+    expect(new KeychainSessionStore(file, fakeSafeStorage(true), PROD).load()).toEqual(SESSION);
+  });
+
   it("forgets the session and removes the file", () => {
     const store = new KeychainSessionStore(file, fakeSafeStorage(true), PROD);
     store.save(SESSION);

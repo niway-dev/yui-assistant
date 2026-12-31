@@ -38,6 +38,55 @@ export function overlayWindowMaterial(
   };
 }
 
+/**
+ * The `type` of the three overlay windows. On macOS `"panel"` makes Electron
+ * build an `NSPanel` with `NSWindowStyleMaskNonactivatingPanel`: a click or a
+ * keystroke in the window never activates the app, so the menu bar (which a
+ * full-display share captures) keeps naming the call's app instead of flipping
+ * to Yui. The panel can still become the key window, so it keeps keyboard
+ * input. Other platforms have no such window kind. See
+ * docs/adr/0091-overlay-windows-never-activate-the-app.md.
+ */
+export function overlayWindowType(platform: NodeJS.Platform): BrowserWindowConstructorOptions {
+  return platform === "darwin" ? { type: "panel" } : {};
+}
+
+/**
+ * Shows a focusable overlay window (the rail menu popover) and gives it key
+ * focus. On macOS `show()` activates the app (Electron calls
+ * `activateIgnoringOtherApps` before ordering the window front), which flips
+ * the menu bar to Yui's name in a share; the non-activating panel is ordered
+ * front with `showInactive()` and made key with `focus()` instead. Pure on the
+ * target so the choice is testable without a window.
+ */
+export function showFocusableOverlay(
+  target: { show(): void; showInactive(): void; focus(): void },
+  platform: NodeJS.Platform,
+): void {
+  if (platform === "darwin") {
+    target.showInactive();
+    target.focus();
+  } else {
+    target.show();
+  }
+}
+
+/**
+ * The OS window shadow while a window is protected from capture. macOS
+ * excludes a protected window's pixels from a share or recording, but the
+ * shadow is the window server's own layer, drawn around the window, and it is
+ * still captured: a recording shows a shadowed empty rectangle exactly where
+ * Yui is (seen live 2026-11-05 with a Kaipu recording; ADR-0066 amendment).
+ * So a window carries its shadow only while it is visible to capture. Pure on
+ * the target so each window's call site is testable without a window.
+ */
+export function applyCaptureHiddenShadow(
+  target: { setHasShadow(hasShadow: boolean): void },
+  hidden: boolean,
+): void {
+  target.setHasShadow(!hidden);
+}
+
 /** The main window's solid background: the bottom of `--app-page`'s gradient, so opening it never flashes another shade. */
 export const MAIN_WINDOW_SOLID_BACKGROUND = "#121318";
 /** Fully transparent, so the OS material shows through wherever the page paints a translucent tint. */

@@ -1,6 +1,6 @@
 # Answering registry
 
-This page lists every answering tier, vendor and model the app knows, with its status and options. The block between the markers is generated from `packages/domain/src/answering/` by `bun run docs:answering` and checked by `verify` ([ADR-0072](../adr/0072-the-answering-registry-doc-is-generated-and-checked.md)), so do not edit it by hand. The reasons behind the tree live in [ADR-0069](../adr/0069-answering-tiers-vendors-and-models-as-one-typed-tree.md) and its amendments.
+This page lists every answering tier, vendor and model the app knows, with its status and options. The block between the markers is generated from `packages/domain/src/answering/` by `bun run docs:answering` and checked by `verify`, so do not edit it by hand. The reasons behind the tree live in [answering and reasoning](../features/answering-and-reasoning.md).
 
 <!-- generated:answering-registry -->
 

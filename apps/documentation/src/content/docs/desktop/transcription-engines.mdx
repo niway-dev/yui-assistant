@@ -22,6 +22,8 @@ it is summarised under [History](#history).
 | Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk                                        | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
 | Language             | Never forced; the transducer decodes whatever it hears among 25                                          | `sherpa-transcription.ts`                                           |
 | Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter                                             | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
+| Speaker embeddings   | CAM++ (3D-Speaker) on demand, `onnxruntime-web` WASM in a Node worker                                    | `src/main/diarization/embedding-worker.ts`, `live-diarizer.ts`      |
+| Offline diarization  | `sherpa-onnx-offline-speaker-diarization` (v1.13.8, built from source), per `.mka` track                 | `src/main/diarization/offline-diarizer.ts`, `refinement-runner.ts`  |
 
 Details that are easy to get wrong:
 
@@ -70,7 +72,10 @@ the same download panel, and refuses to start while the checkpoint is missing.
 Which engine and checkpoint ran is in the log, once per engine generation:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"parakeet-tdt-0.6b-v3-int8","generation":1}}
+{
+  "event": "transcription.ready",
+  "fields": { "engine": "local-parakeet", "model": "parakeet-tdt-0.6b-v3-int8", "generation": 1 }
+}
 ```
 
 (Illustrative values.) That line exists because a session once looked like a
@@ -98,6 +103,56 @@ Properties of the server that shape the code:
 Orphaned engine children from a previous launch are reaped before a new run
 spawns its own (`engine-record.ts`; ADR-0036).
 
+## Speaker embeddings (Stage A, ADR-0096)
+
+Speaker separation is a separate engine from transcription, not a second
+transcription model. When `speakerDiarizationEnabled` is on and the pinned
+diarization bundle (CAM++ plus Pyannote segmentation, about 29.8 MB total) has
+been downloaded, `LiveDiarizer` runs CAM++ from a Node `worker_threads` worker
+with `onnxruntime-web` WASM (`ort.env.wasm.numThreads = 1`) over an 80-bin
+Kaldi Fbank matrix. Embeddings feed the in-memory online clusterer behind
+`SpeakerEmbeddingPort` (ADR-0096); centroids are never persisted.
+
+The transcription engine keeps its own process and is never blocked by it:
+embedding extraction starts beside Parakeet and a final waits the smaller of
+150 ms after Parakeet returns and a 250 ms total soft cap measured from decode
+start — `min(150 ms, max(0, 250 ms - elapsedMs))` — before appending without a
+`voiceId`. Long segments are cropped to their last four seconds before Fbank.
+Worker failures restart at most once per session, then Stage A stays out of the
+way. See
+[the pipeline](/desktop/transcription-pipeline/#stage-a-live-speaker-separation-adr-0096).
+
+**Not measured live.** No real call has validated the CAM++ thresholds on
+macOS; the values in `speaker-clusterer.ts` are initial calibration targets.
+
+## Offline speaker diarization (Stage B, ADR-0096)
+
+Stage B uses a second binary from the same sherpa-onnx release,
+`sherpa-onnx-offline-speaker-diarization`, staged beside
+`sherpa-onnx-offline-websocket-server` in `engines/sherpa-onnx/bin/` (or
+`<userData>/runtimes/sherpa-onnx/v1.13.8/bin/` in development).
+`stage-engines.sh` copies it, verifies it is `arm64`, `chmod 755`s it and
+records its hash in the bundle manifest; `setup-local-sherpa.sh` builds both
+binaries from source via `build-sherpa-from-source.sh`, and
+`sherpa-build-reusable.sh` checks both before reusing a build. `diarization:model-status` reports
+`binaryReady` for it.
+
+When a call has saved `.mka` audio and the pinned CAM++ plus Pyannote
+segmentation models are installed, `RefinementRunner` decodes each track to a
+temporary 16 kHz mono WAV (`mediabunny` + `opus-decoder`, no FFmpeg), runs
+`sherpa-onnx-offline-speaker-diarization` per track, aligns spans through
+`packages/overlay-core/src/diarization-align.ts`, and writes only `refined`
+and `refinement` into `speakers.json` (human labels, merges, overrides and
+`events.jsonl` stay untouched). It runs after the digest and before Call
+Recap; missing audio, models or binary skips immediately. See
+[the pipeline](/desktop/transcription-pipeline/#stage-b-offline-refinement-adr-0096)
+for flags, timeouts, orphan reaping and the `diarization:redetect` /
+`continueSession` cancellation flow.
+
+**Not verified live on macOS arm64.** The `.mka` decode, child process flags,
+thresholds (0.65 `me` / 0.55 `them`) and alignment have unit coverage only;
+no real call has run through Stage B.
+
 ## What is not settled
 
 - **No meeting audio was tested.** The measurements used one speaker at a time,
@@ -106,15 +161,17 @@ spawns its own (`engine-record.ts`; ADR-0036).
   language outside the 25 comes back as confident nonsense rather than an error.
 - **Numbers**: Parakeet spells them out ("two point seven") where Whisper wrote
   digits; nothing normalizes that.
-- **The release archive is not checksum-pinned** (the weights are). ADR-0017
-  records this as the gap to close before a packaged release.
+- **`libonnxruntime.dylib` stays a prebuilt library**: sherpa-onnx's binaries are
+  built from pinned, patched source, while upstream's CMake still downloads
+  `libonnxruntime.dylib` against its pinned SHA-256 rather than compiling it.
 - **The confidence threshold (-0.3) was set on twelve English clips.** Spanish
   scored closer to it. `tools/stt-bench/gate-report.ts` exists to measure it, and
   the transcription-reliability spec (D11) forbids moving it until it is
   measured on Spanish.
-- **No provisional ("grey") captions.** They are not built; the transcript
-  commits closed segments only. The idea is recorded in
-  `docs/specs/2026-09-04-provisional-live-captions-roadmap.md`.
+- **What live captions cost a final is not measured in the app.** On the
+  engine alone it was small on an M5; slower Macs are not measured. Previews
+  (on by default) decode on this same process, beside the finals
+  ([the pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment)).
 
 ## History
 

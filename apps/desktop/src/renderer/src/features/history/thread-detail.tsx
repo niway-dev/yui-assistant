@@ -116,20 +116,24 @@ export function ThreadDetail({
       recap: t("ask.recap"),
       part: (index: number, at: number) =>
         t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
+      numbered: (number: number) => t("speakers.numbered", { number }),
     };
     try {
       const calls = await Promise.all(
         thread.calls.map(async (call) => {
           const { label, profile } = callText(call);
-          const [summary, events] = await Promise.all([
+          const [summary, events, speakers] = await Promise.all([
             window.api.session.getDigest(call.sessionId),
             withTranscripts ? window.api.session.getEvents(call.sessionId) : Promise.resolve([]),
+            withTranscripts
+              ? window.api.sessionSpeakers.get(call.sessionId).catch(() => null)
+              : Promise.resolve(null),
           ]);
           return {
             startedAt: call.startedAt,
             heading: `${label} · ${profile}`,
             summary,
-            transcript: withTranscripts ? threadToText(events, locale, labels) : null,
+            transcript: withTranscripts ? threadToText(events, locale, labels, speakers) : null,
           };
         }),
       );
@@ -234,7 +238,7 @@ export function ThreadDetail({
       ) : (
         <ol className={styles.timeline}>
           {thread.calls.map((call) => {
-            const { label, meta } = callText(call);
+            const { label, meta, solo } = callText(call);
             return (
               <li key={call.sessionId} className={styles.timelineItem}>
                 <div className={styles.callCard}>
@@ -245,6 +249,11 @@ export function ThreadDetail({
                   >
                     <span className={styles.callLabel}>{label}</span>
                     <span className={styles.mono}>{meta}</span>
+                    {solo && (
+                      <span className={styles.badge} data-testid="history-solo-chip">
+                        {t("history.soloChip")}
+                      </span>
+                    )}
                     <span className={styles.spacer} />
                     <span className={styles.badge}>{t(digestStatusKey(call.digest))}</span>
                     <ChevronRight className={styles.chevron} aria-hidden="true" />

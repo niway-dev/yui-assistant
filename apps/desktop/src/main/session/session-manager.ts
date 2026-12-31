@@ -8,6 +8,7 @@ import {
 } from "@invisible-assistant/overlay-core/digest";
 import { readProfileDocument } from "@invisible-assistant/overlay-core/profile";
 import { SCREENSHOTS_DIR_NAME } from "@invisible-assistant/overlay-core/screenshot-ref";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
 import {
   sessionParts,
@@ -29,6 +30,7 @@ import {
   type SessionMetadata,
   updateSessionMetadata,
 } from "@invisible-assistant/overlay-core/session-store";
+import { readSessionSpeakersAtDir } from "./session-speakers-store";
 import {
   continueRefusal,
   digestAwaitsRetry,
@@ -350,6 +352,7 @@ type RunDigestFn = (
       profile: DigestProfileForProvider,
     ) => Promise<ReasoningSessionResult>;
     signal?: AbortSignal;
+    loadSpeakers?: (sessionId: string) => Promise<SessionSpeakers | null>;
   },
 ) => Promise<DigestRunOutcome>;
 
@@ -380,6 +383,13 @@ export interface SessionManagerDeps {
   /** Testability only — defaults to `Date.now`. */
   now?: () => number;
   /**
+   * This Mac's stable Cloud Sync device id. Recorded as `ownerDeviceId` on
+   * sessions it starts/closes so another Mac skips their pending digest/recap.
+   */
+  getOwnerDeviceId?: () => string;
+  /** Fired after a close and after its digest/recap runner settles, to kick Cloud Sync. */
+  onSessionFinalized?: (sessionId: string) => void;
+  /**
    * The call recap (ADR-0082): marked `pending` at close, before the digest
    * fires, and run right after the digest on the same detached runner, so a
    * local model is not asked for both at once. Absent: no recaps.
@@ -388,6 +398,15 @@ export interface SessionManagerDeps {
     markPendingAtClose: (sessionId: string) => Promise<void>;
     runAfterDigest: (sessionId: string) => Promise<void>;
     /** Continuing a call stops its recap like its digest (ADR-0083); the next close re-marks it. */
+    cancel?: (sessionId: string) => void;
+  };
+  /**
+   * Stage B offline speaker refinement (ADR-0096): awaited after the digest
+   * and before the recap, so refined labels reach the recap. Absent: no
+   * refinement. Continuing a call cancels its in-flight or queued run.
+   */
+  diarizationRefinement?: {
+    refineBeforeRecap: (sessionId: string) => Promise<void>;
     cancel?: (sessionId: string) => void;
   };
 }
@@ -466,6 +485,7 @@ export class SessionManager {
     const profile = await readProfileDocument(this.deps.profilesRoot, profileSlug).catch(
       () => null,
     );
+    const ownerDeviceId = this.deps.getOwnerDeviceId?.();
     const handle = await createSession(this.deps.sessionsRoot, {
       profileSlug,
       startedAt: this.now(),
@@ -475,6 +495,7 @@ export class SessionManager {
       // makes this assignable without an unsafe cast.
       ...(settings ? { settings: { ...settings } } : {}),
       ...(profile?.confidential ? { confidential: true } : {}),
+      ...(ownerDeviceId ? { ownerDeviceId } : {}),
     });
     this.current = handle.metadata;
     return { sessionId: handle.sessionId };
@@ -492,9 +513,20 @@ export class SessionManager {
     if (!this.current) return null;
     const sessionId = this.current.sessionId;
     this.current = null;
-    await closeSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now(), endReason);
+    const speakers = await readSessionSpeakersAtDir(
+      sessionDir(this.deps.sessionsRoot, sessionId),
+    ).catch(() => null);
+    await closeSessionOnDisk(
+      this.deps.sessionsRoot,
+      sessionId,
+      this.now(),
+      endReason,
+      this.deps.getOwnerDeviceId?.(),
+      speakers,
+    );
     // Fast local I/O like the close itself; a failure here costs the recap, never the close.
     await this.deps.callRecap?.markPendingAtClose(sessionId).catch(() => {});
+    this.deps.onSessionFinalized?.(sessionId);
     void this.runDigestDetached(sessionId);
     return { sessionId };
   }
@@ -522,6 +554,7 @@ export class SessionManager {
       // stopped (its attempt is refunded) and the next close summarizes all.
       this.digestControllersBySession.get(sessionId)?.abort();
       this.deps.callRecap?.cancel?.(sessionId);
+      this.deps.diarizationRefinement?.cancel?.(sessionId);
       this.current = await continueSessionOnDisk(this.deps.sessionsRoot, sessionId, this.now());
       return { ok: true, sessionId };
     } finally {
@@ -554,18 +587,33 @@ export class SessionManager {
         profilesRoot: this.deps.profilesRoot,
         resolveProvider: this.deps.resolveProvider,
         signal: controller.signal,
+        loadSpeakers: (id) =>
+          readSessionSpeakersAtDir(sessionDir(this.deps.sessionsRoot, id)).catch(() => null),
       });
       this.deps.onDigestFinished?.(sessionId, outcome);
+      // Continuing the call (or quitting) during the digest skips both Stage B
+      // refinement and the recap: the reopened call must not get the old
+      // part's refinement or recap.
+      if (controller.signal.aborted || this.quitting) return;
+      // Stage B refinement runs after the digest and before the recap, so the
+      // recap reads the refined labels. The digest stays registered as in
+      // flight through this await, so continuing the call aborts this same
+      // controller and skips the recap below.
+      await this.deps.diarizationRefinement?.refineBeforeRecap(sessionId).catch(() => {});
+      if (controller.signal.aborted || this.quitting) return;
     } finally {
+      // Released only here, after Stage B, right before the recap.
       this.inFlightDigests.delete(sessionId);
       this.digestControllers.delete(controller);
       if (this.digestControllersBySession.get(sessionId) === controller) {
         this.digestControllersBySession.delete(sessionId);
       }
     }
-    // The recap follows its digest on this runner (a sequential re-digest
-    // waits for it too). It only runs when its own mark says `pending`.
-    if (!this.quitting) await this.deps.callRecap?.runAfterDigest(sessionId);
+    if (controller.signal.aborted || this.quitting) return;
+    // The recap follows its digest and Stage B on this runner (a sequential
+    // re-digest waits for it too). It only runs when its own mark says `pending`.
+    await this.deps.callRecap?.runAfterDigest(sessionId);
+    this.deps.onSessionFinalized?.(sessionId);
   }
 
   /** Whether this call's digest is running now; the recap's resume scan leaves such a call to `runAfterDigest`. */
@@ -588,8 +636,14 @@ export class SessionManager {
    */
   async resumePendingDigests(): Promise<string[]> {
     const sessions = await listSessions(this.deps.sessionsRoot);
+    const localDeviceId = this.deps.getOwnerDeviceId?.();
     const resumed: string[] = [];
     for (const summary of sessions) {
+      // Synced from another Mac: that Mac owns its digest/recap lifecycle, so
+      // this Mac must not re-run a pending mark and double-charge the model.
+      if (localDeviceId && summary.ownerDeviceId && summary.ownerDeviceId !== localDeviceId) {
+        continue;
+      }
       // A `pending` mark at the cap with no run in flight is a last attempt
       // a quit or crash cut short. It would badge "Summarizing…" for ever and
       // `runSessionDigest` refuses it, so settle it as `failed`: History's
@@ -671,10 +725,19 @@ export class SessionManager {
    * and an app quit mid-way leaves the rest exactly as they were, eligible
    * for another click. Each outcome arrives via `onDigestFinished`.
    */
-  async redigestFailedSessions(): Promise<string[]> {
+  async redigestFailedSessions(
+    allow?: (sessionId: string, startedAt: number) => boolean,
+  ): Promise<string[]> {
     const sessions = await listSessions(this.deps.sessionsRoot);
+    const localDeviceId = this.deps.getOwnerDeviceId?.();
     const queued = sessions
-      .filter((summary) => digestAwaitsRetry(summary.digest))
+      .filter(
+        (summary) =>
+          digestAwaitsRetry(summary.digest) &&
+          !(localDeviceId && summary.ownerDeviceId && summary.ownerDeviceId !== localDeviceId),
+      )
+      // Asked last: a session this Mac skips must not be checked against its free sessions.
+      .filter((summary) => allow?.(summary.sessionId, summary.startedAt) ?? true)
       .map((summary) => summary.sessionId);
     void this.runQueuedDigestsSequentially(queued);
     return queued;
@@ -715,18 +778,28 @@ export class SessionManager {
    * are (including a complete digest that has its file) are dropped. Returns
    * the queued ids instantly; outcomes arrive via `onDigestFinished`.
    */
-  async resummarize(sessionIds: readonly string[]): Promise<string[]> {
+  async resummarize(
+    sessionIds: readonly string[],
+    allow?: (sessionId: string, startedAt: number) => boolean,
+  ): Promise<string[]> {
     const wanted = new Set(sessionIds.filter((id) => isValidSessionId(id)));
     const sessions = await listSessions(this.deps.sessionsRoot);
+    const localDeviceId = this.deps.getOwnerDeviceId?.();
     const queued: string[] = [];
     for (const summary of sessions) {
       if (!wanted.has(summary.sessionId)) continue;
       if (this.inFlightDigests.has(summary.sessionId)) continue;
+      // A retry belongs to the Mac that owns the session, so it is not paid for twice.
+      if (localDeviceId && summary.ownerDeviceId && summary.ownerDeviceId !== localDeviceId) {
+        continue;
+      }
       const needsRetry = digestAwaitsRetry(summary.digest);
       const missingFile =
         summary.digest.status === "complete" &&
         (await readSessionDigest(this.deps.sessionsRoot, summary.sessionId)) === null;
-      if (needsRetry || missingFile) queued.push(summary.sessionId);
+      if (!needsRetry && !missingFile) continue;
+      if (allow && !allow(summary.sessionId, summary.startedAt)) continue;
+      queued.push(summary.sessionId);
     }
     void this.runQueuedDigestsSequentially(queued);
     return queued;
@@ -757,11 +830,17 @@ export class SessionManager {
    * after that session stopped being current fails instead of landing in no
    * session or in the next one; reads return nothing.
    */
-  bindCurrentSession(): { eventLog: SessionEventLog; getSessionDir: () => string | null } {
+  bindCurrentSession(): {
+    eventLog: SessionEventLog;
+    getSessionDir: () => string | null;
+    session: { sessionId: string; startedAt: number } | null;
+  } {
     const sessionId = this.current?.sessionId ?? null;
+    const startedAt = this.current?.startedAt ?? null;
     const isStillCurrent = (): boolean =>
       sessionId !== null && this.current?.sessionId === sessionId;
     return {
+      session: sessionId !== null && startedAt !== null ? { sessionId, startedAt } : null,
       eventLog: {
         append: async (event: SessionEvent): Promise<void> => {
           if (!isStillCurrent() || sessionId === null) {

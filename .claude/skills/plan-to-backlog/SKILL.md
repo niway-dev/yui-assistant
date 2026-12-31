@@ -57,7 +57,7 @@ Update these values to match your project's documentation setup.
 - **Runner rules** (copy into every epic): read epic + own doc first; verify
   Preconditions or STOP and report; integration branch named in the plan —
   sequential commits there, parallel runs branch `feat/<epic-short>-p<N>` and merge
-  back; commands from the app dir, runner **bun** (`bun test`, `bunx tsc --noEmit`);
+  back; commands from the app dir, runner **bun** (`bun test`, `bun run check-types`);
   pre-commit hook reformats staged files (normal); conventional commits with the
   co-author line; update status in the index map + own doc when done.
 - **Statuses:** 🔵 Propuesto → 🟡 En progreso → 🟢 Hecho; epic goes

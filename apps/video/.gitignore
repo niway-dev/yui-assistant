@@ -1,0 +1,2 @@
+# Renders are never committed: git would keep every version forever.
+out

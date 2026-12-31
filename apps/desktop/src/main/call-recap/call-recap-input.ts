@@ -8,6 +8,7 @@ import {
   sanitizeChecklistFile,
 } from "../checklist/session-checklist-store";
 import { readSessionReview } from "../ipc/session-review.ipc";
+import { readSessionSpeakersAtDir } from "../session/session-speakers-store";
 
 /**
  * What the recap reads besides the event log: the person's corrections
@@ -22,15 +23,17 @@ export async function loadCallRecapInput(
   sessionId: string,
   metadata: SessionMetadata,
 ): Promise<CallRecapInput> {
-  const [review, checklist, notes] = await Promise.all([
+  const [review, checklist, notes, speakers] = await Promise.all([
     readSessionReview(deps.sessionsRoot, sessionId).catch(() => null),
     readClosedChecklist(deps.sessionsRoot, sessionId),
     listNotes(deps.profilesRoot, metadata.profileSlug).catch(() => []),
+    readSessionSpeakersAtDir(sessionDir(deps.sessionsRoot, sessionId)).catch(() => null),
   ]);
   return {
     edits: review?.edits ?? {},
     checklist,
     notes: notes.map((note) => ({ name: note.filename, content: note.content })),
+    speakers,
   };
 }
 

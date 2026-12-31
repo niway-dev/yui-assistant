@@ -1,23 +1,23 @@
 # Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
 # release-please counts commits by directory, so a line here carries that change into the
 # next release. Safe to truncate to the last ~20 lines. See ADR 0078.
-23ccbecd 2026-10-24T22:39:54.169Z packages/i18n
-7ccf29d5 2026-10-24T23:10:52.872Z packages/i18n
-5c885493 2026-10-24T23:52:08.157Z root
-e3c50e9d 2026-10-24T23:52:08.157Z packages/i18n
-1c394dc5 2026-10-24T23:52:08.157Z root
-f7cbfe13 2026-10-24T23:52:08.157Z packages/i18n
-d7592e19 2026-10-24T23:52:08.157Z root
-08a0b7b8 2026-10-24T23:52:08.157Z packages/i18n
-8f5fc5bc 2026-10-24T23:52:08.157Z packages/i18n
-99ab5054 2026-10-24T23:52:08.157Z packages/i18n
-4cc84e1b 2026-10-24T23:52:08.157Z packages/i18n
-45b0b879 2026-10-24T23:52:08.157Z root
-f22397af 2026-10-24T23:52:08.157Z packages/i18n
-9a552f50 2026-10-24T23:52:08.157Z packages/i18n
-dba8fe2d 2026-10-24T23:52:08.157Z root
-bce741d6 2026-10-25T00:06:07.476Z packages/i18n root
-92d45184 2026-10-25T00:06:07.476Z packages/i18n
-2459f464 2026-10-25T01:31:06.746Z packages/i18n
-d57b4845 2026-10-25T01:31:06.746Z packages/i18n
-56bebc95 2026-10-27T21:46:43.583Z packages/i18n
+09d7606c 2026-10-29T18:31:10.521Z packages/i18n
+d9b87cf8 2026-10-30T00:16:17.255Z packages/i18n
+7ab0621f 2026-10-30T00:17:25.059Z packages/i18n
+ab96d32f 2026-11-05T17:14:52.742Z packages/i18n
+240dfd86 2026-11-05T22:41:52.149Z packages/i18n
+047644b2 2026-12-30T18:37:50.526Z packages/i18n
+bc57d8d2 2026-12-30T18:37:50.526Z packages/i18n
+47fba314 2026-12-30T18:37:50.526Z root
+bd7bece2 2026-12-30T18:37:50.526Z root
+e3d65198 2026-12-30T21:20:39.324Z packages/i18n
+d5ef347e 2026-12-30T21:37:18.802Z root
+25a16676 2026-12-30T21:39:00.992Z root
+4c9f2d2f 2026-12-30T23:02:26.379Z root
+ae292c8e 2026-12-30T23:05:43.587Z packages/config packages/i18n packages/infra-cloudflare packages/infra-env packages/web-ui root
+d6d31da1 2026-12-30T23:46:31.018Z root
+6313db1f 2026-12-31T00:28:52.338Z packages/i18n packages/infra-cloudflare packages/infra-env packages/web-ui root
+c468ec0f 2026-12-31T00:47:28.670Z packages/i18n
+e5a81207 2026-12-31T00:47:28.670Z root
+0576f42f 2026-12-31T00:47:28.670Z root
+119ea8c8 2026-12-31T01:05:14.777Z packages/i18n

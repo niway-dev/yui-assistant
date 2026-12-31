@@ -11,6 +11,7 @@ import { AnswerMarkdown } from "@renderer/features/thread/answer-markdown";
 import { formatClockTime } from "@renderer/features/thread/format-clock-time";
 import { threadToText } from "@renderer/features/thread/thread-transcript";
 import { ThreadView } from "@renderer/features/thread/thread-view";
+import { useSessionSpeakers } from "@renderer/features/thread/use-session-speakers";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
 import styles from "./history.module.css";
@@ -80,15 +81,19 @@ export function TranscriptSection({
   shown,
   loading,
   collapsible = false,
+  sessionId = null,
 }: {
   events: readonly SessionEvent[];
   shown: readonly SessionEvent[];
   loading: boolean;
   /** Starts closed behind Show/Hide (the Call replay already shows the words above it). */
   collapsible?: boolean;
+  /** Loads the call's `speakers.json` read-only (ADR-0096) for labels and copy. */
+  sessionId?: string | null;
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const { speakers } = useSessionSpeakers(sessionId);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(!collapsible);
   // Resets the "Copied" mark after a moment, and drops the timer if the card
@@ -100,16 +105,22 @@ export function TranscriptSection({
   }, [copied]);
 
   const handleCopy = async (): Promise<void> => {
-    const text = threadToText(events, locale, {
-      me: t("thread.speakerMe"),
-      them: t("thread.speakerThem"),
-      assistant: t("thread.speakerAssistant"),
-      aboutTheCall: t("panel.aboutTheCall"),
-      screenshot: t("thread.screenshotLabel"),
-      recap: t("ask.recap"),
-      part: (index: number, at: number) =>
-        t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
-    });
+    const text = threadToText(
+      events,
+      locale,
+      {
+        me: t("thread.speakerMe"),
+        them: t("thread.speakerThem"),
+        assistant: t("thread.speakerAssistant"),
+        aboutTheCall: t("panel.aboutTheCall"),
+        screenshot: t("thread.screenshotLabel"),
+        recap: t("ask.recap"),
+        part: (index: number, at: number) =>
+          t("thread.partResumed", { part: index + 1, time: formatClockTime(locale, at) }),
+        numbered: (number: number) => t("speakers.numbered", { number }),
+      },
+      speakers,
+    );
     await navigator.clipboard?.writeText(text);
     setCopied(true);
   };
@@ -154,7 +165,7 @@ export function TranscriptSection({
           {t("history.loading")}
         </p>
       ) : (
-        <ThreadView events={shown} />
+        <ThreadView events={shown} speakers={speakers} />
       )}
     </section>
   );

@@ -53,6 +53,7 @@ function fakeHost() {
     bounds: [] as Rect[],
     sent: [] as Array<{ channel: string; payload: unknown }>,
     protection: [] as boolean[],
+    shadow: [] as boolean[],
     shows: 0,
     hides: 0,
     setBounds: (bounds: Rect) => host.bounds.push(bounds),
@@ -68,6 +69,7 @@ function fakeHost() {
     isDestroyed: () => host.destroyed,
     send: (channel: string, payload: unknown) => host.sent.push({ channel, payload }),
     setContentProtection: (enabled: boolean) => host.protection.push(enabled),
+    setHasShadow: (hasShadow: boolean) => host.shadow.push(hasShadow),
   };
   return host satisfies PopoverHost;
 }
@@ -162,6 +164,8 @@ describe("opening", () => {
     const s = setup({ baseProtectionEnabled: true });
     s.popover.open({ anchor: ANCHOR, content: MIC });
     expect(s.host.protection).toEqual([true]);
+    // The OS shadow would be captured around the excluded window (ADR-0066).
+    expect(s.host.shadow).toEqual([false]);
   });
 
   it("does not protect it in the dev build that cannot protect at all", () => {
@@ -178,6 +182,7 @@ describe("opening", () => {
 
     expect(s.popover.setCaptureVisible(false)).toBe(true);
     expect(s.host.protection).toEqual([false, true]);
+    expect(s.host.shadow).toEqual([true, false]);
     expect(s.popover.contentProtectionEnabled).toBe(true);
   });
 

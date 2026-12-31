@@ -178,6 +178,36 @@
   line-height: 1.45;
 }
 
+/* The share toggle: first run is visible to capture so it can be filmed, and this
+   switch hides it again (ADR-0066 amendment 2026-11-05). */
+.railShare {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--ov-line);
+}
+
+.railShareText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.railShareTitle {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.railShareHint {
+  color: var(--text-tertiary);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
 .railNote {
   margin: 0;
   padding: 0.875rem 1.25rem;

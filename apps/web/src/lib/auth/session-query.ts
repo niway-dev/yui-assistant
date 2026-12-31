@@ -7,7 +7,7 @@ export const SESSION_REUSE_MS = 5 * 60 * 1000;
 
 /**
  * The session for a route guard. A confirmed session is kept in the router's query cache, so moving
- * between dashboard tabs does not cost a round trip to the API (and Neon) per click. "Signed out" is
+ * between dashboard tabs does not cost a round trip to the backend per click. "Signed out" is
  * never reused: the next check asks again. A failed check is retried once, then thrown, and never
  * reads as signed out. Signing out reloads the page (`signOutAndRedirect`), which empties the cache.
  */

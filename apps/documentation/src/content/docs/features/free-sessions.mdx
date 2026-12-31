@@ -1,0 +1,59 @@
+---
+title: Free sessions
+description: The three local sessions, the five per account, what counts, where the ledger and claims live, and how to test them.
+lastVerified: 2026-12-30
+tags: [desktop]
+---
+
+## What it does
+
+Yui gives 3 useful sessions on this Mac without an account, then 5 more with a signed-in account, for
+8 in total. The local 3 are spent first, signed in or not, so signing in early never loses sessions.
+A session counts when Yui delivers an answer, an explanation or a live recap the person asked for;
+failed, cancelled and refused attempts charge nothing, and transcription never counts. A session
+that already counted is never cut, also after Continue ([ADR-0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-free-sessions-before-a-license.md)).
+
+Manual History actions (Generate summary, Retry all, Summarize again and Regenerate on a call recap)
+are checked and refused once the sessions are spent, but never charge; automatic digests and recaps
+are never checked. Sessions started before the ledger existed are never counted or refused. After
+8 the default is `soft`: answers continue and a closable notice says Yui stays free until licenses
+open. `hard` is built and tested and stays off until licenses can be bought.
+
+Screens always show what is left on Home and in Settings › Account, a one-time card after the third
+local session, a gate on a sign-in refusal (with the same refusal on the row or recap that was
+refused), the soft-exhaustion notice once per launch and never during a call, and a refusal with a
+plans link when `hard` is set. A build with no web origin is never gated and shows no counts.
+
+## Where it lives
+
+| Part                                  | Path (under the repository root)                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Policy and ledger types               | `packages/overlay-core/src/free-sessions.ts`                                                       |
+| Ledger file                           | `<userData>/free-sessions.json`, main only (`apps/desktop/src/main/free-sessions/ledger-store.ts`) |
+| Desktop checks and charges            | `apps/desktop/src/main/free-sessions/free-sessions-service.ts`                                     |
+| Account trial and queued claims       | `apps/desktop/src/main/account/` (`yui-account-adapter.ts`, `account-service.ts`)                  |
+| IPC (`free-sessions:get`, `:changed`) | `apps/desktop/src/main/ipc/free-sessions.ipc.ts`, `apps/desktop/src/renderer/src/test/fake-api.ts` |
+| Renderer hooks and gate store         | `apps/desktop/src/renderer/src/features/free-sessions/`                                            |
+| Home, panel, History and Settings     | `apps/desktop/src/renderer/src/features/{home,thread,panel,history,replay,account}/`               |
+| Copy                                  | `packages/i18n/messages/{en,es}.json` (`freeSessions`)                                             |
+
+The desktop queues this account's unsent claim ids in the same ledger and sends them on account
+refresh to `POST /api/v1/account/trial/claims`; `GET /account` carries the server's `trial`. A claim
+the server cannot take yet stays queued.
+
+## How to test it
+
+- Component tests in English and Spanish, one per screen row:
+  `bun run test:dom src/renderer/src/features/free-sessions/free-sessions.test.tsx` from `apps/desktop`.
+- Main policy, IPC and integration tests: `bun run --cwd apps/desktop test` (includes
+  `src/main/free-sessions/`, `src/main/ipc/*.free-sessions.test.ts` and the fake-endpoint integration).
+- Built-app E2E with a seeded ledger of 3 local entries and the gate when asking:
+  `bun run --cwd apps/desktop test:e2e` (this file's row: `e2e/app.spec.ts`).
+- To try a state by hand, write `<userData>/free-sessions.json` with `introducedAt` in the past and
+  local entries; never edit production data.
+
+## Not verified live
+
+- A real sign-in against askyui.app, and any run against a deployed API: the screens
+  were verified with the renderer tests and a seeded built app, never against the server.
+- A packaged build, and `hard` turned on by a real server response.

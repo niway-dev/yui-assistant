@@ -14,7 +14,7 @@ export interface ProfileSummary {
 
 /**
  * The widget's profile line: "what this session is answering from", read
- * from the profile itself rather than from anything the session stores
+ * from the profile itself (its counts) rather than from anything the session stores
  * (spec "Widget — expanded").
  *
  * `undefined` until the snapshot arrives, and `null` for no slug or a slug

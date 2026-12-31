@@ -1,13 +1,24 @@
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import type { PlanKind, PlanStatus } from "@invisible-assistant/domain/constants";
 import type {
   IAccountPlanRepository,
   IDeviceRepository,
+  ITrialSessionRepository,
 } from "@invisible-assistant/domain/repositories";
-import type { AccountPlan, CreateDevice, Device } from "@invisible-assistant/domain/schemas";
+import type {
+  AccountPlan,
+  CreateDevice,
+  CreateTrialSession,
+  Device,
+  TrialSession,
+} from "@invisible-assistant/domain/schemas";
 import type { DatabaseClient } from "../client";
-import { mapAccountPlanToDomain, mapDeviceToDomain } from "../mappers/account.mapper";
-import { accountPlanTable, deviceTable } from "../schema";
+import {
+  mapAccountPlanToDomain,
+  mapDeviceToDomain,
+  mapTrialSessionToDomain,
+} from "../mappers/account.mapper";
+import { accountPlanTable, deviceTable, trialSessionTable } from "../schema";
 
 export class AccountPlanRepository implements IAccountPlanRepository {
   constructor(private db: DatabaseClient) {}
@@ -73,5 +84,27 @@ export class DeviceRepository implements IDeviceRepository {
       )
       .returning({ id: deviceTable.id });
     return rows.length > 0;
+  }
+}
+
+export class TrialSessionRepository implements ITrialSessionRepository {
+  constructor(private db: DatabaseClient) {}
+
+  async listByUserId(userId: string): Promise<TrialSession[]> {
+    const rows = await this.db
+      .select()
+      .from(trialSessionTable)
+      .where(eq(trialSessionTable.userId, userId))
+      .orderBy(asc(trialSessionTable.slot));
+    return rows.map(mapTrialSessionToDomain);
+  }
+
+  async insertIfFree(data: CreateTrialSession): Promise<TrialSession | null> {
+    const rows = await this.db
+      .insert(trialSessionTable)
+      .values(data)
+      .onConflictDoNothing()
+      .returning();
+    return rows[0] ? mapTrialSessionToDomain(rows[0]) : null;
   }
 }

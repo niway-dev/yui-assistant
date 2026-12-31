@@ -5,18 +5,18 @@
 #   pre-push   = `bun run verify:changed`: the repo-wide checks, plus type checks and
 #                tests only for the workspaces the branch changed (ADR 0077)
 # Bypass once: LEFTHOOK=0 git <cmd>. The release gate on the shipped SHA is the
-# real backstop — nothing runs on `pull_request` any more.
+# real backstop; PR Validation also runs the full `bun run verify` on every pull request.
 min_version: 2.0.0
 
 pre-commit:
   jobs:
     - name: format
       glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,json,jsonc,md,mdx}"
-      run: bunx oxfmt --write {staged_files}
+      run: bun scripts/require-bun.ts && bun fmt --no-script {staged_files}
       stage_fixed: true
     - name: lint
       glob: "*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}"
-      run: bunx oxlint {staged_files}
+      run: bun scripts/require-bun.ts && bun lint --no-script {staged_files}
 
 commit-msg:
   skip:

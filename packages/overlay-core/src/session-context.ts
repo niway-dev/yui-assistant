@@ -14,8 +14,27 @@
  * ```
  */
 
+import type { FreeSessionsRefusal } from "./free-sessions";
+
 /** Channel labelling, not diarisation (N5 / D6): the source stream decides the label. */
 export type Speaker = "them" | "me";
+
+/**
+ * A voice cluster inside one capture channel (ADR-0096), e.g. `"them:2"`.
+ * The channel prefix always matches the event's `speaker`; the number is
+ * 1-based, call-wide unique in display, and never shared across channels.
+ */
+export type VoiceId = `${Speaker}:${number}`;
+
+const VOICE_ID_PATTERN = /^(me|them):([1-9]\d*)$/;
+
+/** Runtime guard for a {@link VoiceId}: rejects zero, leading zeros and anything past `MAX_SAFE_INTEGER`. */
+export function isVoiceId(value: unknown): value is VoiceId {
+  if (typeof value !== "string") return false;
+  const match = VOICE_ID_PATTERN.exec(value);
+  if (!match) return false;
+  return Number.isSafeInteger(Number(match[2]));
+}
 
 interface BaseSessionEvent {
   /**
@@ -31,6 +50,13 @@ interface BaseSessionEvent {
 export interface SpeechEvent extends BaseSessionEvent {
   kind: "speech";
   speaker: Speaker;
+  /**
+   * Channel-scoped voice cluster assigned by local diarization (ADR-0096).
+   * Absent on older sessions, when diarization is unavailable, or when the
+   * segment was too short to embed; never mutated after append. When present
+   * it must belong to this event's `speaker` channel.
+   */
+  voiceId?: VoiceId;
   text: string;
   /** How long the turn lasted, in ms (audio time). Absent on events written before this field existed. */
   durationMs?: number;
@@ -158,6 +184,8 @@ export interface AskOutcome {
   phase: AskOutcomePhase;
   /** Kept only for `refused` — the reason is what the person needs. Dropped for `error`: the provider's text goes to the JSONL observability log only, under the same `askId`. Never set for `cancelled`. */
   message?: string;
+  /** Set only for `refused` by the free-sessions policy; old saved rows have none. */
+  code?: FreeSessionsRefusal;
   /** Set only for `interrupted`: why the answer stopped short. */
   cause?: AskInterruptionCause;
 }

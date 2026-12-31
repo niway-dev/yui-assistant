@@ -57,6 +57,8 @@ describe("SettingsStore", () => {
     },
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: true,
+    speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: false,
@@ -436,6 +438,41 @@ describe("SettingsStore", () => {
 
       store().update({ microphoneDeviceId: null });
       expect(store().get().microphoneDeviceId).toBeNull();
+    });
+  });
+
+  describe("live captions", () => {
+    it("is on by default and persists an explicit opt-out", () => {
+      expect(store().get().liveCaptions).toBe(true);
+
+      store().update({ liveCaptions: false });
+      expect(store().get().liveCaptions).toBe(false);
+      expect(store().get()).toEqual({ ...DEFAULTS, liveCaptions: false });
+    });
+
+    it("reads a non-boolean value as the on default and an explicit false as off", () => {
+      writeFileSync(filePath, JSON.stringify({ liveCaptions: "yes" }));
+      expect(store().get().liveCaptions).toBe(true);
+
+      writeFileSync(filePath, JSON.stringify({ liveCaptions: false }));
+      expect(store().get().liveCaptions).toBe(false);
+    });
+  });
+
+  describe("speaker diarization", () => {
+    it("defaults to enabled, and only an explicit false turns it off", () => {
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
+
+      store().update({ speakerDiarizationEnabled: false });
+      expect(store().get().speakerDiarizationEnabled).toBe(false);
+
+      writeFileSync(filePath, JSON.stringify({ speakerDiarizationEnabled: "no" }));
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
+    });
+
+    it("reads a missing stored value as enabled", () => {
+      writeFileSync(filePath, JSON.stringify({ locale: "en" }));
+      expect(store().get().speakerDiarizationEnabled).toBe(true);
     });
   });
 

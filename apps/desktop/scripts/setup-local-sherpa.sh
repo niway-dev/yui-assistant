@@ -46,8 +46,9 @@ RUNTIME_DIR="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
 MODEL_DIR="$USER_DATA/models/parakeet/$MODEL_DIR_NAME"
 mkdir -p "$RUNTIME_DIR" "$MODEL_DIR"
 
-# The engine is built from source with the loopback patch, never downloaded
-# prebuilt: upstream's server listens on all interfaces (backlog R05).
+# The engine binaries (websocket server and offline speaker diarization) are
+# built from source with the loopback patch, never downloaded prebuilt:
+# upstream's server listens on all interfaces (backlog R05).
 bash "$(dirname "$0")/build-sherpa-from-source.sh" --user-data "$USER_DATA"
 echo "sherpa-onnx: $RUNTIME_DIR/bin/sherpa-onnx-offline-websocket-server"
 [[ $RUNTIME_ONLY -eq 1 ]] && exit 0

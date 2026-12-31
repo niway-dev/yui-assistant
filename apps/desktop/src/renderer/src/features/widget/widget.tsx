@@ -20,6 +20,7 @@ import {
   Play,
   Radio,
   Scan,
+  ScrollText,
   Sparkles,
   TriangleAlert,
   type LucideIcon,
@@ -44,6 +45,7 @@ import {
   type CaptureChannelState,
   type HealthAction,
   type RailSide,
+  sessionKindOf,
   type TranscriptionHealth,
   type WidgetState,
 } from "@shared/types";
@@ -59,6 +61,7 @@ import { useHeldStatusKind } from "./use-held-status-kind";
 import { useCaptureFlash } from "./use-capture-flash";
 import { useContentHeight } from "./use-content-height";
 import { useSessionAnswerModel } from "@renderer/features/models/use-session-answer-model";
+import { useScripts } from "@renderer/features/scripts/use-scripts";
 import { useProfileSummary } from "./use-profile-summary";
 import { RailSelectors } from "./rail-selectors";
 import styles from "./widget.module.css";
@@ -127,6 +130,10 @@ export interface WidgetProps {
   checklistActive: boolean;
   /** Shows the panel and selects its Checklist tab. */
   onShowChecklist(): void;
+  /** The panel is showing and is on its Script tab: the row highlights. */
+  scriptActive: boolean;
+  /** Shows the panel and selects its Script tab. */
+  onShowScript(): void;
   /**
    * How tall the rail's content measures, reported whenever it changes so
    * main can size the window to it, in both states. Absent in tests, where
@@ -753,7 +760,11 @@ export function Widget(props: WidgetProps) {
   const wantsCall = currentSession
     ? audioModeWantsChannel(currentSession.settings.audioMode, "system")
     : true;
+  // A solo session has no "Them": no CALL meter, one voice (ADR-0088).
+  const solo = currentSession ? sessionKindOf(currentSession.settings) === "solo" : false;
   const summary = useProfileSummary(currentSession?.profileSlug ?? null);
+  // The Script row counts scripts, which belong to no profile (ADR-0090).
+  const { scripts } = useScripts();
   // The model this session's Asks request first. Each answer in the panel
   // names the model that actually answered (ADR-0034 fallback).
   const answerModel = useSessionAnswerModel();
@@ -854,12 +865,14 @@ export function Widget(props: WidgetProps) {
               level={micLevel}
               muted={props.micMuted}
             />
-            <MiniMeter
-              label={t("widget.call")}
-              tone="call"
-              state={captureState.system}
-              level={systemLevel}
-            />
+            {!solo && (
+              <MiniMeter
+                label={t("widget.call")}
+                tone="call"
+                state={captureState.system}
+                level={systemLevel}
+              />
+            )}
           </div>
           <MuteControl
             slim
@@ -876,6 +889,17 @@ export function Widget(props: WidgetProps) {
           >
             <ListChecks size={14} aria-hidden="true" />
             <span className={styles.slimCount}>{props.checklist?.total ? count : "—"}</span>
+          </RailButton>
+          <RailButton
+            className={styles.slimChecklist}
+            data-active={props.scriptActive || undefined}
+            aria-label={t("widget.scriptOpen")}
+            onClick={props.onShowScript}
+          >
+            <ScrollText size={14} aria-hidden="true" />
+            <span className={styles.slimCount}>
+              {scripts?.length ? String(scripts.length) : "—"}
+            </span>
           </RailButton>
           <RailButton
             className={styles.slimAsk}
@@ -995,7 +1019,9 @@ export function Widget(props: WidgetProps) {
       <section className={styles.audio} data-testid="widget-audio">
         <div className={styles.sectionHead}>
           <span className={styles.sectionLabel}>{t("widget.audio")}</span>
-          <span className={styles.sectionMono}>{t("widget.audioChannels")}</span>
+          <span className={styles.sectionMono}>
+            {t(solo ? "widget.audioChannelsSolo" : "widget.audioChannels")}
+          </span>
         </div>
         <div className={styles.meterRow}>
           <Meter
@@ -1009,13 +1035,15 @@ export function Widget(props: WidgetProps) {
           <MuteControl muted={props.micMuted} disabled={!wantsMic} onToggle={props.onToggleMute} />
         </div>
         {props.micMuted && <MutedNote wantsCall={wantsCall} onUnmute={props.onToggleMute} />}
-        <Meter
-          variant="bars"
-          tone="call"
-          label={t("widget.call")}
-          state={captureState.system}
-          level={systemLevel}
-        />
+        {!solo && (
+          <Meter
+            variant="bars"
+            tone="call"
+            label={t("widget.call")}
+            state={captureState.system}
+            level={systemLevel}
+          />
+        )}
       </section>
 
       {/* The session toolbar's source pickers (owner decision 2026-10-13): both
@@ -1035,6 +1063,26 @@ export function Widget(props: WidgetProps) {
           {count && <span className={styles.checklistCount}>{count}</span>}
           <span className={styles.spacer} />
           <ProgressBar checklist={props.checklist} />
+          <ChevronRight size={14} className={styles.selectChevron} aria-hidden="true" />
+        </RailButton>
+      </div>
+
+      <div className={styles.checklistWrap}>
+        <RailButton
+          className={styles.checklistRow}
+          data-active={props.scriptActive || undefined}
+          data-testid="widget-script"
+          aria-label={t("widget.scriptOpen")}
+          onClick={props.onShowScript}
+        >
+          <ScrollText size={15} aria-hidden="true" />
+          <span className={styles.checklistLabel}>{t("widget.script")}</span>
+          {scripts && (
+            <span className={styles.checklistCount}>
+              {scripts.length > 0 ? String(scripts.length) : t("widget.scriptEmpty")}
+            </span>
+          )}
+          <span className={styles.spacer} />
           <ChevronRight size={14} className={styles.selectChevron} aria-hidden="true" />
         </RailButton>
       </div>

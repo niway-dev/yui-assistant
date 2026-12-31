@@ -53,12 +53,19 @@ describe.each([
     expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
-  it("shows unconfirmed facts as visible markers and says it is a draft, never a guess", () => {
-    // The facts are unconfirmed in this repository; this test changes when the owner fills them.
-    expect(legalFactsConfirmed(LEGAL_FACTS)).toBe(false);
+  it("renders the confirmed facts with no draft notice or unconfirmed markers", () => {
+    expect(legalFactsConfirmed(LEGAL_FACTS)).toBe(true);
     render(<Page />);
-    expect(screen.getByRole("note")).toHaveTextContent("This version is not yet in effect.");
-    expect(screen.getAllByText(/\[To be confirmed: /).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByText(/\[To be confirmed: /)).not.toBeInTheDocument();
+    const intro = screen.getByText(/operates Yui/);
+    expect(intro).toHaveTextContent("Niway S.A.C.");
+    expect(intro).toHaveTextContent("Lima, Peru");
+    const mail = screen.getAllByRole("link", { name: "contacto@niway.dev" });
+    expect(mail.length).toBeGreaterThan(0);
+    for (const link of mail) {
+      expect(link).toHaveAttribute("href", "mailto:contacto@niway.dev");
+    }
   });
 });
 
@@ -100,6 +107,18 @@ describe("Privacy Policy content", () => {
       .closest("section")!;
     expect(section).toHaveTextContent("They are not sent to Yui’s servers.");
   });
+
+  it("names Convex as the account database host and Cloudflare as the website host", () => {
+    render(<PrivacyPolicy />);
+    const section = screen
+      .getByRole("heading", { name: "Who else processes data" })
+      .closest("section")!;
+    expect(section).toHaveTextContent("Cloudflare hosts the askyui.app website.");
+    expect(section).toHaveTextContent(
+      "Convex hosts the database that holds accounts, sessions, plans and Macs.",
+    );
+    expect(section).not.toHaveTextContent("Neon");
+  });
 });
 
 describe("Terms of Service content", () => {
@@ -108,5 +127,10 @@ describe("Terms of Service content", () => {
     const section = screen.getByRole("heading", { name: "Your account" }).closest("section")!;
     expect(section).toHaveTextContent("Google, GitHub, Apple or a link sent to your email");
     expect(section).toHaveTextContent("You are responsible for the security of the account");
+  });
+
+  it("names Peru as the governing law", () => {
+    render(<TermsOfService />);
+    expect(screen.getByText(/These terms are governed by/)).toHaveTextContent("the laws of Peru");
   });
 });

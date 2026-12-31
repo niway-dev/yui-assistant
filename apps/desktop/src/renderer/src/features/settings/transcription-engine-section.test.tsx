@@ -1,9 +1,14 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { PARAKEET_CATALOG, parakeetTotalBytes } from "@shared/types";
+import {
+  DIARIZATION_CATALOG,
+  PARAKEET_CATALOG,
+  diarizationTotalBytes,
+  parakeetTotalBytes,
+} from "@shared/types";
 import { describe, expect, it } from "vitest";
 import { installFakeApi } from "@renderer/test/fake-api";
 import { renderWithProviders } from "@renderer/test/render";
-import { TranscriptionEngineRow } from "./transcription-engine-section";
+import { SpeakerSeparationRow, TranscriptionEngineRow } from "./transcription-engine-section";
 
 /**
  * One engine since ADR-0025, and the section stays: it is what a new session
@@ -110,5 +115,79 @@ describe("TranscriptionEngineRow", () => {
 
     const section = await screen.findByTestId("transcription-engine-section");
     expect(section.textContent ?? "").not.toMatch(/better|best|recommended|prefer/i);
+  });
+});
+
+describe("SpeakerSeparationRow", () => {
+  it("names the setting, credits the voice models, and offers Download when missing", async () => {
+    const fake = installFakeApi();
+    // Stage A live clustering only needs the ONNX weights: a missing Stage B
+    // binary must not block the download.
+    fake.diarizationModelState.binaryReady = false;
+    renderWithProviders(<SpeakerSeparationRow />);
+
+    expect(await screen.findByText("Speaker separation")).toBeInTheDocument();
+    expect(
+      screen.getByText("Identify different voices in your mic and call audio on this Mac."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Voice models: 3D-Speaker CAM++ (Apache-2.0) & Pyannote 3.0 (MIT)"),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("On this Mac · not downloaded")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
+  it("downloads the models in-app and reads ready once they are on disk", async () => {
+    const fake = installFakeApi();
+    renderWithProviders(<SpeakerSeparationRow />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+
+    expect(await screen.findByText("On this Mac · ready")).toBeInTheDocument();
+    expect(fake.diarizationModelDownloadCalls).toBe(1);
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+  });
+
+  it("shows progress and lets a download be cancelled", async () => {
+    const fake = installFakeApi();
+    renderWithProviders(<SpeakerSeparationRow />);
+    await screen.findByRole("button", { name: "Download" });
+
+    act(() =>
+      fake.emitDiarizationModelProgress({
+        modelId: DIARIZATION_CATALOG.id,
+        receivedBytes: 10 * 1024 ** 2,
+        totalBytes: diarizationTotalBytes(DIARIZATION_CATALOG),
+      }),
+    );
+
+    expect(await screen.findByText("On this Mac · downloading")).toBeInTheDocument();
+    expect(screen.getByText("10 MB of 28 MB")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(fake.diarizationModelCancelCalls).toBe(1));
+  });
+
+  it("toggles speakerDiarizationEnabled through Settings", async () => {
+    const fake = installFakeApi();
+    renderWithProviders(<SpeakerSeparationRow />);
+
+    const toggle = await screen.findByRole("switch", {
+      name: "Separate voices automatically",
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(fake.settings.speakerDiarizationEnabled).toBe(false));
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("reports installed models as ready without offering a download", async () => {
+    const fake = installFakeApi();
+    fake.diarizationModelState = { installed: true, binaryReady: true, progress: null };
+    renderWithProviders(<SpeakerSeparationRow />);
+
+    expect(await screen.findByText("On this Mac · ready")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
   });
 });

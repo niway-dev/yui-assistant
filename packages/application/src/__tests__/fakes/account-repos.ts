@@ -1,9 +1,10 @@
 import type {
   IAccountPlanRepository,
   IDeviceRepository,
+  ITrialSessionRepository,
 } from "@invisible-assistant/domain/repositories";
-import type { AccountPlan, Device } from "@invisible-assistant/domain/schemas";
-import { makeAccountPlan, makeDevice } from "@invisible-assistant/domain/testing";
+import type { AccountPlan, Device, TrialSession } from "@invisible-assistant/domain/schemas";
+import { makeAccountPlan, makeDevice, makeTrialSession } from "@invisible-assistant/domain/testing";
 
 /**
  * In-memory implementations of the account repositories. They follow the same
@@ -64,5 +65,29 @@ export class InMemoryDeviceRepository implements IDeviceRepository {
     if (!row) return false;
     row.revokedAt = at;
     return true;
+  }
+}
+
+export class InMemoryTrialSessionRepository implements ITrialSessionRepository {
+  readonly rows: TrialSession[] = [];
+
+  seed(overrides: Partial<TrialSession>) {
+    const row = makeTrialSession(overrides);
+    this.rows.push(row);
+    return row;
+  }
+
+  async listByUserId(userId: string) {
+    return this.rows.filter((session) => session.userId === userId).sort((a, b) => a.slot - b.slot);
+  }
+
+  async insertIfFree(data: Parameters<ITrialSessionRepository["insertIfFree"]>[0]) {
+    const taken = this.rows.some(
+      (session) =>
+        session.userId === data.userId &&
+        (session.claimId === data.claimId || session.slot === data.slot),
+    );
+    if (taken) return null;
+    return this.seed({ ...data, createdAt: data.createdAt ?? new Date() });
   }
 }

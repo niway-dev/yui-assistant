@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.2](https://github.com/csdev19/invisible-assistant/compare/api-v0.5.1...api-v0.5.2) (2026-11-05)
+
+
+### Bug Fixes
+
+* **api:** rate-limit sign-in email, guard /api/v1 origins, close workers.dev ([67a976d](https://github.com/csdev19/invisible-assistant/commit/67a976d213cb75a2fc6b5eb79860a5c1cbcaec68))
+* **api:** rate-limit sign-in email, guard /api/v1 origins, close workers.dev (ADR-0084) ([dae4a29](https://github.com/csdev19/invisible-assistant/commit/dae4a29b291ec18ab9c6187e2e5c9adc2bf93c99))
+* **api:** trust only cf-connecting-ip for the sign-in IP limit ([c6bf6d4](https://github.com/csdev19/invisible-assistant/commit/c6bf6d45c7619147225ec37e3bd19924dd0cd751))
+
 ## [0.5.1](https://github.com/csdev19/invisible-assistant/compare/api-v0.5.0...api-v0.5.1) (2026-10-25)
 
 

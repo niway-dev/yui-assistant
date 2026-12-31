@@ -1,0 +1,22 @@
+Sí, claro, me parece bien.
+Ayer terminé de revisar la propuesta y creo que podemos empezar la próxima semana.
+No, todavía no.
+El problema es que el informe llega tarde, y cuando llega ya no nos sirve para decidir nada.
+¿Quién se encarga de avisar al equipo de diseño?
+Yo puedo preparar una primera versión para el jueves.
+Antes de seguir, quiero entender cuánto cuesta mantener el sistema actual durante un año completo.
+Perfecto.
+Lo que me preocupa es la fecha de entrega, porque tenemos dos personas de vacaciones y una tercera que empieza recién el mes que viene, así que en la práctica vamos a ser muy pocos durante casi todo ese período, y además todavía falta cerrar el contrato con el proveedor, que según me dijeron puede tardar otras tres semanas.
+Podemos dividir el trabajo en tres partes y revisar cada una por separado.
+La reunión del lunes se movió a las cuatro de la tarde.
+¿Me escuchas bien?
+Te mando el resumen por correo cuando terminemos la llamada.
+Si el cliente acepta el presupuesto, contratamos a una persona más antes de fin de año.
+Exacto, eso mismo quería decir.
+Revisé las cifras dos veces y el total no coincide con lo que aparece en la última tabla del documento.
+Dame un segundo que busco el archivo.
+En la prueba de la semana pasada, la aplicación respondió rápido con pocos usuarios, pero cuando entraron muchos a la vez los tiempos se duplicaron y algunas peticiones fallaron, así que antes de publicarla habría que repetir la medición con datos parecidos a los reales, anotar en qué punto exacto empieza a degradarse y decidir si ampliamos el servidor o cambiamos la manera en que se guardan los archivos.
+Me parece una buena idea.
+Entonces quedamos en que tú escribes el borrador y yo lo reviso el viernes por la mañana.
+No estoy seguro de que eso sea suficiente.
+Gracias a todos, hablamos pronto.

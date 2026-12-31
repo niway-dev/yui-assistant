@@ -1,9 +1,59 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   mainWindowMaterial,
   mainWindowMaterialCalls,
+  applyCaptureHiddenShadow,
   overlayWindowMaterial,
+  overlayWindowType,
+  showFocusableOverlay,
 } from "./glass-material";
+
+describe("applyCaptureHiddenShadow", () => {
+  /** macOS captures a protected window's shadow around the excluded pixels (ADR-0066 amendment 2026-11-05). */
+  it("drops the OS shadow while hidden from capture and restores it when visible", () => {
+    const target = { setHasShadow: vi.fn() };
+    applyCaptureHiddenShadow(target, true);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(false);
+    applyCaptureHiddenShadow(target, false);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("overlayWindowType", () => {
+  it("is a non-activating panel on macOS only", () => {
+    expect(overlayWindowType("darwin")).toEqual({ type: "panel" });
+    expect(overlayWindowType("win32")).toEqual({});
+    expect(overlayWindowType("linux")).toEqual({});
+  });
+});
+
+describe("showFocusableOverlay", () => {
+  const fake = () => {
+    const calls: string[] = [];
+    return {
+      calls,
+      target: {
+        show: () => calls.push("show"),
+        showInactive: () => calls.push("showInactive"),
+        focus: () => calls.push("focus"),
+      },
+    };
+  };
+
+  it("never calls show() on macOS: it activates the app", () => {
+    const { calls, target } = fake();
+    showFocusableOverlay(target, "darwin");
+    expect(calls).toEqual(["showInactive", "focus"]);
+  });
+
+  it("keeps show() elsewhere", () => {
+    for (const platform of ["win32", "linux"] as const) {
+      const { calls, target } = fake();
+      showFocusableOverlay(target, platform);
+      expect(calls).toEqual(["show"]);
+    }
+  });
+});
 
 describe("overlayWindowMaterial", () => {
   it("is a transparent window with no OS material on every platform: the shell is CSS (ADR-0047)", () => {

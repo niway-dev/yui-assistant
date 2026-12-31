@@ -59,6 +59,7 @@ export type {
   SystemAudioStrategy,
 } from "./capture";
 export type { DesktopApi } from "./electron-api";
+export type { SyncConflictChoice, SyncConflictDto, SyncStatusDto } from "./sync";
 export {
   CALL_AUDIO_BITRATES,
   CALL_AUDIO_CODEC,
@@ -178,7 +179,24 @@ export type {
   AccountWebTarget,
   CloudEntitlement,
 } from "./account";
+export { FREE_SESSIONS_REFUSAL_MESSAGES } from "./free-sessions";
+export type {
+  AccountTrial,
+  FreeSessionsCount,
+  FreeSessionsNext,
+  FreeSessionsRefusal,
+  FreeSessionsView,
+  TrialEnforcement,
+} from "./free-sessions";
 export type { MeetingDto } from "./meetings";
+export type {
+  DeleteScriptInput,
+  SaveScriptInput,
+  ScriptDto,
+  ScriptOperationErrorKind,
+  ScriptOperationResult,
+} from "./scripts";
+export { SCRIPT_OPERATION_ERROR_KINDS } from "./scripts";
 export {
   DEFAULT_PROFILE_ICON,
   isProfileIcon,
@@ -261,6 +279,12 @@ export type {
   ProviderStreamEvent,
 } from "./ask";
 export {
+  SESSION_KINDS,
+  isSessionKind,
+  sessionKindOf,
+} from "@invisible-assistant/overlay-core/session-kind";
+export type { SessionKind } from "@invisible-assistant/overlay-core/session-kind";
+export {
   digestAwaitsRetry,
   isSessionSettings,
   readSessionSettings,
@@ -269,9 +293,11 @@ export {
 } from "./session";
 export type {
   CurrentSession,
+  DigestActionRefusal,
   DigestRunOutcome,
   DigestStatus,
   RedigestFailedResult,
+  RefusedSession,
   SessionDigestFinishedPayload,
   SessionDigestState,
   SessionSettings,
@@ -331,8 +357,11 @@ export type {
   HealthReason,
   TranscriptionHealth,
   TranscriptionHealthState,
+  CaptionPreview,
   FlushComplete,
   FlushRequest,
+  LiveCaption,
+  LiveCaptionUpdate,
   PowerEvent,
   ReplayFixture,
   SegmentEndReason,
@@ -345,5 +374,47 @@ export type {
 } from "./transcription";
 export type { AskPendingDecision } from "./ask";
 export type { RecapGenerateRequest, RecapStartResult, RecapStreamEvent } from "./recap";
+export { SPEAKER_NAME_MAX_LENGTH, applySpeakerPatch } from "./speakers";
+export type {
+  DiarizationModelState,
+  DiarizationRedetectRequest,
+  SessionSpeakersPatch,
+  SessionSpeakersPatchBody,
+  SpeakerSuggestionsRequest,
+} from "./speakers";
+export {
+  canonicalVoiceId,
+  emptySessionSpeakers,
+  formatSpeakerPromptLabel,
+  formatSpeakerTextLabel,
+  resolveSegmentVoiceId,
+  resolveSessionSpeakers,
+  speechSpeakerKey,
+  voiceChannel,
+  voiceNumber,
+} from "@invisible-assistant/overlay-core/speakers";
+export type {
+  DiarizationStatus,
+  ResolveSegmentVoiceOptions,
+  ResolvedSessionSpeakers,
+  ResolvedVoice,
+  SessionSpeakers,
+  SpeakerLabelEntry,
+  SpeakerTextCopy,
+} from "@invisible-assistant/overlay-core/speakers";
+export { isVoiceId } from "@invisible-assistant/overlay-core/session-context";
+export type { Speaker, VoiceId } from "@invisible-assistant/overlay-core/session-context";
+export {
+  DIARIZATION_CATALOG,
+  DIARIZATION_FILE_ROLES,
+  assertDiarizationCatalog,
+  diarizationFileByRole,
+  diarizationTotalBytes,
+} from "../models/diarization-catalog";
+export type {
+  DiarizationCatalog,
+  DiarizationFile,
+  DiarizationFileRole,
+} from "../models/diarization-catalog";
 export * from "./main-window-mode";
 export * from "./answering";

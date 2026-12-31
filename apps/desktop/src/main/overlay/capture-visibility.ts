@@ -55,12 +55,40 @@ export function platformSupportsContentProtection(platform: NodeJS.Platform): bo
   return platform === "darwin" || platform === "win32";
 }
 
-/** Whether this build, on this platform, can hide the app from captures. Fixed for the process's lifetime. */
+/**
+ * The first Windows build whose `SetWindowDisplayAffinity` honours
+ * `WDA_EXCLUDEFROMCAPTURE` (Windows 10 version 2004). Electron's
+ * `setContentProtection` docs: older Windows "behave as if `WDA_MONITOR` is
+ * applied capturing a black window" — not hidden, and a visible tell.
+ */
+export const WINDOWS_MIN_EXCLUDE_FROM_CAPTURE_BUILD = 19041;
+
+/**
+ * Whether a Windows release string (`os.release()`, `"10.0.19041"`) is a
+ * build that can exclude a window from capture. Anything unparsable is
+ * treated as unable: a false hidden is the answer that can hurt the user.
+ */
+export function windowsCanExcludeFromCapture(osRelease: string): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(osRelease.trim());
+  if (!match) return false;
+  const [major, , build] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return major > 10 || (major === 10 && build >= WINDOWS_MIN_EXCLUDE_FROM_CAPTURE_BUILD);
+}
+
+/**
+ * Whether this build, on this platform, can hide the app from captures. Fixed
+ * for the process's lifetime. `osRelease` is Node's `os.release()`, injected so
+ * this stays Electron-free; only Windows reads it.
+ */
 export function canHideFromCapture(options: {
   buildCanProtect: boolean;
   platform: NodeJS.Platform;
+  osRelease: string;
 }): boolean {
-  return options.buildCanProtect && platformSupportsContentProtection(options.platform);
+  if (!options.buildCanProtect || !platformSupportsContentProtection(options.platform)) {
+    return false;
+  }
+  return options.platform !== "win32" || windowsCanExcludeFromCapture(options.osRelease);
 }
 
 /**

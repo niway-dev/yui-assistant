@@ -1,14 +1,20 @@
 name: release-please
 
-# Three release units (ADR 0057, split by ADR 0077), each with its own release PR,
-# version and tag:
+# Five release units (ADR 0057 and ADR 0077; ops is documented in docs/features/ops-panel.md),
+# each with its own release PR, version and tag:
 #
 # - `desktop` (apps/desktop): tag `desktop-v<version>`; release-desktop.yml signs,
 #   notarises and uploads to R2.
-# - `api` (apps/api): tag `api-v<version>`; deploy-api.yml deploys the API Worker.
+# - `cloud` (apps/cloud): tag `cloud-v<version>`; release-cloud.yml deploys the Convex
+#   backend that serves Better Auth and `/api/v1/*`.
+# - `api` (apps/api): tag `api-v<version>`; deploy-api.yml deploys the legacy API
+#   Worker, kept as the rollback target until after the Convex soak.
 # - `web` (apps/web): tag `web-v<version>`; deploy-web.yml deploys the web Worker on
-#   askyui.app. The web Worker binds to `yui-api`, so a web release that needs a new
-#   API endpoint is merged after the api release that adds it has deployed.
+#   askyui.app. The web Worker proxies to Convex, so a web release that needs a new
+#   backend endpoint is merged after the cloud release that adds it has deployed.
+# - `ops` (apps/ops): tag `ops-v<version>`; deploy-ops.yml deploys the operator Worker
+#   `yui-ops` on ops.askyui.app. When ops and cloud release in the same run, the ops
+#   deploy waits for the cloud one.
 #
 # Merging a release PR is the only way to ship. This workflow then calls the release
 # workflow itself, because a tag created with the default GITHUB_TOKEN never triggers
@@ -54,7 +60,9 @@ on:
     paths:
       - "apps/desktop/**"
       - "apps/web/**"
+      - "apps/cloud/**"
       - "apps/api/**"
+      - "apps/ops/**"
       - "packages/**"
       - "bun.lock"
       - "release-please-config.json"
@@ -85,10 +93,14 @@ jobs:
       deps_outcome: ${{ steps.deps.outcome }}
       desktop_created: ${{ steps.release.outputs['apps/desktop--release_created'] }}
       desktop_tag: ${{ steps.release.outputs['apps/desktop--tag_name'] }}
+      cloud_created: ${{ steps.release.outputs['apps/cloud--release_created'] }}
+      cloud_tag: ${{ steps.release.outputs['apps/cloud--tag_name'] }}
       api_created: ${{ steps.release.outputs['apps/api--release_created'] }}
       api_tag: ${{ steps.release.outputs['apps/api--tag_name'] }}
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
       web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
+      ops_created: ${{ steps.release.outputs['apps/ops--release_created'] }}
+      ops_tag: ${{ steps.release.outputs['apps/ops--tag_name'] }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -97,7 +109,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: 1.3.4
+          bun-version: 1.5.0
 
       # Skips itself when there is no base commit and on its own pushes.
       - name: Commit shared-package changes for the apps that bundle them
@@ -113,6 +125,32 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # release-please bumps each app's package.json but not bun.lock, which records the
+      # workspace versions too. Left alone, main's bun.lock drifts after every release, and every
+      # `bun install` in a fresh checkout rewrites it, leaving the worktree dirty. This step adds a
+      # commit to each release PR the action just created or updated. When release-please rebuilds
+      # a PR branch from main it drops that commit, and the same step adds it again in that run.
+      # It cannot block a release, so a failure is a warning, not a red run.
+      - name: Sync bun.lock on the release PRs
+        if: ${{ steps.release.outputs.prs_created == 'true' }}
+        continue-on-error: true
+        env:
+          PRS: ${{ steps.release.outputs.prs }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for branch in $(jq -r '.[].headBranchName' <<<"$PRS"); do
+            git fetch -q origin "$branch"
+            git checkout -q -B "$branch" FETCH_HEAD
+            if ! bun install --lockfile-only; then
+              echo "::warning::bun.lock could not be synced on $branch"
+              continue
+            fi
+            git diff --quiet -- bun.lock && continue
+            git commit -q -m "chore: sync bun.lock with the release versions" -- bun.lock
+            git push -q origin "HEAD:$branch" || echo "::warning::could not push the bun.lock sync to $branch"
+          done
 
   # A failed step inside the release-please job would skip every job that needs it, including
   # the deploys. This separate job turns the script failure into a red run without blocking them.
@@ -135,6 +173,16 @@ jobs:
     permissions:
       contents: write
 
+  deploy-cloud:
+    needs: [release-please]
+    if: ${{ needs.release-please.outputs.cloud_created == 'true' }}
+    uses: ./.github/workflows/release-cloud.yml
+    with:
+      tag: ${{ needs.release-please.outputs.cloud_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+
   deploy-api:
     needs: [release-please]
     if: ${{ needs.release-please.outputs.api_created == 'true' }}
@@ -145,15 +193,27 @@ jobs:
     permissions:
       contents: read
 
-  # When both units release in the same run, the web deploy waits for the API one,
-  # because the web Worker binds to yui-api. `always()` keeps a web-only release from
-  # being skipped just because deploy-api was.
+  # When both units release in the same run, the web deploy waits for the cloud one,
+  # because the web Worker proxies /api/* to Convex. `always()` keeps a web-only release
+  # from being skipped just because deploy-cloud was.
   deploy-web:
-    needs: [release-please, deploy-api]
-    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-api.result != 'failure' && needs.deploy-api.result != 'cancelled' }}
+    needs: [release-please, deploy-cloud]
+    if: ${{ always() && needs.release-please.outputs.web_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
+    secrets: inherit
+    permissions:
+      contents: read
+
+  # The ops Worker calls Convex over HTTPS, so it waits for the cloud deploy the same way
+  # `deploy-web` does.
+  deploy-ops:
+    needs: [release-please, deploy-cloud]
+    if: ${{ always() && needs.release-please.outputs.ops_created == 'true' && needs.deploy-cloud.result != 'failure' && needs.deploy-cloud.result != 'cancelled' }}
+    uses: ./.github/workflows/deploy-ops.yml
+    with:
+      tag: ${{ needs.release-please.outputs.ops_tag }}
     secrets: inherit
     permissions:
       contents: read

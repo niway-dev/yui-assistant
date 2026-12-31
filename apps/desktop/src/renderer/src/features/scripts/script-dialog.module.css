@@ -1,0 +1,82 @@
+/*
+ * In-DOM and fixed to the window that opened it (ADR-0073): the panel's
+ * dialog never leaves the panel, so it inherits the panel's capture
+ * protection. Opaque, like the confirmation dialog, so it reads against
+ * whatever it covers.
+ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 62%);
+  z-index: 100;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(40rem, 100%);
+  height: min(36rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  padding: var(--space-card);
+  box-shadow: var(--ov-shadow);
+}
+
+.heading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.textField {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.textarea {
+  flex: 1 1 auto;
+  min-height: 8rem;
+  resize: none;
+  border: 1px solid var(--ov-input-border);
+  border-radius: var(--radius-control);
+  background: var(--ov-input);
+  color: var(--foreground);
+  padding: 0.625rem 0.75rem;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  caret-color: var(--ov-accent);
+}
+
+.textarea:focus-visible {
+  border-color: var(--ov-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ov-accent-quiet);
+}
+
+.error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

@@ -1,6 +1,6 @@
 ---
 title: "The panel: Ask, thread, checklist, recaps"
-description: The panel window during a session — its four tabs, the Ask composer and every action (Ask, Assist me, Analyze screen, Explain, Recap), what each one sends and records, the streaming and failure states, the live thread, the checklist and screenshots.
+description: The panel window during a session — its five tabs, the Ask composer and every action (Ask, Assist me, Analyze screen, Explain, Recap), what each one sends and records, the streaming and failure states, the live thread, the checklist and screenshots.
 ---
 
 The panel (`?surface=panel`, `features/panel-surface/panel-surface.tsx` →
@@ -12,8 +12,9 @@ session start and toggled from the rail, the `togglePanel` shortcut
 
 ## Layout
 
-- **Header:** a drag grip; four tabs with icons and badges — "Ask Yui" (count
-  of answers), "Thread", "Checklist" ("done/total"), "Recaps" (count);
+- **Header:** a drag grip; five tabs with icons and badges — "Ask Yui" (count
+  of answers), "Thread", "Checklist" ("done/total"), "Script" (script count),
+  "Recaps" (count);
   an icon-only button named "Dock beside the rail" (accessible name, no
   tooltip) when the panel was moved by hand; while hidden, the share
   indicator chip ("Hidden"; status only, ADR-0066); a collapse button ("Hide
@@ -24,12 +25,17 @@ session start and toggled from the rail, the `togglePanel` shortcut
   1 px rule below. No top line: the panel's corners stay rounded on all four
   sides.
 - **Header at narrow widths:** the header is a size container, so nothing
-  overlaps down to the 360 px minimum: below 470 px the tabs show only their icons and badges
-  (the labels stay their accessible names), and the tab strip clips rather
-  than spill over the buttons after it.
+  overlaps down to the 360 px minimum: below 720 px only the selected tab keeps
+  its label and the others show their icon and badge; below 470 px every tab
+  shows only its icon and badge (the labels stay their accessible names), and
+  the tab strip clips rather than spill over the buttons after it. The default
+  panel width (580 px) is in the middle tier.
 - **Material:** ghost glass while hidden (`rgba(13,15,19,.85)`, no blur), solid
   while visible, the same neutral border in both — see
   [Live session](/desktop/flow/live-session/#share-indicator-and-click-through).
+- **Activation:** on macOS the panel is a non-activating panel (`type: "panel"`, ADR-0091):
+  clicking or typing in it never makes Yui the active app, so a full-display
+  share's menu bar keeps naming the call's app. Implemented, not verified live.
 - **Body:** the selected tab.
 - **Footer:** the Ask **composer** on every tab except Checklist, where "Add a
   reminder" takes its place. The composer is hidden there, not unmounted, so a
@@ -59,19 +65,72 @@ the Thread tab, where the exchange streams.
    the same component History renders a stored session with. Empty: "Nothing
    yet — the thread fills in as the conversation happens." Rows:
 
-| Row              | Source event            | What shows                                                                                                                                                                                                                                                         |
-| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Speech bubble    | `speech`                | "Me" or "Them", the time, the text; "Possible echo — excluded from what the assistant reads." when the echo filter flagged a mic turn that matched the other channel                                                                                               |
-| Screenshot       | `screen`                | "Me", "Screenshot", a thumbnail loaded on demand ("Loading screenshot…" / "Screenshot unavailable")                                                                                                                                                                |
-| Ask bubble       | `ask` (+ `explanation`) | Below                                                                                                                                                                                                                                                              |
-| Checklist notice | `checklist`             | "Checklist item \{itemId\}" and its status                                                                                                                                                                                                                         |
-| Recap card       | `recap`                 | Coverage "\{start\}–\{end\}" and the recap text                                                                                                                                                                                                                    |
-| Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first" |
+| Row              | Source event            | What shows                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speech bubble    | `speech`                | "Me" or "Them", or the resolved speaker label from `speakers.json` (ADR-0096): a person's name, or "Speaker N" with the channel badge and a per-speaker colour dot; the time, the text; "Possible echo — excluded from what the assistant reads." when the echo filter flagged a mic turn that matched the other channel. A multi-voice turn with no valid attribution stays plain "Me"/"Them", never `:1`. Clicking the speaker label opens the inline rename popover |
+| Screenshot       | `screen`                | "Me", "Screenshot", a thumbnail loaded on demand ("Loading screenshot…" / "Screenshot unavailable")                                                                                                                                                                                                                                                                                                                                                                    |
+| Ask bubble       | `ask` (+ `explanation`) | Below                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Checklist notice | `checklist`             | "Checklist item \{itemId\}" and its status                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Recap card       | `recap`                 | Coverage "\{start\}–\{end\}" and the recap text                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Gap notice       | `gap`                   | "\{seconds\} s of your/their audio not transcribed (\{cause\})" — causes: "transcription fell behind", "a segment failed", "the engine stopped answering", "transcription was down", "the input disconnected", "audio stopped arriving", "the session ended first"                                                                                                                                                                                                     |
 
 The thread sticks to the bottom while the person is at the bottom (within
 48 px) and stops following when they scroll up. There are no keyboard
 shortcuts for jumping between answers or scrolling the thread (removed,
 ADR-0049).
+
+### Speaker labels and inline rename
+
+`features/thread/speech-bubble.tsx` resolves each speech row through
+`speakers.json` (ADR-0096): a saved name renders as the bubble's label, an
+unnamed voice on a channel with more than one voice renders `Speaker N` with
+the `Me`/`Them` channel badge, and each gets a colour dot from the six-slot
+palette (`--speaker-dot-0`…`--speaker-dot-5`). One-to-one calls keep plain
+"Me"/"Them" with no dot until a second voice appears or a name is assigned.
+
+With rename available (the live panel, not read-only History), the label is an
+in-DOM button that opens `features/thread/speaker-label-popover.tsx` beside
+the bubble: a `role="dialog"` named "Name this speaker", a text field capped
+at 60 characters, suggestion pills from the same Thread and Profile (one click
+saves and closes), **Save**/Enter, **Reset name** (empty clears the saved name),
+Escape or an outside click. Everything is in-DOM — no native prompt, tooltip or
+popup (ADR-0073) and no `cursor !important` (ADR-0080); the popover saves
+through `session:speakers-patch`, and `session:speakers-changed` repaints every
+window's bubbles. Implemented in the renderer; live macOS capture-invisibility
+of the popover is not yet verified live. See ADR-0096.
+
+### Live captions
+
+Only with **Live captions** on
+([Settings](/desktop/flow/settings/#audio-and-screen--what-yui-hears-and-sees-during-a-call),
+on by default). While someone is speaking, the Thread tab adds one
+**provisional line** per speaking channel under the last row
+(`features/thread/live-caption-bubble.tsx`): on the same side and at the same
+width as that speaker's bubbles, with a dashed edge, dimmer text and the label
+"Me · Live · may change" or "Them · Live · may change". When a caption carries
+a read-only `voiceId` that resolves to a named or numbered voice (ADR-0096),
+the label uses that speaker's name or `Speaker N` with a colour dot instead
+("Ana · Live · may change"); a caption without a `voiceId` always says plain
+"Me"/"Them" and never falls back to `:1` or a renamed person's name. Both
+speaking at once gives two lines, the one that started first on top.
+
+- The words can change until the segment closes (a 560 ms pause, or 12 s of
+  speech, even mid-sentence). When it does, the committed
+  text takes the line's place (in a new bubble, or added to that speaker's previous one when the
+  two turns are close enough to merge); the two are never on screen together.
+- The line goes away on Pause, End, an engine failure or restart, and when the
+  setting is turned off. It is never saved: History, `events.jsonl`, an Ask and
+  the recap read committed turns only.
+- "Nothing yet — …" is hidden while a line shows. The thread follows a growing
+  line by the same rule as a new row: only while the person is at the bottom.
+- The line is not announced to screen readers as it changes (no live region).
+- A tab opened mid-sentence shows the line from the next preview on.
+
+How it is produced:
+[transcription pipeline](/desktop/transcription-pipeline/#live-captions-previews-of-the-open-segment).
+Run once in the built app with replayed speech (2026-12-30); not verified in a real call or a screen
+share. Speaker-labelled captions and live macOS capture-invisibility of the
+inline rename popover are also not yet verified live.
 
 ### The ask bubble
 
@@ -122,6 +181,11 @@ Controls:
   asked, from the conversation and your profile. No screenshot is taken."),
   **"Analyze screen"** ("Capture the screen now and solve what is on it. Type
   first to add intent."), **"Recap"**.
+- In a **solo session** (ADR-0088; implemented, not verified live) the first
+  quick action and the primary button, when the input is empty, read **"Help me"**
+  (description "Answer the question you just asked yourself, or help with what you
+  were reaching for, from what you said and your profile. No screenshot is
+  taken."). It is the same `assist-me` action and the same shortcuts.
 - At the end of that row, the model chip **"Model · \{model\}"**: the model the
   next Ask requests first, from the session's settings and profile
   (`features/models/use-session-answer-model.ts`, the same resolver as the rail).
@@ -159,15 +223,24 @@ Decided in main from the action alone; no prompt text can widen it
 
 The **bounded transcript** is the last 15 minutes, at most 40 turns and
 16 000 characters, echo-flagged turns excluded, the last 3 turns marked as the
-focus (`bounded-transcript.ts`, `BOUNDED_TRANSCRIPT_DEFAULTS`). Once a recap
-exists whose coverage ends at or before the cutoff, the request sends that
-recap's text plus only the speech after it.
+focus (`bounded-transcript.ts`, `BOUNDED_TRANSCRIPT_DEFAULTS`). Turns carry the
+call's resolved speaker labels from `speakers.json` when it exists (ADR-0096;
+a read failure falls back to plain `me`/`them`). Once a recap exists whose
+coverage ends at or before the cutoff, the request sends that recap's text plus
+only the speech after it.
 
 The request is assembled as a **stable prefix** (instructions, notes, history,
 checklist — cacheable across asks) and a **volatile suffix** (transcript,
 image, question) (`payload.ts`). A context ask also registers a
 `searchProfileNotes` tool so the model can look up notes; a request the policy
 excludes material from gets no tool.
+
+In a solo session the `assist-me` row is unchanged except for its question
+slot: the instruction is `SOLO_ASSIST_INSTRUCTION` (the person's own last
+question or thought) instead of `ASSIST_ME_INSTRUCTION`, and the stable prefix
+carries a `## Session` note (`SOLO_SESSION_NOTE`) after the core text and before the
+profile instructions. A typed `ask` keeps its question and gets the same note.
+Every other row, the bounded transcript and the cutoff are unchanged.
 
 ### Lifecycle of one Ask
 
@@ -250,6 +323,27 @@ engine is `settings.answers.recap` when set, else the answers selection
 (`recapAnswers` in `main/session/session-manager.ts`), never a live session's
 Ask choice; a confidential profile forces local. Effort `medium` (from the registry, ADR-0071; a local model sends none).
 
+### Free sessions
+
+`runAsk` (every action, Explain included, before the pending-speech wait) and
+`runRecap` check the free-sessions policy first (ADR-0095). A refused Ask or
+Explain never reaches a provider: main records the refused row with its `code`
+(`sign-in-required` or `trial-exhausted`), and the row or the explanation slot
+shows the localized refusal and action chosen by `code` — never by matching
+text. On `sign-in-required` the panel window's `FreeSessionsGate` opens over
+it: title "You've used your 3 free sessions", body "Sign in to get 5 more.
+Your calls stay on this Mac, and you can still open and export them.", the
+reused `SignInPanel` ("Sign in and get 5 more") and "Not now". It closes itself
+when the account becomes signed in and never resends the refused question. The
+inline refusal reads the title and that body with the sign-in button; once
+signed in, an earlier refused row keeps only the title. On
+`trial-exhausted` the refusal carries "See plans on askyui.app" (`upgrade-cloud`)
+instead. A refused Recap yields `{ type: "refused", code }`, appends nothing,
+shows the same refusal under the composer, and the Recap button stops running.
+Only a delivered result counts: a saved answer, an Explain `done` with text, or
+a saved `recap` event charges the session; error, timeout, empty, cancelled and
+interrupted attempts charge nothing. See [Free sessions](/features/free-sessions/).
+
 ## Ask Yui tab
 
 `features/panel/answers-tab.tsx`. A flat chronological list of every completed
@@ -275,6 +369,59 @@ Data: `sessions/<id>/checklist.json`, seeded on first read from the profile's
 reminders get `s-<uuid>` and source `session`. Ticks and reminders **never**
 write back to the profile. Every change is broadcast to all windows, so the
 rail's count and badge follow.
+
+## Script tab
+
+`features/script/script-tab.tsx`. The person's **scripts**, one at a time, in
+reading type: app-wide Markdown documents that belong to no profile and are
+**never sent to the model** (ADR-0090). The profile's reference notes do not
+appear here. The tab is the same in every session kind, with or without a
+profile.
+
+Header: a script picker (an in-DOM select named "Script", listing titles most
+recently used first; a long title ends in an ellipsis), then icon buttons
+"New script", "Edit \{title\}", "Delete \{title\}" (accessible names, no
+tooltip), and an "Aa" button that cycles the text size medium, large, small
+(default medium; the button's name says the current size). Below it the script
+renders as markdown through the same renderer as answers. The pane scrolls by
+hand, and each script keeps its own scroll position for the session. The tab
+stays mounted while another tab shows, so the chosen script, the text size and
+the scroll survive a visit to Thread or Ask Yui. The composer stays under the
+tab.
+
+Order and selection: picking a script marks it used (`scripts:mark-used`), and
+creating or editing one does too, so the picker always lists the most recently
+used first. The script on screen is pinned: when another window reorders the
+list (an edit on the Scripts screen), the text being read does not change. A
+new session opens on the most recently used script, at the top.
+
+**New** and **Edit** open one in-DOM dialog, fixed inside the panel window
+(never a native dialog, ADR-0073): "New script" / "Edit script", a "Title"
+field prefilled `Script YYYY-MM-DD HH.MM` (local time; "Guion …" in Spanish;
+a dot because `:` cannot be in a filename), a large "Script text" area that
+takes focus on open, Cancel and Save. Save is disabled while the text is empty;
+a cleared title falls back to the stamp. Escape, Cancel or a click on the
+backdrop closes it. The title becomes the filename; a taken one is saved as
+"\{title\} (2)" instead of failing, also when renaming through Edit. A
+revision conflict (the file changed on disk while the dialog was open) keeps
+the draft and says "This script changed outside the app. Save again to replace
+it with your text, or Cancel to keep the version on disk." After Save the
+dialog closes and the saved script is selected at once. **Delete** asks
+"Delete “\{title\}”?" in the same in-DOM confirmation the profile editor uses;
+the next most recent script shows after.
+
+States: "Loading scripts…" while the list is read; empty, "No scripts yet."
+with "Only for you to read during a session. Never sent to the AI. Paste one
+with New script." and a **New script** button.
+
+Data: `scripts:list`, refreshed on every `scripts:changed` broadcast, so a
+script saved in the main window shows here at once and the other way round. A
+file dropped into the folder by hand shows on the next change or session.
+See [ADR-0090](/adr/0090-app-wide-markdown-scripts-kept-out-of-the-model/),
+which supersedes ADR-0089, and [Scripts](/desktop/flow/scripts/).
+
+Implemented, not verified live (layout in a real panel, focus and Escape in
+the panel window, live updates across windows).
 
 ## Recaps tab
 
@@ -308,18 +455,22 @@ capture-failed message.
 ## Data summary
 
 Reads: `thread:get-events` once, then `thread:event-appended`;
-`session:changed`; `transcription:state-changed`; `checklist:get` and
-`checklist:changed`; `panel:get-moved`; `ask:chunk` for its own run;
+`session:changed`; `transcription:state-changed`; `transcription:live-caption`;
+`checklist:get` and
+`checklist:changed`; `scripts:list` and `scripts:changed` for the Script tab; `session:speakers-get`, `session:speaker-suggestions` and `session:speakers-changed` for speaker labels and rename pills (ADR-0096); `panel:get-moved`; `ask:chunk` for its own run;
 `thread:get-screenshot` for thumbnails (a transient data URL, never stored).
 
 Writes: `ask:ask`, `ask:resolve-pending`, `ask:cancel`, `recap:generate`,
 `recap:resolve-pending`, `thread:capture-screenshot`,
 `thread:capture-screenshot-for-ask`, `checklist:toggle`, `checklist:add`,
-`panel:collapse`, `panel:return-to-rail`, `panel:report-tab`.
+`scripts:save`, `scripts:delete`, `scripts:mark-used`,
+`session:speakers-patch` for a rename, `panel:collapse`,
+`panel:return-to-rail`, `panel:report-tab`.
 
 Everything durable lands in `sessions/<id>/`: `events.jsonl` (speech, screen,
 ask, explanation, recap, checklist, gap), `screenshots/`, `evidence/`,
-`checklist.json`.
+`checklist.json`, and `speakers.json` for per-call speaker names, overrides
+and merges (ADR-0096; `events.jsonl` is never rewritten).
 
 ## Planned, not built
 

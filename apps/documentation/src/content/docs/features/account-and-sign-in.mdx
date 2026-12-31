@@ -1,7 +1,7 @@
 ---
 title: Account and sign-in
 description: Signing in on askyui.app and in the desktop app, through the browser, with no password.
-lastVerified: 2026-10-27
+lastVerified: 2026-12-30
 tags: [web, api, desktop]
 ---
 
@@ -11,34 +11,31 @@ A person signs in on `/login` with Google (the primary button) or, behind "Conti
 link sent by email. GitHub and Apple stay wired but hidden (`ENABLED_SOCIAL_PROVIDERS`,
 `account-page.tsx`) until their secrets are set. No password. After signing in: `/dashboard`.
 
-The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`. The browser
-hands a single-use code back to the app, and the app exchanges it for a session of its own. Until
-the account is signed in, the desktop shows only the welcome screen. After that comes
-[onboarding](/desktop/flow/onboarding), then Home.
+The desktop app has no sign-in form. "Continue in your browser" opens `/auth/desktop`; the browser hands back a single-use code and the app exchanges it for its own session. Signing in is optional in [Settings › Account](/desktop/flow/settings/#account--account): the app opens on [onboarding](/desktop/flow/onboarding), then Home, with or without an account. Free sessions (3 local, then 5 per account) are checked in the desktop main process and shown across Home, the panel, History and Settings ([ADR-0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-free-sessions-before-a-license.md), [Free sessions](/features/free-sessions/)): Ask, Explain, live Recap and manual History actions are checked and a delivered result charges the session, while automatic digests and recaps are never checked. A claim the server cannot take yet stays queued on this Mac.
 
 **Status:** live. As of 2026-10-23 askyui.app serves Google sign-in and the dashboard (web 0.6.0;
 see [Release and deploy](/features/release-and-deploy)).
 
 ## Where it lives
 
-| Part                                              | Path                                                                               |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Better Auth config (providers, link, no password) | `packages/infra-auth/src/config/`                                                  |
-| The server's `betterAuth()` call                  | `apps/api/src/lib/auth.ts`                                                         |
-| Account API (plan, Macs)                          | `apps/api/src/modules/account/`, `packages/application`, `packages/infra-db`       |
-| Sign-in email (Resend, template)                  | `packages/infra-email/src/`                                                        |
-| Web pages                                         | `apps/web/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/`    |
-| Web sign-in components and helpers                | `apps/web/src/components/account/`, `apps/web/src/lib/auth/`                       |
-| Desktop main process                              | `apps/desktop/src/main/account/`, the `yui` protocol wiring in `src/main/index.ts` |
-| Desktop screens                                   | `apps/desktop/src/renderer/src/features/account/`, the gate in `app/app.tsx`       |
+| Part                                               | Path                                                                                                                                                                                            |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Better Auth config (providers, link, no password)  | `packages/infra-auth/src/config/`                                                                                                                                                               |
+| The server's `betterAuth()` call                   | `apps/api/src/lib/auth.ts`                                                                                                                                                                      |
+| Account API (plan, Macs, trial claims)             | `apps/api/src/modules/account/`, `packages/application`, `packages/infra-db`                                                                                                                    |
+| Sign-in email (Resend, template)                   | `packages/infra-email/src/`                                                                                                                                                                     |
+| Web pages                                          | `apps/web/src/routes/{login,auth.desktop,auth.desktop_.done}.tsx`, `dashboard/`                                                                                                                 |
+| Web sign-in components and helpers                 | `apps/web/src/components/account/`, `apps/web/src/lib/auth/`                                                                                                                                    |
+| Desktop main process                               | `apps/desktop/src/main/account/`, the `yui` protocol wiring in `src/main/index.ts`                                                                                                              |
+| Desktop screens                                    | `apps/desktop/src/renderer/src/features/account/`                                                                                                                                               |
+| Free sessions (policy, ledger, main gate, screens) | `packages/overlay-core/src/free-sessions.ts`, `apps/desktop/src/main/free-sessions/`, `apps/desktop/src/main/ipc/free-sessions.ipc.ts`, `apps/desktop/src/renderer/src/features/free-sessions/` |
 
 ## How it works
 
 1. **The web.** `/api/auth/*` and `/api/v1/*` are proxied to the API Worker, so the session cookie
    and `BETTER_AUTH_URL` belong to the web origin. `getAuthSession` passes on the cookies Better
    Auth renews; a confirmed session is reused 5 min across tabs; a failed check is never "signed out".
-2. **Providers.** A provider is on only when both its id and its secret are set. There is no other
-   switch.
+2. **Providers.** A provider is on only when both its id and its secret are set. There is no other switch.
 3. **The emailed link.**
    - When `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are set, it goes through Resend.
    - Without them, a local host prints the link to the API console.
@@ -50,30 +47,31 @@ see [Release and deploy](/features/release-and-deploy)).
      opens `yui://auth/callback#token=…` and shows the same code to copy.
    - **Exchange:** the app exchanges the code and receives a signed session token. It keeps the
      token in `userData/account-<host>.enc`, one file per web origin, encrypted with `safeStorage`,
-     and sends it only to that origin with `Authorization: Bearer`.
-   - **The renderer** never receives the token.
+     and sends it only to that origin with `Authorization: Bearer`; the renderer never receives it.
 5. **Plans are closed.** During early access `PUT /account/plan` and `POST /account/plan/cancel`
    answer 403 (`PLAN_SELECTION_OPEN` in `packages/domain`). The dashboard's Plan and Billing tabs
    show the early-access state, not a plan.
 6. **Abuse limits** (`apps/api/src/security/`). Magic-link requests get 5 a minute per IP and 1 per
    address, else 429. A state-changing `/api/v1/*` call needs a bearer token or a trusted `Origin`,
    else 403. The API has no `workers.dev` URL; only the web Worker's binding reaches it.
-7. **Signing out.** Signing out on the desktop ends only the desktop's session. Being offline never
-   signs anyone out; only a 401 does.
+7. **Signing out** on the desktop clears the local session and asks the server, best effort, to end
+   that session only. Being offline never signs anyone out; only a 401 does.
+8. **Free sessions** (ADR-0095). `POST /account/trial/claims` records a useful session by its random UUID; a valid,
+   signed-in claim answers 200 with `AccountTrial` (`included`, `claimIds`, `enforcement`); a repeat or a sixth claim returns the current list. `GET /account` carries the same `trial`.
 
 ## Why it is this way
 
-| Decision                                         | ADR / spec                                                                                                                                    |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Better Auth and Neon for accounts                | [ADR-0046](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0046-website-accounts-on-better-auth-and-neon.md)                |
-| The desktop signs in through the browser         | [ADR-0051](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0051-desktop-account-via-browser-sign-in.md)                     |
-| Every mode needs an account; sign-in comes first | [ADR-0054](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0054-an-account-for-every-mode.md)                               |
-| One web app; the API behind its proxy            | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)            |
-| Sign-in email through Resend                     | [ADR-0056](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md) |
-| No email and password                            | [ADR-0058](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0058-email-and-password-sign-in-is-off.md)                       |
-| `@better-auth/electron` for the desktop          | [ADR-0059](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0059-desktop-sign-in-uses-better-auth-electron.md)               |
-| Rate limit, origin guard, no direct URL          | [ADR-0084](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0084-api-public-hardening-rate-limit-csrf-no-direct-url.md)      |
-| The desktop flow as designed                     | [Spec 2026-10-19](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-19-desktop-browser-sign-in.md)                  |
+| Decision                                             | ADR / spec                                                                                                                                                                                                                          |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Better Auth and Neon for accounts                    | [ADR-0046](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0046-website-accounts-on-better-auth-and-neon.md)                                                                                                      |
+| The desktop signs in through the browser             | [ADR-0051](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0051-desktop-account-via-browser-sign-in.md)                                                                                                           |
+| The desktop account is optional; free-session policy | [ADR-0093](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0093-the-account-is-optional.md), [ADR-0095](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0095-free-sessions-before-a-license.md) |
+| One web app; the API behind its proxy                | [ADR-0055](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0055-one-web-app-landing-and-dashboard-under-path.md)                                                                                                  |
+| Sign-in email through Resend                         | [ADR-0056](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0056-sign-in-email-through-resend-on-the-shared-niway-sender.md)                                                                                       |
+| No email and password                                | [ADR-0058](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0058-email-and-password-sign-in-is-off.md)                                                                                                             |
+| `@better-auth/electron` for the desktop              | [ADR-0059](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0059-desktop-sign-in-uses-better-auth-electron.md)                                                                                                     |
+| Rate limit, origin guard, no direct URL              | [ADR-0084](https://github.com/csdev19/invisible-assistant/blob/main/docs/adr/0084-api-public-hardening-rate-limit-csrf-no-direct-url.md)                                                                                            |
+| The desktop flow as designed                         | [Spec 2026-10-19](https://github.com/csdev19/invisible-assistant/blob/main/docs/specs/2026-10-19-desktop-browser-sign-in.md)                                                                                                        |
 
 ## Gotchas
 
@@ -90,11 +88,12 @@ see [Release and deploy](/features/release-and-deploy)).
   scheme, `yui://other` included. `desktop-auth.test.ts` pins this, and the hub playbook expects
   the opposite (#205).
 - **The `verification` table must stay in `authSchema`;** without it every auth request fails (#199).
-- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`, with the scheme,**
-  or OAuth redirects land on the API (#190).
+- **Locally, `BETTER_AUTH_URL` and `CORS_ORIGIN` are `http://localhost:3001`** (scheme included), or OAuth redirects land on the API (#190).
 
 ## Not verified live
 
 - The packaged build's deep link (no signed build yet) and Resend delivery from a deployed host.
-- The rate limits and the origin guard on a deployed Worker, and that `cf-connecting-ip` reaches
-  the API through the service binding (ADR-0084).
+- The trial claim and `trial` field on a deployed API.
+- The rate limits and the origin guard on a deployed Worker, and that `cf-connecting-ip` reaches the API through the service binding (ADR-0084).
+- Free sessions against a deployed API or a packaged build: the screens and the server are
+  tested apart, never together.

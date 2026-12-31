@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { useAccount } from "@renderer/features/account/use-account";
-import { WelcomeScreen } from "@renderer/features/account/welcome-screen";
 import { BaseApp } from "@renderer/features/base/base-app";
 import { SetupWizard } from "@renderer/features/onboarding/setup-wizard";
 import { PanelSurface } from "@renderer/features/panel-surface/panel-surface";
@@ -92,9 +90,9 @@ export function App({ surface }: { surface: AppSurface }) {
   }
 
   // The main window: the share chip is always on it (ADR-0066, amended
-  // 2026-10-21) — in the base app's top bar, and on the welcome and setup
-  // screens, which have no top bar, as a corner chip in the title-bar strip
-  // beside the traffic lights (`MainSurface` picks). The whole window takes
+  // 2026-10-21) — in the base app's top bar, and on the setup wizard, which
+  // has no top bar, as a corner chip in the title-bar strip beside the
+  // traffic lights (`MainSurface` picks). The whole window takes
   // a violet edge while it is visible.
   // Status only: the mode changes in Settings. Deliberately painted inside
   // the window, not an OS-level indicator: it appears in exactly the captures
@@ -121,82 +119,47 @@ export function App({ surface }: { surface: AppSurface }) {
 }
 
 /**
- * What the main window shows, in order (ADR-0054 section 1):
- *
- * 1. nothing, until the first account read answers, so a signed-in person
- *    never sees a flash of the sign-in screen;
- * 2. the welcome screen, whenever the account is not signed in: a first run, and
- *    also someone who finished setup earlier and signed out;
- * 3. the setup wizard, when signed in and `hasCompletedOnboarding` is false;
- * 4. Home.
+ * What the main window shows: the setup wizard while `hasCompletedOnboarding` is
+ * false, then Home.
  *
  * Setup is a full-window screen, not a dialog over Home. A first run shows only
  * the wizard (Home is not even mounted); a replay hides Home but keeps it
  * mounted, so Cancel and "Keep as is" land on the page the person left.
  */
 function MainSurface() {
-  const account = useAccount();
   const { settings } = useSettings();
+  const { setCaptureVisible } = useCaptureVisibility();
   // Re-enterable from Settings ("Run setup again") without touching the
   // persisted flag: `hasCompletedOnboarding` only gates the *automatic*
   // first-run display. Whether the setup was ever saved is a separate fact,
   // `setupVersion`, which only the wizard's own "Save as my default" writes
   // (NIW2-81).
   const [replayOnboarding, setReplayOnboarding] = useState(false);
-  const signedIn = account?.state.status === "signed-in";
-  const gate: "loading" | "welcome" | "setup" | "home" =
-    account === null
-      ? "loading"
-      : !signedIn
-        ? "welcome"
-        : !settings.hasCompletedOnboarding || replayOnboarding
-          ? "setup"
-          : "home";
+  // The account never decides what this window shows: signing in is optional
+  // and lives in Settings › Account (ADR-0093).
+  const settingUp = !settings.hasCompletedOnboarding || replayOnboarding;
 
-  // A replay only exists for a signed-in person; signing out drops it, so
-  // signing back in lands on Home rather than reopening a stale wizard.
+  // First run only: onboarding is visible to screen capture so it can be filmed,
+  // and goes back to hidden the moment it ends (ADR-0066 amendment 2026-11-05).
+  // A replay leaves the mode as it is, so opening it during a screen share never
+  // exposes Yui. The wizard carries a toggle.
+  const firstRun = !settings.hasCompletedOnboarding && !replayOnboarding;
+  const wasFirstRun = useRef(false);
   useEffect(() => {
-    if (gate === "welcome") setReplayOnboarding(false);
-  }, [gate]);
-
-  // The welcome screen sets the fixed setup layout itself and leaves it in place
-  // for the wizard that follows. Going straight to Home (setup was done before)
-  // is the one hand-over nobody else restores.
-  const cameFromWelcome = useRef(false);
-  useEffect(() => {
-    if (gate === "welcome") {
-      cameFromWelcome.current = true;
-    } else if (gate !== "loading") {
-      if (cameFromWelcome.current && gate === "home") void window.api.mainWindow.setMode("app");
-      cameFromWelcome.current = false;
+    if (firstRun) {
+      wasFirstRun.current = true;
+      void setCaptureVisible(true);
+    } else if (wasFirstRun.current) {
+      wasFirstRun.current = false;
+      void setCaptureVisible(false);
     }
-  }, [gate]);
+  }, [firstRun]);
 
-  // The share chip for the screens without a top bar. The base app carries
+  // The share chip for the wizard, which has no top bar. The base app carries
   // its own, in the bar; a replayed setup covers it, so the corner chip is
   // back while the wizard is up.
-  const cornerChip = gate !== "home" && <ShareVisibilityIndicator variant="corner" />;
-
-  // A plain placeholder, so the shell keeps its usual first child while the account loads.
-  if (gate === "loading") {
-    return (
-      <>
-        <div aria-hidden="true" />
-        {cornerChip}
-      </>
-    );
-  }
-  if (gate === "welcome" && account !== null) {
-    return (
-      <>
-        <WelcomeScreen snapshot={account} />
-        {cornerChip}
-      </>
-    );
-  }
-
-  const settingUp = gate === "setup";
-  const firstRunSetup = settingUp && !replayOnboarding;
+  // The wizard's stage rail is only 15rem wide, so its chip takes the short label.
+  const cornerChip = settingUp && <ShareVisibilityIndicator variant="cornerCompact" />;
 
   return (
     <>
@@ -207,7 +170,7 @@ function MainSurface() {
           onClose={() => setReplayOnboarding(false)}
         />
       )}
-      {!firstRunSetup && (
+      {!firstRun && (
         <div className={styles.surface} hidden={settingUp}>
           <BaseApp onReplayOnboarding={() => setReplayOnboarding(true)} />
         </div>

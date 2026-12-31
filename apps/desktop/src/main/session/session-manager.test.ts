@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,8 +7,13 @@ import {
   type DigestRunOutcome,
 } from "@invisible-assistant/overlay-core/digest";
 import type { ReasoningSessionResult } from "@invisible-assistant/overlay-core/reasoning-session";
+import { emptySessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
 import {
+  listSessions,
   readSessionMetadata,
+  readTranscript,
+  sessionDir,
+  sessionKindOf,
   updateSessionMetadata,
   writeSessionDigest,
   type SessionDigestState,
@@ -22,7 +27,15 @@ import type {
   CurrentSession,
   SessionSettings,
 } from "@shared/types";
-import { DEFAULT_LLM_MODEL_ID, digestAwaitsRetry } from "@shared/types";
+import {
+  CALL_AUDIO_DIR_NAME,
+  CALL_AUDIO_FILENAME,
+  CALL_AUDIO_MANIFEST_FILENAME,
+  callAudioPartDirName,
+  DEFAULT_LLM_MODEL_ID,
+  digestAwaitsRetry,
+} from "@shared/types";
+import { RefinementRunner, type DiarizeTrackRequest } from "../diarization/refinement-runner";
 import {
   buildAskProviderResolver,
   buildDigestProviderResolver,
@@ -88,6 +101,8 @@ function appSettings(overrides: Partial<AppSettings> = {}): AppSettings {
     answers: GEMINI_ANSWERS,
     microphoneDeviceId: null,
     saveCallAudio: false,
+    liveCaptions: false,
+    speakerDiarizationEnabled: true,
     callAudioConsentAcknowledged: false,
     callAudioRetentionDays: 30,
     callAudioPromptSeen: false,
@@ -445,6 +460,28 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
     expect(metadata?.endedAt).toBeNull();
   });
 
+  it("startSession keeps kind solo and its microphone-only audio intact, on the live session and on disk", async () => {
+    // The microphone-only forcing happens in session.ipc.ts (tested there);
+    // the manager must store and return whatever it is given, kind included.
+    const soloSettings: SessionSettings = { ...DEFAULTS, audioMode: "microphone", kind: "solo" };
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+    });
+
+    const { sessionId } = await manager.startSession("interview", soloSettings);
+
+    expect(manager.getCurrentSession()?.settings).toMatchObject({
+      kind: "solo",
+      audioMode: "microphone",
+    });
+    expect((await readStoredSessionSettings(sessionsRoot, sessionId))?.kind).toBe("solo");
+    const listed = (await listSessions(sessionsRoot)).find((s) => s.sessionId === sessionId);
+    expect(sessionKindOf(listed?.settings)).toBe("solo");
+  });
+
   it("startSession records the profile's confidential flag on the session, and nothing for a plain or missing profile", async () => {
     await createProfile(profilesRoot, { name: "Secret", confidential: true });
     await createProfile(profilesRoot, { name: "Plain", confidential: false });
@@ -567,6 +604,41 @@ describe("SessionManager — start/close/eventLog/screenshotsRoot wiring", () =>
 
     const metadata = await readSessionMetadata(sessionsRoot, sessionId);
     expect(metadata?.endedAt).toBeTypeOf("number");
+  });
+
+  it("closeSession writes resolved speaker labels into transcript.md and passes speakers to the digest (ADR-0096)", async () => {
+    const captured: {
+      loadSpeakers?: (sessionId: string) => Promise<unknown>;
+    } = {};
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async (_sessionId, deps) => {
+        captured.loadSpeakers = deps.loadSpeakers;
+        return { kind: "complete", summary: "x" } satisfies DigestRunOutcome;
+      },
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.eventLog.append({
+      t: 1,
+      kind: "speech",
+      speaker: "them",
+      text: "hi",
+      voiceId: "them:1",
+    });
+    const speakers = { ...emptySessionSpeakers(), labels: { "them:1": { name: "Ana" } } };
+    await writeFile(
+      join(sessionDir(sessionsRoot, sessionId), "speakers.json"),
+      JSON.stringify(speakers),
+    );
+
+    await manager.closeSession();
+
+    await vi.waitFor(() => expect(captured.loadSpeakers).toBeDefined());
+    expect(await readTranscript(sessionsRoot, sessionId)).toContain("**Ana**");
+    expect(await captured.loadSpeakers!(sessionId)).toEqual(speakers);
   });
 
   it("startSession stores the given settings and getCurrentSession returns them with startedAt", async () => {
@@ -1352,5 +1424,184 @@ describe("SessionManager — the call recap follows the digest (ADR-0082)", () =
     });
     await manager.startSession("interview");
     await expect(manager.closeSession()).resolves.toMatchObject({ sessionId: expect.any(String) });
+  });
+});
+
+describe("SessionManager — Stage B refinement before recap (ADR-0096)", () => {
+  it("awaits refinement after the digest and before the recap", async () => {
+    const order: string[] = [];
+    let releaseDigest: (() => void) | null = null;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: () =>
+        new Promise<DigestRunOutcome>((resolve) => {
+          order.push("digest");
+          releaseDigest = () => resolve({ kind: "complete", summary: "x" });
+        }),
+      diarizationRefinement: {
+        refineBeforeRecap: async () => {
+          order.push("refine");
+        },
+      },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest: async () => {
+          order.push("recap");
+        },
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    expect(order).toEqual(["digest"]);
+    releaseDigest!();
+    await vi.waitFor(() => expect(order).toContain("recap"));
+    expect(order).toEqual(["digest", "refine", "recap"]);
+  });
+
+  it("a refinement failure still lets the recap run with live labels", async () => {
+    const order: string[] = [];
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      runDigest: async () => {
+        order.push("digest");
+        return { kind: "complete", summary: "x" };
+      },
+      diarizationRefinement: {
+        refineBeforeRecap: async () => {
+          order.push("refine");
+          throw new Error("boom");
+        },
+      },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest: async () => {
+          order.push("recap");
+        },
+      },
+    });
+    await manager.startSession("interview");
+    await manager.closeSession();
+    await vi.waitFor(() => expect(order).toContain("recap"));
+    expect(order).toEqual(["digest", "refine", "recap"]);
+  });
+
+  it("continueSession cancels an in-flight Stage B refinement and skips the recap", async () => {
+    let signal: AbortSignal | undefined;
+    let started!: () => void;
+    const refinementStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const runAfterDigest = vi.fn(async () => {});
+    const runner = new RefinementRunner({
+      sessionsRoot,
+      userData: join(sessionsRoot, "user-data"),
+      isEnabled: () => true,
+      modelsInstalled: () => true,
+      binaryReady: () => true,
+      diarizeTrack: (request: DiarizeTrackRequest) => {
+        signal = request.signal;
+        started();
+        return new Promise<never>((_resolve, reject) => {
+          request.signal.addEventListener("abort", () =>
+            reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+          );
+        });
+      },
+    });
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      getCallAudioMs: async () => 0,
+      runDigest: async () => ({ kind: "complete", summary: "x" }),
+      diarizationRefinement: {
+        refineBeforeRecap: (sessionId) => runner.refineBeforeRecap(sessionId),
+        cancel: (sessionId) => runner.cancel(sessionId),
+      },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest,
+      },
+    });
+    const { sessionId } = await manager.startSession("interview");
+    const audioDir = join(sessionsRoot, sessionId, CALL_AUDIO_DIR_NAME);
+    const partIndex = 0;
+    await mkdir(join(audioDir, callAudioPartDirName(partIndex)), { recursive: true });
+    await writeFile(join(audioDir, callAudioPartDirName(partIndex), CALL_AUDIO_FILENAME), "mka");
+    await writeFile(
+      join(audioDir, CALL_AUDIO_MANIFEST_FILENAME),
+      JSON.stringify({
+        version: 1,
+        status: "complete",
+        codec: "opus",
+        sampleRate: 48_000,
+        bitrate: 32_000,
+        peaksPerSecond: 50,
+        parts: [
+          {
+            index: partIndex,
+            startedAt: 0,
+            durationMs: 10_000,
+            tracks: [{ track: "them", source: "system", device: null }],
+            gaps: [],
+            bytes: 3,
+            audioBytes: 3,
+            peaksBytes: 0,
+          },
+        ],
+      }),
+    );
+    await manager.closeSession();
+    await refinementStarted;
+    expect(signal?.aborted).toBe(false);
+
+    await expect(manager.continueSession(sessionId)).resolves.toEqual({ ok: true, sessionId });
+    expect(signal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(runner.isScheduled(sessionId)).toBe(false));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runAfterDigest).not.toHaveBeenCalled();
+  });
+
+  it("continueSession while the digest runs skips both Stage B and the recap", async () => {
+    const refineBeforeRecap = vi.fn(async () => {});
+    const runAfterDigest = vi.fn(async () => {});
+    let digestStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      digestStarted = resolve;
+    });
+    let releaseDigest!: () => void;
+    const manager = new SessionManager({
+      sessionsRoot,
+      profilesRoot,
+      resolveProvider: fakeDigestProviderResolver(async () => OK_RESULT),
+      defaultSettings: () => DEFAULTS,
+      getCallAudioMs: async () => 0,
+      runDigest: () =>
+        new Promise<DigestRunOutcome>((resolve) => {
+          digestStarted();
+          releaseDigest = () => resolve({ kind: "complete", summary: "x" });
+        }),
+      diarizationRefinement: { refineBeforeRecap },
+      callRecap: {
+        markPendingAtClose: async () => {},
+        runAfterDigest,
+      },
+    });
+    const { sessionId } = await manager.startSession("interview");
+    await manager.closeSession();
+    await started;
+
+    await expect(manager.continueSession(sessionId)).resolves.toEqual({ ok: true, sessionId });
+    releaseDigest!();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(refineBeforeRecap).not.toHaveBeenCalled();
+    expect(runAfterDigest).not.toHaveBeenCalled();
   });
 });

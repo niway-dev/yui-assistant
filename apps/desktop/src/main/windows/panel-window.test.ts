@@ -7,6 +7,9 @@ import {
   PANEL_MIN_SIZE,
 } from "./panel-window";
 
+// Only the pure functions are tested here; loading the module must not need Electron.
+vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
+
 describe("the panel's sizes", () => {
   /**
    * Pinned because nothing else does. The default is what a person sees the
@@ -109,11 +112,13 @@ describe("dockPanelBounds", () => {
 
 describe("applyPanelCaptureHidden", () => {
   /** Issue #279: an OS resize cursor on the panel's edges would show in a share while hidden. */
-  it("locks resizing while hidden and restores it when visible", () => {
-    const target = { setResizable: vi.fn() };
+  it("locks resizing and drops the shadow while hidden, restores both when visible", () => {
+    const target = { setResizable: vi.fn(), setHasShadow: vi.fn() };
     applyPanelCaptureHidden(target, true);
     expect(target.setResizable).toHaveBeenLastCalledWith(false);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(false);
     applyPanelCaptureHidden(target, false);
     expect(target.setResizable).toHaveBeenLastCalledWith(true);
+    expect(target.setHasShadow).toHaveBeenLastCalledWith(true);
   });
 });

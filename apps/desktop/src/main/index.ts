@@ -1,15 +1,31 @@
 import electronUpdater from "electron-updater";
+import { randomUUID } from "node:crypto";
+import { release } from "node:os";
 import { join } from "node:path";
-import { bootstrapDefaultProfiles } from "@invisible-assistant/overlay-core/bootstrap";
+import {
+  bootstrapDefaultProfiles,
+  DEFAULT_PROFILE_SEEDS,
+} from "@invisible-assistant/overlay-core/bootstrap";
 import { migrateLegacySeedInstructions } from "@invisible-assistant/overlay-core/profile-migration";
 import type { DigestRunOutcome } from "@invisible-assistant/overlay-core/digest";
-import { app, dialog, powerMonitor, safeStorage, screen, shell, BrowserWindow } from "electron";
+import {
+  app,
+  dialog,
+  ipcMain,
+  powerMonitor,
+  safeStorage,
+  screen,
+  shell,
+  systemPreferences,
+  BrowserWindow,
+} from "electron";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import type { Locale } from "@invisible-assistant/i18n";
 import {
   IPC_CHANNELS,
   callAudioMs,
   llmCatalogEntry,
+  sessionKindOf,
   SESSION_ENDED_CARD_MS,
   type AppSurface,
   type AnswerPreferences,
@@ -27,6 +43,7 @@ import {
   resolveDisabledChromiumFeatures,
 } from "./capture/system-audio-strategy";
 import { resolvePinnedUserDataPath } from "./infrastructure/pinned-user-data";
+import { registerPressAndHoldOff } from "./infrastructure/press-and-hold";
 import { quitWithDevParent } from "./infrastructure/quit-with-dev-parent";
 import { SettingsStore } from "./infrastructure/settings-store";
 import { createElectronBrowserSignIn } from "./account/electron-browser-sign-in";
@@ -42,10 +59,13 @@ import {
 import { resolveWebOrigin } from "./account/web-origin";
 import { YuiAccountAdapter } from "./account/yui-account-adapter";
 import { registerAccountIpc } from "./ipc/account.ipc";
+import { registerFreeSessionsIpc } from "./ipc/free-sessions.ipc";
 import { registerAppIpc } from "./ipc/app.ipc";
 import { registerNoticesIpc } from "./ipc/notices.ipc";
 import { registerUpdatesIpc } from "./ipc/updates.ipc";
 import { createAutoUpdater } from "./updater/auto-updater";
+import { FreeSessionsService } from "./free-sessions/free-sessions-service";
+import { FreeSessionsLedgerStore } from "./free-sessions/ledger-store";
 import { registerAskIpc } from "./ipc/ask.ipc";
 import { registerRecapIpc } from "./ipc/recap.ipc";
 import { registerAskCutoffIpc } from "./ipc/ask-cutoff.ipc";
@@ -70,7 +90,13 @@ import { buildCallRecapProviderResolver } from "./call-recap/call-recap-provider
 import { CallRecapRunner } from "./call-recap/call-recap-runner";
 import { registerCallRecapIpc } from "./ipc/call-recap.ipc";
 import { registerMeetingsIpc } from "./ipc/meetings.ipc";
+import { registerScriptsIpc } from "./ipc/scripts.ipc";
+import { registerSyncIpc } from "./ipc/sync.ipc";
+import { createScriptsSyncAdapter } from "./sync/scripts-sync-adapter";
+import { SyncEngine } from "./sync/sync-engine";
+import { SyncStateStore } from "./sync/sync-state-store";
 import { registerSessionReviewIpc } from "./ipc/session-review.ipc";
+import { registerSessionSpeakersIpc } from "./ipc/session-speakers.ipc";
 import { registerProfilesIpc } from "./ipc/profiles.ipc";
 import { registerSessionIpc } from "./ipc/session.ipc";
 import { registerSessionWindowIpc } from "./ipc/session-window.ipc";
@@ -80,6 +106,14 @@ import { registerThreadIpc } from "./ipc/thread.ipc";
 import { registerPowerEvents } from "./ipc/power-events";
 import { registerTranscriptionIpc } from "./ipc/transcription.ipc";
 import { registerTranscriptionModelIpc } from "./ipc/transcription-model.ipc";
+import { registerDiarizationModelIpc } from "./ipc/diarization-model.ipc";
+import {
+  diarizationModelPath,
+  diarizationModelsInstalled,
+} from "./diarization/diarization-download";
+import { existingNextVoiceIndex, LiveDiarizer } from "./diarization/live-diarizer";
+import { parseDiarizationRedetectRequest, RefinementRunner } from "./diarization/refinement-runner";
+import { cleanupOrphanedEngine, engineRecordPath } from "./transcription/engine-record";
 import { installLogging } from "./observability/install";
 import { log } from "./observability/log";
 import { registerLocalReasoning } from "./reasoning/local-reasoning";
@@ -289,7 +323,11 @@ async function bootstrap(): Promise<void> {
   // Any settings change — from the renderer or from the tray itself — redraws
   // the native menu, so the two can never show different languages.
   const { apply } = registerSettingsIpc(settings, {
-    onChanged: () => tray?.refresh(),
+    onChanged: () => {
+      tray?.refresh();
+      // Declared further down, like `router`: only runs after a change.
+      transcriptionService.applyLiveCaptionsSetting();
+    },
   });
 
   // docs/execution-plan.md Phase 4: permissions and capture. Neither needs a
@@ -308,7 +346,18 @@ async function bootstrap(): Promise<void> {
   // here — both default profiles are tiny and only ever written once, so
   // there is no reason for the window to appear before they exist.
   const profilesRoot = join(userData, "profiles");
-  await bootstrapDefaultProfiles(profilesRoot);
+  const scriptsRoot = join(userData, "scripts");
+  const meetingsRoot = join(userData, "meetings");
+  const syncStateStore = new SyncStateStore(join(userData, "sync-state.json"));
+  // Stable per-Mac id, even while Cloud Sync is off: stamped on every session
+  // so another Mac never resumes its pending digest or recap.
+  const localDeviceId = syncStateStore.ensureDeviceId(() => randomUUID());
+  let syncEngine: SyncEngine | null = null;
+  // Deleted default seeds stay deleted: sync tombstones recorded earlier are
+  // passed to bootstrap so a removed `interview` or `meeting` never returns.
+  await bootstrapDefaultProfiles(profilesRoot, {
+    excludedSlugs: syncStateStore.read().deletedSeedSlugs,
+  });
 
   // Spec 2026-09-11 §8: profiles still carrying the old seed verbatim get the
   // new one; edited profiles are never touched. Comparison-based, so it needs
@@ -469,6 +518,13 @@ async function bootstrap(): Promise<void> {
   // it, and the session manager reads a call's recorded audio from it to hold
   // the 8 h limit on continuing a call (ADR-0083).
   const callAudioStore = createCallAudioStore(sessionsRoot);
+  // A crash or quit can leave a Stage B diarization child behind (ADR-0096);
+  // reap it by its identity record before this launch can spawn another.
+  void cleanupOrphanedEngine(engineRecordPath(userData, "sherpa-diarization")).catch((error) => {
+    log("warn", "diarization.orphanCleanupFailed", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  });
   // The structured call recap (ADR-0082): resolved like the digest (the
   // session's own recorded answers), run one at a time right after each
   // digest, and resumed below for calls left `pending`.
@@ -481,9 +537,19 @@ async function bootstrap(): Promise<void> {
       resolveProviderWithAnswers,
     }),
     isDigestRunning: (sessionId) => sessionManager.isDigestInFlight(sessionId),
+    getLocalDeviceId: () => localDeviceId,
     onStarted: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.callRecapStarted, sessionId),
     onFinished: (sessionId, outcome) =>
       broadcastToAllWindows(IPC_CHANNELS.callRecapFinished, { sessionId, outcome }),
+  });
+  // Stage B post-call speaker refinement (ADR-0096): awaited before each
+  // recap, cancelled when a call is continued, and triggered manually from
+  // Call Replay's "Re-detect speakers…".
+  const refinementRunner = new RefinementRunner({
+    sessionsRoot,
+    userData,
+    isEnabled: () => settings.get().speakerDiarizationEnabled,
+    onChanged: (sessionId) => broadcastToAllWindows(IPC_CHANNELS.sessionSpeakersChanged, sessionId),
   });
   const sessionManager = new SessionManager({
     sessionsRoot,
@@ -494,7 +560,15 @@ async function bootstrap(): Promise<void> {
       runAfterDigest: (sessionId) => callRecapRunner.runAfterDigest(sessionId),
       cancel: (sessionId) => callRecapRunner.cancel(sessionId),
     },
+    diarizationRefinement: {
+      refineBeforeRecap: (sessionId) => refinementRunner.refineBeforeRecap(sessionId),
+      cancel: (sessionId) => refinementRunner.cancel(sessionId),
+    },
     defaultSettings: () => sessionSettingsFrom(settings.get()),
+    getOwnerDeviceId: () => localDeviceId,
+    onSessionFinalized: () => {
+      void syncEngine?.syncNow();
+    },
     getCallAudioMs: async (sessionId) =>
       callAudioMs(await callAudioStore.readManifest(sessionId).catch(() => null)),
     onDigestStarted: (sessionId) => {
@@ -527,7 +601,6 @@ async function bootstrap(): Promise<void> {
         message: error instanceof Error ? error.message : String(error),
       }),
     );
-  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner });
 
   // docs/execution-plan.md Phase 6 (D30): the profile editor is locked while
   // a session is running — now backed by the real SessionManager instead of
@@ -535,6 +608,11 @@ async function bootstrap(): Promise<void> {
   registerProfilesIpc({
     profilesRoot,
     isSessionActive: () => sessionManager.isSessionActive(),
+    onProfileDeleted: (slug) => {
+      if (DEFAULT_PROFILE_SEEDS.some((seed) => seed.slug === slug)) {
+        syncStateStore.recordDeletedSeedSlug(slug);
+      }
+    },
   });
 
   // The Yui account (ADR-0051, ADR-0059): sign-in in the browser through Better
@@ -548,6 +626,8 @@ async function bootstrap(): Promise<void> {
     configured: import.meta.env.MAIN_VITE_WEB_URL,
     isPackaged: app.isPackaged,
   });
+  const ledgerStore = new FreeSessionsLedgerStore(userData);
+  let freeSessionsBacking: FreeSessionsService | undefined;
   const account = new YuiAccountAdapter({
     webOrigin,
     signIn: webOrigin === null ? null : createElectronBrowserSignIn(webOrigin),
@@ -560,12 +640,55 @@ async function bootstrap(): Promise<void> {
             webOrigin,
           ),
     openExternal: (url) => shell.openExternal(url),
+    trialClaims: {
+      unsentClaims: (origin, accountId) =>
+        freeSessionsBacking?.unsentClaims(origin, accountId) ?? [],
+      markClaimsSent: (origin, accountId, claimIds) =>
+        freeSessionsBacking?.markClaimsSent(origin, accountId, claimIds),
+    },
   });
+  const freeSessions = new FreeSessionsService({
+    ledger: ledgerStore,
+    account,
+    canSignIn: webOrigin !== null,
+  });
+  freeSessionsBacking = freeSessions;
   accountService = account;
   registerAccountIpc({ service: account });
+  registerFreeSessionsIpc({ service: freeSessions });
+  registerCallRecapIpc({ sessionsRoot, runner: callRecapRunner, freeSessions });
   // Links queued before this point (a cold start by the link) are dispatched now.
   deepLinks.start();
-  void account.refresh();
+
+  // Cloud Sync (docs/features/cloud-sync.md): opt-in, filesystem-first sync for profiles,
+  // scripts, meetings and finalized sessions (Slice 2). Binary media stays local.
+  const engine = new SyncEngine({
+    profilesRoot,
+    scriptsRoot,
+    sessionsRoot,
+    meetingsRoot,
+    conflictsRoot: join(userData, "sync-conflicts"),
+    stateStore: syncStateStore,
+    transport: {
+      binding: () => account.syncBinding(),
+      post: (path, body) => account.syncPost(path, body),
+      uploadBlob: (docId, bytes, profileSlug) => account.syncUploadBlob(docId, bytes, profileSlug),
+      downloadBlob: (storageId) => account.syncDownloadBlob(storageId),
+    },
+    scriptsAdapter: createScriptsSyncAdapter(scriptsRoot),
+    getActiveProfileSlug: () => sessionManager.getCurrentSession()?.profileSlug ?? null,
+    onScriptsChanged: () => broadcastToAllWindows(IPC_CHANNELS.scriptsChanged, undefined),
+    onSessionsChanged: () => broadcastToAllWindows(IPC_CHANNELS.sessionHistoryChanged, undefined),
+    onMeetingsChanged: () => broadcastToAllWindows(IPC_CHANNELS.meetingsChanged, undefined),
+  });
+  syncEngine = engine;
+  account.onChange(() => {
+    void engine.handleAccountChange();
+  });
+  registerSyncIpc({ service: engine, broadcast: broadcastToAllWindows });
+  void account.refresh().finally(() => {
+    void engine.handleAccountChange();
+  });
 
   // Auto-update (ADR-0061): inert unless packaged; never installs during a session.
   const updates = createAutoUpdater({
@@ -583,14 +706,30 @@ async function bootstrap(): Promise<void> {
   // Threads (meetings) and the History actions on stored calls: assign to a
   // thread, delete. Lives under <userData>/meetings next to sessions/.
   registerMeetingsIpc({
-    meetingsRoot: join(userData, "meetings"),
+    meetingsRoot,
     sessionsRoot,
     getActiveSessionId: () => sessionManager.getCurrentSessionId(),
+  });
+
+  // App-wide scripts (ADR-0090): Markdown the person reads during a session,
+  // never sent to the model. A sibling of profiles/, owned by no profile.
+  registerScriptsIpc({
+    scriptsRoot,
+    broadcast: broadcastToAllWindows,
   });
 
   // Call replay's transcript corrections (flags and edits) in each stored
   // call's own `review.json`; the event log is never rewritten.
   registerSessionReviewIpc({ sessionsRoot });
+
+  // Per-call speaker state in each stored call's own `speakers.json` sidecar
+  // (ADR-0096); the event log stays immutable.
+  registerSessionSpeakersIpc({ sessionsRoot, broadcast: broadcastToAllWindows });
+  // Manual Stage B re-detection (`Re-detect speakers…`, ADR-0096). The runner
+  // validates the call id and speaker-count hint; the event log is untouched.
+  ipcMain.handle(IPC_CHANNELS.diarizationRedetect, async (_event, raw: unknown) => {
+    await refinementRunner.redetect(parseDiarizationRedetectRequest(raw));
+  });
 
   // The session checklist: the profile's lines plus reminders added during the
   // call, kept in the session's own folder and broadcast to every window.
@@ -627,6 +766,11 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  // The speaker-diarization ONNX bundle's in-app download (ADR-0096). A
+  // missing bundle never blocks session startup: live clustering and offline
+  // refinement simply stay off until the two pinned files are on disk.
+  registerDiarizationModelIpc({ userData, broadcast: broadcastToAllWindows });
+
   // docs/execution-plan.md Phase 7: the live session thread — now backed by
   // the current session's own real event log/screenshots folder (via
   // `sessionManager`) instead of Phase 7's single fixed placeholder file.
@@ -654,6 +798,14 @@ async function bootstrap(): Promise<void> {
   // through the IPC surface constructed right after it. Referencing
   // `transcriptionIpc` from `onStateChanged` before its declaration is safe:
   // the callback only ever runs later, once `start()` has been called.
+  // Stage A live speaker clustering (ADR-0096): CAM++ runs in a Node worker
+  // over onnxruntime-web WASM. Enabled live from the setting and the
+  // downloaded model bundle; a missing model simply yields no `voiceId`.
+  // Centroids stay in memory for this session only and are never persisted.
+  const liveDiarizer = new LiveDiarizer({
+    enabled: () => settings.get().speakerDiarizationEnabled && diarizationModelsInstalled(userData),
+    modelPath: () => diarizationModelPath(userData, "embedding"),
+  });
   const transcriptionService = new TranscriptionService({
     userData,
     // Read at every `start()`, not fixed here at construction: this is what
@@ -672,6 +824,10 @@ async function bootstrap(): Promise<void> {
     getCurrentSessionId: () => sessionManager.getCurrentSessionId(),
     appendAndBroadcast: (event) => threadIpc.appendAndBroadcast(event),
     onStateChanged: (state) => transcriptionIpc.broadcastState(state),
+    getLiveCaptions: () => settings.get().liveCaptions,
+    onCaption: (update) => transcriptionIpc.broadcastCaption(update),
+    liveDiarizer,
+    existingVoiceIndex: (sessionId) => existingNextVoiceIndex(sessionsRoot, sessionId),
   });
   // Sleep and wake reach the capture owner, which closes open audio before
   // the lid shuts and rebuilds its inputs after (spec 2026-10-13 §4.3).
@@ -710,6 +866,8 @@ async function bootstrap(): Promise<void> {
       },
       getLocale: () => settings.get().locale,
       getSessionDir: () => sessionManager.getSessionDir(),
+      getSessionKind: () => sessionKindOf(sessionManager.getCurrentSession()?.settings),
+      freeSessions,
     },
     transcription: {
       ipc: transcriptionIpc,
@@ -743,8 +901,10 @@ async function bootstrap(): Promise<void> {
       profilesRoot,
       eventLog: sessionManager.eventLog,
       resolveProvider: resolveProviderForRecap,
+      freeSessions,
     },
     getCurrentSession: () => sessionManager.getCurrentSession(),
+    bindSessionLog: () => sessionManager.bindCurrentSession(),
     transcription: {
       ipc: transcriptionIpc,
       service: transcriptionService,
@@ -1012,6 +1172,7 @@ async function bootstrap(): Promise<void> {
     canHide: canHideFromCapture({
       buildCanProtect: shouldEnableContentProtection({ isPackaged: app.isPackaged }),
       platform: process.platform,
+      osRelease: release(),
     }),
   });
   const sessionWindowIpc = registerSessionWindowIpc({
@@ -1089,6 +1250,7 @@ async function bootstrap(): Promise<void> {
   const sessionIpc = registerSessionIpc({
     sessionsRoot,
     sessionManager,
+    freeSessions,
     onChanged: () => autoClose.sync(),
     onStarted: (sessionId) => {
       // Seat the rail and dock the panel before either is shown, so neither
@@ -1187,7 +1349,9 @@ async function bootstrap(): Promise<void> {
     recapIpc.abortAll();
     sessionManager.abortDigests();
     autoClose.dispose();
+    liveDiarizer.dispose();
     callRecapRunner.abortAll();
+    refinementRunner.abortAll();
     void Promise.allSettled([
       transcriptionService.stop({ awaitChild: true }),
       localReasoning.stop(),
@@ -1224,6 +1388,9 @@ async function bootstrap(): Promise<void> {
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId(APP_ID);
   applyDevDockIcon();
+  // The macOS accent popover is a system window a share captures (ADR-0073
+  // amendment 2026-11-05); off before any window exists. Dead keys still work.
+  registerPressAndHoldOff(process.platform, systemPreferences);
   // `yui://` links go to the packaged app only. In development the Electron
   // binary would be registered instead, which macOS does not route reliably and
   // which would steal the scheme from an installed Yui; development builds sign

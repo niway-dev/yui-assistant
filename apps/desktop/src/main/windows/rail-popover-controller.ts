@@ -16,7 +16,7 @@ import { popoverBounds } from "./rail-placement";
 /** The part of the popover's `BrowserWindow` the controller touches, so a fake can stand in for it in tests. */
 export interface PopoverHost {
   setBounds(bounds: Rect): void;
-  /** Shows the window and gives it focus: the popover is keyboard-driven (Esc, arrows). */
+  /** Shows the window and gives it focus without activating the app: the popover is keyboard-driven (Esc, arrows). */
   show(): void;
   hide(): void;
   isVisible(): boolean;
@@ -24,6 +24,8 @@ export interface PopoverHost {
   /** main -> the popover's renderer. */
   send(channel: string, payload: unknown): void;
   setContentProtection(enabled: boolean): void;
+  /** The OS shadow leaks into a share around a protected window, so it is off while protected (ADR-0066). */
+  setHasShadow(hasShadow: boolean): void;
 }
 
 /** The part of the rail's window the controller touches. */
@@ -146,6 +148,7 @@ export function createRailPopover(options: RailPopoverControllerOptions): RailPo
     });
     // The load-bearing call, immediately after construction.
     created.setContentProtection(contentProtectionEnabled);
+    created.setHasShadow(!contentProtectionEnabled);
     host = created;
     return created;
   };
@@ -234,7 +237,9 @@ export function createRailPopover(options: RailPopoverControllerOptions): RailPo
         baseProtectionEnabled: options.baseProtectionEnabled,
         captureVisibleRequested,
       });
-      liveHost()?.setContentProtection(contentProtectionEnabled);
+      const live = liveHost();
+      live?.setContentProtection(contentProtectionEnabled);
+      live?.setHasShadow(!contentProtectionEnabled);
       return contentProtectionEnabled;
     },
     open: (request) => {

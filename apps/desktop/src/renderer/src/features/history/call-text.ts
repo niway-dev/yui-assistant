@@ -4,6 +4,7 @@ import {
   callDurationMs,
   type ProfileSummaryDto,
   type SessionSummary,
+  sessionKindOf,
 } from "@shared/types";
 import { formatSessionDate, sessionMinutes } from "@renderer/features/home/session-meta";
 
@@ -15,7 +16,7 @@ import { formatSessionDate, sessionMinutes } from "@renderer/features/home/sessi
  */
 export function useCallText(
   profiles: readonly ProfileSummaryDto[],
-): (call: SessionSummary) => { label: string; meta: string; profile: string } {
+): (call: SessionSummary) => { label: string; meta: string; profile: string; solo: boolean } {
   const t = useTranslations();
   const locale = useLocale();
   const names = new Map(profiles.map((profile) => [profile.slug, profile.name]));
@@ -38,6 +39,8 @@ export function useCallText(
       }),
       meta: t("history.callMeta", { duration, profile }),
       profile,
+      // A call written before the kind existed has none: it reads as a call (ADR-0088).
+      solo: sessionKindOf(call.settings) === "solo",
     };
   };
 }

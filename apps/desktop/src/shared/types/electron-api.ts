@@ -57,13 +57,22 @@ import type { MainWindowMode } from "./main-window-mode";
 import type { AppSettings } from "./settings";
 import type {
   CurrentSession,
+  DigestActionRefusal,
   RedigestFailedResult,
   SessionDigestFinishedPayload,
   SessionSettings,
   SessionSummary,
 } from "./session";
 import type { MeetingDto } from "./meetings";
+import type {
+  DeleteScriptInput,
+  SaveScriptInput,
+  ScriptDto,
+  ScriptOperationResult,
+} from "./scripts";
 import type { AccountSnapshot, AccountWebTarget } from "./account";
+import type { FreeSessionsView } from "./free-sessions";
+import type { SyncConflictChoice, SyncStatusDto } from "./sync";
 import type {
   RailPopoverCloseReason,
   RailPopoverContent,
@@ -75,10 +84,19 @@ import type { PanelTab, RailSide, SessionWindowLayout } from "./session-window";
 import type { ShortcutAction, ShortcutSettings } from "./shortcuts";
 import type { SessionEvent } from "./thread";
 import type {
+  DiarizationModelState,
+  DiarizationRedetectRequest,
+  SessionSpeakersPatch,
+  SpeakerSuggestionsRequest,
+} from "./speakers";
+import type { SessionSpeakers } from "@invisible-assistant/overlay-core/speakers";
+import type {
+  CaptionPreview,
   CaptureCutoff,
   CaptureStateReport,
   FlushComplete,
   FlushRequest,
+  LiveCaptionUpdate,
   PowerEvent,
   ReplayFixture,
   SubmitSegmentResult,
@@ -313,6 +331,9 @@ export interface DesktopApi {
     onFlushRequest(listener: (request: FlushRequest) => void): () => void;
     flushComplete(reply: FlushComplete): Promise<void>;
     reportCaptureState(report: CaptureStateReport): Promise<void>;
+    /** Offers an open segment for a provisional caption. Refused while live captions are off. */
+    submitPreview(preview: CaptionPreview): Promise<SubmitSegmentResult>;
+    onLiveCaption(listener: (update: LiveCaptionUpdate) => void): () => void;
     /** Revives a session whose transcription is `down`: a new engine generation in the same run (ADR-0036). `false` when nothing was down. */
     retry(): Promise<boolean>;
     /** Sleep and wake from main's `powerMonitor` — see {@link PowerEvent}. Returns an unsubscribe. */
@@ -375,8 +396,8 @@ export interface DesktopApi {
     getEvents(sessionId: string): Promise<SessionEvent[]>;
     /** One stored call's own summary text, or `null` when it has none (not summarized yet, failed, refused, or summarized before per-call summaries were kept). */
     getDigest(sessionId: string): Promise<string | null>;
-    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. */
-    generateDigest(sessionId: string): Promise<void>;
+    /** D24's own "Generate summary" manual retry — outcome arrives via `onDigestFinished`. Also History's "Retry summary" for a `pending`-with-error digest, which spends one of the remaining attempts rather than resetting the count. `refused` when free sessions refuse the manual run. */
+    generateDigest(sessionId: string): Promise<DigestActionRefusal>;
     /** Re-digests every session `digestAwaitsRetry` selects, one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
     redigestFailed(): Promise<RedigestFailedResult>;
     /** "Summarize again" / "Summarize missing": re-summarizes the named calls that need it (awaiting retry, or complete with no summary file), one at a time. Resolves instantly with the ids queued; each outcome arrives via `onDigestFinished`. */
@@ -399,6 +420,18 @@ export interface DesktopApi {
     /** main -> all windows: a thread was created, renamed or deleted — re-read `list()`. */
     onChanged(listener: () => void): () => void;
   };
+  /** App-wide scripts (ADR-0090): read by the person during a session, never sent to the model. */
+  scripts: {
+    /** Most recently used first. */
+    list(): Promise<ScriptDto[]>;
+    get(filename: string): Promise<ScriptDto | null>;
+    save(input: SaveScriptInput): Promise<ScriptOperationResult<ScriptDto>>;
+    delete(input: DeleteScriptInput): Promise<ScriptOperationResult<undefined>>;
+    /** The person opened it in the Script tab; it moves to the top of every list. */
+    markUsed(filename: string): Promise<void>;
+    /** main -> all windows: a script was created, edited, deleted or opened — re-read `list()`. */
+    onChanged(listener: () => void): () => void;
+  };
   /**
    * The Yui account. Sign-in and every payment happen on askyui.app in the
    * browser; the app only shows state. The session token stays in main and
@@ -413,6 +446,15 @@ export interface DesktopApi {
     signOut(): Promise<AccountSnapshot>;
     openWeb(target: AccountWebTarget): Promise<void>;
     onChanged(listener: (snapshot: AccountSnapshot) => void): () => void;
+  };
+  /**
+   * Free sessions before a license (ADR-0095). Main owns the ledger and the
+   * account trial; the renderer reads counts and the state the next action
+   * would meet, and follows changes. No claim id, account id or token crosses.
+   */
+  freeSessions: {
+    get(): Promise<FreeSessionsView>;
+    onChanged(listener: (view: FreeSessionsView) => void): () => void;
   };
   /**
    * The widget window's own layout state (spec "Position, size and
@@ -541,7 +583,7 @@ export interface DesktopApi {
     read(input: CallAudioReadInput): Promise<Uint8Array>;
     /** Removes the audio files, keeps transcript and summary. Ask the person first. */
     delete(sessionId: string): Promise<void>;
-    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled. */
+    /** Opens a save dialog and writes the bytes. `savedTo: null` when cancelled or refused (`refused`: a session is running). */
     saveExport(input: SaveExportInput): Promise<SaveExportResult>;
     /** main -> all windows: a call's manifest changed. */
     onChanged(listener: (sessionId: string) => void): () => void;
@@ -550,6 +592,26 @@ export interface DesktopApi {
   sessionReview: {
     get(sessionId: string): Promise<SessionReview>;
     patch(input: SessionReviewPatch): Promise<SessionReview>;
+  };
+  /** Per-call speaker labels, overrides and merges (`speakers.json`, ADR-0096). */
+  sessionSpeakers: {
+    get(sessionId: string): Promise<SessionSpeakers>;
+    /** Applies one rename/override/merge/unmerge patch and returns the whole sidecar. */
+    patch(input: SessionSpeakersPatch): Promise<SessionSpeakers>;
+    /** Recent speaker names from the same Thread/Profile for quick rename pills. */
+    suggestions(request: SpeakerSuggestionsRequest): Promise<string[]>;
+    /** main -> all windows: a call's speaker sidecar changed (payload: session id). */
+    onChanged(listener: (sessionId: string) => void): () => void;
+  };
+  /** Local speaker diarization (ADR-0096): pinned models and Stage B re-detection. */
+  diarization: {
+    modelStatus(): Promise<DiarizationModelState>;
+    /** Downloads both pinned model files; the same outcome shape as `transcription.downloadModel`. */
+    downloadModel(): Promise<DownloadOutcome>;
+    cancelModelDownload(): Promise<void>;
+    onModelProgress(listener: (progress: DownloadProgress) => void): () => void;
+    /** Asks main to re-run offline speaker detection for a stored call. */
+    redetect(request: DiarizationRedetectRequest): Promise<void>;
   };
   /** The structured recap of a closed call (ADR-0082), beside the digest. */
   callRecap: {
@@ -562,5 +624,21 @@ export interface DesktopApi {
     ensure(sessionIds?: string[]): Promise<CallRecapEnsureResult>;
     onStarted(listener: (sessionId: string) => void): () => void;
     onFinished(listener: (payload: CallRecapFinishedPayload) => void): () => void;
+  };
+  /**
+   * Cloud Sync (docs/features/cloud-sync.md): optional opt-in sync for profiles, notes,
+   * checklists and scripts. Off by default; sessions, recaps, audio,
+   * screenshots, history.md and API keys never sync. Traffic is HTTPS and
+   * Convex stores documents encrypted at rest, but this is not end-to-end
+   * encryption.
+   */
+  sync: {
+    getStatus(): Promise<SyncStatusDto>;
+    setEnabled(enabled: boolean): Promise<SyncStatusDto>;
+    syncNow(): Promise<SyncStatusDto>;
+    resolveConflict(conflictId: string, choice: SyncConflictChoice): Promise<SyncStatusDto>;
+    deleteRemote(): Promise<SyncStatusDto>;
+    /** main -> all windows whenever status or conflicts change. */
+    onChanged(listener: (status: SyncStatusDto) => void): () => void;
   };
 }

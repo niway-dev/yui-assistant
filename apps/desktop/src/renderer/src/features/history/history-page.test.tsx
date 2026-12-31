@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { messages } from "@invisible-assistant/i18n";
 import type { MeetingDto, SessionSummary } from "@shared/types";
 import { installFakeApi } from "@renderer/test/fake-api";
-import { renderWithProviders } from "@renderer/test/render";
+import { DEFAULT_SETTINGS, renderWithProviders } from "@renderer/test/render";
 import { HistoryPage } from "./history-page";
 
 const COMPLETE_SESSION: SessionSummary = {
@@ -151,6 +152,22 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     expect(heads[1]).toHaveTextContent("10 min · interview");
     expect(heads[1]).toHaveTextContent("Summarized");
     expect(screen.getAllByRole("checkbox", { name: /^Select call/ })).toHaveLength(2);
+  });
+
+  it("marks a solo call with a chip in its row and no other call (ADR-0088)", async () => {
+    installFakeApi({
+      sessionHistory: [
+        call("solo", 100 * MIN, 10, { settings: { kind: "solo" } }),
+        call("plain", 0, 10),
+      ],
+    });
+    renderWithProviders(<HistoryPage />);
+
+    const chips = await screen.findAllByTestId("history-solo-chip");
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent(messages.en.history.soloChip);
+    const soloRow = chips[0]!.closest("li")!;
+    expect(within(soloRow).getByRole("checkbox", { name: /^Select call/ })).toBeInTheDocument();
   });
 
   // F5: a hidden call without a visible count is a call that vanished.
@@ -469,6 +486,32 @@ describe("HistoryPage (by thread, ADR-0050)", () => {
     expect(await screen.findByTestId("thread-view")).toHaveTextContent(
       "the stored transcript line",
     );
+  });
+
+  it("never shows a live caption in a stored call, even with live captions on", async () => {
+    const user = userEvent.setup();
+    const state = installFakeApi({
+      settings: { liveCaptions: true },
+      sessionHistory: [COMPLETE_SESSION],
+      sessionEventsBySessionId: {
+        s1: [{ t: 1, kind: "speech", speaker: "them", text: "the stored transcript line" }],
+      },
+    });
+    renderWithProviders(<HistoryPage />, { ...DEFAULT_SETTINGS, liveCaptions: true });
+    await user.click(await screen.findByText("interview", { exact: false }));
+    await openFullRecord(user);
+    await screen.findByTestId("thread-view");
+
+    act(() =>
+      state.emitLiveCaption({
+        sessionId: "s1",
+        channel: "system",
+        caption: { sequence: 9, startedAt: 9_000, text: "a sentence still open" },
+      }),
+    );
+
+    expect(screen.queryByTestId("live-caption")).not.toBeInTheDocument();
+    expect(screen.queryByText("a sentence still open")).not.toBeInTheDocument();
   });
 
   it("shows a call's own summary apart from its transcript", async () => {

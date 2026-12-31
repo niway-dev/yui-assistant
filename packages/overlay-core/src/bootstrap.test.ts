@@ -41,6 +41,19 @@ describe("bootstrapDefaultProfiles", () => {
     expect(summaries).toHaveLength(2);
   });
 
+  it("does not resurrect a deleted seed passed in excludedSlugs", async () => {
+    const result = await bootstrapDefaultProfiles(profilesRoot, {
+      excludedSlugs: ["meeting"],
+    });
+    expect(result.created).toEqual(["interview"]);
+    expect((await listProfiles(profilesRoot)).map((profile) => profile.slug)).toEqual([
+      "interview",
+    ]);
+
+    const fromArray = await bootstrapDefaultProfiles(profilesRoot, ["meeting"]);
+    expect(fromArray.created).toEqual([]);
+  });
+
   it("leaves an already-customised default profile untouched", async () => {
     const first = await bootstrapDefaultProfiles(profilesRoot);
     const interview = first.profiles.find((p) => p.slug === "interview")!;

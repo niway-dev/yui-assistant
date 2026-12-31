@@ -10,10 +10,21 @@ import {
   isSpeechEvent,
   type SessionEvent,
   type Speaker,
+  type VoiceId,
 } from "./session-context";
+import {
+  formatSpeakerPromptLabel,
+  resolveSessionSpeakers,
+  type ResolvedVoice,
+  type SessionSpeakers,
+} from "./speakers";
 
 export interface TranscriptTurn {
   speaker: Speaker;
+  /** Canonical voice id resolved for this turn, or `null` for an unattributed segment on a multi-voice channel. */
+  voiceId?: VoiceId | null;
+  /** Resolved speaker name, number and palette for this turn. */
+  resolvedSpeaker?: ResolvedVoice;
   text: string;
   startMs: number;
   endMs: number;
@@ -40,6 +51,7 @@ export interface BoundedTranscriptOptions {
   maxChars: number;
   focusTurns: number;
   checkpoint?: TranscriptCheckpoint | null;
+  speakers?: SessionSpeakers | null;
 }
 
 export const BOUNDED_TRANSCRIPT_DEFAULTS: Omit<
@@ -83,7 +95,9 @@ export function formatClock(epochMs: number): string {
 export function mergeTurns(
   events: readonly SessionEvent[],
   cutoffMs: number | null,
+  speakers?: SessionSpeakers | null,
 ): TranscriptTurn[] {
+  const resolved = resolveSessionSpeakers(events, speakers);
   const timeline = [...events]
     .sort((a, b) => a.t - b.t)
     .filter((event) => isGapEvent(event) || (isSpeechEvent(event) && !event.echo))
@@ -102,6 +116,7 @@ export function mergeTurns(
       continue;
     }
     if (!isSpeechEvent(event)) continue;
+    const voice = resolved.voiceOf(event);
     const last = turns[turns.length - 1];
     // A turn ends where its audio ends (`t + durationMs`), not where its last
     // event starts: the checkpoint and window filters compare against it.
@@ -112,12 +127,20 @@ export function mergeTurns(
       last !== undefined &&
       !last.gap &&
       last.speaker === event.speaker &&
+      last.voiceId === voice.voiceId &&
       event.t - last.endMs <= SAME_SPEAKER_TURN_GAP_MS;
     if (last && resumesTurn) {
       last.text = `${last.text} ${event.text}`.trim();
       last.endMs = Math.max(last.endMs, endMs);
     } else {
-      turns.push({ speaker: event.speaker, text: event.text, startMs: event.t, endMs });
+      turns.push({
+        speaker: event.speaker,
+        voiceId: voice.voiceId,
+        resolvedSpeaker: voice,
+        text: event.text,
+        startMs: event.t,
+        endMs,
+      });
     }
   }
   return turns;
@@ -128,7 +151,10 @@ function renderTurns(turns: readonly TranscriptTurn[], focusTurns: number): stri
   const focusStart = focusTurns > 0 ? Math.max(0, turns.length - focusTurns) : turns.length;
   turns.forEach((turn, index) => {
     if (index === focusStart && focusTurns > 0 && turns.length > 0) lines.push(FOCUS_MARKER);
-    lines.push(turn.gap ? turn.text : `${turn.speaker}: ${turn.text}`);
+    const label = turn.resolvedSpeaker
+      ? formatSpeakerPromptLabel(turn.resolvedSpeaker)
+      : turn.speaker;
+    lines.push(turn.gap ? turn.text : `${label}: ${turn.text}`);
   });
   return lines.join("\n");
 }
@@ -138,7 +164,7 @@ export function buildBoundedTranscript(
   options: BoundedTranscriptOptions,
 ): BoundedTranscript {
   const checkpoint = options.checkpoint ?? null;
-  let turns = mergeTurns(events, options.cutoffMs);
+  let turns = mergeTurns(events, options.cutoffMs, options.speakers);
   if (checkpoint) turns = turns.filter((turn) => turn.endMs > checkpoint.coverageEndMs);
   const total = turns.length;
 

@@ -260,6 +260,30 @@ describe("WidgetSurface", () => {
     expect(checklist()).not.toHaveAttribute("data-active");
   });
 
+  it("asks main for the Script tab from the Script button, slim and expanded", async () => {
+    const user = userEvent.setup();
+    const state = await renderSurface();
+
+    await user.click(widgetButton(t.scriptOpen));
+    await user.click(widgetButton(t.expand));
+    await user.click(widgetButton(t.scriptOpen));
+
+    await waitFor(() => expect(state.showTabCalls).toEqual(["script", "script"]));
+  });
+
+  it("highlights the Script row only while the panel is showing its Script tab", async () => {
+    const state = await renderSurface();
+    const script = (): HTMLElement => widgetButton(t.scriptOpen);
+
+    expect(script()).not.toHaveAttribute("data-active");
+
+    act(() => state.emitPanelTab("script"));
+    expect(script()).toHaveAttribute("data-active");
+
+    act(() => state.emitPanelVisibility(false));
+    expect(script()).not.toHaveAttribute("data-active");
+  });
+
   it("counts the checklist from the profile, behind the one seam", async () => {
     await renderSurface({
       profiles: [{ name: "Acme", checklistText: "- one\n- two\n- three\n" }],

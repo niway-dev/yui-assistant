@@ -71,7 +71,9 @@ describe("the gate as the share indicator sees it", () => {
       isPackaged: true,
       env: { OVERLAY_DISABLE_CONTENT_PROTECTION: "1" },
     });
-    expect(canHideFromCapture({ buildCanProtect, platform: "darwin" })).toBe(true);
+    expect(canHideFromCapture({ buildCanProtect, platform: "darwin", osRelease: "25.6.0" })).toBe(
+      true,
+    );
   });
 
   it("the dev control build cannot hide, so the indicator must say visible", () => {
@@ -79,6 +81,8 @@ describe("the gate as the share indicator sees it", () => {
       isPackaged: false,
       env: { OVERLAY_DISABLE_CONTENT_PROTECTION: "1" },
     });
-    expect(canHideFromCapture({ buildCanProtect, platform: "darwin" })).toBe(false);
+    expect(canHideFromCapture({ buildCanProtect, platform: "darwin", osRelease: "25.6.0" })).toBe(
+      false,
+    );
   });
 });

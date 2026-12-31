@@ -12,9 +12,7 @@ import { signOutAndRedirect } from "@/lib/auth/sign-out";
  * `ssr: false` (ADR-0055): the dashboard is private, personalised and
  * interactive, so the server sends only the document shell and the browser
  * renders the page. The public landing routes keep server rendering and
- * prerendering. A sibling of the template's `_app` layout, not a child
- * (ADR-0029): it reuses only the session check, not the template's Header,
- * devtools or session-driven chrome.
+ * prerendering. The dashboard owns its own shell and session check.
  */
 export const Route = createFileRoute("/dashboard")({
   ssr: false,

@@ -14,7 +14,8 @@ the windows; the panel's content is on [its own page](/desktop/flow/panel/).
   [Home](/desktop/flow/home/) and [Ending a session](/desktop/flow/ending-a-session/#continuing-a-call)).
   `router.onSessionStarted()`
   hides the base app, shows the rail via `showInactive()` (it never steals
-  focus), resets the panel to visible and shows it, and unlists the app from
+  focus; on macOS the rail, the panel and the menu popover are non-activating
+  panels, so clicking them never switches the menu bar to Yui, ADR-0091), resets the panel to visible and shows it, and unlists the app from
   the Dock and removes the tray icon from the menu bar
   (`main/windows/window-router.ts`, ADR-0079).
 - **Exit:** the rail's "End session" after confirmation (see
@@ -113,6 +114,10 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
 7. **Checklist row:** "Checklist", the count ("3/12" or "Empty"), a progress bar
    and a chevron. Opens the panel on its Checklist tab; highlighted while the
    panel shows that tab.
+   **Script row:** "Script", the number of scripts (app-wide, not the
+   profile's notes; ADR-0090) or "No scripts" (nothing while the list loads)
+   and a chevron. Opens the panel on its Script tab; highlighted while the
+   panel shows that tab. Not verified live.
 8. **Footer:** the **Ask** button ("Ask", with the `askAboutTheCall`
    accelerator shown; `title` "Ask about the call"), a bottom row with
    "Capture" (a manual screenshot into the thread), the panel toggle ("Show the
@@ -120,6 +125,15 @@ vocabulary calls them `collapsed`/`expanded` (`WidgetState`).
    "Collapse"; then **"End session"**, outlined red, full width. Pressing End
    replaces it in place with the confirmation block — see
    [Ending a session](/desktop/flow/ending-a-session/).
+
+### Solo sessions
+
+A session of kind `solo` (ADR-0088; implemented, not verified live) changes the
+Audio section only, because there is no "Them": the header reads "ME" instead of
+"ME + CALL", the CALL meter is not drawn in the expanded or the slim rail (the
+slim rail keeps the ME mini meter), and the mute card's second sentence ("The
+call is still transcribed.") is absent. "Screenshots from" and every other row stay.
+A call is unchanged: "ME + CALL", both meters, the full mute card.
 
 ### Slim rail, top to bottom
 
@@ -130,7 +144,7 @@ down, recovering, failed, stopped; the label is its accessible name, with no hov
 (while the call saves audio, the red dot alone under the timer, accessible name "Saving audio", also in Hidden mode and dimmed while paused) →
 two 3-bar mini meters (ME, CALL; the ME bars stay flat while muted) → the
 mute toggle (microphone icon, solid light while muted) → divider → Checklist (icon and count, or "—")
-→ Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
+→ Script (icon and count, or "—") → Ask (sparkles) → panel toggle → "Expand" → End (outlined red phone icon).
 End on the slim rail expands the rail and opens the confirmation; "Keep going"
 returns it to slim.
 
@@ -224,8 +238,27 @@ running. Not verified live. Pause keeps the part; only End, or an
   main as `muted`, which is not counted as a wanted channel for transcription
   health. The mute is reset when the session ends and persists across
   Pause/Resume.
-- Channel labels come from the source: the microphone is **Me**, system audio
-  is **Them**. No speaker diarisation.
+- With **Live captions** on (on by default), the capture owner also sends the
+  audio of the segment still open on each channel, at most once every 600 ms per
+  channel, once it holds 600 ms of audio, and only when it has grown
+  (`transcription:submit-preview`). A muted microphone sends none. The setting
+  takes effect mid-call. It changes nothing about where a segment is cut or what
+  is submitted as final; the words show in the
+  [panel's Thread tab](/desktop/flow/panel/#live-captions). Not verified live.
+- Channel labels come from the physical source: the microphone is **Me**, system
+  audio is **Them**. A solo session never requests the system stream (its
+  `audioMode` is `microphone`); a voice the microphone happens to hear is
+  transcribed as Me. With local speaker separation enabled (ADR-0096), a speech
+  event may also carry a channel-scoped `voiceId`; the thread and live captions
+  resolve that voice through the call's `speakers.json` to a per-call name or
+  `Speaker N` with a colour dot, while an event without a valid `voiceId` on a
+  multi-voice channel stays plain "Me"/"Them" (never `:1`). Renaming happens in
+  the panel Thread tab's inline in-DOM popover (`features/thread/speaker-label-popover.tsx`,
+  ADR-0073), which never changes the cursor while hidden (ADR-0080). A live
+  caption without a `voiceId` shows plain "Me · Live · may change" /
+  "Them · Live · may change" and never a renamed speaker. Speaker separation
+  end-to-end and live macOS capture-invisibility of the rename popover are not
+  yet verified live.
 - Sleep and wake (`powerMonitor`) reach the capture owner: it closes open audio
   before suspend and rebuilds its inputs a second after resume; health shows
   "Waking up after sleep" meanwhile.
@@ -350,7 +383,7 @@ decisions in `rail-placement.ts` and `panel-window.ts`'s `dockPanelBounds`.
 The rail reads: `session:get-current` and `session:changed`,
 `transcription:state-changed` (engine state and health), `panel:is-visible`
 and `panel:visibility-changed`, `panel:tab-changed`, `session-window:get-side`
-and `session-window:side-changed`, `checklist:changed`, `ask:chunk` (first
+and `session-window:side-changed`, `checklist:changed`, `profiles:get` (the profile's name and counts), `scripts:list` and `scripts:changed` (the Script row's count), `ask:chunk` (first
 event and terminal only, for Yui's status), `thread:screenshot-captured`, the
 settings mirror (shortcut labels, `callAudioFirstStartNoteSeen`), the capture
 engine's own snapshot.
@@ -358,8 +391,8 @@ engine's own snapshot.
 It writes: `session-window:set-layout` (state and measured height),
 `capture:set-session-display`, `rail-popover:*`, `panel:collapse`,
 `panel:show-tab`, `ask:run-about-the-call`, `thread:capture-screenshot`,
-`transcription:submit-segment` and `transcription:report-capture-state` (the
-capture owner's duties), `ask:cutoff-reply`, `session:close`, and
+`transcription:submit-segment`, `transcription:submit-preview` (live captions
+on) and `transcription:report-capture-state` (the capture owner's duties), `ask:cutoff-reply`, `session:close`, and
 `settings:update` with `callAudioFirstStartNoteSeen: true` once the first-save
 note is dismissed or times out.
 
@@ -371,7 +404,7 @@ placement.
 | Behaviour                                                                     | Mechanism today                                                                                                                                                                                                                                                                            | Porting note                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A strip docked to the display edge over every app, including full-screen ones | Frameless `BrowserWindow`, `roundedCorners: false`, `setAlwaysOnTop(true, "screen-saver", 1)`, `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`, `setHiddenInMissionControl(true)`; macOS `vibrancy: "hud"`, Windows `backgroundMaterial: "acrylic"` (`glass-material.ts`) | Windows: a topmost layered window with acrylic is feasible. iOS: no window can sit over another app; the rail's role (status light, pause, ask) would need Picture-in-Picture, a Live Activity/Dynamic Island, or the app in the foreground. Porting risk. |
-| Shown without taking focus                                                    | `showInactive()` for the rail, panel and popover                                                                                                                                                                                                                                           | Windows: `SW_SHOWNOACTIVATE`. iOS: not applicable.                                                                                                                                                                                                         |
+| Shown without taking focus                                                    | `showInactive()` for the rail and panel; the popover uses `showInactive()` + `focus()` on macOS. All three are `type: \"panel\"` (non-activating) on macOS, ADR-0091                                                                                                                       | Windows: `SW_SHOWNOACTIVATE`. iOS: not applicable.                                                                                                                                                                                                         |
 | Dragged by one grip region, snapped by main                                   | `-webkit-app-region: drag` on one element; main listens to `move`/`moved` and calls `setBounds`                                                                                                                                                                                            | Native drag gestures; the snap logic in `rail-placement.ts` is pure and portable                                                                                                                                                                           |
 | Click-through                                                                 | `setIgnoreMouseEvents(enabled, { forward: true })`                                                                                                                                                                                                                                         | Windows: `WS_EX_TRANSPARENT` layered window. iOS: not applicable.                                                                                                                                                                                          |
 | Window size follows measured content                                          | Renderer `ResizeObserver` → `session-window:set-layout` → `setBounds`                                                                                                                                                                                                                      | Native layout sizes itself; the rule to keep is "never scroll the rail's last row off"                                                                                                                                                                     |

@@ -29,6 +29,7 @@ function harness(options: {
           }
         : options.reply,
     broadcastState: () => {},
+    broadcastCaption: () => {},
   };
   const service = {
     currentRunId: () => (options.runId === undefined ? "run" : options.runId),

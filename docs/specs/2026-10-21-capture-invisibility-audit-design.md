@@ -2,6 +2,11 @@
 
 > 2026-10-27: unsourced third-party claims withdrawn before publication; dated, sourced price points kept.
 
+> **Scenarios extended (2026-11-05).** The required scenario list is extended by ADR-0074's
+> 2026-11-05 amendment (nine states the probes and matrix did not cover: window shadows, the menu
+> bar, the accent popover, the save dialog, pre-session hidden mode, a Windows build before 19041,
+> the cursor). The body below stays as designed; read the amendment for those rows.
+>
 > **Partly shipped (2026-10-27).** The evidence file and the landing's verified list exist, ahead
 > of the probes and the matrix; see ADR-0074's 2026-10-27 amendment for how they depart from its
 > decision 13 (no pass without a passing positive control).

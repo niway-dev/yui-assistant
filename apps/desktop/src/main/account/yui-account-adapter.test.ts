@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountSnapshot } from "@shared/types";
 import type { SafeStorageLike } from "../ai/credentials-store";
+import type { TrialClaimPort } from "./account-service";
 import type { BrowserSignIn, ExchangeResult } from "./browser-sign-in";
 import { KeychainSessionStore, type SessionStore, type StoredSession } from "./session-store";
 import { WAIT_BROWSER_MS, YuiAccountAdapter, type AccountClock } from "./yui-account-adapter";
@@ -124,6 +125,7 @@ function build(
     saved?: StoredSession | null;
     signIn?: ReturnType<typeof fakeSignIn>;
     sessions?: ReturnType<typeof memorySessions>;
+    trialClaims?: TrialClaimPort;
   } = {},
 ): Harness {
   const signIn = options.signIn ?? fakeSignIn();
@@ -139,6 +141,7 @@ function build(
       opened.push(url);
     },
     clock,
+    ...(options.trialClaims ? { trialClaims: options.trialClaims } : {}),
   });
   const snapshots: AccountSnapshot[] = [];
   adapter.onChange((snapshot) => snapshots.push(snapshot));
@@ -149,6 +152,7 @@ const SAVED: StoredSession = {
   token: TOKEN,
   user: ANA,
   plan: { kind: "cloud", status: "trial", trialEndsAt: Date.parse(PLAN.trialEndsAt) },
+  userId: "u1",
 };
 
 describe("starting", () => {
@@ -279,6 +283,31 @@ describe("signing in with the deep link", () => {
       status: "signed-in",
       entitlements: { plan: null, cloud: { status: "untracked" } },
     });
+  });
+
+  it("clears the previous account id before publishing the new signed-in session", async () => {
+    const signIn = fakeSignIn({ exchange: vi.fn(async () => exchangeOk("tok_user_b")) });
+    const routes: Record<string, Route> = { ...ONLINE };
+    const { adapter } = build({ saved: SAVED, signIn, routes });
+    await adapter.refresh();
+    expect(adapter.syncBinding()?.userId).toBe("u1");
+    routes["GET /api/auth/get-session"] = json({
+      session: { token: "tok_user_b" },
+      user: { email: "ben@example.com", name: "Ben" },
+    });
+    routes["GET /api/v1/account"] = json({
+      user: { id: "u2", email: "ben@example.com", name: "Ben" },
+      plan: PLAN,
+      seats: { used: 1, included: 2 },
+    });
+    const bindingsOnNotify: Array<{ userId: string } | null> = [];
+    adapter.onChange(() => bindingsOnNotify.push(adapter.syncBinding()));
+    const snapshot = await adapter.useCode(CODE);
+    expect(snapshot.state.status).toBe("signed-in");
+    expect(bindingsOnNotify.every((binding) => binding === null || binding.userId === "u2")).toBe(
+      true,
+    );
+    expect(adapter.syncBinding()?.userId).toBe("u2");
   });
 
   it("signing in over an existing session signs the old one out on the server", async () => {
@@ -467,6 +496,120 @@ describe("a build that does not know where to sign in", () => {
 });
 
 describe("refreshing", () => {
+  it("keeps the server's user.id and trial in main and saves them, never in the snapshot", async () => {
+    const trial = {
+      included: 5 as const,
+      claimIds: ["claim-1"],
+      enforcement: "soft" as const,
+    };
+    const { adapter, sessions } = build({
+      saved: SAVED,
+      routes: {
+        ...ONLINE,
+        "GET /api/auth/get-session": json({ user: { id: "u1", ...ANA } }),
+        "GET /api/v1/account": json({
+          user: { id: "u1", ...ANA },
+          plan: PLAN,
+          seats: { used: 0, included: 2 },
+          trial,
+        }),
+      },
+    });
+    await adapter.refresh();
+
+    expect(adapter.trialAccount()).toEqual({ origin: WEB, accountId: "u1", trial });
+    expect(sessions.saves.at(-1)).toMatchObject({ userId: "u1", trial });
+    expect(JSON.stringify(adapter.get())).not.toContain("claim-1");
+    expect(JSON.stringify(adapter.get())).not.toContain('"u1"');
+  });
+
+  it("keeps a stored session without user.id or trial signed in", () => {
+    const legacy: StoredSession = { token: TOKEN, user: ANA, plan: null };
+    const { adapter } = build({ saved: legacy });
+    expect(adapter.get().state).toMatchObject({ status: "signed-in", user: ANA });
+    expect(adapter.trialAccount()).toEqual({ origin: WEB, accountId: null, trial: null });
+  });
+
+  it("sends this account's unsent claims before reading the account, and marks a 200 sent", async () => {
+    const trial = {
+      included: 5 as const,
+      claimIds: ["claim-1", "claim-2"],
+      enforcement: "soft" as const,
+    };
+    const unsentClaims = vi.fn(() => ["claim-1", "claim-2"]);
+    const markClaimsSent = vi.fn();
+    const { adapter, net } = build({
+      saved: SAVED,
+      trialClaims: { unsentClaims, markClaimsSent },
+      routes: {
+        ...ONLINE,
+        "GET /api/auth/get-session": json({ user: { id: "u1", ...ANA } }),
+        "POST /api/v1/account/trial/claims": json(trial),
+        "GET /api/v1/account": json({
+          user: { id: "u1", ...ANA },
+          plan: PLAN,
+          seats: { used: 0, included: 2 },
+          trial,
+        }),
+      },
+    });
+    await adapter.refresh();
+
+    expect(unsentClaims).toHaveBeenCalledWith(WEB, "u1");
+    expect(net.calls.map((call) => call.key)).toEqual([
+      "GET /api/auth/get-session",
+      "POST /api/v1/account/trial/claims",
+      "POST /api/v1/account/trial/claims",
+      "GET /api/v1/account",
+    ]);
+    expect(net.calls[1]!.body).toBe(JSON.stringify({ claimId: "claim-1" }));
+    expect(net.calls[1]!.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(net.calls[2]!.body).toBe(JSON.stringify({ claimId: "claim-2" }));
+    expect(markClaimsSent.mock.calls).toEqual([
+      [WEB, "u1", ["claim-1"]],
+      [WEB, "u1", ["claim-2"]],
+    ]);
+    expect(adapter.trialAccount()?.trial).toEqual(trial);
+  });
+
+  it("leaves a claim for the next refresh when the claims endpoint does not answer 200", async () => {
+    let claimStatus = 503;
+    const trial = {
+      included: 5 as const,
+      claimIds: ["claim-1"],
+      enforcement: "soft" as const,
+    };
+    const markClaimsSent = vi.fn();
+    const { adapter, net } = build({
+      saved: SAVED,
+      trialClaims: {
+        unsentClaims: () => ["claim-1"],
+        markClaimsSent,
+      },
+      routes: {
+        ...ONLINE,
+        "GET /api/auth/get-session": json({ user: { id: "u1", ...ANA } }),
+        "POST /api/v1/account/trial/claims": () =>
+          claimStatus === 200 ? json(trial)() : new Response("down", { status: claimStatus }),
+        "GET /api/v1/account": json({
+          user: { id: "u1", ...ANA },
+          plan: PLAN,
+          seats: { used: 0, included: 2 },
+          trial: { included: 5, claimIds: [], enforcement: "soft" },
+        }),
+      },
+    });
+    await adapter.refresh();
+    expect(markClaimsSent).not.toHaveBeenCalled();
+
+    claimStatus = 200;
+    await adapter.refresh();
+    expect(markClaimsSent).toHaveBeenCalledWith(WEB, "u1", ["claim-1"]);
+    expect(
+      net.calls.filter((call) => call.key === "POST /api/v1/account/trial/claims"),
+    ).toHaveLength(2);
+  });
+
   it("keeps the last good snapshot while offline", async () => {
     const { adapter } = build({ saved: SAVED, routes: {} });
     const before = adapter.get();
@@ -541,6 +684,15 @@ describe("refreshing", () => {
     await adapter.refresh();
     expect(snapshots).toEqual([]);
     expect(sessions.saves).toEqual([]);
+  });
+
+  it("notifies listeners when only the resolved user id changes", async () => {
+    const { userId: _unknown, ...savedWithoutId } = SAVED;
+    const { adapter, snapshots } = build({ saved: savedWithoutId });
+    expect(adapter.syncBinding()).toBeNull();
+    await adapter.refresh();
+    expect(snapshots).toHaveLength(1);
+    expect(adapter.syncBinding()).toMatchObject({ userId: "u1" });
   });
 
   it("is a no-op when signed out", async () => {

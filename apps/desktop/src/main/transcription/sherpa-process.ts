@@ -75,6 +75,18 @@ export function sherpaBinaryPath(
   return join(sherpaRoot(userData, resourcesPath), "bin", "sherpa-onnx-offline-websocket-server");
 }
 
+/** The Stage B offline diarization binary, shipped beside the websocket server (ADR-0096). */
+export function sherpaDiarizationBinaryPath(
+  userData: string,
+  resourcesPath: string | undefined = process.resourcesPath,
+): string {
+  return join(
+    sherpaRoot(userData, resourcesPath),
+    "bin",
+    "sherpa-onnx-offline-speaker-diarization",
+  );
+}
+
 export function sherpaLibraryPath(
   userData: string,
   resourcesPath: string | undefined = process.resourcesPath,

@@ -51,30 +51,43 @@ cmake -S "$WORK/source" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release \
   -DSHERPA_ONNX_ENABLE_C_API=ON -DSHERPA_ONNX_ENABLE_WEBSOCKET=ON \
   -DSHERPA_ONNX_ENABLE_TESTS=OFF -DSHERPA_ONNX_ENABLE_BINARY=ON \
   -DSHERPA_ONNX_BUILD_C_API_EXAMPLES=OFF
-cmake --build "$WORK/build" --target sherpa-onnx-offline-websocket-server -j "$(sysctl -n hw.logicalcpu)"
+cmake --build "$WORK/build" \
+  --target sherpa-onnx-offline-websocket-server sherpa-onnx-offline-speaker-diarization \
+  -j "$(sysctl -n hw.logicalcpu)"
 # `cmake --install` is not used: it also installs the demo binaries, which this
-# build skips. The server links sherpa-onnx statically and needs only onnxruntime.
-BUILD_SERVER="$WORK/build/bin/sherpa-onnx-offline-websocket-server"
+# build skips. Both binaries link sherpa-onnx statically and need only onnxruntime.
+BINARIES=(
+  sherpa-onnx-offline-websocket-server
+  sherpa-onnx-offline-speaker-diarization
+)
 ONNXRUNTIME="$WORK/build/_deps/onnxruntime-src/lib/libonnxruntime.dylib"
-[[ -x "$BUILD_SERVER" && -f "$ONNXRUNTIME" ]] || { echo 'build did not produce the server and libonnxruntime.dylib' >&2; exit 1; }
+[[ -f "$ONNXRUNTIME" ]] || { echo 'build did not produce libonnxruntime.dylib' >&2; exit 1; }
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/bin" "$STAGE/lib"
-cp "$BUILD_SERVER" "$STAGE/bin/"
 cp "$ONNXRUNTIME" "$STAGE/lib/"
-SERVER="$STAGE/bin/sherpa-onnx-offline-websocket-server"
-# Drop every rpath that points into the build tree, keep the one the bundle uses.
-for RPATH in $(otool -l "$SERVER" | awk '/LC_RPATH/{f=1} f&&/path /{print $2; f=0}'); do
-  [[ "$RPATH" == "@loader_path/../lib" ]] || install_name_tool -delete_rpath "$RPATH" "$SERVER"
+for NAME in "${BINARIES[@]}"; do
+  BUILD_BIN="$WORK/build/bin/$NAME"
+  [[ -x "$BUILD_BIN" ]] || { echo "build did not produce $NAME" >&2; exit 1; }
+  cp "$BUILD_BIN" "$STAGE/bin/"
+  BIN="$STAGE/bin/$NAME"
+  # Drop every rpath that points into the build tree, keep the one the bundle uses.
+  for RPATH in $(otool -l "$BIN" | awk '/LC_RPATH/{f=1} f&&/path /{print $2; f=0}'); do
+    [[ "$RPATH" == "@loader_path/../lib" ]] || install_name_tool -delete_rpath "$RPATH" "$BIN"
+  done
+  otool -l "$BIN" | grep -q "path @loader_path/../lib " || install_name_tool -add_rpath "@loader_path/../lib" "$BIN"
+  # Must resolve its libraries through the bundle, never Homebrew or the temp dir.
+  LINKS="$(otool -L "$BIN" | tail -n +2; otool -l "$BIN" | grep ' path ')"
+  case "$LINKS" in
+    *"/opt/homebrew/"*|*"/usr/local/"*|*"$WORK"*) echo "$NAME references paths outside lib/" >&2; echo "$LINKS" >&2; exit 1 ;;
+  esac
 done
-otool -l "$SERVER" | grep -q "path @loader_path/../lib " || install_name_tool -add_rpath "@loader_path/../lib" "$SERVER"
-# Must resolve its libraries through the bundle, never Homebrew or the temp dir.
-LINKS="$(otool -L "$SERVER" | tail -n +2; otool -l "$SERVER" | grep ' path ')"
-case "$LINKS" in
-  *"/opt/homebrew/"*|*"/usr/local/"*|*"$WORK"*) echo 'server references paths outside lib/' >&2; echo "$LINKS" >&2; exit 1 ;;
-esac
-codesign --force --sign - "$SERVER" "$STAGE/lib/libonnxruntime.dylib" >/dev/null 2>&1
+codesign --force --sign - \
+  "$STAGE/bin/sherpa-onnx-offline-websocket-server" \
+  "$STAGE/bin/sherpa-onnx-offline-speaker-diarization" \
+  "$STAGE/lib/libonnxruntime.dylib" >/dev/null 2>&1
 mkdir -p "$TARGET.partial/bin" "$TARGET.partial/lib"
 cp "$STAGE/bin/sherpa-onnx-offline-websocket-server" "$TARGET.partial/bin/"
+cp "$STAGE/bin/sherpa-onnx-offline-speaker-diarization" "$TARGET.partial/bin/"
 cp "$STAGE/lib/libonnxruntime.dylib" "$TARGET.partial/lib/"
 # Record what this directory is, for stage-engines.sh's manifest.
 printf '{ "version": "%s", "commit": "%s", "patch": "loopback", "patchSha256": "%s", "scriptSha256": "%s" }\n' \

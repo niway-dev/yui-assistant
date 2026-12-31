@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@invisible-assistant/i18n";
-import { digestAwaitsRetry } from "@shared/types";
+import {
+  digestAwaitsRetry,
+  type FreeSessionsRefusal,
+  type RedigestFailedResult,
+} from "@shared/types";
+import { handleFreeSessionsRefusal } from "@renderer/features/free-sessions/gate-store";
+import { FreeSessionsRefusal as FreeSessionsRefusalView } from "@renderer/features/free-sessions/free-sessions-refusal";
 import { useProfiles } from "@renderer/features/profiles/use-profiles";
 import { Button } from "@renderer/ui/button";
 import { YuiFace } from "@renderer/ui/yui-face";
@@ -42,6 +48,8 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  /** A hard (`trial-exhausted`) refusal from a manual History action; sign-in refusals open the gate instead. */
+  const [refusal, setRefusal] = useState<FreeSessionsRefusal | null>(null);
   // The ids a bulk re-digest queued and that have not reported back yet —
   // `session.redigestFailed()` resolves instantly (D24: never wait on a
   // model call), so this is what "a bulk run is in progress" means here.
@@ -91,9 +99,11 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
   const bulkRunning = bulkQueue.length > 0;
 
   const handleGenerateDigest = async (sessionId: string): Promise<void> => {
+    setRefusal(null);
     setGenerating(true);
     try {
-      await window.api.session.generateDigest(sessionId);
+      const result = await window.api.session.generateDigest(sessionId);
+      if (result.refused) setRefusal(handleFreeSessionsRefusal(result.refused));
     } finally {
       setGenerating(false);
       void refresh();
@@ -102,9 +112,18 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
 
   // One queue for both bulk paths ("Retry all" and "Summarize missing"):
   // main runs them on the same sequential runner, one model call at a time.
-  const trackQueue = async (request: () => Promise<{ sessionIds: string[] }>): Promise<void> => {
+  const trackQueue = async (
+    request: () => Promise<Pick<RedigestFailedResult, "sessionIds" | "refused">>,
+  ): Promise<void> => {
     finishedDuringRequest.current = new Set();
-    const { sessionIds } = await request();
+    setRefusal(null);
+    const { sessionIds, refused } = await request();
+    if (refused.length > 0) {
+      const code = refused.some((entry) => entry.code === "sign-in-required")
+        ? "sign-in-required"
+        : refused[0]!.code;
+      setRefusal(handleFreeSessionsRefusal(code));
+    }
     setBulkQueue(sessionIds.filter((id) => !finishedDuringRequest.current.has(id)));
     setBulkTotal(sessionIds.length);
     void refresh();
@@ -253,6 +272,11 @@ export function HistoryPage({ initialSessionId = null }: HistoryPageProps = {}) 
       </nav>
 
       <section className={styles.detail} aria-label={t("history.calls")}>
+        {refusal !== null && (
+          <div className={styles.freeSessionsRefusal} role="alert">
+            <FreeSessionsRefusalView code={refusal} />
+          </div>
+        )}
         {openCall && (
           <CallPage
             // A fresh editing state per call.

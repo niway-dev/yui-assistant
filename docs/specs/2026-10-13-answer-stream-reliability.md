@@ -346,8 +346,8 @@ Shape and rules: ADR-0032. Summary:
   (overall deadline), `error` (provider error after text — the chain never
   retries after text, `chat-provider.ts:293-310`).
 - Row: `{ kind: "ask", askId, action, question, answer: <text shown>,
-modelId?: <model of the attempt>, outcome: { kind: "interrupted", phase:
-"answer", cause } }`. No `evidenceRef`, no `sources`.
+  modelId?: <model of the attempt>, outcome: { kind: "interrupted", phase:
+  "answer", cause } }`. No `evidenceRef`, no `sources`.
 - Text equality: `ask-session.ts` accumulates the deltas it yields (the same
   strings the renderer applies), so the stored text equals the shown text by
   construction.

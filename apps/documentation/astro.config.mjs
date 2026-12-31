@@ -38,6 +38,7 @@ export default defineConfig({
                 { slug: "desktop/flow/onboarding" },
                 { slug: "desktop/flow/home" },
                 { slug: "desktop/flow/profiles" },
+                { slug: "desktop/flow/scripts" },
                 { slug: "desktop/flow/live-session" },
                 { slug: "desktop/flow/panel" },
                 { slug: "desktop/flow/ending-a-session" },

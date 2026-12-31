@@ -1,0 +1,5 @@
+# Appended by scripts/dependency-release.ts when a shared package this app bundles changes.
+# release-please counts commits by directory, so a line here carries that change into the
+# next release. Safe to truncate to the last ~20 lines. See ADR 0078.
+6313db1f 2026-12-31T00:28:52.338Z packages/application packages/domain packages/infra-email root
+63e824ef 2026-12-31T06:46:21.091Z root

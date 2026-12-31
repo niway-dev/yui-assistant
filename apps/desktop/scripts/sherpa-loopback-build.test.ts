@@ -40,6 +40,7 @@ describe("sherpa-onnx loopback build (R05)", () => {
     expect(build).toContain(`"$VERSION" == ${SHERPA_VERSION}`);
     expect(build).toMatch(/SHERPA_COMMIT="[0-9a-f]{40}"/);
     expect(build).toContain('git -C "$WORK/source" apply "$PATCH"');
+    expect(build).toContain("sherpa-onnx-offline-speaker-diarization");
     expect(build).toContain('"patch": "loopback"');
     expect(build).toContain("patchSha256");
     expect(build).toContain("scriptSha256");
@@ -78,13 +79,21 @@ describe("sherpa-onnx loopback build (R05)", () => {
 
     // Illustrative values; the guard only compares strings.
     const pinned = { commit: "c".repeat(40), patch: "p".repeat(64), script: "s".repeat(64) };
-    const install = (record: object | null): string => {
+    const install = (
+      record: object | null,
+      options: { includeDiarization?: boolean } = {},
+    ): string => {
       const dir = mkdtempSync(join(tmpdir(), "sherpa-guard-"));
       dirs.push(dir);
       mkdirSync(join(dir, "bin"));
       const server = join(dir, "bin", "sherpa-onnx-offline-websocket-server");
       writeFileSync(server, "#!/bin/sh\n");
       chmodSync(server, 0o755);
+      if (options.includeDiarization !== false) {
+        const diarizer = join(dir, "bin", "sherpa-onnx-offline-speaker-diarization");
+        writeFileSync(diarizer, "#!/bin/sh\n");
+        chmodSync(diarizer, 0o755);
+      }
       if (record) writeFileSync(join(dir, "BUILD.json"), JSON.stringify(record, null, 1));
       return dir;
     };
@@ -130,6 +139,10 @@ describe("sherpa-onnx loopback build (R05)", () => {
 
     it("rebuilds an old prebuilt directory without BUILD.json", () => {
       expect(reusable(install(null))).toBe(false);
+    });
+
+    it("rebuilds when the offline speaker diarization binary is missing", () => {
+      expect(reusable(install(record(), { includeDiarization: false }))).toBe(false);
     });
   });
 });

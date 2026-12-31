@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CallRecapView } from "@shared/types";
+import type { CallRecapView, FreeSessionsRefusal } from "@shared/types";
 
 export interface CallRecapHandle {
   /** `undefined` while the first read is in flight. */
   view: CallRecapView | undefined;
   error: string | null;
+  /** Set when the free-sessions policy refused the last manual Regenerate. */
+  refusal: FreeSessionsRefusal | null;
   /** The version on screen; `null` follows the latest. */
   version: number | null;
   selectVersion: (version: number | null) => void;
@@ -23,6 +25,7 @@ function messageOf(error: unknown): string {
 export function useCallRecap(sessionId: string): CallRecapHandle {
   const [view, setView] = useState<CallRecapView | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<FreeSessionsRefusal | null>(null);
   const [version, setVersion] = useState<number | null>(null);
   const [generation, setGeneration] = useState(0);
   const refresh = useCallback(() => setGeneration((n) => n + 1), []);
@@ -66,13 +69,15 @@ export function useCallRecap(sessionId: string): CallRecapHandle {
 
   const regenerate = useCallback(async () => {
     setError(null);
+    setRefusal(null);
     try {
-      await window.api.callRecap.regenerate(sessionId);
+      const result = await window.api.callRecap.regenerate(sessionId);
+      if (result.refused) setRefusal(result.refused);
     } catch (failure) {
       setError(messageOf(failure));
     }
     refresh();
   }, [sessionId, refresh]);
 
-  return { view, error, version, selectVersion: setVersion, regenerate };
+  return { view, error, refusal, version, selectVersion: setVersion, regenerate };
 }

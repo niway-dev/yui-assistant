@@ -12,6 +12,8 @@ import {
   type RecapChecklistStatus,
   type RecapOwner,
 } from "@shared/types";
+import { FreeSessionsRefusal } from "@renderer/features/free-sessions/free-sessions-refusal";
+import { handleFreeSessionsRefusal } from "@renderer/features/free-sessions/gate-store";
 import { Button } from "@renderer/ui/button";
 import { useReplayPage } from "./replay-page-context";
 import { formatClock } from "./replay-transcript";
@@ -51,8 +53,12 @@ function useEngineLabel(): (engine: CallRecapEngine) => string {
 export function RecapCard({ sessionId, startedAt }: { sessionId: string; startedAt: number }) {
   const t = useTranslations();
   const locale = useLocale();
-  const { view, error, version, selectVersion, regenerate } = useCallRecap(sessionId);
+  const { view, error, refusal, version, selectVersion, regenerate } = useCallRecap(sessionId);
   const engineLabel = useEngineLabel();
+
+  useEffect(() => {
+    if (refusal) handleFreeSessionsRefusal(refusal);
+  }, [refusal]);
 
   const state: CallRecapState | undefined = view?.state;
   const recap = view?.recap ?? null;
@@ -144,6 +150,11 @@ export function RecapCard({ sessionId, startedAt }: { sessionId: string; started
           {t("recap.loadFailed", { message: error })}
         </p>
       )}
+      {refusal && (
+        <div className={styles.freeSessionsRefusal} data-testid="recap-free-sessions-refusal">
+          <FreeSessionsRefusal code={refusal} />
+        </div>
+      )}
       {body}
     </section>
   );
@@ -233,7 +244,9 @@ function RecapBodyView({ recap, startedAt }: { recap: CallRecapFile; startedAt: 
         <RecapSection title={t("recap.openItems")}>
           {body.open_items.map((point, index) => (
             <li key={index} className={styles.point}>
-              {point.owner && <OwnerChip owner={point.owner} />}
+              {(point.owner || point.ownerLabel) && (
+                <OwnerChip owner={point.owner} label={point.ownerLabel} />
+              )}
               <span className={styles.pointText}>{point.text}</span>
               {evidence(point.evidence)}
             </li>
@@ -245,7 +258,9 @@ function RecapBodyView({ recap, startedAt }: { recap: CallRecapFile; startedAt: 
         <RecapSection title={t("recap.actionItems")}>
           {body.action_items.map((point, index) => (
             <li key={index} className={styles.point}>
-              {point.owner && <OwnerChip owner={point.owner} />}
+              {(point.owner || point.ownerLabel) && (
+                <OwnerChip owner={point.owner} label={point.ownerLabel} />
+              )}
               <span className={styles.pointText}>{point.text}</span>
               {point.due && (
                 <span className={styles.pill}>{t("recap.due", { due: point.due })}</span>
@@ -305,11 +320,12 @@ function RecapSection({ title, children }: { title: string; children: ReactNode 
   );
 }
 
-function OwnerChip({ owner }: { owner: RecapOwner }) {
+function OwnerChip({ owner, label }: { owner?: RecapOwner; label?: string }) {
   const t = useTranslations();
+  const fallback = owner === "me" ? t("recap.ownerMe") : t("recap.ownerThem");
   return (
     <span className={styles.owner} data-owner={owner}>
-      {owner === "me" ? t("recap.ownerMe") : t("recap.ownerThem")}
+      {label ?? fallback}
     </span>
   );
 }

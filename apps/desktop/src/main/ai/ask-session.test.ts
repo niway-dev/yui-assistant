@@ -37,6 +37,8 @@ import {
   ASSIST_ME_INSTRUCTION,
   EXPLAIN_INSTRUCTION,
   GENERAL_ASK_NOTE,
+  SOLO_ASSIST_INSTRUCTION,
+  SOLO_SESSION_NOTE,
   coreInstructions,
 } from "@invisible-assistant/overlay-core/core-instructions";
 import { ASK_SAVE_FAILED_MESSAGE, EXPLAIN_NOT_AVAILABLE_MESSAGE, runAsk } from "./ask-session";
@@ -128,9 +130,26 @@ async function runAskAndCaptureProviderRequest(
     events?: readonly SessionEvent[];
     /** Overrides the app locale `getLocale` reports; defaults to `"en"`. */
     locale?: string;
+    /** When set, the deps report this session kind; absent leaves `getSessionKind` out. */
+    sessionKind?: "call" | "solo";
+    /** Successive `getSessionKind` answers (the last repeats); takes precedence over `sessionKind`. */
+    sessionKindReads?: readonly ("call" | "solo")[];
+    /** The session is solo until the provider is resolved, then reports `call` (it ended mid-ask). */
+    soloUntilProviderResolved?: boolean;
+    /** The session folder `getSessionDir` reports; defaults to `profilesRoot`. */
+    sessionDir?: string;
   },
 ): Promise<{ messages: string[]; systemPrompt: string; notesTool: boolean | undefined }> {
-  const { seedProfile, events = [], locale, ...request } = overrides;
+  const {
+    seedProfile,
+    events = [],
+    locale,
+    sessionKind,
+    sessionKindReads,
+    soloUntilProviderResolved,
+    sessionDir,
+    ...request
+  } = overrides;
   // Unique per call: a test that runs the same question through two modes
   // would otherwise collide on the slug.
   capturedRequestCount += 1;
@@ -172,7 +191,19 @@ async function runAskAndCaptureProviderRequest(
         resolveProvider: fakeAskProviderResolver(resolveProvider),
         readScreenshotAsDataUrl: vi.fn(),
         getLocale: () => locale ?? "en",
-        getSessionDir: () => profilesRoot,
+        getSessionDir: () => sessionDir ?? profilesRoot,
+        ...(soloUntilProviderResolved
+          ? { getSessionKind: () => (resolveProvider.mock.calls.length > 0 ? "call" : "solo") }
+          : sessionKindReads
+            ? {
+                getSessionKind: (() => {
+                  let reads = 0;
+                  return () => sessionKindReads[Math.min(reads++, sessionKindReads.length - 1)]!;
+                })(),
+              }
+            : sessionKind
+              ? { getSessionKind: () => sessionKind }
+              : {}),
       },
       ASK_ID,
       unaborted(),
@@ -241,6 +272,60 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(explicit.messages.at(-1)).toContain(`## Question\n${ASSIST_ME_INSTRUCTION}`);
   });
 
+  it("assist-me in a solo session sends the solo instruction and the solo note", async () => {
+    const solo = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      sessionKind: "solo",
+    });
+    expect(solo.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(solo.messages.at(-1)).not.toContain(ASSIST_ME_INSTRUCTION);
+    expect(solo.systemPrompt).toContain(SOLO_SESSION_NOTE);
+    expect(solo.systemPrompt.indexOf(SOLO_SESSION_NOTE)).toBeLessThan(
+      solo.systemPrompt.indexOf("## Profile instructions"),
+    );
+  });
+
+  it("reads the session kind once, so a session ending mid-ask cannot mix solo and call prompts", async () => {
+    const solo = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      sessionKindReads: ["solo", "call"],
+    });
+    expect(solo.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(solo.systemPrompt).toContain(SOLO_SESSION_NOTE);
+    const ended = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      soloUntilProviderResolved: true,
+    });
+    expect(ended.messages.at(-1)).toContain(`## Question\n${SOLO_ASSIST_INSTRUCTION}`);
+    expect(ended.systemPrompt).toContain(SOLO_SESSION_NOTE);
+  });
+
+  it("assist-me in a call session is unchanged", async () => {
+    for (const sessionKind of [undefined, "call" as const]) {
+      const call = await runAskAndCaptureProviderRequest({
+        action: "assist-me",
+        question: null,
+        sessionKind,
+      });
+      expect(call.messages.at(-1)).toContain(ASSIST_ME_INSTRUCTION);
+      expect(call.messages.at(-1)).not.toContain(SOLO_ASSIST_INSTRUCTION);
+      expect(call.systemPrompt).not.toContain("## Session");
+    }
+  });
+
+  it("a typed ask in a solo session keeps the typed question and gets the solo note", async () => {
+    const typed = await runAskAndCaptureProviderRequest({
+      action: "ask",
+      question: "what next?",
+      sessionKind: "solo",
+    });
+    expect(typed.messages.at(-1)).toContain("what next?");
+    expect(typed.systemPrompt).toContain("## Session");
+  });
+
   /**
    * The split that matters: what the provider receives and what the durable
    * log records are two different things for a no-text ask. The instruction
@@ -268,14 +353,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -326,14 +409,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           };
         })(),
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-3.8-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-3.8-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -459,14 +540,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
             profilesRoot,
             eventLog,
             resolveProvider: fakeAskProviderResolver(
-              vi.fn(
-                async (): Promise<ReasoningSessionResult> => ({
-                  ok: true,
-                  port,
-                  modelId: "gemini-2.5-flash",
-                  reasoningMode: "gemini",
-                }),
-              ),
+              vi.fn(async (): Promise<ReasoningSessionResult> => ({
+                ok: true,
+                port,
+                modelId: "gemini-2.5-flash",
+                reasoningMode: "gemini",
+              })),
             ),
             readScreenshotAsDataUrl: vi.fn(),
             getLocale: () => "en",
@@ -535,14 +614,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
           profilesRoot,
           eventLog,
           resolveProvider: fakeAskProviderResolver(
-            vi.fn(
-              async (): Promise<ReasoningSessionResult> => ({
-                ok: true,
-                port,
-                modelId: "gemini-2.5-flash",
-                reasoningMode: "gemini",
-              }),
-            ),
+            vi.fn(async (): Promise<ReasoningSessionResult> => ({
+              ok: true,
+              port,
+              modelId: "gemini-2.5-flash",
+              reasoningMode: "gemini",
+            })),
           ),
           readScreenshotAsDataUrl: vi.fn(async () => "data:image/png;base64,AA=="),
           getLocale: () => "en",
@@ -566,13 +643,11 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       confidential: true,
     });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "This profile is marked confidential...",
-        reasoningMode: "local-llama",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "This profile is marked confidential...",
+      reasoningMode: "local-llama",
+    }));
 
     const events = await drain(
       runAsk(
@@ -602,14 +677,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       { type: "text-delta", text: "answer is 42." },
       { type: "done", text: "The answer is 42.", finishReason: "stop" },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -645,14 +718,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
       { type: "text-delta", text: "partial" },
       { type: "error", message: "provider unavailable" },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -709,14 +780,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -763,14 +832,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
     const readScreenshotAsDataUrl = vi.fn(async () => "data:image/png;base64,ZmFrZS1wbmctYnl0ZXM=");
 
     await drain(
@@ -828,14 +895,12 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
         })();
       },
     };
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -928,6 +993,30 @@ describe("runAsk — the Ask orchestration (D15's single entry point, per 09 §6
     expect(messages[0]).toContain("turn 59");
     expect(messages[0]).not.toContain("turn 0\n");
     expect(messages[0]).toContain("(earlier conversation omitted:");
+  });
+
+  it("labels the bounded transcript with resolved speakers from speakers.json (ADR-0096)", async () => {
+    await writeFile(
+      join(profilesRoot, "speakers.json"),
+      JSON.stringify({
+        version: 1,
+        refined: {},
+        overrides: {},
+        merges: {},
+        labels: { "them:1": { name: "Ana" } },
+        refinement: { status: "not-started", coversParts: [], attempts: 0 },
+      }),
+    );
+    const { messages } = await runAskAndCaptureProviderRequest({
+      action: "assist-me",
+      question: null,
+      events: [
+        { t: 1_000, kind: "speech", speaker: "them", text: "hello", voiceId: "them:1" },
+        { t: 2_000, kind: "speech", speaker: "them", text: "hi", voiceId: "them:2" },
+      ],
+    });
+    expect(messages[0]).toContain("them (Ana): hello");
+    expect(messages[0]).toContain("them (Speaker 2): hi");
   });
 
   it("with a recap in the log, sends the recap plus only the speech after its coverage", async () => {
@@ -2007,14 +2096,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
   ): Promise<{ events: unknown[]; eventLog: ReturnType<typeof fakeEventLog> }> {
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events = await drain(
       runAsk(
@@ -2124,14 +2211,12 @@ describe("runAsk — the signal reaches the provider, and exactly one terminal e
 
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const eventLog = fakeEventLog();
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const events: unknown[] = [];
     const iterator = runAsk(
@@ -2248,14 +2333,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         },
       },
     ]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2304,14 +2387,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
     const records = collector();
     const profile = await createProfile(profilesRoot, { name: "Interview" });
     const port = fakePort([{ type: "done", text: "ok", finishReason: "stop" }]);
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2344,13 +2425,11 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
   it("a refused ask logs ask.refused and never ask.finished", async () => {
     const records = collector();
     const profile = await createProfile(profilesRoot, { name: "Confidential", confidential: true });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: false,
-        reason: "This profile is marked confidential...",
-        reasoningMode: "local-llama",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: false,
+      reason: "This profile is marked confidential...",
+      reasoningMode: "local-llama",
+    }));
 
     await drain(
       runAsk(
@@ -2388,14 +2467,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2433,14 +2510,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     const iterator = runAsk(
       { profileSlug: profile.slug, question: "?" },
@@ -2489,14 +2564,12 @@ describe("runAsk — the Ask lifecycle log (spec §4.1, ADR-0013)", () => {
         })(),
     };
     const profile = await createProfile(profilesRoot, { name: "Interview" });
-    const resolveProvider = vi.fn(
-      async (): Promise<ReasoningSessionResult> => ({
-        ok: true,
-        port,
-        modelId: "gemini-2.5-flash",
-        reasoningMode: "gemini",
-      }),
-    );
+    const resolveProvider = vi.fn(async (): Promise<ReasoningSessionResult> => ({
+      ok: true,
+      port,
+      modelId: "gemini-2.5-flash",
+      reasoningMode: "gemini",
+    }));
 
     await drain(
       runAsk(
@@ -2717,6 +2790,7 @@ describe("runAsk — persist before the terminal (spec D6)", () => {
     const controller = new AbortController();
     const { profile, eventLog } = await setup(fakeEventLog(), controller.signal);
     const sessionDir = await mkdtemp(join(tmpdir(), "session-"));
+    let dirReads = 0;
 
     const events = await drain(
       runAsk(
@@ -2732,9 +2806,11 @@ describe("runAsk — persist before the terminal (spec D6)", () => {
           ),
           readScreenshotAsDataUrl: vi.fn(),
           getLocale: () => "en",
-          // Read right before the evidence write: the cancel lands mid-persist.
+          // The first read builds the bounded transcript's speaker labels; the
+          // next is the evidence write, where the cancel must land mid-persist.
           getSessionDir: () => {
-            controller.abort("user");
+            dirReads += 1;
+            if (dirReads > 1) controller.abort("user");
             return sessionDir;
           },
         },

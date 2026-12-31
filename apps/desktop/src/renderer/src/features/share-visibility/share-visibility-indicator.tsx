@@ -8,14 +8,17 @@ import styles from "./share-visibility-indicator.module.css";
  *
  * - `bar` — the right end of the base app's top bar, with the full label (the
  *   Home v2 design's top-bar share chip).
- * - `corner` — the welcome and setup screens, which have no top bar: the same
- *   chip, absolutely placed in the title-bar strip beside the traffic lights.
+ * - `corner` — a full-window screen with no top bar: the same chip,
+ *   absolutely placed in the title-bar strip beside the traffic lights.
+ * - `cornerCompact` — `corner` with the one-word label, for the setup wizard,
+ *   whose 15rem stage rail leaves the full label too little room beside the
+ *   traffic lights.
  * - `pill` — a chip in a crowded header (the expanded rail, the panel), with
  *   a one-word label.
  * - `slim` — the 60px collapsed rail: an icon over a one-word label.
  * - `line` — a status line with no fill, for the rail's menu popover.
  */
-export type ShareVisibilityVariant = "bar" | "corner" | "pill" | "slim" | "line";
+export type ShareVisibilityVariant = "bar" | "corner" | "cornerCompact" | "pill" | "slim" | "line";
 
 /**
  * The always-present answer to "can the people I'm sharing my screen with see
@@ -46,7 +49,7 @@ export function ShareVisibilityIndicator({ variant }: { variant: ShareVisibility
   const className = [
     variant === "slim" ? styles.slim : styles.chip,
     variant === "line" ? styles.line : "",
-    variant === "corner" ? styles.corner : "",
+    variant === "corner" || variant === "cornerCompact" ? styles.corner : "",
   ]
     .filter(Boolean)
     .join(" ");

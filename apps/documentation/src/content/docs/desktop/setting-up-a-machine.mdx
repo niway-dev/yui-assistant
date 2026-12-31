@@ -91,7 +91,10 @@ development that is your terminal or IDE, not Electron:
    `~/Library/Application Support/desktop/logs/desktop-<date>.jsonl`:
 
 ```json
-{"event":"transcription.ready","fields":{"engine":"local-parakeet","model":"parakeet-tdt-0.6b-v3-int8","generation":1}}
+{
+  "event": "transcription.ready",
+  "fields": { "engine": "local-parakeet", "model": "parakeet-tdt-0.6b-v3-int8", "generation": 1 }
+}
 ```
 
 (Illustrative; the exact `model` string is whatever id the session resolved.)

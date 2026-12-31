@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   callAudioAvailable,
   emptySessionReview,
+  emptySessionSpeakers,
   type CallAudioManifest,
   type CallAudioPart,
   type ReplayEngine,
   type SessionReview,
   type SessionReviewPatch,
+  type SessionSpeakers,
+  type SessionSpeakersPatchBody,
 } from "@shared/types";
 import { createIpcAudioSource } from "./audio-source";
 import { createEngine } from "./create-engine";
@@ -168,6 +171,116 @@ export function useSessionReview(sessionId: string): {
   );
 
   return { review, patch };
+}
+
+export interface ReplaySpeakersState {
+  speakers: SessionSpeakers;
+  /** Recent speaker names from the same Thread and Profile, for one-click rename pills. */
+  suggestions: string[];
+  /** Applies one rename/override/merge/unmerge patch and adopts the sidecar main stored. */
+  patch: (change: SessionSpeakersPatchBody) => Promise<SessionSpeakers>;
+  /**
+   * Asks main for a Stage B re-detection and resolves when that run is over.
+   * Resolves `false` without throwing when the IPC call or its payload
+   * validation fails; the run's own outcome arrives on the sidecar's status.
+   */
+  redetect: (numSpeakersHint?: number | null) => Promise<boolean>;
+  /**
+   * True while a re-detect this page asked for is in flight. A `running`
+   * status read from disk alone may be stale (the app quit mid-run), so it
+   * never disables the re-detect control.
+   */
+  redetecting: boolean;
+}
+
+/** The call's `speakers.json` sidecar, live: loads, follows main's broadcasts, and patches it. */
+export function useReplaySpeakers(
+  sessionId: string,
+  profileSlug: string,
+  meetingSlug: string | null,
+): ReplaySpeakersState {
+  const [speakers, setSpeakers] = useState<SessionSpeakers>(emptySessionSpeakers);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [generation, setGeneration] = useState(0);
+  const [redetecting, setRedetecting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.api.sessionSpeakers.get(sessionId).then(
+      (fetched) => {
+        if (!cancelled) setSpeakers(fetched);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, generation]);
+
+  useEffect(() => {
+    if (!profileSlug) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    void window.api.sessionSpeakers.suggestions({ profileSlug, meetingSlug }).then(
+      (names) => {
+        if (!cancelled) setSuggestions(names);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [profileSlug, meetingSlug, generation]);
+
+  useEffect(
+    () =>
+      window.api.sessionSpeakers.onChanged((changed) => {
+        if (changed === sessionId) setGeneration((n) => n + 1);
+      }),
+    [sessionId],
+  );
+
+  const patch = useCallback(
+    async (change: SessionSpeakersPatchBody) => {
+      const next = await window.api.sessionSpeakers.patch({ sessionId, ...change });
+      setSpeakers(next);
+      return next;
+    },
+    [sessionId],
+  );
+
+  const redetect = useCallback(
+    async (numSpeakersHint?: number | null) => {
+      // Mark running first: a fast terminal onChanged broadcast must win, never
+      // be overwritten back to running when the invoke resolves.
+      setSpeakers((current) => ({
+        ...current,
+        refinement: { ...current.refinement, status: "running" },
+      }));
+      setRedetecting(true);
+      try {
+        await window.api.diarization.redetect({
+          sessionId,
+          numSpeakersHint: numSpeakersHint ?? null,
+        });
+        return true;
+      } catch {
+        setSpeakers((current) =>
+          current.refinement.status === "running"
+            ? { ...current, refinement: { ...current.refinement, status: "failed" } }
+            : current,
+        );
+        return false;
+      } finally {
+        setRedetecting(false);
+      }
+    },
+    [sessionId],
+  );
+
+  return { speakers, suggestions, patch, redetect, redetecting };
 }
 
 function partsKey(parts: readonly CallAudioPart[]): string {

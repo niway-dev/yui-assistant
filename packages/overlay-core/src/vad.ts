@@ -390,6 +390,14 @@ function countTrailingSilence(entries: RingEntry[], offsetRmsThreshold: number):
   return count;
 }
 
+/** The open segment as it stands: the audio a provisional caption is decoded from. */
+export interface VadSnapshot {
+  startFrameIndex: number;
+  endFrameIndex: number;
+  /** A copy of the frames' samples, trailing silence trimmed. */
+  samples: Float32Array;
+}
+
 export interface VadChannel {
   readonly channel: string;
   /** Feeds one frame of audio; returns a completed, channel-labelled segment when one just closed. */
@@ -411,6 +419,12 @@ export interface VadChannel {
    * disagree with the VAD in exactly those cases.
    */
   isSpeaking(): boolean;
+  /**
+   * A read-only copy of the open segment, `null` unless {@link isSpeaking}.
+   * The segment itself is not touched: it still closes when and how it would
+   * have.
+   */
+  snapshot(): VadSnapshot | null;
   reset(): void;
 }
 
@@ -421,6 +435,13 @@ export function createVadChannel(
 ): VadChannel {
   let state = createInitialVadState();
   let nextIndex = 0;
+
+  // An open segment holding only silence — what a flush or a max-length cut
+  // leaves behind until speech resumes — is not speech in progress.
+  const isSpeaking = (): boolean =>
+    state.mode === "speech" &&
+    state.segment !== null &&
+    state.segment.frames.length > state.consecutiveSilenceFrames;
 
   return {
     channel,
@@ -446,14 +467,24 @@ export function createVadChannel(
     lastFrameIndex() {
       return nextIndex - 1;
     },
-    isSpeaking() {
-      // An open segment holding only silence — what a flush or a max-length
-      // cut leaves behind until speech resumes — is not speech in progress.
-      return (
-        state.mode === "speech" &&
-        state.segment !== null &&
-        state.segment.frames.length > state.consecutiveSilenceFrames
+    isSpeaking,
+    snapshot() {
+      if (!isSpeaking()) return null;
+      const open = state.segment!.frames;
+      const frames = open.slice(0, open.length - state.consecutiveSilenceFrames);
+      const samples = new Float32Array(
+        frames.reduce((total, entry) => total + entry.samples.length, 0),
       );
+      let offset = 0;
+      for (const entry of frames) {
+        samples.set(entry.samples, offset);
+        offset += entry.samples.length;
+      }
+      return {
+        startFrameIndex: frames[0]!.index,
+        endFrameIndex: frames[frames.length - 1]!.index,
+        samples,
+      };
     },
     reset() {
       state = createInitialVadState();

@@ -112,5 +112,6 @@ describe("ThreadView — a long streamed answer (spec D11 baseline)", () => {
     expect(askRow?.getAttribute("data-render-count")).toBe(String(BATCHES));
     expect(askRow).toHaveTextContent("word1999.");
     expect(elapsedMs).toBeLessThan(15_000);
-  });
+    // The default 5 s limit would cut the test before its own 15 s budget.
+  }, 20_000);
 });

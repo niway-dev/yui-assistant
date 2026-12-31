@@ -36,6 +36,7 @@ SHERPA_SRC="$USER_DATA/runtimes/sherpa-onnx/$SHERPA_VERSION"
 SOURCES=(
   "$LLAMA_SRC"
   "$SHERPA_SRC/bin/sherpa-onnx-offline-websocket-server"
+  "$SHERPA_SRC/bin/sherpa-onnx-offline-speaker-diarization"
   "$SHERPA_SRC/lib/libonnxruntime.dylib"
   "$SHERPA_SRC/BUILD.json"
 )
@@ -57,9 +58,12 @@ rm -rf "$OUT"
 mkdir -p "$OUT/llama-server" "$OUT/sherpa-onnx/bin" "$OUT/sherpa-onnx/lib"
 cp "$LLAMA_SRC" "$OUT/llama-server/llama-server"
 cp "$SHERPA_SRC/bin/sherpa-onnx-offline-websocket-server" "$OUT/sherpa-onnx/bin/"
+cp "$SHERPA_SRC/bin/sherpa-onnx-offline-speaker-diarization" "$OUT/sherpa-onnx/bin/"
 cp "$SHERPA_SRC/lib/libonnxruntime.dylib" "$OUT/sherpa-onnx/lib/"
 cp "$SHERPA_SRC/BUILD.json" "$OUT/sherpa-onnx/BUILD.json"
-chmod 755 "$OUT/llama-server/llama-server" "$OUT/sherpa-onnx/bin/sherpa-onnx-offline-websocket-server"
+chmod 755 "$OUT/llama-server/llama-server" \
+  "$OUT/sherpa-onnx/bin/sherpa-onnx-offline-websocket-server" \
+  "$OUT/sherpa-onnx/bin/sherpa-onnx-offline-speaker-diarization"
 
 # The record of what is inside the bundle (ADR-0024 decision 5): which
 # upstream version each file came from (sherpa-onnx: tag commit and patch hash), and its hash.

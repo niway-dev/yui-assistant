@@ -8,6 +8,14 @@ const SIGNED_OUT_ACCOUNT: AccountSnapshot = {
   canKeepSignIn: true,
 };
 
+const DEFAULT_FREE_SESSIONS: FreeSessionsView = {
+  local: { used: 0, included: 3 },
+  account: null,
+  enforcement: "soft",
+  next: "open",
+  canSignIn: true,
+};
+
 /** The one pasted code `account.useCode()` of the fake accepts; any other ends as `invalid-code`. */
 export const FAKE_VALID_CODE = "valid-code";
 
@@ -48,11 +56,16 @@ import {
   type AskCutoffRequest,
   type AccountSnapshot,
   type MeetingDto,
+  type SaveScriptInput,
+  type ScriptDto,
+  type SyncConflictChoice,
+  type SyncStatusDto,
   type AskPendingDecision,
   type AskRequest,
   type AskStreamEvent,
   type CaptureCutoff,
   type CaptureDisplayOption,
+  type CaptionPreview,
   type CaptureStateReport,
   type CaptureVisibilityStatus,
   type ChecklistItem,
@@ -65,8 +78,16 @@ import {
   emptySessionReview,
   type CallAudioManifest,
   type SaveExportInput,
+  type SaveExportResult,
   type SessionReview,
   type SessionReviewPatch,
+  type DiarizationModelState,
+  type DiarizationRedetectRequest,
+  type SessionSpeakers,
+  type SessionSpeakersPatch,
+  type SpeakerSuggestionsRequest,
+  applySpeakerPatch,
+  emptySessionSpeakers,
   type CallRecapFile,
   type CallRecapFinishedPayload,
   type CallRecapState,
@@ -74,6 +95,10 @@ import {
   type DownloadProgress,
   type FlushComplete,
   type FlushRequest,
+  type FreeSessionsRefusal,
+  type FreeSessionsView,
+  type RefusedSession,
+  type LiveCaptionUpdate,
   type PowerEvent,
   type LlmModelState,
   type LogFields,
@@ -314,10 +339,24 @@ export function installFakeApi(
     };
     /** Seeds `account.get()`. Defaults to signed out. */
     account?: AccountSnapshot;
+    /** Seeds `freeSessions.get()`. Defaults to an empty local pool and an open next state. */
+    freeSessions?: FreeSessionsView;
+    /** What `session.generateDigest()` reports as refused by free sessions. */
+    generateDigestRefusal?: FreeSessionsRefusal;
+    /** Refused sessions `session.redigestFailed()` reports without queueing them. */
+    redigestRefused?: RefusedSession[];
+    /** Refused sessions `session.resummarize()` reports without queueing them. */
+    resummarizeRefused?: RefusedSession[];
+    /** What `callRecap.regenerate()` reports as refused by free sessions. */
+    callRecapRegenerateRefusal?: FreeSessionsRefusal;
+    /** Seeds `sync.getStatus()`. Defaults to signed out/unavailable and off. */
+    syncStatus?: Partial<SyncStatusDto>;
     /** Seeds `session.listHistory()` — the History view's own list. */
     sessionHistory?: SessionSummary[];
     /** Seeds `meetings.list()` — the threads History groups calls into. */
     meetings?: MeetingDto[];
+    /** Seeds `scripts.list()`; listed most recently used first, like main does. */
+    scripts?: ScriptDto[];
     /** Seeds `session.getEvents(sessionId)` per session id — the History detail view's own events. */
     sessionEventsBySessionId?: Record<string, SessionEvent[]>;
     /** Seeds `session.getDigest(sessionId)` per session id — a call's own summary text. */
@@ -349,9 +388,13 @@ export function installFakeApi(
     /** Seeds `callAudio.read()`: each call's part-1 files, by file kind. */
     callAudioFiles?: Record<string, { audio?: Uint8Array; peaks?: Uint8Array }>;
     /** What `callAudio.saveExport()` answers. Defaults to a saved path. */
-    saveExportResult?: { savedTo: string | null };
+    saveExportResult?: SaveExportResult;
     /** Seeds `sessionReview.get(sessionId)` per session id. */
     sessionReviews?: Record<string, SessionReview>;
+    /** Overrides for the stateful `sessionSpeakers.*` stubs (seeded state lives on the returned `state.sessionSpeakers`). */
+    sessionSpeakers?: Partial<DesktopApi["sessionSpeakers"]>;
+    /** Overrides for the `diarization.*` stubs; mutable model state lives on the returned `state.diarizationModelState`. */
+    diarization?: Partial<DesktopApi["diarization"]>;
     /** Seeds `callRecap.get(sessionId)`'s state per session id. Left out, `not-started`. */
     callRecapStates?: Record<string, CallRecapState>;
     /** Seeds the recap versions on disk per session id. */
@@ -446,6 +489,16 @@ export function installFakeApi(
   sessionHistory: SessionSummary[];
   /** The fake's threads, oldest first. */
   meetings: MeetingDto[];
+  /** The fake's scripts; `scripts.list()` answers them most recently used first. */
+  scripts: ScriptDto[];
+  /** Every `scripts.save()` input, in order. */
+  saveScriptCalls: SaveScriptInput[];
+  /** Every filename `scripts.markUsed()` received, in order. */
+  markScriptUsedCalls: string[];
+  /** Every filename `scripts.delete()` deleted, in order. */
+  deleteScriptCalls: string[];
+  /** Publishes a `scripts:changed`-shaped event. */
+  emitScriptsChanged: () => void;
   /** Every `session.assignMeeting()` call, in order. */
   assignMeetingCalls: { sessionIds: string[]; meetingSlug: string | null }[];
   /** Every id list `session.delete()` received, in order. */
@@ -458,6 +511,10 @@ export function installFakeApi(
   accountCalls: string[];
   /** Publishes an `account:changed`-shaped event and stores the snapshot — drive any account state from a test. */
   emitAccountChanged: (snapshot: AccountSnapshot) => void;
+  /** The free-sessions view `freeSessions.get()` answers. */
+  freeSessions: FreeSessionsView;
+  /** Publishes a `free-sessions:changed`-shaped event and stores the view. */
+  emitFreeSessionsChanged: (view: FreeSessionsView) => void;
   /** Every `{ slug, name }` `meetings.rename()` received, in order. */
   renameMeetingCalls: { slug: string; name: string }[];
   /** Every slug `meetings.delete()` received, in order. */
@@ -540,6 +597,10 @@ export function installFakeApi(
   flushCompletes: FlushComplete[];
   /** Every report `transcription.reportCaptureState()` received, in order. */
   captureStateReports: CaptureStateReport[];
+  /** Every `transcription.submitPreview()` argument, in order. */
+  captionPreviews: CaptionPreview[];
+  /** Publishes a `transcription:live-caption`-shaped event to every subscriber. */
+  emitLiveCaption: (update: LiveCaptionUpdate) => void;
   /** How many times `transcription.retry()` was called. */
   transcriptionRetryCalls: number;
   /** Every `ask.resolvePending()` call, in order — pins the renderer's "recent speech still processing" decision. */
@@ -593,6 +654,23 @@ export function installFakeApi(
   sessionReviews: Record<string, SessionReview>;
   /** Every `sessionReview.patch()` input, in order. */
   sessionReviewPatches: SessionReviewPatch[];
+  /** Speaker sidecars by session id; `sessionSpeakers.patch` applies patches like main does. */
+  sessionSpeakers: Record<string, SessionSpeakers>;
+  /** Every `sessionSpeakers.patch()` input, in order. */
+  sessionSpeakerPatches: SessionSpeakersPatch[];
+  /** Every `sessionSpeakers.suggestions()` request, in order. */
+  sessionSpeakerSuggestionsCalls: SpeakerSuggestionsRequest[];
+  /** Publishes a `session:speakers-changed` event. */
+  emitSessionSpeakersChanged: (sessionId: string) => void;
+  /** The diarization model bundle's fake on-disk state. */
+  diarizationModelState: DiarizationModelState;
+  /** How many times `diarization.downloadModel()` / `cancelModelDownload()` were called. */
+  diarizationModelDownloadCalls: number;
+  diarizationModelCancelCalls: number;
+  /** Every `diarization.redetect()` request, in order. */
+  diarizationRedetects: DiarizationRedetectRequest[];
+  /** Publishes a `diarization:model-progress-changed` event and stores the progress. */
+  emitDiarizationModelProgress: (progress: DownloadProgress) => void;
   /** Recap states by session id; `regenerate` turns one `generating`. */
   callRecapStates: Record<string, CallRecapState>;
   /** Recap versions on disk by session id. */
@@ -607,6 +685,12 @@ export function installFakeApi(
   emitCallRecapStarted: (sessionId: string) => void;
   /** Publishes a `call-recap:finished` event. */
   emitCallRecapFinished: (payload: CallRecapFinishedPayload) => void;
+  /** The Cloud Sync status `sync.getStatus()` answers. */
+  syncStatus: SyncStatusDto;
+  /** Every `sync.*` call, in order. */
+  syncCalls: string[];
+  /** Publishes a `sync:changed` event after merging into `syncStatus`. */
+  emitSyncChanged: (next: Partial<SyncStatusDto>) => void;
 } {
   const state = {
     callAudioManifests: { ...initial.callAudioManifests } as Record<string, CallAudioManifest>,
@@ -615,6 +699,24 @@ export function installFakeApi(
     callAudioReadCalls: [] as { sessionId: string; file: string; offset: number; length: number }[],
     sessionReviews: { ...initial.sessionReviews } as Record<string, SessionReview>,
     sessionReviewPatches: [] as SessionReviewPatch[],
+    sessionSpeakers: {} as Record<string, SessionSpeakers>,
+    sessionSpeakerPatches: [] as SessionSpeakersPatch[],
+    sessionSpeakerSuggestionsCalls: [] as SpeakerSuggestionsRequest[],
+    emitSessionSpeakersChanged: (sessionId: string): void => {
+      for (const listener of sessionSpeakersChangedListeners) listener(sessionId);
+    },
+    diarizationModelState: {
+      installed: false,
+      binaryReady: true,
+      progress: null,
+    } as DiarizationModelState,
+    diarizationModelDownloadCalls: 0,
+    diarizationModelCancelCalls: 0,
+    diarizationRedetects: [] as DiarizationRedetectRequest[],
+    emitDiarizationModelProgress: (progress: DownloadProgress): void => {
+      state.diarizationModelState = { ...state.diarizationModelState, progress };
+      for (const listener of diarizationModelProgressListeners) listener(progress);
+    },
     callRecapStates: { ...initial.callRecapStates } as Record<string, CallRecapState>,
     callRecapFiles: { ...initial.callRecapFiles } as Record<string, CallRecapFile[]>,
     callRecapGetCalls: [] as { sessionId: string; version?: number }[],
@@ -644,6 +746,8 @@ export function installFakeApi(
       },
       microphoneDeviceId: null,
       saveCallAudio: false,
+      liveCaptions: false,
+      speakerDiarizationEnabled: true,
       callAudioConsentAcknowledged: false,
       callAudioRetentionDays: 30,
       // A settled person: the call-audio question was already put to them and the
@@ -731,6 +835,10 @@ export function installFakeApi(
     resummarizeCalls: [] as string[][],
     sessionHistory: [...(initial.sessionHistory ?? [])] as SessionSummary[],
     meetings: [...(initial.meetings ?? [])] as MeetingDto[],
+    scripts: [...(initial.scripts ?? [])] as ScriptDto[],
+    saveScriptCalls: [] as SaveScriptInput[],
+    markScriptUsedCalls: [] as string[],
+    deleteScriptCalls: [] as string[],
     assignMeetingCalls: [] as {
       sessionIds: string[];
       meetingSlug: string | null;
@@ -739,11 +847,30 @@ export function installFakeApi(
     createMeetingCalls: [] as string[],
     account: initial.account ?? SIGNED_OUT_ACCOUNT,
     accountCalls: [] as string[],
+    freeSessions: initial.freeSessions ?? DEFAULT_FREE_SESSIONS,
+    emitFreeSessionsChanged: (view: FreeSessionsView): void => {
+      state.freeSessions = view;
+      for (const listener of freeSessionsListeners) listener(view);
+    },
+    syncStatus: {
+      available: false,
+      enabled: false,
+      bound: false,
+      syncing: false,
+      lastSyncedAt: null,
+      lastError: null,
+      cursor: 0,
+      conflicts: [],
+      excludedProfiles: [],
+      ...initial.syncStatus,
+    } as SyncStatusDto,
+    syncCalls: [] as string[],
     renameMeetingCalls: [] as { slug: string; name: string }[],
     deleteMeetingCalls: [] as string[],
     submittedSegments: [] as SubmittedSegment[],
     flushCompletes: [] as FlushComplete[],
     captureStateReports: [] as CaptureStateReport[],
+    captionPreviews: [] as CaptionPreview[],
     transcriptionRetryCalls: 0,
     resolvePendingCalls: [] as {
       askId: string;
@@ -814,8 +941,15 @@ export function installFakeApi(
       state.account = snapshot;
       for (const listener of accountChangedListeners) listener(snapshot);
     },
+    emitSyncChanged: (next: Partial<SyncStatusDto>): void => {
+      state.syncStatus = { ...state.syncStatus, ...next };
+      for (const listener of syncChangedListeners) listener(state.syncStatus);
+    },
     emitMeetingsChanged: (): void => {
       for (const listener of meetingsChangedListeners) listener();
+    },
+    emitScriptsChanged: (): void => {
+      for (const listener of scriptsChangedListeners) listener();
     },
     emitSessionChanged: (session: CurrentSession | null): void => {
       state.currentSession = session;
@@ -853,6 +987,9 @@ export function installFakeApi(
     emitTranscriptionState: (nextState: TranscriptionEngineState): void => {
       state.transcriptionState = nextState;
       for (const listener of transcriptionStateListeners) listener(nextState);
+    },
+    emitLiveCaption: (update: LiveCaptionUpdate): void => {
+      for (const listener of liveCaptionListeners) listener(update);
     },
     emitPowerEvent: (event: PowerEvent): void => {
       for (const listener of powerEventListeners) listener(event);
@@ -932,12 +1069,33 @@ export function installFakeApi(
   const callAudioChangedListeners = new Set<(sessionId: string) => void>();
   const callRecapStartedListeners = new Set<(sessionId: string) => void>();
   const callRecapFinishedListeners = new Set<(payload: CallRecapFinishedPayload) => void>();
+  const sessionSpeakersChangedListeners = new Set<(sessionId: string) => void>();
+  const diarizationModelProgressListeners = new Set<(progress: DownloadProgress) => void>();
   const meetingsChangedListeners = new Set<() => void>();
+  const scriptsChangedListeners = new Set<() => void>();
+  // A clock past every seeded script, so "used now" always sorts first.
+  let scriptClock = Math.max(0, ...(initial.scripts ?? []).map((script) => script.lastUsedAt));
+  const nextScriptTime = (): number => (scriptClock += 1);
+  /** The same rule as main: `<title>.md`, else `<title> (2).md`…, compared without case. */
+  const freeScriptFilename = (title: string, except?: string): string => {
+    const taken = new Set(
+      state.scripts
+        .filter((script) => script.filename !== except)
+        .map((script) => script.filename.toLowerCase()),
+    );
+    for (let n = 1; ; n += 1) {
+      const candidate = n === 1 ? `${title}.md` : `${title} (${n}).md`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+  };
   const accountChangedListeners = new Set<(snapshot: AccountSnapshot) => void>();
+  const freeSessionsListeners = new Set<(view: FreeSessionsView) => void>();
+  const syncChangedListeners = new Set<(status: SyncStatusDto) => void>();
   const sessionChangedListeners = new Set<(session: CurrentSession | null) => void>();
   const transcriptionStateListeners = new Set<(state: TranscriptionEngineState) => void>();
   const flushRequestListeners = new Set<(request: FlushRequest) => void>();
   const powerEventListeners = new Set<(event: PowerEvent) => void>();
+  const liveCaptionListeners = new Set<(update: LiveCaptionUpdate) => void>();
   const panelVisibilityListeners = new Set<(visible: boolean) => void>();
   const railSideListeners = new Set<(side: RailSide) => void>();
   const panelMovedListeners = new Set<(moved: boolean) => void>();
@@ -1426,6 +1584,18 @@ export function installFakeApi(
         powerEventListeners.add(listener);
         return () => powerEventListeners.delete(listener);
       },
+      submitPreview: async (preview) => {
+        // Main refuses previews with the setting off.
+        if (!state.settings.liveCaptions) {
+          return { accepted: false, reason: "live captions are off" };
+        }
+        state.captionPreviews = [...state.captionPreviews, preview];
+        return { accepted: true };
+      },
+      onLiveCaption: (listener) => {
+        liveCaptionListeners.add(listener);
+        return () => liveCaptionListeners.delete(listener);
+      },
       retry: async () => {
         state.transcriptionRetryCalls += 1;
         return true;
@@ -1585,18 +1755,25 @@ export function installFakeApi(
       getDigest: async (sessionId: string) => initial.sessionDigestBySessionId?.[sessionId] ?? null,
       generateDigest: async (sessionId: string) => {
         state.generateDigestCalls = [...state.generateDigestCalls, sessionId];
+        return initial.generateDigestRefusal ? { refused: initial.generateDigestRefusal } : {};
       },
       redigestFailed: async () => {
         state.redigestFailedCalls += 1;
+        const refused = initial.redigestRefused ?? [];
+        const refusedIds = new Set(refused.map((entry) => entry.sessionId));
         return {
           sessionIds: state.sessionHistory
             .filter((session) => digestAwaitsRetry(session.digest))
-            .map((session) => session.sessionId),
+            .map((session) => session.sessionId)
+            .filter((id) => !refusedIds.has(id)),
+          refused,
         };
       },
       resummarize: async (sessionIds: string[]) => {
         state.resummarizeCalls = [...state.resummarizeCalls, sessionIds];
-        return { sessionIds };
+        const refused = initial.resummarizeRefused ?? [];
+        const refusedIds = new Set(refused.map((entry) => entry.sessionId));
+        return { sessionIds: sessionIds.filter((id) => !refusedIds.has(id)), refused };
       },
       onChanged: (listener) => {
         sessionChangedListeners.add(listener);
@@ -1664,6 +1841,70 @@ export function installFakeApi(
         return () => meetingsChangedListeners.delete(listener);
       },
     },
+    scripts: {
+      list: async () => [...state.scripts].sort((a, b) => b.lastUsedAt - a.lastUsedAt),
+      get: async (filename: string) =>
+        state.scripts.find((script) => script.filename === filename) ?? null,
+      save: async (input: SaveScriptInput) => {
+        state.saveScriptCalls = [...state.saveScriptCalls, input];
+        const title = input.title.trim();
+        if (title === "") {
+          return { ok: false, error: { kind: "invalid", message: "A script needs a title." } };
+        }
+        const existing =
+          input.filename === null
+            ? undefined
+            : state.scripts.find((script) => script.filename === input.filename);
+        if (input.filename !== null && !existing) {
+          return { ok: false, error: { kind: "not-found", message: "No such script." } };
+        }
+        if (existing && existing.revision !== input.expectedRevision) {
+          return {
+            ok: false,
+            error: { kind: "revision-conflict", message: "This script changed outside the app." },
+            current: existing,
+          };
+        }
+        const filename =
+          existing && `${title}.md` === existing.filename
+            ? existing.filename
+            : freeScriptFilename(title, existing?.filename);
+        const saved: ScriptDto = {
+          filename,
+          title: filename.slice(0, -".md".length),
+          content: input.content,
+          revision: `rev-${nextScriptTime()}`,
+          lastUsedAt: scriptClock,
+        };
+        state.scripts = [
+          ...state.scripts.filter((script) => script.filename !== existing?.filename),
+          saved,
+        ];
+        state.emitScriptsChanged();
+        return { ok: true, value: saved };
+      },
+      delete: async ({ filename, confirmed }) => {
+        if (!confirmed) {
+          return { ok: false, error: { kind: "invalid", message: "Needs confirmation." } };
+        }
+        state.deleteScriptCalls = [...state.deleteScriptCalls, filename];
+        state.scripts = state.scripts.filter((script) => script.filename !== filename);
+        state.emitScriptsChanged();
+        return { ok: true, value: undefined };
+      },
+      markUsed: async (filename: string) => {
+        state.markScriptUsedCalls = [...state.markScriptUsedCalls, filename];
+        const at = nextScriptTime();
+        state.scripts = state.scripts.map((script) =>
+          script.filename === filename ? { ...script, lastUsedAt: at } : script,
+        );
+        state.emitScriptsChanged();
+      },
+      onChanged: (listener) => {
+        scriptsChangedListeners.add(listener);
+        return () => scriptsChangedListeners.delete(listener);
+      },
+    },
     account: {
       get: async () => state.account,
       startSignIn: async () => {
@@ -1715,6 +1956,13 @@ export function installFakeApi(
       onChanged: (listener) => {
         accountChangedListeners.add(listener);
         return () => accountChangedListeners.delete(listener);
+      },
+    },
+    freeSessions: {
+      get: async () => state.freeSessions,
+      onChanged: (listener) => {
+        freeSessionsListeners.add(listener);
+        return () => freeSessionsListeners.delete(listener);
       },
     },
     sessionWindow: {
@@ -1942,6 +2190,55 @@ export function installFakeApi(
         return next;
       },
     },
+    sessionSpeakers: {
+      get: async (sessionId: string) => state.sessionSpeakers[sessionId] ?? emptySessionSpeakers(),
+      patch: async (input: SessionSpeakersPatch) => {
+        state.sessionSpeakerPatches = [...state.sessionSpeakerPatches, input];
+        const current = state.sessionSpeakers[input.sessionId] ?? emptySessionSpeakers();
+        const next = applySpeakerPatch(current, input);
+        state.sessionSpeakers = { ...state.sessionSpeakers, [input.sessionId]: next };
+        for (const listener of sessionSpeakersChangedListeners) listener(input.sessionId);
+        return next;
+      },
+      suggestions: async (request: SpeakerSuggestionsRequest) => {
+        state.sessionSpeakerSuggestionsCalls = [...state.sessionSpeakerSuggestionsCalls, request];
+        return [];
+      },
+      onChanged: (listener: (sessionId: string) => void) => {
+        sessionSpeakersChangedListeners.add(listener);
+        return () => sessionSpeakersChangedListeners.delete(listener);
+      },
+      ...initial.sessionSpeakers,
+    },
+    diarization: {
+      modelStatus: async () => ({
+        ...state.diarizationModelState,
+        progress: state.diarizationModelState.progress
+          ? { ...state.diarizationModelState.progress }
+          : null,
+      }),
+      downloadModel: async (): Promise<DownloadOutcome> => {
+        state.diarizationModelDownloadCalls += 1;
+        state.diarizationModelState = {
+          ...state.diarizationModelState,
+          installed: true,
+          progress: null,
+        };
+        return { status: "done", path: "/fake/models/diarization/sherpa-diarization-v1" };
+      },
+      cancelModelDownload: async () => {
+        state.diarizationModelCancelCalls += 1;
+        state.diarizationModelState = { ...state.diarizationModelState, progress: null };
+      },
+      onModelProgress: (listener: (progress: DownloadProgress) => void) => {
+        diarizationModelProgressListeners.add(listener);
+        return () => diarizationModelProgressListeners.delete(listener);
+      },
+      redetect: async (request: DiarizationRedetectRequest) => {
+        state.diarizationRedetects = [...state.diarizationRedetects, request];
+      },
+      ...initial.diarization,
+    },
     callRecap: {
       get: async (sessionId: string, version?: number) => {
         state.callRecapGetCalls = [
@@ -1965,6 +2262,9 @@ export function installFakeApi(
         (state.callRecapFiles[sessionId] ?? []).map((file) => file.version).sort((a, b) => a - b),
       regenerate: async (sessionId: string) => {
         state.callRecapRegenerateCalls = [...state.callRecapRegenerateCalls, sessionId];
+        if (initial.callRecapRegenerateRefusal) {
+          return { started: false, refused: initial.callRecapRegenerateRefusal };
+        }
         const started = initial.callRecapRegenerateStarts ?? true;
         if (started) {
           const current = state.callRecapStates[sessionId] ?? {
@@ -1988,6 +2288,34 @@ export function installFakeApi(
       onFinished: (listener: (payload: CallRecapFinishedPayload) => void) => {
         callRecapFinishedListeners.add(listener);
         return () => callRecapFinishedListeners.delete(listener);
+      },
+    },
+    sync: {
+      getStatus: async () => state.syncStatus,
+      setEnabled: async (enabled: boolean) => {
+        state.syncCalls = [...state.syncCalls, `setEnabled:${enabled}`];
+        state.emitSyncChanged({ enabled: enabled && state.syncStatus.available });
+        return state.syncStatus;
+      },
+      syncNow: async () => {
+        state.syncCalls = [...state.syncCalls, "syncNow"];
+        return state.syncStatus;
+      },
+      resolveConflict: async (conflictId: string, choice: SyncConflictChoice) => {
+        state.syncCalls = [...state.syncCalls, `resolveConflict:${conflictId}:${choice}`];
+        state.emitSyncChanged({
+          conflicts: state.syncStatus.conflicts.filter((conflict) => conflict.id !== conflictId),
+        });
+        return state.syncStatus;
+      },
+      deleteRemote: async () => {
+        state.syncCalls = [...state.syncCalls, "deleteRemote"];
+        state.emitSyncChanged({ enabled: false, conflicts: [] });
+        return state.syncStatus;
+      },
+      onChanged: (listener: (status: SyncStatusDto) => void) => {
+        syncChangedListeners.add(listener);
+        return () => syncChangedListeners.delete(listener);
       },
     },
   };

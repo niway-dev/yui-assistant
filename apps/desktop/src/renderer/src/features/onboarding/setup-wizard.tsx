@@ -12,6 +12,7 @@ import {
   type MeetingDto,
 } from "@shared/types";
 import { withByokVendor, withLocalAnswers, withLocalModel } from "@renderer/app/answers-edit";
+import { useCaptureVisibility } from "@renderer/app/capture-visibility-context";
 import {
   useSettings,
   type CallAudioPromptAnswer,
@@ -36,6 +37,7 @@ import { SaveAudioStage } from "./save-audio-stage";
 import { LOCAL_TRANSCRIPTION, ReadinessStage } from "./readiness-stage";
 import { useParakeetAutoDownload } from "./use-parakeet-auto-download";
 import { formatModelSize } from "@renderer/features/settings/model-size";
+import { Switch } from "@renderer/features/settings/settings-primitives";
 import { requiredPermissionsGranted, usePermissionStatuses } from "./use-permission-statuses";
 import styles from "./setup-wizard.module.css";
 
@@ -152,6 +154,7 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
     useSettings();
   const tree = useAnsweringTree();
   const rerun = mode === "replay";
+  const captureVisibility = useCaptureVisibility();
   // The saved choice as this build can run it (see `runnableAnswers`). A first
   // run and a replay both start on it, so merely opening the wizard never
   // overwrites the stored tier.
@@ -535,6 +538,25 @@ export function SetupWizard({ mode, onClose }: SetupWizardProps) {
           </ol>
         </div>
         <div>
+          {captureVisibility.canHide && (
+            <div className={styles.railShare} data-testid="setup-share-toggle">
+              <div className={styles.railShareText}>
+                <span className={styles.railShareTitle}>{t("onboarding.shareToggleTitle")}</span>
+                <span className={styles.railShareHint}>
+                  {t(
+                    captureVisibility.captureVisible
+                      ? "onboarding.shareToggleHintOn"
+                      : "onboarding.shareToggleHintOff",
+                  )}
+                </span>
+              </div>
+              <Switch
+                checked={captureVisibility.captureVisible}
+                label={t("onboarding.shareToggleTitle")}
+                onCheckedChange={(next) => void captureVisibility.setCaptureVisible(next)}
+              />
+            </div>
+          )}
           {transcriptLine && (
             <p className={styles.railDownload} role="status" data-testid="setup-rail-transcription">
               {transcriptLine}

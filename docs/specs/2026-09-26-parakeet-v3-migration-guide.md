@@ -270,7 +270,7 @@ interface Transcript {
 interface SpeechProvider {
   transcribe(
     audio: PcmAudio,
-    options: { requestId: string; language: LanguagePreference; signal?: AbortSignal }
+    options: { requestId: string; language: LanguagePreference; signal?: AbortSignal },
   ): Promise<Transcript>;
 }
 

@@ -5,6 +5,7 @@ import {
   buildRecapSegments,
   buildReduceRecapPrompt,
   buildSingleRecapPrompt,
+  CALL_RECAP_INSTRUCTIONS,
   CallRecapFileSchema,
   estimateTokens,
   extractJsonObject,
@@ -19,13 +20,22 @@ import {
   type RecapContext,
   type RecapSegment,
 } from "./call-recap";
-import type { SessionEvent } from "./session-context";
+import type { SessionEvent, VoiceId } from "./session-context";
+import { emptySessionSpeakers, type SessionSpeakers } from "./speakers";
 
 const MIN = 60_000;
 const T0 = 1_760_000_000_000;
 
 function speech(t: number, speaker: "me" | "them", text: string, echo = false): SessionEvent {
   return { t, kind: "speech", speaker, text, ...(echo ? { echo: true as const } : {}) };
+}
+
+function voiced(t: number, speaker: "me" | "them", text: string, voiceId: VoiceId): SessionEvent {
+  return { t, kind: "speech", speaker, text, voiceId };
+}
+
+function speakersWith(partial: Partial<SessionSpeakers> = {}): SessionSpeakers {
+  return { ...emptySessionSpeakers(), ...partial };
 }
 
 /** One segment every `everyMs` for `spanMs`, each line `words` words long. */
@@ -118,6 +128,48 @@ describe("model input: numbered lines the model can cite", () => {
   it("estimates tokens as characters / 4", () => {
     expect(estimateTokens("abcd")).toBe(1);
     expect(estimateTokens("abcde")).toBe(2);
+  });
+});
+
+describe("speaker labels in recap segments", () => {
+  it("labels named, numbered and unattributed voices for the transcript prompt", () => {
+    const speakers = speakersWith({ labels: { "them:1": { name: "Ana" } } });
+    const segments = buildRecapSegments(
+      [
+        voiced(T0, "them", "hello", "them:1"),
+        voiced(T0 + 1, "them", "hi", "them:2"),
+        voiced(T0 + 2, "them", "unknown speaker", "them:1"),
+        { t: T0 + 3, kind: "speech", speaker: "them", text: "unattributed" },
+      ],
+      {},
+      speakers,
+    );
+    expect(segments.map((segment) => segment.speakerLabel)).toEqual([
+      "Ana",
+      "THEM · Speaker 2",
+      "Ana",
+      "THEM",
+    ]);
+    expect(segments.map(formatRecapLine)).toEqual([
+      "[1] Ana: hello",
+      "[2] THEM · Speaker 2: hi",
+      "[3] Ana: unknown speaker",
+      "[4] THEM: unattributed",
+    ]);
+  });
+
+  it("resolves voices over raw events before filtering empty edits", () => {
+    const events = [voiced(T0, "them", "uh", "them:1"), voiced(T0 + 1, "them", "hello", "them:2")];
+    const segments = buildRecapSegments(events, { [`${T0}:them`]: "   " }, emptySessionSpeakers());
+    expect(segments).toHaveLength(1);
+    expect(segments[0]!.speakerLabel).toBe("THEM · Speaker 2");
+    expect(formatRecapLine(segments[0]!)).toBe("[1] THEM · Speaker 2: hello");
+  });
+
+  it("keeps legacy ME/THEM labels when speakers are omitted and events carry no voiceId", () => {
+    const segments = buildRecapSegments([speech(T0, "me", "hi"), speech(T0 + 1, "them", "yo")]);
+    expect(segments.map((segment) => segment.speakerLabel)).toEqual(["ME", "THEM"]);
+    expect(segments.map(formatRecapLine)).toEqual(["[1] ME: hi", "[2] THEM: yo"]);
   });
 });
 
@@ -257,6 +309,40 @@ describe("parsing the model's reply", () => {
       expect(parsed.body.decisions).toEqual([]);
       expect(parsed.body.open_items).toEqual([{ text: "t", evidence: [1] }]);
     }
+  });
+
+  it("round-trips owner_label into ownerLabel and drops blank labels", () => {
+    const parsed = parseRecapReply(
+      JSON.stringify({
+        summary: "s",
+        open_items: [
+          { text: "t", owner: "them", owner_label: " Ana ", evidence: [1] },
+          { text: "u", owner_label: "   ", evidence: [1] },
+        ],
+        action_items: [{ text: "v", owner_label: "Bob", evidence: [1] }],
+      }),
+      1,
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.body.open_items).toEqual([
+      { text: "t", owner: "them", ownerLabel: "Ana", evidence: [1] },
+      { text: "u", evidence: [1] },
+    ]);
+    expect(parsed.body.action_items).toEqual([{ text: "v", ownerLabel: "Bob", evidence: [1] }]);
+    const file = CallRecapFileSchema.parse({
+      version: 1,
+      createdAt: 1,
+      engine: { tier: "LOCAL", vendor: "LLAMA_CPP", modelId: "qwen" },
+      coversParts: [0],
+      segmentKeys: [`${T0}:them`],
+      body: parsed.body,
+    });
+    expect(file.body).toEqual(parsed.body);
+  });
+
+  it("tells the model about owner_label", () => {
+    expect(CALL_RECAP_INSTRUCTIONS).toContain("owner_label");
   });
 
   it("says what is wrong when the JSON does not match the shape", () => {

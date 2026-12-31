@@ -10,7 +10,14 @@ import {
 } from "./share-visibility-indicator";
 
 const share = messages.en.shareVisibility;
-const VARIANTS: ShareVisibilityVariant[] = ["bar", "corner", "pill", "slim", "line"];
+const VARIANTS: ShareVisibilityVariant[] = [
+  "bar",
+  "corner",
+  "cornerCompact",
+  "pill",
+  "slim",
+  "line",
+];
 
 /**
  * ADR-0066: every surface renders this, and it must never leave the state
@@ -26,6 +33,15 @@ describe("ShareVisibilityIndicator", () => {
     const indicator = screen.getByTestId("share-visibility");
     expect(indicator).toHaveAttribute("data-share", "hidden");
     expect(indicator.textContent).toMatch(new RegExp(share.hiddenShort));
+  });
+
+  it("cornerCompact: keeps the corner placement with the one-word label", () => {
+    installFakeApi();
+    renderWithProviders(<ShareVisibilityIndicator variant="cornerCompact" />);
+
+    const indicator = screen.getByTestId("share-visibility");
+    expect(indicator.textContent).toBe(share.hiddenShort);
+    expect(indicator.className).toMatch(/corner/);
   });
 
   it.each(VARIANTS)("%s: renders the visible state", (variant) => {
