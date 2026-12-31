@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
   "description": "Yui: a desktop overlay for live conversations (docs/execution-plan.md)",
   "license": "AGPL-3.0-only",
