@@ -18,7 +18,15 @@
       "dependsOn": ["transit"]
     },
     "test": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "env": [
+        "CONVEX_DEPLOY_KEY",
+        "CONVEX_DEPLOYMENT",
+        "BETTER_AUTH_SECRET",
+        "BETTER_AUTH_URL",
+        "PROXY_SECRET",
+        "CORS_ORIGIN"
+      ]
     },
     "test:integration": {
       "dependsOn": ["transit"],

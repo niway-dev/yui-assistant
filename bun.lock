@@ -285,6 +285,7 @@
         "@invisible-assistant/config": "workspace:*",
         "tsdown": "catalog:",
         "typescript": "catalog:",
+        "vitest": "catalog:",
       },
     },
     "packages/infra-db": {

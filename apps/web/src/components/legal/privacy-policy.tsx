@@ -167,8 +167,8 @@ export function PrivacyPolicy() {
 
       <LegalSection id="processors" title="Who else processes data">
         <ul>
-          <li>Cloudflare hosts the askyui.app website and its API.</li>
-          <li>Neon hosts the PostgreSQL database that holds accounts, sessions, plans and Macs.</li>
+          <li>Cloudflare hosts the askyui.app website.</li>
+          <li>Convex hosts the database that holds accounts, sessions, plans and Macs.</li>
           <li>Resend delivers sign-in emails.</li>
           <li>Google, GitHub and Apple, when you choose to sign in with them.</li>
         </ul>

@@ -93,8 +93,8 @@ host-rendered People section; Yui Cloud records live in Convex, never in ops D1.
 - **`ops` is a fourth release unit with its own release PR, `ops-v*` tag and `deploy-ops.yml`.**
   `release-please.yml` watches `apps/ops/**` and calls the deploy workflow gated by `verify:shared`
   and `verify:ops` on the released SHA; a manual dispatch can redeploy a tag. _Rejected:_ folding
-  ops into `api`/`web` releases or deploying from `main` without a unit gate. _Reopen when:_
-  `deploy-cloud` lands or units split.
+  ops into `api`/`web` releases or deploying from `main` without a unit gate. When ops and cloud
+  release in the same run, `deploy-ops` waits for `deploy-cloud`. _Reopen when:_ units split.
 - **Pre-deploy guard refuses unsafe config and secrets.** `check-ops-deploy-config.mjs` rejects a
   placeholder D1 id, `REPLACE_ME`, a `vars` block, `ACCESS_JWKS_JSON`, `workers_dev`/`preview_urls`
   on, `run_worker_first` off, a wrong route, a non-exact `OPS_BETTER_AUTH_URL`, a non-bare team
@@ -116,4 +116,4 @@ host-rendered People section; Yui Cloud records live in Convex, never in ops D1.
   characters counts as unset (one-time warning), unlinking People and falling through to Access.
 - Trial dates validate real calendar dates from 1970 on; "add days" extends from a future date or
   today, never a past expiry. The `database_id` placeholder blocks deploy and `deploy-ops.yml` has
-  not run live yet; its `deploy-ops` job has a hook to add `deploy-cloud` to `needs` once it exists.
+  not run live yet.
