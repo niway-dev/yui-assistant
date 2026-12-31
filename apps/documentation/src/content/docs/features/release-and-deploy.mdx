@@ -113,5 +113,5 @@ release-please keeps one release PR per unit open on `main`. Merging it is what 
 
 - Desktop: an install on a clean Mac, and an auto-update into the renamed bundle (0.3.2 to 0.4.0 updated on the owner's Mac, 2026-10-23). The app is notarized, stapled, arm64, macOS 13+.
 - Web-api: which run deployed the live `askyui.app` (it serves the landing, 2026-10-22).
-- Dependency step: the bot push and release-please counting it in one run; the `bun.lock` sync commit on the release PRs (neither run on Actions yet).
+- Release PRs rebuilt by `always-update` after another release merges (no run yet).
 - Ops: `deploy-ops.yml` has not run against Cloudflare yet (blocked by the placeholder D1 id until owner setup).
