@@ -1,7 +1,7 @@
 ---
 title: Accounts, billing and web
 description: askyui.app landing and dashboard, Better Auth accounts, desktop browser sign-in, free sessions, API hardening, early-access status and privacy boundaries.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - apps/web
   - apps/web/src/routes
@@ -110,8 +110,8 @@ one. Billing and credits are not built; the server trial/claim endpoint is in co
   origin is never gated because it cannot sign in.
 - `yui-api` is not reachable at `workers.dev`; `VITE_SERVER_URL` must still be an absolute URL for
   the proxy Request, but its host is not publicly routed.
-- `deploy-api.yml` does not migrate the database: run `bun run db:push` against production before a
-  schema-changing release; dev databases may keep orphan `monorepo_template_*` tables.
+- No workflow deploys `apps/api` or migrates its database: run `bun run db:push` before a manual
+  deploy that changes the schema. Dev databases may keep orphan `monorepo_template_*` tables.
 - The deployed Worker refuses `EMAIL_PASSWORD_AUTH=enabled` unless `BETTER_AUTH_URL` is local. Local
   `.env` files come from `bun run env:pull` (Infisical), never `wrangler.jsonc` or `.dev.vars`.
 - The landing's verified-apps list comes from `docs/evidence/capture-invisibility.json`; a provider

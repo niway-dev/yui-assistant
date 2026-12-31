@@ -1,7 +1,7 @@
 ---
 title: Cloud backend
 description: Convex backend for Yui accounts, sessions, plans and Macs, proxied through askyui.app.
-lastVerified: 2026-12-30
+lastVerified: 2026-12-31
 paths:
   - apps/cloud
   - apps/web/src/routes/api
@@ -21,7 +21,8 @@ paths:
 including free-session claims (`POST /api/v1/account/trial/claims`, stored in `trialSessions`).
 `apps/web` stays on Cloudflare Workers at `askyui.app` (ADR-0055) and proxies `/api/auth/*` and
 `/api/v1/*` to the Convex HTTP site. The legacy `apps/api` Worker, `packages/infra-db` and
-`packages/infra-auth` remain only as the rollback target until the post-cutover soak completes.
+`packages/infra-auth` remain only as the rollback target until the post-cutover soak completes; CI does
+not release or deploy them.
 
 ## How it works
 
@@ -47,7 +48,9 @@ including free-session claims (`POST /api/v1/account/trial/claims`, stored in `t
 - **Rollback:** revert the `VITE_SERVER_URL` GitHub variable to the `yui-api` Worker URL
   (`https://yui-api.<account>.workers.dev`), restore the `API_SERVICE` service binding in
   `apps/web/wrangler.jsonc` plus `api-fetch.ts`'s binding lookup, and redeploy web. `apps/api`,
-  `packages/infra-db` and `packages/infra-auth` are still present for this.
+  `packages/infra-db` and `packages/infra-auth` are still present for this. It relies on the
+  `yui-api` Worker already deployed: no workflow deploys it, so a changed API needs a manual
+  `bun run deploy` in `apps/api`.
 
 ## Decisions
 

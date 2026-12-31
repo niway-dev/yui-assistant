@@ -72,7 +72,7 @@ accepted, or `verify` grows slow enough that agents bypass it.
 Directories and packages state their role (`apps/web`, `apps/api`, `apps/desktop`,
 `apps/documentation`). Cloudflare Workers carry the product name (`yui-web` serves `askyui.app`,
 `yui-api` is reached through the service binding). Release-please components keep their historical
-names (`web`, `api`, `desktop`). _Why:_ the repository already belongs to one product, while
+names (`web`, `desktop`). _Why:_ the repository already belongs to one product, while
 Workers sit next to other projects in the Cloudflare dashboard. _Rejected:_ a `yui-` prefix on every
 directory, renaming only Workers, or renaming release components and breaking tag history.
 _Reopen when:_ the repository hosts a second product's web or API app.
@@ -103,10 +103,10 @@ non-DOM main-process consumer.
 
 Local values live in `.env` files generated from Infisical by `scripts/env-pull.ts` and
 `env.config.json`. `apps/api` and `apps/web` validate and type their variables with Varlock
-(`.env.schema` → committed `src/env.generated.ts`, checked by `bun run env:check`), and deploy from
-the GitHub `production` environment via `varlock-wrangler deploy` (`__VARLOCK_ENV`). `apps/ops`
-still deploys via a temporary `--secrets-file`, and `apps/ops`, `apps/cloud`, and `apps/desktop`
-document names in `.env.example`. `wrangler.jsonc` carries no `vars`, `[vars]` or `[env.*]`
+(`.env.schema` → committed `src/env.generated.ts`, checked by `bun run env:check`). CI
+deploys `apps/web` from the GitHub `production` environment via `varlock-wrangler deploy`
+(`__VARLOCK_ENV`) and does not deploy `apps/api`. `apps/ops` still deploys via a temporary
+`--secrets-file`, and `apps/ops`, `apps/cloud`, and `apps/desktop` document names in `.env.example`. `wrangler.jsonc` carries no `vars`, `[vars]` or `[env.*]`
 blocks, and `.dev.vars` is never created: Varlock refuses `.dev.vars` and Wrangler auto-loads
 `.env`, so a second source drifts. _Why:_ one source of truth per environment, schema-checked at
 build and deploy time without a separate `infra-env` Zod package. _Rejected:_ `infisical run --`,
