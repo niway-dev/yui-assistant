@@ -9,6 +9,9 @@ paths:
   - apps/desktop/src/shared/models
   - apps/desktop/scripts/stage-engines.sh
   - apps/desktop/scripts/setup-local-sherpa.sh
+  - apps/desktop/scripts/build-sherpa-from-source.sh
+  - apps/desktop/scripts/sherpa-build-reusable.sh
+  - apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch
   - apps/desktop/scripts/setup-local-llama.sh
   - apps/desktop/e2e/capture.spec.ts
   - apps/desktop/src/renderer/src/features/capture
@@ -38,10 +41,14 @@ cloud provider; only the local Parakeet engine exists.
   languages; the app sends no language argument. The catalog lives in
   `src/shared/models/parakeet-catalog.json`.
 - Executables ship inside the signed app under `Contents/Resources/engines/` (`extraResources`).
-  `stage-engines.sh` copies llama-server and the sherpa server/runtime from pinned versions and
-  refuses a missing or non-arm64 file. Only weights are downloaded: `model-download.ts` streams to
-  `.partial`, resumes with `Range`, verifies SHA-256, then renames. Development setup scripts
-  build/fetch the same engines into `userData`.
+  `stage-engines.sh` copies `llama-server` and the `sherpa-onnx` binaries
+  (`sherpa-onnx-offline-websocket-server`, `sherpa-onnx-offline-speaker-diarization`, and
+  `libonnxruntime.dylib`) from pinned versions, refuses a missing or non-arm64 file, and refuses
+  any sherpa-onnx build without the loopback `BUILD.json` record. `build-sherpa-from-source.sh`
+  builds sherpa-onnx `v1.13.8` from pinned source with a loopback-only patch (`127.0.0.1`,
+  replacing upstream's `0.0.0.0` bind). Only weights are downloaded: `model-download.ts` streams to
+  `.partial`, resumes with `Range`, verifies SHA-256, then renames. Development setup scripts build
+  the same engines into `userData`.
 - `transcription-service.ts` runs one session run with a FIFO queue and an engine child per
   generation. Child exit or wedge restarts with backoff (1 s, 5 s, 15 s; more than three restarts in
   five minutes becomes `down`); the in-flight segment retries once, then becomes a gap. Each decode
@@ -113,8 +120,10 @@ cloud provider; only the local Parakeet engine exists.
 - Live captions are on by default (opt-out in Settings) and were only checked with synthetic speech
   on a Mac mini, not in a real call, with a real microphone or in a screen share. Previews can add
   about 25 ms to a colliding final's p95 in the engine-only bench; the app was not measured.
-- Engines are macOS arm64 only; `stage-engines.sh` fails on missing/non-arm64 files. The
-  sherpa-onnx prebuilt archive has no pinned checksum (the weights are pinned).
+- Engines are macOS arm64 only; `stage-engines.sh` fails on missing/non-arm64 files or a
+  sherpa-onnx directory lacking the loopback `BUILD.json`. The sherpa-onnx binaries are built from
+  pinned, patched source; `libonnxruntime.dylib` stays the prebuilt library upstream's CMake
+  downloads (SHA-256 pinned in upstream's cmake file, not rebuilt here).
 - Windows/Linux capture and local models are unverified; macOS system audio needs Screen Recording
   granted to the responsible process. The attempt is the truth over the pre-check.
 - Never log caption/transcript text; caption logs carry numbers only and segment drops carry the

@@ -2,7 +2,7 @@
 # Copies the engines the app launches into apps/desktop/engines/, which
 # electron-builder ships as Contents/Resources/engines/ (ADR-0024).
 #
-# Only what is actually spawned is copied: llama-server, and the sherpa-onnx
+# Only what is actually spawned is copied (plus BUILD.json, the build record): llama-server, and the sherpa-onnx
 # offline websocket server with libonnxruntime.dylib, the one library it links
 # (through its @loader_path/../lib rpath). The rest of the sherpa-onnx release,
 # ~25 demo binaries and two unused API dylibs, stays out.
@@ -38,6 +38,7 @@ SOURCES=(
   "$SHERPA_SRC/bin/sherpa-onnx-offline-websocket-server"
   "$SHERPA_SRC/bin/sherpa-onnx-offline-speaker-diarization"
   "$SHERPA_SRC/lib/libonnxruntime.dylib"
+  "$SHERPA_SRC/BUILD.json"
 )
 for FILE in "${SOURCES[@]}"; do
   [[ -f "$FILE" ]] || {
@@ -46,8 +47,11 @@ for FILE in "${SOURCES[@]}"; do
     echo " and: bash apps/desktop/scripts/setup-local-sherpa.sh --runtime-only --user-data \"$USER_DATA\"" >&2
     exit 1
   }
-  [[ "$(lipo -archs "$FILE")" == *arm64* ]] || { echo "not arm64: $FILE" >&2; exit 1; }
+  [[ "$FILE" == *.json || "$(lipo -archs "$FILE")" == *arm64* ]] || { echo "not arm64: $FILE" >&2; exit 1; }
 done
+# Only the loopback build from build-sherpa-from-source.sh may ship (R05): the
+# upstream prebuilt listens on every network interface.
+grep -q '"patch": "loopback"' "$SHERPA_SRC/BUILD.json" || { echo "sherpa-onnx is not the loopback build: $SHERPA_SRC/BUILD.json" >&2; exit 1; }
 
 OUT="$ROOT/engines"
 rm -rf "$OUT"
@@ -56,16 +60,17 @@ cp "$LLAMA_SRC" "$OUT/llama-server/llama-server"
 cp "$SHERPA_SRC/bin/sherpa-onnx-offline-websocket-server" "$OUT/sherpa-onnx/bin/"
 cp "$SHERPA_SRC/bin/sherpa-onnx-offline-speaker-diarization" "$OUT/sherpa-onnx/bin/"
 cp "$SHERPA_SRC/lib/libonnxruntime.dylib" "$OUT/sherpa-onnx/lib/"
+cp "$SHERPA_SRC/BUILD.json" "$OUT/sherpa-onnx/BUILD.json"
 chmod 755 "$OUT/llama-server/llama-server" \
   "$OUT/sherpa-onnx/bin/sherpa-onnx-offline-websocket-server" \
   "$OUT/sherpa-onnx/bin/sherpa-onnx-offline-speaker-diarization"
 
 # The record of what is inside the bundle (ADR-0024 decision 5): which
-# upstream version each file came from, and its hash.
+# upstream version each file came from (sherpa-onnx: tag commit and patch hash), and its hash.
 {
   echo "{"
   echo "  \"llama-server\": { \"version\": \"$LLAMA_VERSION\" },"
-  echo "  \"sherpa-onnx\": { \"version\": \"$SHERPA_VERSION\" },"
+  echo "  \"sherpa-onnx\": $(tr -d '\n' < "$SHERPA_SRC/BUILD.json"),"
   echo "  \"files\": {"
   FIRST=1
   while IFS= read -r FILE; do

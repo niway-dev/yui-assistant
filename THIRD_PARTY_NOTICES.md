@@ -83,16 +83,17 @@ The MIT permission notice:
 - NOTICE file: none seen in the root listing of the `v1.13.8` tag (checked 2026-10-27 from the
   repository page, so a hidden file is not fully ruled out). If upstream has a NOTICE, its
   content must be added here.
-- Binary used: the prebuilt `osx-arm64-shared-no-tts` release. A separate change patches the
-  sherpa build scripts; this entry only records the pinned version.
+- Binary used: built from the `v1.13.8` source with a one-line patch that binds the websocket
+  server to 127.0.0.1 (`apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch`),
+  not the upstream prebuilt release.
 
 ### ONNX Runtime `libonnxruntime.dylib`
 
 - License: MIT. Copyright (c) Microsoft Corporation. Upstream:
   <https://github.com/microsoft/onnxruntime>. The MIT permission notice above applies.
-- Version: it is the library shipped inside the sherpa-onnx `v1.13.8` release. The string
-  `1.28.2` appears in the binary, but it came from `strings` output and is **not verified** as
-  the ONNX Runtime release number. The MIT terms are **not verified** against the exact tag.
+- Version: `1.28.2`. sherpa-onnx `v1.13.8`'s `cmake/onnxruntime-osx-arm64.cmake` downloads
+  `onnxruntime-osx-arm64-1.28.2.zip` from `csukuangfj/onnxruntime-libs` and checks it against a
+  pinned SHA-256 (verified 2026-10-27). The MIT terms are **not verified** against the exact tag.
 
 ## Fonts (bundled into the renderer by Vite)
 

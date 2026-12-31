@@ -27,8 +27,9 @@ installation in one command:
 1. Refuses before any download if the weights still to fetch would not fit in
    the free disk space, naming the artifacts and the path
    (`local-setup-disk.ts`).
-2. Runs `setup-local-sherpa.sh`: the **prebuilt** sherpa-onnx `v1.13.8` release
-   archive, plus the four Parakeet v3 files, each checked against the SHA-256 in
+2. Runs `setup-local-sherpa.sh`: **builds** sherpa-onnx `v1.13.8` from source with a
+   patch that makes its websocket server listen on loopback only (upstream binds every
+   interface; needs `cmake`), plus the four Parakeet v3 files, each checked against the SHA-256 in
    `src/shared/models/parakeet-catalog.json` (ADR-0022).
 3. Runs `setup-local-llama.sh`: **builds** llama.cpp `b10865` from source with
    Metal shaders embedded. This is the only engine built locally, and the only
@@ -40,9 +41,10 @@ Re-running it reuses what is installed, resumes an interrupted download, and
 refuses a file whose hash does not match rather than overwriting it. **Quit the
 app first**; a lock directory stops two setups racing.
 
-One gap is on record: the sherpa-onnx release archive itself is downloaded
-without a pinned checksum (the Parakeet weights are pinned). ADR-0017 names it
-as the gap to close before a packaged release.
+The sherpa-onnx server is built from the pinned tag commit and a checked-in patch
+(`scripts/patches/`). `libonnxruntime.dylib` is still the prebuilt library that upstream's
+CMake downloads; v1.13.8 pins its SHA-256, and we rely on that pin rather than rebuilding it
+(ADR-0012 amendment, 2026-10-27).
 
 macOS on Apple silicon (arm64) is the only supported target.
 
@@ -50,7 +52,7 @@ macOS on Apple silicon (arm64) is the only supported target.
 
 | Artifact                 | Size                  | Needed for                                     |
 | ------------------------ | --------------------- | ---------------------------------------------- |
-| sherpa-onnx              | ~60 MB (full release) | Transcription                                  |
+| sherpa-onnx              | ~60 MB (build output) | Transcription                                  |
 | Parakeet v3 int8 weights | 670 MB                | Transcription, 25 languages                    |
 | `llama-server`           | ~14 MB                | Local answers                                  |
 | Qwen3.5 2B / 4B / 9B     | 1.4 / 3.0 / 6.2 GB    | Local answers; one tier is enough              |

@@ -51,11 +51,16 @@ before the first external binary release — see the attestation at the bottom.
 
 ## Parakeet engine (2026-09-22, ADR-0017; sole engine since ADR-0025)
 
-- **sherpa-onnx `v1.13.8`** (prebuilt `osx-arm64-shared-no-tts`, 59 MB):
-  github.com/k2-fsa/sherpa-onnx, Apache-2.0. Unpacked by
-  `apps/desktop/scripts/setup-local-sherpa.sh`; its websocket server and
-  `libonnxruntime.dylib` (MIT) ship inside the signed app (ADR-0024), with the Apache-2.0
-  text and notice in `THIRD_PARTY_NOTICES.md` and `licenses/`. **Not checksum-pinned yet** — see ADR-0017's consequences.
+- **sherpa-onnx `v1.13.8`, patched build (2026-10-27, backlog R05)**:
+  github.com/k2-fsa/sherpa-onnx, Apache-2.0, tag commit
+  `11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf`, built from source by
+  `apps/desktop/scripts/build-sherpa-from-source.sh` with
+  `apps/desktop/scripts/patches/sherpa-onnx-v1.13.8-loopback.patch` (one line: the
+  websocket server listens on 127.0.0.1 instead of 0.0.0.0; patch SHA-256 in
+  `engines/manifest.json` and `BUILD.json`). `libonnxruntime.dylib` (MIT) is the prebuilt
+  that upstream's CMake downloads. Both ship inside the signed app (ADR-0024), with the
+  Apache-2.0 text and notice in `THIRD_PARTY_NOTICES.md` and `licenses/`. Replaces the
+  upstream prebuilt (`osx-arm64-shared-no-tts`), which this project no longer runs or ships.
 - **Parakeet TDT 0.6B v3, int8 ONNX** (installed since 2026-09-26, ADR-0022):
   `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, revision
   `2bda32ec70b097a55adaa07d9a7173915b43cc78`, 670,478,772 bytes across four

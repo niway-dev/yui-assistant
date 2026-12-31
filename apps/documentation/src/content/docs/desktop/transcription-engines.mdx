@@ -14,16 +14,16 @@ it is summarised under [History](#history).
 
 ## What is implemented
 
-| Fact                 | Value                                                                 | Source                                                              |
-| -------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Engine               | sherpa-onnx `v1.13.8`, offline websocket server, 4 work threads       | `src/main/transcription/sherpa-process.ts`                          |
-| Checkpoint           | `parakeet-tdt-0.6b-v3-int8`, 4 files, 670 MB, pinned by SHA-256       | `src/shared/models/parakeet-catalog.json`                           |
-| Transcription modes  | `local-parakeet` (implemented), `gemini-live` (listed, not built)     | `TRANSCRIPTION_MODES`, `IMPLEMENTED_TRANSCRIPTION_MODES` in `ai.ts` |
-| Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk     | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
-| Language             | Never forced; the transducer decodes whatever it hears among 25       | `sherpa-transcription.ts`                                           |
-| Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter          | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
-| Speaker embeddings   | CAM++ (3D-Speaker) on demand, `onnxruntime-web` WASM in a Node worker | `src/main/diarization/embedding-worker.ts`, `live-diarizer.ts`      |
-| Offline diarization  | `sherpa-onnx-offline-speaker-diarization` (v1.13.8), per `.mka` track | `src/main/diarization/offline-diarizer.ts`, `refinement-runner.ts`  |
+| Fact                 | Value                                                                                                    | Source                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Engine               | sherpa-onnx `v1.13.8` (built from source, loopback-only patch), offline websocket server, 4 work threads | `src/main/transcription/sherpa-process.ts`                          |
+| Checkpoint           | `parakeet-tdt-0.6b-v3-int8`, 4 files, 670 MB, pinned by SHA-256                                          | `src/shared/models/parakeet-catalog.json`                           |
+| Transcription modes  | `local-parakeet` (implemented), `gemini-live` (listed, not built)                                        | `TRANSCRIPTION_MODES`, `IMPLEMENTED_TRANSCRIPTION_MODES` in `ai.ts` |
+| Retired mode         | `local-whisper`, migrated to `local-parakeet` when read from disk                                        | `migrateTranscriptionMode` in `reasoning-selection.ts`              |
+| Language             | Never forced; the transducer decodes whatever it hears among 25                                          | `sherpa-transcription.ts`                                           |
+| Per-token confidence | Parsed from `ys_log_probs` and used by the confidence filter                                             | `transcript-filter.ts`, [Invented text](/desktop/invented-text)     |
+| Speaker embeddings   | CAM++ (3D-Speaker) on demand, `onnxruntime-web` WASM in a Node worker                                    | `src/main/diarization/embedding-worker.ts`, `live-diarizer.ts`      |
+| Offline diarization  | `sherpa-onnx-offline-speaker-diarization` (v1.13.8, built from source), per `.mka` track                 | `src/main/diarization/offline-diarizer.ts`, `refinement-runner.ts`  |
 
 Details that are easy to get wrong:
 
@@ -132,8 +132,9 @@ Stage B uses a second binary from the same sherpa-onnx release,
 `sherpa-onnx-offline-websocket-server` in `engines/sherpa-onnx/bin/` (or
 `<userData>/runtimes/sherpa-onnx/v1.13.8/bin/` in development).
 `stage-engines.sh` copies it, verifies it is `arm64`, `chmod 755`s it and
-records its hash in the bundle manifest; `setup-local-sherpa.sh` checks both
-binaries in its extraction guard. `diarization:model-status` reports
+records its hash in the bundle manifest; `setup-local-sherpa.sh` builds both
+binaries from source via `build-sherpa-from-source.sh`, and
+`sherpa-build-reusable.sh` checks both before reusing a build. `diarization:model-status` reports
 `binaryReady` for it.
 
 When a call has saved `.mka` audio and the pinned CAM++ plus Pyannote
@@ -160,8 +161,9 @@ no real call has run through Stage B.
   language outside the 25 comes back as confident nonsense rather than an error.
 - **Numbers**: Parakeet spells them out ("two point seven") where Whisper wrote
   digits; nothing normalizes that.
-- **The release archive is not checksum-pinned** (the weights are). ADR-0017
-  records this as the gap to close before a packaged release.
+- **`libonnxruntime.dylib` stays a prebuilt library**: sherpa-onnx's binaries are
+  built from pinned, patched source, while upstream's CMake still downloads
+  `libonnxruntime.dylib` against its pinned SHA-256 rather than compiling it.
 - **The confidence threshold (-0.3) was set on twelve English clips.** Spanish
   scored closer to it. `tools/stt-bench/gate-report.ts` exists to measure it, and
   the transcription-reliability spec (D11) forbids moving it until it is
