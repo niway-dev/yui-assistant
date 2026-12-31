@@ -58,10 +58,13 @@ const OWN_TRAILER = new RegExp(`^${TRAILER}: [0-9a-f]{7,40}\\s*$`, "m");
 const TRAILER_SHA = new RegExp(`^${TRAILER}: ([0-9a-f]{7,40})\\s*$`, "m");
 const CONVENTIONAL = /^([a-z]+)(?:\(([^)]*)\))?(!)?: (.+)$/;
 const BREAKING_FOOTER = /^BREAKING[ -]CHANGE: .+$/m;
-/** A merged release PR. It changes `bun.lock` only to record the app's own new version. */
-const RELEASE_COMMIT = new RegExp(
-  `^chore\\([^)]*\\): release (?:${APPS.join("|")}) \\d+\\.\\d+\\.\\d+`,
+/** The two commits of a release PR: release-please's own and the lockfile sync after it. */
+const RELEASE_SUBJECT = new RegExp(
+  `^chore\\(main\\): release (?:${APPS.join("|")}) \\d+\\.\\d+\\.\\d+|^chore: sync bun\\.lock with the release versions$`,
 );
+/** The only files those commits change. */
+const RELEASE_FILES =
+  /^(?:\.release-please-manifest\.json|bun\.lock|apps\/[^/]+\/(?:package\.json|CHANGELOG\.md))$/;
 /** Root files that turbo treats as global: a change marks every app affected. */
 const ROOT_FILES = new Set(["package.json", "bun.lock", "turbo.json"]);
 const ROOT_LABEL = "root";
@@ -120,6 +123,11 @@ export function isReleasable(commit: Pick<CommitInfo, "subject" | "body">): bool
   const parsed = parseSubject(commit.subject);
   if (!parsed) return false;
   return RELEASABLE_TYPES.has(parsed.type) || isBreaking(commit);
+}
+
+/** True for a merged release PR, whose `bun.lock` change only records the new app version. */
+export function isReleaseCommit(commit: Pick<CommitInfo, "subject" | "files">): boolean {
+  return RELEASE_SUBJECT.test(commit.subject) && commit.files.every((f) => RELEASE_FILES.test(f));
 }
 
 /** Apps present in `turbo run ... --dry=json` output, in APPS order. Ignores everything else. */
@@ -228,7 +236,7 @@ export function buildPlan(
     for (const source of [...commits].reverse()) {
       if (OWN_TRAILER.test(source.body)) continue;
       // Counting it would open an empty release after every release.
-      if (RELEASE_COMMIT.test(source.subject)) continue;
+      if (isReleaseCommit(source)) continue;
       if ([...covered].some((sha) => source.sha.startsWith(sha) || sha.startsWith(source.sha))) {
         continue;
       }
