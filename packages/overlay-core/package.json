@@ -58,7 +58,8 @@
     "./transcription-health": "./src/transcription-health.ts",
     "./free-sessions": "./src/free-sessions.ts",
     "./history-rebuild": "./src/history-rebuild.ts",
-    "./session-sync": "./src/session-sync.ts"
+    "./session-sync": "./src/session-sync.ts",
+    "./speakers": "./src/speakers.ts"
   },
   "scripts": {
     "build": "bun build --library --outdir dist",
