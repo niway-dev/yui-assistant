@@ -19,7 +19,7 @@
     },
     "apps/api": {
       "name": "api",
-      "version": "0.5.2",
+      "version": "0.6.0",
       "dependencies": {
         "@invisible-assistant/application": "workspace:*",
         "@invisible-assistant/domain": "workspace:*",
