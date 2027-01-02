@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/niway-dev/yui-assistant/compare/cloud-v1.0.2...cloud-v1.1.0) (2027-01-02)
+
+
+### Features
+
+* **cloud:** migrate Admin Kit to niway-admin-kit-convex@1.5.0 ([#420](https://github.com/niway-dev/yui-assistant/issues/420)) ([5f921c6](https://github.com/niway-dev/yui-assistant/commit/5f921c67f88a52c42fe2431cf83dc5b4a6a041d7))
+
 ## [1.0.2](https://github.com/niway-dev/yui-assistant/compare/cloud-v1.0.1...cloud-v1.0.2) (2026-12-31)
 
 
