@@ -31,7 +31,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The release units: directory names under `apps/`. */
-export const APPS = ["web", "cloud", "desktop", "ops"] as const;
+export const APPS = ["web", "cloud", "desktop"] as const;
 export type App = (typeof APPS)[number];
 
 /** The Turbo workspace package name of each app, from `apps/<app>/package.json`. */
@@ -39,7 +39,6 @@ export const WORKSPACE_NAMES: Record<App, string> = {
   web: "web",
   cloud: "@invisible-assistant/cloud",
   desktop: "desktop",
-  ops: "ops",
 };
 
 export const MARKER_FILE = ".dependency-release";

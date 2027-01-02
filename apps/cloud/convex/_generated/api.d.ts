@@ -12,7 +12,9 @@ import type * as accountPlans from "../accountPlans.js";
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
 import type * as devices from "../devices.js";
+import type * as featureRegistry from "../featureRegistry.js";
 import type * as http from "../http.js";
+import type * as identity from "../identity.js";
 import type * as lib_accountRepository from "../lib/accountRepository.js";
 import type * as lib_api_account from "../lib/api/account.js";
 import type * as lib_api_context from "../lib/api/context.js";
@@ -45,7 +47,9 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   crons: typeof crons;
   devices: typeof devices;
+  featureRegistry: typeof featureRegistry;
   http: typeof http;
+  identity: typeof identity;
   "lib/accountRepository": typeof lib_accountRepository;
   "lib/api/account": typeof lib_api_account;
   "lib/api/context": typeof lib_api_context;
@@ -96,4 +100,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
+  adminKit: import("niway-admin-kit-convex/_generated/component.js").ComponentApi<"adminKit">;
 };

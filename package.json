@@ -51,7 +51,6 @@
     "verify:changed": "bun run verify:shared && turbo run build --filter='@invisible-assistant/*' && turbo run check-types test --concurrency=100% --filter='...[origin/main]'",
     "verify:web": "turbo run build --filter='web^...' && turbo run check-types test --concurrency=100% --filter='web...'",
     "verify:cloud": "turbo run build --filter='@invisible-assistant/cloud^...' && turbo run check-types test --concurrency=100% --filter='@invisible-assistant/cloud...'",
-    "verify:ops": "turbo run build --filter='ops^...' && turbo run check-types test --concurrency=100% --filter='ops...'",
     "verify:desktop": "turbo run build --filter='desktop^...' && turbo run check-types test --concurrency=100% --filter='desktop...'",
     "dev": "turbo run dev",
     "build": "turbo run build",

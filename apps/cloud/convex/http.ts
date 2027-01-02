@@ -1,9 +1,19 @@
 import { httpRouter } from "convex/server";
+import { roleAdminCheck } from "niway-admin-kit";
+import { featuresDefinition } from "niway-admin-kit/features/definition";
+import {
+  convexHost,
+  createConvexComponentStore,
+  mountConvexHttpRoutes,
+} from "niway-admin-kit-convex";
 
+import { components } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { authComponent, createAuth } from "./auth";
+import { featureRegistry } from "./featureRegistry";
+import { identity } from "./identity";
 import { apiV1 } from "./lib/api/http";
-import { getEnv } from "./lib/env";
+import { getAdminKitSecret, getEnv } from "./lib/env";
 import { jsonNotFound, jsonResponse, proxyForbidden, serverNotConfigured } from "./lib/http";
 import { verifyProxySecret } from "./lib/proxyAuth";
 
@@ -12,6 +22,26 @@ const http = httpRouter();
 // `/api/auth/*`: `createAuth`'s handler wraps every request with the `PROXY_SECRET` check,
 // per-IP and per-email email-sending rate limits, and `withoutUnsignedBearer`.
 authComponent.registerRoutes(http, createAuth);
+
+// `/api/admin-kit/*`: backed by the isolated `components.adminKit` Convex component.
+// `components.adminKit.store.{read,write}` are never exposed via public queries/mutations;
+// every route enforces `roleAdminCheck()` via `mountConvexHttpRoutes`.
+const adminKitHost = convexHost({
+  store: createConvexComponentStore(components.adminKit),
+  identity,
+  secret: () => getAdminKitSecret(),
+});
+
+mountConvexHttpRoutes(http, {
+  addons: [featuresDefinition({ host: adminKitHost, registry: featureRegistry })],
+  runtime: {
+    identity: adminKitHost,
+    admin: roleAdminCheck(),
+    request: adminKitHost.request,
+    logger: adminKitHost.logger,
+  },
+  httpAction,
+});
 
 const health = httpAction(async (_ctx, request) => {
   let env;

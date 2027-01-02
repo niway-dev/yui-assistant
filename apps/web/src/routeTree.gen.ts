@@ -16,6 +16,7 @@ import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as EsRouteImport } from './routes/es'
 import { Route as EnRouteImport } from './routes/en'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
@@ -30,6 +31,7 @@ import { Route as AuthDesktopRouteImport } from './routes/auth.desktop'
 import { Route as AuthDesktopDoneRouteImport } from './routes/auth.desktop_.done'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiAdminKitSplatRouteImport } from './routes/api/admin-kit/$'
 
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
@@ -64,6 +66,11 @@ const EnRoute = EnRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountRoute = AccountRouteImport.update({
@@ -136,10 +143,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminKitSplatRoute = ApiAdminKitSplatRouteImport.update({
+  id: '/api/admin-kit/$',
+  path: '/api/admin-kit/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/en': typeof EnRoute
   '/es': typeof EsRoute
@@ -156,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/en/features': typeof EnFeaturesRoute
   '/es/features': typeof EsFeaturesRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/api/admin-kit/$': typeof ApiAdminKitSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
@@ -163,6 +177,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/en': typeof EnRoute
   '/es': typeof EsRoute
   '/features': typeof FeaturesRoute
@@ -178,6 +193,7 @@ export interface FileRoutesByTo {
   '/en/features': typeof EnFeaturesRoute
   '/es/features': typeof EsFeaturesRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/api/admin-kit/$': typeof ApiAdminKitSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop/done': typeof AuthDesktopDoneRoute
@@ -186,6 +202,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/dashboard': typeof DashboardRouteWithChildren
   '/en': typeof EnRoute
   '/es': typeof EsRoute
@@ -202,6 +219,7 @@ export interface FileRoutesById {
   '/en_/features': typeof EnFeaturesRoute
   '/es_/features': typeof EsFeaturesRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/api/admin-kit/$': typeof ApiAdminKitSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/auth/desktop_/done': typeof AuthDesktopDoneRoute
@@ -211,6 +229,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/admin'
     | '/dashboard'
     | '/en'
     | '/es'
@@ -227,6 +246,7 @@ export interface FileRouteTypes {
     | '/en/features'
     | '/es/features'
     | '/dashboard/'
+    | '/api/admin-kit/$'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop/done'
@@ -234,6 +254,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/admin'
     | '/en'
     | '/es'
     | '/features'
@@ -249,6 +270,7 @@ export interface FileRouteTypes {
     | '/en/features'
     | '/es/features'
     | '/dashboard'
+    | '/api/admin-kit/$'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop/done'
@@ -256,6 +278,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/admin'
     | '/dashboard'
     | '/en'
     | '/es'
@@ -272,6 +295,7 @@ export interface FileRouteTypes {
     | '/en_/features'
     | '/es_/features'
     | '/dashboard/'
+    | '/api/admin-kit/$'
     | '/api/auth/$'
     | '/api/v1/$'
     | '/auth/desktop_/done'
@@ -280,6 +304,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AdminRoute: typeof AdminRoute
   DashboardRoute: typeof DashboardRouteWithChildren
   EnRoute: typeof EnRoute
   EsRoute: typeof EsRoute
@@ -290,6 +315,7 @@ export interface RootRouteChildren {
   AuthDesktopRoute: typeof AuthDesktopRoute
   EnFeaturesRoute: typeof EnFeaturesRoute
   EsFeaturesRoute: typeof EsFeaturesRoute
+  ApiAdminKitSplatRoute: typeof ApiAdminKitSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   AuthDesktopDoneRoute: typeof AuthDesktopDoneRoute
@@ -344,6 +370,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account': {
@@ -444,6 +477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin-kit/$': {
+      id: '/api/admin-kit/$'
+      path: '/api/admin-kit/$'
+      fullPath: '/api/admin-kit/$'
+      preLoaderRoute: typeof ApiAdminKitSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -472,6 +512,7 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AdminRoute: AdminRoute,
   DashboardRoute: DashboardRouteWithChildren,
   EnRoute: EnRoute,
   EsRoute: EsRoute,
@@ -482,6 +523,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthDesktopRoute: AuthDesktopRoute,
   EnFeaturesRoute: EnFeaturesRoute,
   EsFeaturesRoute: EsFeaturesRoute,
+  ApiAdminKitSplatRoute: ApiAdminKitSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   AuthDesktopDoneRoute: AuthDesktopDoneRoute,

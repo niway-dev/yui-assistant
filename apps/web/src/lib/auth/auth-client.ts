@@ -1,4 +1,5 @@
 import { electronProxyClient } from "@better-auth/electron/proxy";
+import { convexClient } from "@convex-dev/better-auth/client/plugins";
 import { magicLinkClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import {
@@ -10,6 +11,7 @@ import {
 
 export const authClient = createAuthClient({
   plugins: [
+    convexClient(),
     magicLinkClient(),
     // Used by `/auth/desktop*` only (ADR-0059): hands a signed-in browser's authorization to the
     // Yui app. The code travels in the `<cookiePrefix>.<clientID>` cookie. `clientID` and the
