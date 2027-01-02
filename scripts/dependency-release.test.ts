@@ -33,7 +33,6 @@ const closures: Record<App, string[]> = {
   web: ["packages/web-ui", "packages/domain"],
   cloud: ["packages/domain", "packages/application", "packages/infra-email"],
   desktop: ["packages/overlay-core"],
-  ops: ["packages/infra-db", "packages/domain"],
 };
 
 describe("dependency-release", () => {
@@ -56,7 +55,7 @@ describe("dependency-release", () => {
       ],
       tasks: [{ package: "documentation" }, { package: "web" }],
     };
-    expect(affectedApps(json)).toEqual(["web", "cloud", "ops"]);
+    expect(affectedApps(json)).toEqual(["web", "cloud"]);
     expect(affectedApps({ packages: ["cloud"] })).toEqual([]);
     expect(affectedApps({})).toEqual([]);
   });
@@ -77,8 +76,8 @@ describe("dependency-release", () => {
   });
 
   test("parseDryRun skips log noise and reports unparsable output", () => {
-    expect(parseDryRun('log line\n{"packages":["ops"]}', "")).toEqual({
-      packages: ["ops"],
+    expect(parseDryRun('log line\n{"packages":["web"]}', "")).toEqual({
+      packages: ["web"],
     });
     expect(() => parseDryRun("", `${"e".repeat(500)}`)).toThrow(/^turbo printed no JSON/);
     try {
@@ -106,7 +105,9 @@ describe("dependency-release", () => {
       }),
     ).toContain("no previous commit");
     expect(skipReason({ ...base, actor: "github-actions[bot]" })).toContain("bot");
-    const bot = plannedCommit("ops", commit("7054f5dd", "fix(db): x", []), ["packages/infra-db"]);
+    const bot = plannedCommit("cloud", commit("7054f5dd", "fix(email): x", []), [
+      "packages/infra-email",
+    ]);
     expect(skipReason({ ...base, headMessage: `${bot.subject}\n\n${bot.body}` })).toContain(
       "dependency-release",
     );
@@ -126,7 +127,7 @@ describe("dependency-release", () => {
     expect(parseSubject("Update stuff")).toBeNull();
     for (const s of ["feat: a", "fix(x): a", "perf: a", "revert: a", "chore(x)!: a"])
       expect(isReleasable({ subject: s, body: "" })).toBe(true);
-    for (const s of ["chore(ops): a", "docs: a", "refactor: a", "test: a", "Update stuff"])
+    for (const s of ["chore(cloud): a", "docs: a", "refactor: a", "test: a", "Update stuff"])
       expect(isReleasable({ subject: s, body: "" })).toBe(false);
     expect(isReleasable({ subject: "chore: a", body: "BREAKING CHANGE: gone" })).toBe(true);
   });
@@ -134,12 +135,12 @@ describe("dependency-release", () => {
   test("plannedCommit carries the original subject, packages and short sha", () => {
     const source = commit(
       "7054f5dd",
-      "refactor(db): prefix every table yui_ instead of monorepo_template_",
-      ["packages/infra-db/x.ts"],
+      "refactor(email): prefix every template yui_ instead of monorepo_template_",
+      ["packages/infra-email/x.ts"],
     );
-    const planned = plannedCommit("ops", source, ["packages/infra-db"]);
+    const planned = plannedCommit("cloud", source, ["packages/infra-email"]);
     expect(planned.subject).toBe(
-      "fix(ops): prefix every table yui_ instead of monorepo_template_ (packages/infra-db, 7054f5dd)",
+      "fix(cloud): prefix every template yui_ instead of monorepo_template_ (packages/infra-email, 7054f5dd)",
     );
     expect(planned.body).toContain(`Dependency-Release: ${source.sha}`);
     expect(planned.body).toContain("ADR 0078");
@@ -157,60 +158,47 @@ describe("dependency-release", () => {
   });
 
   test("plannedCommit marks breaking changes by bang or footer and copies the footer", () => {
-    const bang = plannedCommit("ops", commit("cccccccc", "feat(db)!: drop a column", []), [
-      "packages/infra-db",
+    const bang = plannedCommit("cloud", commit("cccccccc", "feat(email)!: drop a template", []), [
+      "packages/infra-email",
     ]);
-    expect(bang.subject).toStartWith("feat(ops)!: drop a column (");
+    expect(bang.subject).toStartWith("feat(cloud)!: drop a template (");
     const footer = plannedCommit(
-      "ops",
-      commit("dddddddd", "refactor(db): rename", [], "why\n\nBREAKING CHANGE: table renamed"),
-      ["packages/infra-db"],
+      "cloud",
+      commit("dddddddd", "refactor(email): rename", [], "why\n\nBREAKING CHANGE: template renamed"),
+      ["packages/infra-email"],
     );
-    expect(footer.subject).toStartWith("fix(ops)!: rename (");
-    expect(footer.body).toContain("BREAKING CHANGE: table renamed");
+    expect(footer.subject).toStartWith("fix(cloud)!: rename (");
+    expect(footer.body).toContain("BREAKING CHANGE: template renamed");
     expect(footer.body.endsWith(`Dependency-Release: ${"d".repeat(8).padEnd(40, "0")}`)).toBe(true);
   });
 
   test("plannedCommit falls back for a non-conventional subject", () => {
-    const p = plannedCommit("ops", commit("eeeeeeee", "Update the schema", []), [
-      "packages/infra-db",
+    const p = plannedCommit("cloud", commit("eeeeeeee", "Update the schema", []), [
+      "packages/infra-email",
     ]);
-    expect(p.subject).toBe("fix(ops): Update the schema (packages/infra-db, eeeeeeee)");
+    expect(p.subject).toBe("fix(cloud): Update the schema (packages/infra-email, eeeeeeee)");
   });
 
   test("a direct releasable commit means the app is already counted", () => {
     const commits = [
-      commit("1", "feat(ops): endpoint", ["apps/ops/src/a.ts"]),
-      commit("2", "refactor(db): x", ["packages/infra-db/a.ts"]),
+      commit("1", "feat(cloud): endpoint", ["apps/cloud/convex/a.ts"]),
+      commit("2", "refactor(email): x", ["packages/infra-email/a.ts"]),
     ];
-    const plan = buildPlan(["ops"], commits, closures);
-    expect(plan.direct).toEqual(["ops"]);
+    const plan = buildPlan(["cloud"], commits, closures);
+    expect(plan.direct).toEqual(["cloud"]);
     expect(plan.indirect).toEqual([]);
   });
 
   test("a direct non-releasable commit does not hide a package change", () => {
     const commits = [
-      commit("1", "feat(infra-db): new column", ["packages/infra-db/a.ts"]),
-      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
+      commit("1", "feat(infra-email): new template", ["packages/infra-email/a.ts"]),
+      commit("2", "chore(cloud): tidy", ["apps/cloud/convex/a.ts"]),
     ];
-    const plan = buildPlan(["ops"], commits, closures);
+    const plan = buildPlan(["cloud"], commits, closures);
     expect(plan.direct).toEqual([]);
     expect(plan.indirect).toHaveLength(1);
     expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
-      "feat(ops): new column (packages/infra-db, 10000000)",
-    ]);
-  });
-
-  test("ops gets a domain-schema change and nothing from unrelated packages", () => {
-    const commits = [
-      commit("1", "feat(domain): ops flag schema", ["packages/domain/src/schemas/ops.ts"]),
-      commit("2", "fix(i18n): wording", ["packages/i18n/a.ts"]),
-    ];
-    const plan = buildPlan(["ops"], commits, closures);
-    expect(plan.direct).toEqual([]);
-    expect(plan.indirect).toHaveLength(1);
-    expect(plan.indirect[0].commits.map((c) => c.subject)).toEqual([
-      "feat(ops): ops flag schema (packages/domain, 10000000)",
+      "feat(cloud): new template (packages/infra-email, 10000000)",
     ]);
   });
 
@@ -223,44 +211,44 @@ describe("dependency-release", () => {
     expect(cloud.commits.map((c) => c.source.subject)).toEqual(["fix(domain): a"]);
   });
 
-  test("closure attribution: desktop does not get an infra-db change", () => {
+  test("closure attribution: desktop does not get an infra-email change", () => {
     const commits = [
-      commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
+      commit("1", "fix(email): a", ["packages/infra-email/a.ts"]),
       commit("2", "fix(core): b", ["packages/overlay-core/b.ts"]),
     ];
-    const plan = buildPlan(["ops", "desktop"], commits, closures);
+    const plan = buildPlan(["cloud", "desktop"], commits, closures);
     const byApp = Object.fromEntries(
       plan.indirect.map((i) => [i.app, i.commits.map((c) => c.source.subject)]),
     );
-    expect(byApp.ops).toEqual(["fix(db): a"]);
+    expect(byApp.cloud).toEqual(["fix(email): a"]);
     expect(byApp.desktop).toEqual(["fix(core): b"]);
   });
 
   test("one commit per source commit, oldest first, using only the packages the app uses", () => {
     const commits = [
       commit("2", "fix(domain): newer", ["packages/domain/a.ts", "packages/overlay-core/b.ts"]),
-      commit("1", "fix(db): older", ["packages/infra-db/a.ts"]),
+      commit("1", "fix(email): older", ["packages/infra-email/a.ts"]),
     ];
-    const [ops] = buildPlan(["ops"], commits, closures).indirect;
-    expect(ops.commits.map((c) => c.source.subject)).toEqual([
-      "fix(db): older",
+    const [cloud] = buildPlan(["cloud"], commits, closures).indirect;
+    expect(cloud.commits.map((c) => c.source.subject)).toEqual([
+      "fix(email): older",
       "fix(domain): newer",
     ]);
-    expect(ops.commits[1].packages).toEqual(["packages/domain"]);
+    expect(cloud.commits[1].packages).toEqual(["packages/domain"]);
   });
 
   test("a direct non-releasable commit alone produces no bot commit", () => {
-    const commits = [commit("1", "chore(ops): tidy a comment", ["apps/ops/src/a.ts"])];
-    const plan = buildPlan(["ops"], commits, closures);
+    const commits = [commit("1", "chore(cloud): tidy a comment", ["apps/cloud/convex/a.ts"])];
+    const plan = buildPlan(["cloud"], commits, closures);
     expect(plan.direct).toEqual([]);
-    expect(plan.indirect).toEqual([{ app: "ops", commits: [] }]);
+    expect(plan.indirect).toEqual([{ app: "cloud", commits: [] }]);
   });
 
   test("a root bun.lock commit yields one bot commit per affected app, labelled root", () => {
     const commits = [commit("1a2b3c4d", "fix(deps): bump zod to 4.3.7", ["bun.lock"])];
-    const plan = buildPlan(["ops", "web"], commits, closures);
+    const plan = buildPlan(["cloud", "web"], commits, closures);
     expect(plan.indirect.map((i) => i.commits.map((c) => c.subject))).toEqual([
-      ["fix(ops): bump zod to 4.3.7 (root, 1a2b3c4d)"],
+      ["fix(cloud): bump zod to 4.3.7 (root, 1a2b3c4d)"],
       ["fix(web): bump zod to 4.3.7 (root, 1a2b3c4d)"],
     ]);
     expect(plan.indirect[0].commits[0].packages).toEqual(["root"]);
@@ -293,29 +281,29 @@ describe("dependency-release", () => {
     expect(isReleaseCommit(commit("5", "chore(deps): bump", ["bun.lock"]))).toBe(false);
   });
 
-  test("chore(ops) plus a root bun.lock commit: ops gets the bun.lock commit only", () => {
+  test("chore(cloud) plus a root bun.lock commit: cloud gets the bun.lock commit only", () => {
     const commits = [
-      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
+      commit("2", "chore(cloud): tidy", ["apps/cloud/convex/a.ts"]),
       commit("1", "chore(deps): bump", ["bun.lock"]),
     ];
-    const [ops] = buildPlan(["ops"], commits, closures).indirect;
-    expect(ops.commits.map((c) => c.source.subject)).toEqual(["chore(deps): bump"]);
+    const [cloud] = buildPlan(["cloud"], commits, closures).indirect;
+    expect(cloud.commits.map((c) => c.source.subject)).toEqual(["chore(deps): bump"]);
   });
 
-  test("chore(ops) plus an infra-db commit: ops gets the infra-db commit only", () => {
+  test("chore(cloud) plus an infra-email commit: cloud gets the infra-email commit only", () => {
     const commits = [
-      commit("2", "chore(ops): tidy", ["apps/ops/src/a.ts"]),
-      commit("1", "fix(db): a", ["packages/infra-db/a.ts"]),
+      commit("2", "chore(cloud): tidy", ["apps/cloud/convex/a.ts"]),
+      commit("1", "fix(email): a", ["packages/infra-email/a.ts"]),
     ];
-    const [ops] = buildPlan(["ops"], commits, closures).indirect;
-    expect(ops.commits.map((c) => c.source.subject)).toEqual(["fix(db): a"]);
+    const [cloud] = buildPlan(["cloud"], commits, closures).indirect;
+    expect(cloud.commits.map((c) => c.source.subject)).toEqual(["fix(email): a"]);
   });
 
   test("a re-run over a range with the bot commit does not duplicate it", () => {
-    const source = commit("7054f5dd", "fix(db): a", ["packages/infra-db/a.ts"]);
-    const bot = plannedCommit("ops", source, ["packages/infra-db"]);
-    const botCommit = commit("9", bot.subject, ["apps/ops/.dependency-release"], bot.body);
-    const plan = buildPlan(["ops"], [botCommit, source], closures);
+    const source = commit("7054f5dd", "fix(email): a", ["packages/infra-email/a.ts"]);
+    const bot = plannedCommit("cloud", source, ["packages/infra-email"]);
+    const botCommit = commit("9", bot.subject, ["apps/cloud/.dependency-release"], bot.body);
+    const plan = buildPlan(["cloud"], [botCommit, source], closures);
     expect(plan.direct).toEqual([]);
     expect(plan.indirect[0].commits).toEqual([]);
   });

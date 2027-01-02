@@ -21,6 +21,8 @@
     "@orpc/server": "catalog:",
     "better-auth": "catalog:",
     "convex": "1.52.0",
+    "niway-admin-kit": "^1.5.0",
+    "niway-admin-kit-convex": "^1.5.0",
     "zod": "catalog:"
   },
   "devDependencies": {

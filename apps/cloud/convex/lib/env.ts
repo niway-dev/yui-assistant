@@ -115,6 +115,35 @@ function read(value: string | undefined): string | undefined {
   return value === undefined || value.trim() === "" ? undefined : value.trim();
 }
 
+const ADMIN_KIT_SECRET_MIN = 32;
+
+/** Signs Admin Kit tokens. Read lazily at request time so deploy analysis succeeds without env vars. */
+export function getAdminKitSecret(): string {
+  const value = read(process.env.ADMIN_KIT_SECRET);
+  if (!value || value.length < ADMIN_KIT_SECRET_MIN) {
+    throw new ConfigError(`ADMIN_KIT_SECRET: must be at least ${ADMIN_KIT_SECRET_MIN} characters`);
+  }
+  return value;
+}
+
+/** Optional operator CLI bearer token (32+ characters, untrimmed check matches Admin Kit). */
+export function getAdminKitToken(): string | undefined {
+  const raw = process.env.ADMIN_KIT_TOKEN;
+  if (!raw || raw !== raw.trim() || raw.length < ADMIN_KIT_SECRET_MIN) return undefined;
+  return raw;
+}
+
+/** Comma-separated emails authorized as `admin` in Admin Kit when Better Auth has no `role` column. */
+export function getAdminEmails(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => email !== ""),
+  );
+}
+
 export function getEnv(): Env {
   const parsed = rawSchema.safeParse({
     BETTER_AUTH_SECRET: read(process.env.BETTER_AUTH_SECRET),

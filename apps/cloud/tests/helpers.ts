@@ -6,6 +6,7 @@
 /// <reference types="vite/client" />
 import { register } from "@convex-dev/better-auth/test";
 import { convexTest } from "convex-test";
+import { register as registerAdminKit } from "niway-admin-kit-convex/test";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { components } from "../convex/_generated/api";
@@ -17,11 +18,16 @@ const modules = import.meta.glob("../convex/**/*.{ts,js}");
 export const SITE = "https://askyui.app";
 export const BETTER_AUTH_SECRET = "test-secret-test-secret-test-secret-0123";
 export const PROXY_SECRET = "test-proxy-secret-test-proxy-secret-0123";
+export const ADMIN_KIT_SECRET = "test-admin-kit-secret-test-admin-kit-0123";
+export const ADMIN_KIT_TOKEN = "test-admin-kit-token-test-admin-kit-0123";
 
 export const BASE_ENV = {
   BETTER_AUTH_URL: SITE,
   BETTER_AUTH_SECRET,
   PROXY_SECRET,
+  ADMIN_KIT_SECRET,
+  ADMIN_KIT_TOKEN: "",
+  ADMIN_EMAILS: "",
   CORS_ORIGIN: "",
   GOOGLE_CLIENT_ID: "",
   GOOGLE_CLIENT_SECRET: "",
@@ -108,6 +114,7 @@ export function setupTestDeployment(env: Record<string, string> = {}) {
 export function deployment() {
   const t = convexTest(schema, modules);
   register(t);
+  registerAdminKit(t);
   return t;
 }
 export type Deployment = ReturnType<typeof deployment>;

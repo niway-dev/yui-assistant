@@ -63,7 +63,6 @@ on:
       - "apps/desktop/**"
       - "apps/web/**"
       - "apps/cloud/**"
-      - "apps/ops/**"
       - "packages/**"
       - "bun.lock"
       - "release-please-config.json"
@@ -99,8 +98,6 @@ jobs:
       cloud_tag: ${{ steps.release.outputs['apps/cloud--tag_name'] }}
       web_created: ${{ steps.release.outputs['apps/web--release_created'] }}
       web_tag: ${{ steps.release.outputs['apps/web--tag_name'] }}
-      ops_created: ${{ steps.release.outputs['apps/ops--release_created'] }}
-      ops_tag: ${{ steps.release.outputs['apps/ops--tag_name'] }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -194,18 +191,6 @@ jobs:
     uses: ./.github/workflows/deploy-web.yml
     with:
       tag: ${{ needs.release-please.outputs.web_tag }}
-    secrets: inherit
-    permissions:
-      contents: read
-
-  # The ops Worker calls Convex over HTTPS, so it waits for the cloud deploy the same way
-  # `deploy-web` does.
-  deploy-ops:
-    needs: [release-please, deploy-cloud]
-    if: ${{ !cancelled() && needs.release-please.outputs.ops_created == 'true' && (needs.deploy-cloud.result == 'success' || needs.release-please.outputs.cloud_created != 'true') }}
-    uses: ./.github/workflows/deploy-ops.yml
-    with:
-      tag: ${{ needs.release-please.outputs.ops_tag }}
     secrets: inherit
     permissions:
       contents: read
