@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/niway-dev/yui-assistant/compare/desktop-v0.8.0...desktop-v0.9.0) (2027-01-02)
+
+
+### Features
+
+* **desktop:** migrate Admin Kit to niway-admin-kit-convex@1.5.0 ([#420](https://github.com/niway-dev/yui-assistant/issues/420)) (root, 5f921c67) ([4af6725](https://github.com/niway-dev/yui-assistant/commit/4af6725590f896596f3d5d11704d71cc5bfffb9d))
+
 ## [0.8.0](https://github.com/niway-dev/yui-assistant/compare/desktop-v0.7.2...desktop-v0.8.0) (2026-12-31)
 
 
